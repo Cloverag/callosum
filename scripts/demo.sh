@@ -11,6 +11,12 @@ cd "$(dirname "$0")/.."
 CLI=".venv/bin/callosum"
 BOARD="data/demo/board_meeting_12_transcript.txt"
 COMP="data/demo/compensation_review_CONFIDENTIAL.txt"
+# Board Meeting 14's pack is the repository's withholding demonstration
+# (scripts/seed_demo_board.py:179). It names three documents by title; without
+# these two only the confidential one existed, so the pack built with one item
+# and demonstrated nothing.
+BM14="data/demo/board_meeting_14_transcript.txt"
+FIN="data/demo/finance_fy27_forecast.txt"
 
 hr() { printf '\n\033[1;36m━━━ %s ━━━\033[0m\n' "$1"; }
 
@@ -26,6 +32,19 @@ $CLI ingest-doc "$BOARD" --type transcript --sensitivity 1
 
 hr "Ingesting compensation review (sensitivity 3 — founder/exec only)"
 $CLI ingest-doc "$COMP" --type transcript --sensitivity 3
+
+# Sensitivity 1 for both, because seed_demo_board.py describes this pack as "two
+# public documents and one restricted one" and sensitivity 1 is what this script
+# already calls investor-readable. The choice is what makes the pack's founder /
+# investor split exist at all, so it is stated here rather than left implicit.
+hr "Ingesting Board Meeting 14 transcript (sensitivity 1 — investors may read)"
+$CLI ingest-doc "$BM14" --type transcript --sensitivity 1
+
+hr "Ingesting FY27 finance forecast (sensitivity 1 — investors may read)"
+$CLI ingest-doc "$FIN" --type report --sensitivity 1
+
+hr "Seeding the board domain (meetings, decisions, packs, minutes)"
+.venv/bin/python scripts/seed_demo_board.py
 
 hr "Quarantine — edges the verifier refused"
 $CLI failures
