@@ -185,9 +185,9 @@ intake has shipped without one.
 
 | | |
 |---|---|
-| Backend tests | **786** passing, gated suite |
+| Backend tests | **998** collected, gated suite (not run) |
 | Frontend tests | **290** passing, 20 suites |
-| API | **75 operations** across 57 paths, 12 routers |
+| API | **81 operations** across 63 paths, 14 routers |
 | Migrations | 25, head `0025_meeting_document`, forward and reverse tested |
 | Architecture decisions | 18 ADRs |
 | Commits | 495 (`git rev-list --count 8dd2d3d`) |
@@ -197,6 +197,11 @@ run** on that commit — the gated suite against local Postgres 16 and Neo4j, an
 `tsc --noEmit` clean. The API, migration, ADR and commit figures all derive at `8dd2d3d`,
 and the parenthetical names the pin rather than a moving ref, so the command printed beside
 the figure reproduces it (see #159).
+
+Two rows are re-measured on `7046819` (P5-C), with no stack available: the backend test
+count is `CALLOSUM_RUN_INTEGRATION=1 pytest --collect-only` (998 collected, 5 deselected)
+and the API row is counted from `app.openapi()`. Neither is a passing run; CI re-pins the
+test figure from the gated run. The migration and ADR rows still read `8dd2d3d`.
 
 The backend delta is **+55 on master's 731**: 20 in `tests/test_document_versions.py`, 4 in
 `tests/test_p4_leak_sweep.py`, 15 in `tests/test_withheld_discipline.py`, 14 in
@@ -308,12 +313,12 @@ routes. Set `MERIDIAN_API_ORIGIN` if the API is not on `:8000`.
 ```bash
 docker compose up -d && docker compose ps               # all three healthy FIRST
 .venv/bin/callosum eval-mechanism                        # deterministic gate, no LLM
-CALLOSUM_RUN_INTEGRATION=1 .venv/bin/python -m pytest    # 786 tests, real stores
+CALLOSUM_RUN_INTEGRATION=1 .venv/bin/python -m pytest    # 998 tests, real stores
 cd frontend && npx jest && npm run build                 # 290 tests, 20 suites
 ```
 
 `CALLOSUM_RUN_INTEGRATION=1` runs against real Postgres and Neo4j, so the compose stack
-must be up. Without the gate the suite selects 253 tests; with it, 750. Run it with the
+must be up. Without the gate the suite selects 399 tests; with it, 998. Run it with the
 containers stopped and the 497 gated tests fail on connection errors — the failure looks
 like a broken build and is a missing database.
 

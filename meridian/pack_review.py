@@ -15,7 +15,7 @@ migrates anything.
 ---------------------------------------------------------------------------
 WITHHELD DISCIPLINE, PER LIST (ADR-018)
 ---------------------------------------------------------------------------
-`LIST_DISCIPLINE` declares it, and `tests/test_pack_review.py` checks the declaration
+`LIST_DISCIPLINE` declares it, and `tests/test_pack_review_discipline.py` checks the declaration
 against the dataclass. The review claims to say whether a director can proceed, so the
 lists that depend on documents the caller may not read disclose a **count**:
 
@@ -161,7 +161,13 @@ def pack_review(
     Every document read carries `sensitivity <= clearance` in its WHERE clause, and the
     withheld counts are aggregated in the database so no restricted row crosses the wire
     (`packs._fetch_items_for_packs` and `meetings.meeting_material` do the same).
-    `today` is injectable so the overdue flag is reproducible; it defaults to UTC today.
+    `today` is injectable so the overdue flag is reproducible; it defaults to the **UTC**
+    date, not the workspace's timezone, so a commitment due "today" flips to overdue at
+    00:00 UTC whatever the board's local day is.
+
+    The reads below are separate statements on one connection and are not one snapshot:
+    a pack edited between two of them can make a list and its withheld count disagree
+    within a single response. Each is individually consistent with the caller's clearance.
     """
     ws_uuid = uuid.UUID(str(workspace_id))
     meeting_uuid = uuid.UUID(str(meeting_id))
