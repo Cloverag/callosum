@@ -1,6 +1,7 @@
 """Meeting Preparation API endpoints (Meridian P3, CP-B/E).
 
-Exposes readiness evaluation, derived agenda suggestions, and pre-read publication.
+Exposes readiness evaluation, derived agenda suggestions, pre-read publication, and the
+pack review (P5 CP5C).
 
 ---------------------------------------------------------------------------
 EVERY HANDLER HERE DEPENDS ON `CurrentPrincipal`, AND THAT IS THE POINT
@@ -18,12 +19,14 @@ which publishes a board pack. `deps.py` states the rule this file was not follow
     Rebuilds a `Principal` — including clearance — from the database on every
     request... a revoked or deactivated membership stops resolving immediately.
 
-There is no clearance filter in this module and that is not an omission: `prep` reads
+There is no clearance filter in the three handlers above `pack-review` and that is not an omission: `prep` reads
 `decision`, `commitment` and `board_member`, none of which carry a `sensitivity`
 column, and the `board_pack` header rather than its items — pack *items* take
 clearance from a JOIN to `document.sensitivity` (see `packs.py`) and are never read
 here. If this module ever grows a query over `board_pack_item`, it needs
-`principal.clearance` alongside the membership check, not instead of it.
+`principal.clearance` alongside the membership check, not instead of it. `pack-review`
+is that case: it reads pack items and documents, so it takes `principal.clearance` from
+the principal and nothing from the client.
 """
 
 import uuid
@@ -32,6 +35,7 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, status
 from pydantic import BaseModel
 
+from meridian import pack_review as pack_review_domain
 from meridian import prep
 from meridian.api import deps
 
@@ -113,3 +117,20 @@ def publish_preread(
         )
     except Exception as exc:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+
+
+@router.get("/pack-review")
+def get_pack_review(
+    meeting_id: uuid.UUID,
+    principal: deps.CurrentPrincipal,
+) -> pack_review_domain.PackReview:
+    """Gaps in the meeting's latest board pack, as this caller may see them.
+
+    Read-only. `workspace_id` and `clearance` come from the principal. An unknown meeting
+    is answered by the shared domain-error handler, not collapsed into a 404 here.
+    """
+    return pack_review_domain.pack_review(
+        meeting_id,
+        clearance=principal.clearance,
+        workspace_id=principal.workspace_id,
+    )
