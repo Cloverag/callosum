@@ -319,7 +319,7 @@ cd frontend && npx jest && npm run build                 # 290 tests, 20 suites
 
 `CALLOSUM_RUN_INTEGRATION=1` runs against real Postgres and Neo4j, so the compose stack
 must be up. Without the gate the suite selects 399 tests; with it, 998. Run it with the
-containers stopped and the 497 gated tests fail on connection errors — the failure looks
+containers stopped and the 599 gated tests fail on connection errors — the failure looks
 like a broken build and is a missing database.
 
 ---
