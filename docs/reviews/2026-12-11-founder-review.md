@@ -48,3 +48,34 @@ The UI was simplified without changing the design system, aimed at a first-time 
 Not done, and worth doing with real users in the room: merging Calendar and Meetings into one
 view, and folding Resolutions into Decisions. Both change information architecture, which should
 come from pilot feedback, not from guessing.
+
+## scope-mvp: the next steps
+
+**The one assumption, falsifiable:** a founder preparing a real board meeting will build and publish
+the pre-read in Meridian instead of Drive or email, and their board will read it there.
+
+| Feature | MoSCoW | Why |
+|---|---|---|
+| Prepare meeting → agenda → pack builder → publish permissioned pre-read | **Must** | This is the core flow, and it is built (P5-A, P5-B, P5-D) |
+| Directors reading the published pack at their own clearance | **Must** | The other half of the assumption. Built (P4 and P5-B) |
+| Pack review: stale and missing material, open commitments (P5-C) | Should | Shortens prep, but the switch happens without it |
+| Attendance and objectives (P5-E) | Could | Not in the P5 exit criteria |
+| Live capture, execution adapters, integrations, full production readiness (P6–P11) | **Won't, for now** | None of them tests the assumption |
+
+**MVP type: concierge pilot.** Use the existing P5 flow with 3–5 founders for their next real
+board meeting. The team does document intake by hand where needed. Nothing new gets built for it.
+
+**The bar, set before running it (a proposal for the maintainer, not a measurement):** at least 3
+of 5 founders publish their next pre-read through Meridian, and at least half their directors open
+it there. **The box:** one board cycle (about 6 weeks), and the only cost is the demo stack that is
+already hosted.
+
+**Decision: no new build for the experiment.** In order:
+1. Maintainer approves the P5-C definitions on #226 (A = count, B = workspace-wide) and picks
+   option A or B for P5-E.
+2. Close and sign the P5 gate.
+3. Recruit the pilot. Run `customer-interviews` before and after the board cycle.
+4. Re-order P6–P11 by what the pilot shows, rather than by the current list.
+
+**Done when** every pilot founder has finished one board cycle and the metric is recorded against
+the bar above.
