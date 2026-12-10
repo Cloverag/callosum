@@ -326,7 +326,9 @@ def test_open_commitments_are_listed_with_owner_and_overdue_flag(board):
         due_date=date.today() + timedelta(days=30),
     )
     done = commitments.create_commitment(decision.id, "Already done", owner.id, workspace_id=ws)
-    commitments.record_update(done.id, "finished", expected_version=done.version, workspace_id=ws, new_status="completed")
+    # `open` cannot jump to `completed`; the domain requires `in_progress` first.
+    started = commitments.record_update(done.id, "started", expected_version=done.version, workspace_id=ws, new_status="in_progress")
+    commitments.record_update(done.id, "finished", expected_version=started.version, workspace_id=ws, new_status="completed")
 
     body = _ok(_review(director, meeting_id), 200)
     by_id = {c["id"]: c for c in body["open_commitments"]}
