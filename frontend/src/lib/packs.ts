@@ -205,6 +205,41 @@ export function resolveItems(
  * filtered then renumbered from 1, so a withheld item leaves no gap; and `position`
  * is a per-caller ordinal rather than an identity.
  */
+/**
+ * What stands between a meeting's latest pack and a complete pre-read (P5-C,
+ * `GET /api/meetings/{id}/pack-review`). Mirrors `meridian.prep.PackReview`. Anything
+ * above the caller's clearance arrives only as a `*_withheld` count (ADR-018).
+ */
+export type PackReview = {
+  meeting_id: string;
+  /** `null` = no pack yet; every pack-derived list is then empty. */
+  pack_id: string | null;
+  pack_version_no: number | null;
+  pack_status: PackStatus | null;
+  stale: {
+    item_id: string;
+    document_id: string;
+    title: string;
+    revision: number;
+    successor_id: string;
+    successor_title: string;
+    successor_revision: number;
+  }[];
+  stale_withheld: number;
+  assigned_not_in_pack: { document_id: string; title: string }[];
+  /** Every hidden assigned document, in the pack or not; it never says which. */
+  assigned_withheld: number;
+  agenda_without_document: { agenda_item_id: string; title: string; position: number }[];
+  open_commitments: {
+    id: string;
+    title: string;
+    status: string;
+    owner_name: string | null;
+    due_date: string | null;
+    overdue: boolean;
+  }[];
+};
+
 export const packsApi = {
   async list(opts: { meeting_id: string; status?: PackStatus }): Promise<BoardPack[]> {
     return apiGet<BoardPack[]>("/packs", {
@@ -215,6 +250,11 @@ export const packsApi = {
 
   async get(id: string): Promise<BoardPack | null> {
     return apiGetOrNull<BoardPack>(`/packs/${encodeURIComponent(id)}`);
+  },
+
+  /** The P5-C review of the meeting's latest pack. Read-only. */
+  async review(meetingId: string): Promise<PackReview> {
+    return apiGet<PackReview>(`/meetings/${encodeURIComponent(meetingId)}/pack-review`);
   },
 
   // --- Writes (P5 CP5B) -------------------------------------------------------

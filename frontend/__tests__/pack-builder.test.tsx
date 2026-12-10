@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { PackBuilder } from "../src/app/packs/pack-builder";
 import { PackCreateDialog } from "../src/app/packs/pack-create-dialog";
 import { PackCard } from "../src/app/packs/pack-card";
-import { packsApi, type BoardPack } from "../src/lib/packs";
+import { packsApi, type BoardPack, type PackReview } from "../src/lib/packs";
 import { meetingsApi, type Meeting } from "../src/lib/meetings";
 import type { Document } from "../src/lib/documents";
 import { ApiError } from "../src/lib/http";
@@ -21,6 +21,7 @@ jest.mock("../src/lib/packs", () => {
     ...actual,
     packsApi: {
       get: jest.fn(),
+      review: jest.fn(),
       create: jest.fn(),
       addItem: jest.fn(),
       removeItem: jest.fn(),
@@ -96,9 +97,26 @@ function setup(p: BoardPack, m: Meeting = meeting()) {
   return { onChanged, onClose };
 }
 
+function review(over: Partial<PackReview> = {}): PackReview {
+  return {
+    meeting_id: "m-1",
+    pack_id: "p-1",
+    pack_version_no: 1,
+    pack_status: "draft",
+    stale: [],
+    stale_withheld: 0,
+    assigned_not_in_pack: [],
+    assigned_withheld: 0,
+    agenda_without_document: [],
+    open_commitments: [],
+    ...over,
+  };
+}
+
 beforeEach(() => {
   jest.resetAllMocks();
   meetings.material.mockResolvedValue({ documents: [deck, memo], withheld: 0 });
+  packs.review.mockResolvedValue(review());
 });
 
 describe("adding and removing", () => {
@@ -382,5 +400,80 @@ describe("the version trail", () => {
       <PackCard pack={replaced} all={[replaced]} documents={[]} meetingStatus="scheduled" onNewVersion={jest.fn()} />,
     );
     expect(screen.queryByRole("button", { name: "New version" })).not.toBeInTheDocument();
+  });
+});
+
+describe("the pre-publish review (P5-C)", () => {
+  it("says the pack is clear when nothing is stale or missing", async () => {
+    setup(pack({}, ["d-1"]));
+    expect(await screen.findByText(/Nothing in this pack is out of date/)).toBeInTheDocument();
+    expect(packs.review).toHaveBeenCalledWith("m-1");
+  });
+
+  it("names a stale item and its readable successor", async () => {
+    packs.review.mockResolvedValue(
+      review({
+        stale: [
+          {
+            item_id: "i-1",
+            document_id: "d-1",
+            title: "Board deck",
+            revision: 1,
+            successor_id: "d-9",
+            successor_title: "Board deck (corrected)",
+            successor_revision: 2,
+          },
+        ],
+      }),
+    );
+    setup(pack({}, ["d-1"]));
+    expect(
+      await screen.findByText(/“Board deck” has a newer version: “Board deck \(corrected\)” \(revision 2\)/),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Nothing in this pack is out of date/)).not.toBeInTheDocument();
+  });
+
+  it("states hidden material as counts only, and never claims the pack is clear", async () => {
+    packs.review.mockResolvedValue(review({ stale_withheld: 1, assigned_withheld: 2 }));
+    setup(pack({}, ["d-1"]));
+    expect(await screen.findByText(/1 document here has a newer version above your clearance/)).toBeInTheDocument();
+    expect(screen.getByText(/2 assigned documents are above your clearance/)).toBeInTheDocument();
+    expect(screen.queryByText(/Nothing in this pack is out of date/)).not.toBeInTheDocument();
+  });
+
+  it("counts missing material and points at the add list instead of repeating it", async () => {
+    packs.review.mockResolvedValue(review({ assigned_not_in_pack: [{ document_id: "d-2", title: "CFO memo" }] }));
+    setup(pack({}, ["d-1"]));
+    expect(await screen.findByText(/1 assigned document is not in this pack yet/)).toBeInTheDocument();
+    // The title appears once: in the add list, not again in the review.
+    expect(screen.getAllByText("CFO memo")).toHaveLength(1);
+  });
+
+  it("links open commitments and says how many are overdue", async () => {
+    packs.review.mockResolvedValue(
+      review({
+        open_commitments: [
+          { id: "c-1", title: "Send term sheet", status: "open", owner_name: "Ada", due_date: "2026-01-01", overdue: true },
+          { id: "c-2", title: "Hire CFO", status: "in_progress", owner_name: null, due_date: null, overdue: false },
+        ],
+      }),
+    );
+    setup(pack({}, ["d-1"]));
+    expect(await screen.findByText(/2 commitments are still open, 1 overdue/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Review commitments" })).toHaveAttribute("href", "/commitments");
+  });
+
+  it("says when the review could not be loaded", async () => {
+    packs.review.mockRejectedValue(new Error("down"));
+    setup(pack({}, ["d-1"]));
+    expect(await screen.findByText(/pre-publish review could not be loaded/)).toBeInTheDocument();
+  });
+
+  it("re-reads the review after a change", async () => {
+    packs.addItem.mockResolvedValue({});
+    packs.get.mockResolvedValue(pack({ version: 2 }, ["d-1", "d-2"]));
+    setup(pack({}, ["d-1"]));
+    fireEvent.click(await screen.findByRole("button", { name: "Add CFO memo" }));
+    await waitFor(() => expect(packs.review).toHaveBeenCalledTimes(2));
   });
 });
