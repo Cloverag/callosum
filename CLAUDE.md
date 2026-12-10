@@ -12,10 +12,11 @@ one of them, they win. Fix this file.
 - Research track: closed, frozen at `eval-baseline-v3`. `src/callosum/` is frozen (`rules.md` §1).
 - Product track: **4 / 13** phases accepted (P0, P1, P2, P4). P3 frozen, exit not claimed.
   **P5 in flight:** P5-A, P5-B and P5-D merged. **P5-C** (stale/missing material, unresolved
-  commitments) is waiting on the maintainer's approval of its definitions in #226. **P5-E**
-  (attendance and objectives) has no proposal yet. Gate not attempted.
-- Since 2026-11-16 almost every commit has been a dependency bump. The critical path is P5-C →
-  P5-E → P5 gate packet. Unblocking P5-C needs a maintainer decision, not code.
+  commitments) is built in PR #289 but must not merge until the maintainer approves its
+  definitions on #226. **P5-E** (attendance and objectives): options A and B are posted on #226,
+  awaiting the maintainer's choice. Gate not attempted.
+- After 2026-11-16 every non-merge commit on master has been a dependency bump. The critical
+  path is P5-C → P5-E → P5 gate packet, and both steps now wait on maintainer decisions.
 - A public demo exists: `callosum-demo.vercel.app/demo`. There is no pilot yet; the pilot is P12.
 
 ## Known drift (do not "fix" without the measurement)

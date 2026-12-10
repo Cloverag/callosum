@@ -12,7 +12,7 @@ behind nine more phases of building.
 
 The delay is mostly sequencing, not speed. Three signs:
 
-1. Since 2026-11-16, almost every commit has been a dependency bump.
+1. After 2026-11-16, every non-merge commit on master has been a dependency bump.
 2. P5-C has been blocked on a maintainer decision (#226), not on code.
 3. P6–P11 (live capture, execution bridge, ops, integrations, production readiness) are all
    scheduled before anyone outside the team uses the product.
