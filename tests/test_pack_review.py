@@ -207,7 +207,7 @@ def test_no_pack_yet_reports_nothing_about_a_pack(restore_client):
         body = _ok(_review(client, meeting_id), 200)
         assert body["pack_id"] is None and body["pack_version_no"] is None
         assert body["stale"] == [] and body["stale_withheld"] == 0
-        assert body["assigned_not_in_pack"] == [] and body["assigned_not_in_pack_withheld"] == 0
+        assert body["assigned_not_in_pack"] == [] and body["assigned_withheld"] == 0
         assert body["agenda_without_document"] == []
     finally:
         _cleanup([pid], ws)
@@ -265,25 +265,30 @@ def test_a_hidden_successor_is_counted_never_named(board):
 # --- 2a. Assigned but not in the pack ----------------------------------------
 
 
-def test_assigned_material_missing_from_the_pack_is_listed_and_hidden_is_counted(board):
+def test_assigned_material_missing_from_the_pack_is_listed_and_all_hidden_is_counted(board):
     director, investor, _, meeting_id, pack_id = board
     in_pack = _intake(director, "In the pack", INVESTOR)
     missing = _intake(director, "Forgotten forecast", INVESTOR)
     secret = _intake(director, "SECRET_ASSIGNED_TITLE", CONFIDENTIAL)
-    for d in (in_pack, missing, secret):
+    secret_in_pack = _intake(director, "SECRET_PACKED_TITLE", CONFIDENTIAL)
+    for d in (in_pack, missing, secret, secret_in_pack):
         _assign(director, meeting_id, d["id"])
     _add(director, pack_id, in_pack["id"])
+    _add(director, pack_id, secret_in_pack["id"])
 
     body = _ok(_review(director, meeting_id), 200)
     assert [m["document_id"] for m in body["assigned_not_in_pack"]] == [missing["id"], secret["id"]]
-    assert body["assigned_not_in_pack_withheld"] == 0
+    assert body["assigned_withheld"] == 0
 
     res = _review(investor, meeting_id)
     body = _ok(res, 200)
     assert [m["document_id"] for m in body["assigned_not_in_pack"]] == [missing["id"]]
-    assert body["assigned_not_in_pack_withheld"] == 1
-    assert "SECRET_ASSIGNED_TITLE" not in res.text
-    assert secret["id"] not in res.text
+    # Both hidden assigned documents count, in the pack or not: the count must not say
+    # which hidden document made it into the pack (the audit's finding on #289).
+    assert body["assigned_withheld"] == 2
+    for hidden in (secret, secret_in_pack):
+        assert hidden["title"] not in res.text
+        assert hidden["id"] not in res.text
 
 
 # --- 2b. Agenda items with no document the caller can see --------------------

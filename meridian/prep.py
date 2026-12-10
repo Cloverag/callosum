@@ -299,8 +299,10 @@ class PackReview:
     #: Visible pack items whose successor is above the caller's clearance. A count only.
     stale_withheld: int
     assigned_not_in_pack: list[MissingDocument]
-    #: Assigned documents above the caller's clearance that are not in the pack.
-    assigned_not_in_pack_withheld: int
+    #: Assigned documents above the caller's clearance, ALL of them, the same count the
+    #: material list shows (#226). Deliberately not narrowed to "not in the pack": that
+    #: would tell a low-clearance reader whether a hidden document is in the pack.
+    assigned_withheld: int
     #: A prompt, not a verdict: some items ("Any other business") need no document. An
     #: item whose only linked document is hidden shows here too, which over-reports for
     #: that caller rather than revealing the hidden link by a flag disappearing.
@@ -374,20 +376,21 @@ def pack_review(
             for r in conn.execute(
                 """
                 SELECT CASE WHEN d.sensitivity <= %(c)s THEN d.id END AS document_id,
-                       CASE WHEN d.sensitivity <= %(c)s THEN d.title END AS title
+                       CASE WHEN d.sensitivity <= %(c)s THEN d.title END AS title,
+                       CASE WHEN d.sensitivity <= %(c)s THEN EXISTS (
+                           SELECT 1 FROM board_pack_item bpi
+                            WHERE bpi.board_pack_id = %(pack)s AND bpi.document_id = d.id)
+                       END AS in_pack
                   FROM meeting_document md
                   JOIN document d ON d.id = md.document_id AND d.workspace_id = md.workspace_id
                  WHERE md.meeting_id = %(m)s
-                   AND NOT EXISTS (
-                       SELECT 1 FROM board_pack_item bpi
-                        WHERE bpi.board_pack_id = %(pack)s AND bpi.document_id = d.id)
                  ORDER BY md.assigned_at, d.id
                 """,
                 {"c": clearance, "m": m_uuid, "pack": pack["id"]},
             ).fetchall():
                 if r["document_id"] is None:
                     missing_withheld += 1
-                else:
+                elif not r["in_pack"]:
                     missing.append(MissingDocument(document_id=str(r["document_id"]), title=r["title"]))
 
             unlinked = [
@@ -426,7 +429,7 @@ def pack_review(
         stale=stale,
         stale_withheld=stale_withheld,
         assigned_not_in_pack=missing,
-        assigned_not_in_pack_withheld=missing_withheld,
+        assigned_withheld=missing_withheld,
         agenda_without_document=unlinked,
         open_commitments=[
             OpenCommitment(
