@@ -5,7 +5,8 @@ permissioned pre-read publication.
 """
 
 import uuid
-from datetime import datetime, timezone
+from dataclasses import dataclass
+from datetime import date, datetime, timezone
 from typing import Any
 
 from callosum import store
@@ -233,3 +234,209 @@ def publish_preread(
         "version_no": pack_row["version_no"],
         "status": "published",
     }
+
+
+# ---------------------------------------------------------------------------
+# Pack review (P5-C): stale material, missing material, open commitments
+# ---------------------------------------------------------------------------
+# Definitions are the ones proposed and reviewed on #226. The review only reports a gap
+# between two things the system already holds; it never infers what a board "should"
+# have. Each list and its withheld count come from ONE statement (#240: `store.pg` runs
+# at READ COMMITTED, so two statements could pair a list and a count from different
+# snapshots), and nothing about a document above the caller's clearance crosses from
+# the database except a count (ADR-018: this view claims "you can proceed", so it counts).
+
+
+@dataclass(frozen=True)
+class StaleItem:
+    """A pack item whose document has a successor this caller can read."""
+
+    item_id: str
+    document_id: str
+    title: str
+    revision: int
+    successor_id: str
+    successor_title: str
+    successor_revision: int
+
+
+@dataclass(frozen=True)
+class MissingDocument:
+    """A document assigned to the meeting that is not in its latest pack."""
+
+    document_id: str
+    title: str
+
+
+@dataclass(frozen=True)
+class UnlinkedAgendaItem:
+    """An agenda item with no pack item, that this caller can read, linked to it."""
+
+    agenda_item_id: str
+    title: str
+    position: int
+
+
+@dataclass(frozen=True)
+class OpenCommitment:
+    id: str
+    title: str
+    status: str
+    owner_name: str | None
+    due_date: date | None
+    overdue: bool
+
+
+@dataclass(frozen=True)
+class PackReview:
+    meeting_id: str
+    #: The latest pack by `version_no`, draft or published. `None` means "no pack yet",
+    #: and then every pack-derived list below is empty rather than computed.
+    pack_id: str | None
+    pack_version_no: int | None
+    pack_status: str | None
+    stale: list[StaleItem]
+    #: Visible pack items whose successor is above the caller's clearance. A count only.
+    stale_withheld: int
+    assigned_not_in_pack: list[MissingDocument]
+    #: Assigned documents above the caller's clearance that are not in the pack.
+    assigned_not_in_pack_withheld: int
+    #: A prompt, not a verdict: some items ("Any other business") need no document. An
+    #: item whose only linked document is hidden shows here too, which over-reports for
+    #: that caller rather than revealing the hidden link by a flag disappearing.
+    agenda_without_document: list[UnlinkedAgendaItem]
+    #: Workspace-wide outstanding work (`open`, `in_progress`, `blocked`). Commitments
+    #: carry no sensitivity, so nothing is withheld from this list.
+    open_commitments: list[OpenCommitment]
+
+
+def pack_review(
+    meeting_id: uuid.UUID | str,
+    *,
+    clearance: int,
+    workspace_id: str = DEFAULT_WORKSPACE_ID,
+) -> PackReview:
+    """What stands between this meeting's latest pack and a complete pre-read."""
+    m_uuid = uuid.UUID(str(meeting_id))
+    meetings.get_meeting(str(m_uuid), workspace_id=workspace_id)  # 404 if not here
+
+    stale: list[StaleItem] = []
+    stale_withheld = 0
+    missing: list[MissingDocument] = []
+    missing_withheld = 0
+    unlinked: list[UnlinkedAgendaItem] = []
+    open_work = commitments.list_commitments(workspace_id=workspace_id, open_only=True)
+
+    with store.pg(workspace_id) as conn:
+        pack = conn.execute(
+            """
+            SELECT id, version_no, status
+              FROM board_pack
+             WHERE meeting_id = %s
+             ORDER BY version_no DESC, created_at DESC
+             LIMIT 1
+            """,
+            (m_uuid,),
+        ).fetchone()
+
+        if pack is not None:
+            # Successor columns are nulled in SQL when the successor is above clearance,
+            # so a hidden revision's id and title never reach this process.
+            for r in conn.execute(
+                """
+                SELECT bpi.id AS item_id, d.id AS document_id, d.title, d.revision,
+                       CASE WHEN s.sensitivity <= %(c)s THEN s.id END AS successor_id,
+                       CASE WHEN s.sensitivity <= %(c)s THEN s.title END AS successor_title,
+                       CASE WHEN s.sensitivity <= %(c)s THEN s.revision END AS successor_revision
+                  FROM board_pack_item bpi
+                  JOIN document d ON d.id = bpi.document_id AND d.workspace_id = bpi.workspace_id
+                  JOIN document s ON s.id = d.superseded_by_id AND s.workspace_id = d.workspace_id
+                 WHERE bpi.board_pack_id = %(pack)s AND d.sensitivity <= %(c)s
+                 ORDER BY bpi.position
+                """,
+                {"c": clearance, "pack": pack["id"]},
+            ).fetchall():
+                if r["successor_id"] is None:
+                    stale_withheld += 1
+                    continue
+                stale.append(
+                    StaleItem(
+                        item_id=str(r["item_id"]),
+                        document_id=str(r["document_id"]),
+                        title=r["title"],
+                        revision=r["revision"],
+                        successor_id=str(r["successor_id"]),
+                        successor_title=r["successor_title"],
+                        successor_revision=r["successor_revision"],
+                    )
+                )
+
+            for r in conn.execute(
+                """
+                SELECT CASE WHEN d.sensitivity <= %(c)s THEN d.id END AS document_id,
+                       CASE WHEN d.sensitivity <= %(c)s THEN d.title END AS title
+                  FROM meeting_document md
+                  JOIN document d ON d.id = md.document_id AND d.workspace_id = md.workspace_id
+                 WHERE md.meeting_id = %(m)s
+                   AND NOT EXISTS (
+                       SELECT 1 FROM board_pack_item bpi
+                        WHERE bpi.board_pack_id = %(pack)s AND bpi.document_id = d.id)
+                 ORDER BY md.assigned_at, d.id
+                """,
+                {"c": clearance, "m": m_uuid, "pack": pack["id"]},
+            ).fetchall():
+                if r["document_id"] is None:
+                    missing_withheld += 1
+                else:
+                    missing.append(MissingDocument(document_id=str(r["document_id"]), title=r["title"]))
+
+            unlinked = [
+                UnlinkedAgendaItem(agenda_item_id=str(r["id"]), title=r["title"], position=r["position"])
+                for r in conn.execute(
+                    """
+                    SELECT a.id, a.title, a.position
+                      FROM agenda_item a
+                     WHERE a.meeting_id = %(m)s
+                       AND NOT EXISTS (
+                           SELECT 1 FROM board_pack_item bpi
+                             JOIN document d ON d.id = bpi.document_id
+                            WHERE bpi.board_pack_id = %(pack)s
+                              AND bpi.agenda_item_id = a.id
+                              AND d.sensitivity <= %(c)s)
+                     ORDER BY a.position
+                    """,
+                    {"c": clearance, "m": m_uuid, "pack": pack["id"]},
+                ).fetchall()
+            ]
+
+        owner_names = {
+            str(r["id"]): r["full_name"]
+            for r in conn.execute(
+                "SELECT id, full_name FROM board_member WHERE id = ANY(%s)",
+                ([uuid.UUID(c.owner_board_member_id) for c in open_work],),
+            ).fetchall()
+        }
+
+    today = datetime.now(timezone.utc).date()
+    return PackReview(
+        meeting_id=str(m_uuid),
+        pack_id=str(pack["id"]) if pack else None,
+        pack_version_no=pack["version_no"] if pack else None,
+        pack_status=pack["status"] if pack else None,
+        stale=stale,
+        stale_withheld=stale_withheld,
+        assigned_not_in_pack=missing,
+        assigned_not_in_pack_withheld=missing_withheld,
+        agenda_without_document=unlinked,
+        open_commitments=[
+            OpenCommitment(
+                id=c.id,
+                title=c.title,
+                status=c.status,
+                owner_name=owner_names.get(c.owner_board_member_id),
+                due_date=c.due_date,
+                overdue=c.is_overdue(today=today),
+            )
+            for c in open_work
+        ],
+    )
