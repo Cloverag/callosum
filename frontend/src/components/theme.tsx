@@ -58,6 +58,7 @@ export function ThemeToggle({ className }: { className?: string }) {
   React.useEffect(() => {
     try {
       const stored = window.localStorage.getItem(THEME_KEY);
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- pre-existing, left as-is: reads localStorage after hydration; the server render has none.
       if (stored === "dark" || stored === "light") setTheme(stored);
     } catch {
       /* nothing stored is a valid state — "system" is already the default */
