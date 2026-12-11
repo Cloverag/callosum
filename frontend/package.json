@@ -41,6 +41,7 @@
     "jest": "^30.4.2",
     "jest-environment-jsdom": "^30.5.2",
     "tailwindcss": "^4",
-    "typescript": "^7"
+    "typescript": "^7",
+    "typescript6": "npm:typescript@^6.0.3"
   }
 }

@@ -44,6 +44,7 @@ export function MaterialList({ meetingId, className }: { meetingId: string; clas
 
   useEffect(() => {
     let live = true;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- pre-existing, left as-is: clears the previous material before refetching for a new id.
     setMaterial(null);
     setError(null);
     meetingsApi
