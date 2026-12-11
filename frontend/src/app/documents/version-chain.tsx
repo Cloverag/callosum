@@ -41,6 +41,7 @@ export function VersionChain({ document, className }: { document: Document; clas
 
   useEffect(() => {
     let live = true;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- pre-existing, left as-is: clears the previous chain before refetching for a new id.
     setChain(null);
     setError(null);
     documentsApi

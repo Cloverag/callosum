@@ -133,6 +133,7 @@ export function SessionGate({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- pre-existing, left as-is: initial session check; check() sets state from its fetch.
     void check();
   }, [check]);
 
@@ -152,6 +153,7 @@ export function SessionGate({ children }: { children: ReactNode }) {
    * change, and so the "Checking your session…" state never flashes mid-navigation.
    */
   const phase = useRef(state.phase);
+  // eslint-disable-next-line react-hooks/refs -- pre-existing, left as-is: latest-phase ref read by the pathname effect.
   phase.current = state.phase;
   useEffect(() => {
     if (phase.current !== "ready") void check();
@@ -370,6 +372,7 @@ function ChooseWorkspace({ onSelected, stale }: { onSelected: () => void; stale?
 
   useEffect(() => {
     const remembered = window.localStorage.getItem(WORKSPACE_STORAGE_KEY);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- pre-existing, left as-is: reads localStorage after hydration; the server render has none.
     if (remembered) setValue(remembered);
   }, []);
 
