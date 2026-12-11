@@ -162,6 +162,11 @@ Status: `CLAIMED` → `IN PROGRESS` → `PR #n OPEN` → `MERGED` / `DROPPED`.
 | 2026-10-09 | Devguru | #216 / #201 | `docs/compliance-governance` | main checkout | PR #217 OPEN (stacked on #215) |
 | 2026-10-09 | Devguru | #159 #182 #183 #184 #195 #211 | `fix/hygiene-open-issues` | main checkout | PR #218 OPEN |
 | 2026-10-09 | Devguru | #220 | `fix/ai-prompt-boundary` | main checkout | PR #219 OPEN |
+| 2026-12-11 | Claude | docs reconcile + nav/dashboard simplification | `claude/docs-frontend-simplify-90cf90` | `.claude/worktrees/docs-frontend-simplify-90cf90` | **MERGED** (#288, on Devguru's instruction) |
+| 2026-12-11 | Claude | P5-C (#226) | `feat/p5c-pack-review` | same worktree | PR #289 OPEN — waits on the maintainer's approval of the definitions |
+| 2026-12-11 | Claude | frontend lint under TS 7 | `claude/silly-cartwright-60c5af` | its own worktree | **MERGED** (#290, on Devguru's instruction) |
+| 2026-12-11 | Claude | React Flow 13 adaptation | `dependabot/npm_and_yarn/frontend/xyflow/react-13.0.3` | same worktree | **MERGED** (#286, on Devguru's instruction) |
+| 2026-12-11 | Claude | decision brief, pilot kit, status re-pin | `docs/p5-decisions-pilot-kit` | same worktree | PR #291 |
 
 ## Known dirty state
 

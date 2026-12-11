@@ -32,8 +32,10 @@ this on 2026-08-15.
 CI is `.github/workflows/ci.yml`: a backend job running pytest with
 `CALLOSUM_RUN_INTEGRATION=1` against Postgres and Neo4j service containers (DSN vars are
 `POSTGRES_DSN` / `NEO4J_*`, no `CALLOSUM_` prefix), `pip-audit` on the installed graph,
-and a frontend job on **Node 22** running Jest, `npm audit --omit=dev --audit-level=critical`,
-and a Next build. CodeQL is `.github/workflows/codeql.yml`. The `llm`-marked tests stay
+a migration-chain job (every migration up, down to base, and up again), and a frontend job
+on **Node 22** running ESLint (since #290; ESLint resolves `typescript` to a TypeScript 6
+alias because typescript-eslint does not support TS 7), Jest,
+`npm audit --omit=dev --audit-level=critical`, and a Next build. CodeQL is `.github/workflows/codeql.yml`. The `llm`-marked tests stay
 excluded through `addopts` in `pyproject.toml`, so their exclusion is not visible in the
 workflow file. The mechanism gate is not in CI and remains a local run.
 
@@ -143,7 +145,7 @@ readable chunk; a vector result can follow `Chunk -[:MENTIONS]-> Entity` into th
 | `.env.example` | Copy to `.env` for provider and database settings. Contains no secrets; `.env` is ignored. |
 | `.gitignore` | Excludes local environment/build artifacts, `reference/`, generated graph outputs, and generated `eval/results.md`. |
 | `docker-compose.yml` | Local Postgres 16 + pgvector on host `5433`, Neo4j 5 on `7474`/`7687`, and Keycloak 26 on `8080` for the P3 OIDC path; mounts the schema only on fresh Postgres volume initialization. All three bind to `127.0.0.1` only. Keycloak runs `start-dev` — in-memory H2, no TLS, nothing survives a restart. |
-| `.github/workflows/ci.yml` | Backend job (pytest, gated suite, Postgres + Neo4j services) and frontend job (Jest + Next build). |
+| `.github/workflows/ci.yml` | Backend job (pytest, gated suite, Postgres + Neo4j services), migration-chain job, and frontend job (ESLint + Jest + audit + Next build). |
 
 ### Application package: `src/callosum/`
 

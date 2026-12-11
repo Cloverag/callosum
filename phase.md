@@ -4,22 +4,23 @@ Where the project is, at a glance. Detail lives in [ROADMAP.md](./ROADMAP.md), t
 
 Legend: ✅ done/frozen · 🟩 in progress · ⬜ not started
 
-## Current snapshot — 2026-11-16
+## Current snapshot — 2026-12-11
 
 The dated tables later in this file are **records of the date they name**. They are not
-live counts. Measured on `master` at `ea47cbc`, after the #249 queue landed (#215, #217,
-#241, #234–#236, #242, #243, #218); CI run 43833927533.
+live counts. Measured on `master` at `7306cd5`, after #231, #288, #290, #286 and the
+Dependabot queue landed; CI run 48755432386. The previous snapshot was `ea47cbc`
+(2026-11-16): 1088 backend tests, 79 operations, 30 migrations, 18 ADRs.
 
 | | |
 |---|---|
 | Product track | **4 / 13** accepted (P0, P1, P2, P4). **P4 accepted 2026-10-08** (#224); P3 frozen, exit unclaimed; P5 in flight. |
 | Public demo | [callosum-demo.vercel.app/demo](https://callosum-demo.vercel.app/demo) |
-| Backend | gated **1088 passed** / 5 llm-deselected / 0 failed (CI run 43833927533); ungated **452** collected (not run separately) |
-| Frontend | **357** tests, 29 suites, Next **16.4.6** |
-| API | **79 operations** / 61 paths / 14 tags (`POST /api/ask` in; `/auth/demo/*` out of schema) |
-| Migrations | 30, head `0030_document_principal_role` |
-| ADRs | 18 numbered, 001–018, no gaps |
-| Commits on `ea47cbc` | **659** (`git rev-list --count ea47cbc`) |
+| Backend | gated **1145 passed** / 5 llm-deselected / 0 failed (CI run 48755432386); ungated collection not re-measured at this pin |
+| Frontend | **357** tests, 29 suites, Next **16.4.6**; ESLint runs in CI since #290 |
+| API | **82 operations** / 64 paths / 14 tags (`POST /api/ask` in; `/auth/demo/*` out of schema) |
+| Migrations | 31, head `0031_membership_request` |
+| ADRs | 19 numbered, 001–019, no gaps |
+| Commits on `7306cd5` | **755** (`git rev-list --count 7306cd5`) |
 | Gold set | `eval/gold.jsonl` is **52** items; README ablation table is still the **29-item** 2026-07-20 run (#203) |
 
 `/entity-conflicts` is no longer mock-backed. `graph` and `assistant` remain local
@@ -76,11 +77,12 @@ Measure-first, one aggregate root per checkpoint (own migration → domain modul
 **The whole frontend line is on `master`** (merged 2026-07-26, PRs #25 + #27 + #24). The long-lived
 `feat/frontend-*` branches are history, not work in progress.
 
-- **Design system (v2 "Calm Desk"):** light-mode only; blue `#2563EB` = action; violet `#6D28D9` reserved for Institutional Memory. Token layer, primitives, white sidebar, persistent collapsible AI rail, elevation + typography ramp, brand mark / icons / favicon. See [frontend/DESIGN.md](./frontend/DESIGN.md).
+- **Design system (v2 "Calm Desk"):** light-first, with a generated dark theme driven by tokens (added 2026-08-09); blue `#2563EB` = action; violet `#6D28D9` reserved for Institutional Memory. Token layer, primitives, white sidebar, persistent collapsible AI rail, elevation + typography ramp, brand mark / icons / favicon. See [frontend/DESIGN.md](./frontend/DESIGN.md).
 - **Routes shipped:** dashboard, calendar, meetings, documents, settings, entity-conflicts, `/memory` (knowledge graph + provenance timeline + ontology bars, closes #13), `/decisions` (#37), `/packs` (#46), `/minutes` (#48), `/resolutions` (#60), `/commitments` (CP7 contract).
 - **Data honesty is the standing constraint.** Two rounds of fabricated figures were found and removed — repository metadata shown as memory coverage, an invented health %, a contradictory growth series, invented assistant citations, and unwired review-queue counts. Numbers on screen trace to a source or are labelled "not measured". Chart rules live in `frontend/DESIGN.md`.
 - **Settled 2026-07-28 — the product frontend is Next.js `frontend/`.** The Vite glassmorphism prototype at `frontendglass/meridian-glass/` is a visual reference only: it does not get wired to the P3 API and no further work goes into it. It stays in the tree for now; removing it is a separate deliberate commit. See [memory.md](./memory.md).
 - **Both open items from this list are closed:** `/commitments` shipped against CP7, and `decision_stance` now resolves to the board directory (the stale `board_member_id` "coming in CP5" note is gone). The responsive/mobile AI rail is **not** done — it is deferred with the rest of P3, not pending.
+- **2026-12-11 (merged on Devguru's instruction, without the maintainer's frontend OK; each PR carries a note):** the sidebar's 13 flat links are grouped into Dashboard / Prepare / Record / Memory with Settings at the bottom, and the dashboard's memory analytics sit behind one disclosure (#288). Lint restored under TypeScript 7 and added to CI (#290). React Flow 13 (#286: `fitView` padding `"16%"`, `forceColorMode="light"`; `/memory` not checked in a browser) and framer-motion 15 (#271).
 - **Still a local snapshot, not a mock in the usual sense:** `/memory` and the assistant
   rail read `lib/graph.ts` / `lib/assistant.ts` generated from `GOLD_GROUPS` (#100). #213
   (uncommitted) defaults the filter fail-closed and drops restricted evidence quotes from
@@ -258,12 +260,16 @@ exceptions: [ROADMAP.md § P5 checkpoints](./ROADMAP.md#p5-checkpoints). Ids are
 |---|---|
 | P5-A — audit every `packs` / `agenda` mutation | ✅ merged (#227) |
 | P5-B — pack builder UI | ✅ merged (#229) |
-| P5-C — review: stale / missing / unresolved | ⬜ definitions awaiting the maintainer (#226) |
+| P5-C — review: stale / missing / unresolved | 🟩 built in #289 (endpoint + pack-builder section, CI green); merge waits on the maintainer approving the #226 definitions |
 | P5-D — agenda editing | ✅ merged (#228) |
-| P5-E — attendance / objectives | 🟩 measured: not modelled; proposal pending |
+| P5-E — attendance / objectives | 🟩 measured: not modelled; options A / B await the maintainer (#226) |
 | Gate | ⬜ not attempted |
 
 Sends (email/calendar) are a recorded exception for the P5 gate; P5 covers publishing.
+
+Open decisions for the maintainer, with recommendations:
+[`docs/reviews/2026-12-11-maintainer-decisions.md`](./docs/reviews/2026-12-11-maintainer-decisions.md)
+(posted on #226, 2026-12-11).
 
 ## Measured on `feat/p4-document-versions` (2026-08-23)
 
