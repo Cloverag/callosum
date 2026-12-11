@@ -111,6 +111,9 @@
    of the token flip. Passing `colorMode="dark"` would put that exact class on a
    wrapper and silently switch `dark:` on for the entire subtree inside the
    graph. Driving the variables instead keeps one source of truth.
+   React Flow 13 applies that class from the OS colour scheme by default, so
+   `knowledge-graph.tsx` pins it with `forceColorMode="light"`. These variables
+   are unlayered and now always beat React Flow's `@layer xyflow` defaults.
 
    WHAT THIS FIXES. Without it the controls kept their light defaults in dark
    mode — `#fefefe` buttons with `currentColor` icons inheriting `--foreground`
