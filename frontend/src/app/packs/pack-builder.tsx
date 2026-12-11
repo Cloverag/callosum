@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowDown, ArrowUp, FileText, Lock, Plus, Trash2 } from "lucide-react";
+import Link from "next/link";
+import { ArrowDown, ArrowUp, CircleCheck, FileText, Lock, Plus, Trash2, TriangleAlert } from "lucide-react";
 import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { FieldValue } from "@/components/ui/field-value";
@@ -9,7 +10,7 @@ import { withheld as withheldState } from "@/lib/field-state";
 import { asApiError } from "@/components/ui/load-failed";
 import type { ApiError } from "@/lib/http";
 import { serverMessage } from "@/lib/error-text";
-import { isEditable, packsApi, resolveItems, type BoardPack } from "@/lib/packs";
+import { isEditable, packsApi, resolveItems, type BoardPack, type PackReview } from "@/lib/packs";
 import type { Document } from "@/lib/documents";
 import { meetingsApi, type Meeting } from "@/lib/meetings";
 
@@ -20,8 +21,8 @@ import { meetingsApi, type Meeting } from "@/lib/meetings";
  * ---------------------------------------------------------------------------
  * WHAT THIS DOES NOT DO
  * ---------------------------------------------------------------------------
- * It does not generate sections, summaries or titles, and it adds no endpoint: every
- * call here is a route that already exists (`meridian/api/packs.py`). Items come only
+ * It does not generate sections, summaries or titles. Every call is an existing route:
+ * `meridian/api/packs.py`, plus the read-only P5-C review (`/pack-review`). Items come only
  * from the meeting's assigned material, so a pack cannot be filled with a document the
  * meeting was never given.
  *
@@ -82,6 +83,8 @@ export function PackBuilder({
   const [confirming, setConfirming] = useState(false);
   const [announcement, setAnnouncement] = useState("");
   const [focus, setFocus] = useState<FocusRequest | null>(null);
+  // `"failed"` is kept apart from `null` (loading) so a failed review is said, not hidden.
+  const [review, setReview] = useState<PackReview | null | "failed">(null);
 
   const listRef = useRef<HTMLOListElement>(null);
   // Where focus goes when the list has emptied: removing the last item unmounts the <ol>.
@@ -106,6 +109,12 @@ export function PackBuilder({
       stale = true;
     };
   }, [initial.meeting_id]);
+
+  const loadReview = useCallback(() => {
+    packsApi.review(initial.meeting_id).then(setReview, () => setReview("failed"));
+  }, [initial.meeting_id]);
+
+  useEffect(loadReview, [loadReview]);
 
   useEffect(() => {
     if (!focus) return;
@@ -145,6 +154,7 @@ export function PackBuilder({
         if (fresh) {
           setPack(fresh);
           onChanged(fresh);
+          loadReview();
         }
       } catch {
         // The write may have landed (or not); either way this copy can no longer be
@@ -162,7 +172,7 @@ export function PackBuilder({
       }
       return { ok, fresh };
     },
-    [pack.id, onChanged],
+    [pack.id, onChanged, loadReview],
   );
 
   const knownDocs = useMemo(() => [...documents, ...(material ?? [])], [documents, material]);
@@ -296,6 +306,8 @@ export function PackBuilder({
             </p>
           )}
 
+          <ReviewSection review={review} editable={editable} />
+
           <section aria-labelledby="pack-items-heading">
             <h3 id="pack-items-heading" className="text-xs font-medium text-muted-foreground">
               In this pack
@@ -414,6 +426,81 @@ export function PackBuilder({
         </div>
       )}
     </Dialog>
+  );
+}
+
+/**
+ * The P5-C review, as plain statements a founder can act on before publishing.
+ *
+ * Missing material is stated as a count, not re-listed: the titles are already the
+ * "Add from this meeting's material" list below, and two lists of the same documents
+ * would disagree the moment one re-rendered. Agenda items without a document are not
+ * shown: this builder has no control to link an item to an agenda item yet, so every
+ * agenda item would be flagged and none could be fixed from here.
+ */
+function ReviewSection({ review, editable }: { review: PackReview | null | "failed"; editable: boolean }) {
+  if (review === null) return null;
+  if (review === "failed") {
+    return <p className="text-sm text-muted-foreground">The pre-publish review could not be loaded.</p>;
+  }
+  const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+  const lines: string[] = [
+    ...review.stale.map(
+      (s) => `“${s.title}” has a newer version: “${s.successor_title}” (revision ${s.successor_revision}).`,
+    ),
+  ];
+  if (review.stale_withheld > 0) {
+    lines.push(
+      `${plural(review.stale_withheld, "document here has", "documents here have")} a newer version above your clearance.`,
+    );
+  }
+  const missing = review.assigned_not_in_pack.length;
+  if (missing > 0) {
+    lines.push(
+      `${plural(missing, "assigned document is", "assigned documents are")} not in this pack${editable ? " yet. Add from the list below." : "."}`,
+    );
+  }
+  if (review.assigned_withheld > 0) {
+    lines.push(
+      `${plural(review.assigned_withheld, "assigned document is", "assigned documents are")} above your clearance, so this review cannot say whether ${review.assigned_withheld === 1 ? "it is" : "they are"} in the pack.`,
+    );
+  }
+  const open = review.open_commitments.length;
+  const overdue = review.open_commitments.filter((c) => c.overdue).length;
+
+  return (
+    <section aria-labelledby="pack-review-heading">
+      <h3 id="pack-review-heading" className="text-xs font-medium text-muted-foreground">
+        Before you publish
+      </h3>
+      {lines.length === 0 ? (
+        <p className="mt-2 flex items-center gap-2 text-sm text-foreground">
+          <CircleCheck className="size-4 shrink-0 text-success-emphasis" aria-hidden />
+          Nothing in this pack is out of date, and all assigned material is in it.
+        </p>
+      ) : (
+        <div className="mt-2 space-y-1.5">
+          {lines.map((line, i) => (
+            <p key={i} className="flex items-start gap-2 text-sm text-foreground">
+              <TriangleAlert className="mt-0.5 size-4 shrink-0 text-warning-emphasis" aria-hidden />
+              {line}
+            </p>
+          ))}
+        </div>
+      )}
+      {open > 0 && (
+        <p className="mt-2 text-sm text-muted-foreground">
+          {plural(open, "commitment is", "commitments are")} still open
+          {overdue > 0 ? `, ${overdue} overdue` : ""}.{" "}
+          <Link
+            href="/commitments"
+            className="rounded text-accent-emphasis underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+          >
+            Review commitments
+          </Link>
+        </p>
+      )}
+    </section>
   );
 }
 

@@ -1,6 +1,7 @@
 """Meeting Preparation API endpoints (Meridian P3, CP-B/E).
 
-Exposes readiness evaluation, derived agenda suggestions, and pre-read publication.
+Exposes readiness evaluation, derived agenda suggestions, the pack review (P5-C), and
+pre-read publication.
 
 ---------------------------------------------------------------------------
 EVERY HANDLER HERE DEPENDS ON `CurrentPrincipal`, AND THAT IS THE POINT
@@ -18,12 +19,11 @@ which publishes a board pack. `deps.py` states the rule this file was not follow
     Rebuilds a `Principal` — including clearance — from the database on every
     request... a revoked or deactivated membership stops resolving immediately.
 
-There is no clearance filter in this module and that is not an omission: `prep` reads
-`decision`, `commitment` and `board_member`, none of which carry a `sensitivity`
-column, and the `board_pack` header rather than its items — pack *items* take
-clearance from a JOIN to `document.sensitivity` (see `packs.py`) and are never read
-here. If this module ever grows a query over `board_pack_item`, it needs
-`principal.clearance` alongside the membership check, not instead of it.
+Readiness, suggestions and publish read `decision`, `commitment`, `board_member` and the
+`board_pack` header, none of which carry a `sensitivity` column, so they take no
+clearance. `pack-review` (P5-C) is the exception: it reads pack items and meeting
+material, so it passes `principal.clearance` alongside the membership check, not
+instead of it.
 """
 
 import uuid
@@ -87,6 +87,20 @@ def get_agenda_suggestions(
 ) -> list[dict[str, Any]]:
     """Get derived agenda item suggestions for the meeting."""
     return prep.get_agenda_suggestions(meeting_id, workspace_id=principal.workspace_id)
+
+
+@router.get("/pack-review")
+def get_pack_review(
+    meeting_id: uuid.UUID,
+    principal: deps.CurrentPrincipal,
+) -> prep.PackReview:
+    """Stale material, missing material and open commitments for the latest pack (P5-C).
+
+    Clearance-filtered: hidden documents appear only as the `*_withheld` counts (ADR-018).
+    """
+    return prep.pack_review(
+        meeting_id, clearance=principal.clearance, workspace_id=principal.workspace_id
+    )
 
 
 @router.post("/publish-preread", response_model=PublishPrereadResponse)
