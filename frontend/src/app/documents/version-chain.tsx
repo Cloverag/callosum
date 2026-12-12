@@ -36,22 +36,29 @@ import { documentsApi, SENSITIVITY_LABEL, type Document, type DocumentChain } fr
  * "You cannot see the current revision" is worse news and a true statement.
  */
 export function VersionChain({ document, className }: { document: Document; className?: string }) {
-  const [chain, setChain] = useState<DocumentChain | null>(null);
-  const [error, setError] = useState<ApiError | null>(null);
+  // Tagged with the id it was loaded for, so a result for the previous document is never
+  // shown for the next one and nothing has to be cleared when `document.id` changes.
+  const [loaded, setLoaded] = useState<{ id: string; chain?: DocumentChain; error?: ApiError } | null>(null);
 
   useEffect(() => {
     let live = true;
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- pre-existing, left as-is: clears the previous chain before refetching for a new id.
-    setChain(null);
-    setError(null);
+    const id = document.id;
     documentsApi
-      .versions(document.id)
-      .then((c) => live && setChain(c))
-      .catch((e) => live && setError(e instanceof ApiError ? e : new ApiError(0, "network", "Could not reach the server.")));
+      .versions(id)
+      .then((chain) => live && setLoaded({ id, chain }))
+      .catch(
+        (e) =>
+          live &&
+          setLoaded({ id, error: e instanceof ApiError ? e : new ApiError(0, "network", "Could not reach the server.") }),
+      );
     return () => {
       live = false;
     };
   }, [document.id]);
+
+  const current = loaded?.id === document.id ? loaded : null;
+  const chain = current?.chain ?? null;
+  const error = current?.error ?? null;
 
   if (error) {
     return (
