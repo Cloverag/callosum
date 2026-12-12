@@ -61,7 +61,8 @@ class ReadinessResponse(BaseModel):
     pack_version: int | None = None
     open_decisions_count: int
     overdue_commitments_count: int
-    attendee_count: int
+    #: Active board members in the workspace. Not meeting attendance, which is not modelled.
+    active_board_member_count: int
 
 
 class PublishPrereadResponse(BaseModel):

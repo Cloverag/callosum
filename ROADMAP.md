@@ -488,7 +488,7 @@ mapping is kept here.
 | **P5-B** | `CP5B` | Fast | Pack builder UI on existing endpoints | ✅ merged (#229, `f5bcf24`) |
 | **P5-C** | — | Full | Review: stale material, missing material, unresolved commitments | 🟩 built in **#289** to the definitions reviewed on #226 (A = count, B = workspace-wide): `GET /api/meetings/{id}/pack-review` plus a "Before you publish" section in the pack builder; CI green. **Must not merge until the maintainer approves the definitions** |
 | **P5-D** | `CP5D` | Fast | Agenda editing: edit, delete, reorder, timebox | ✅ merged (#228, `c495690`) |
-| **P5-E** | `CP5E` | — | Attendance / objectives | 🟩 measured on #226: neither is modelled; options A (rename `attendee_count`, defer) and B (build) await the maintainer's choice |
+| **P5-E** | `CP5E` | — | Attendance / objectives | ✅ option A: readiness field `attendee_count` renamed `active_board_member_count` (it counted every active board member, not attendees); attendance and objectives are a **recorded exception outside the P5 exit criteria**, which do not mention them |
 | Gate | — | — | P5 packet per `docs/reviews/GATE_TEMPLATE.md` (#222) | ⬜ not attempted |
 
 Also in scope but not a checkpoint: #230 (`5fe90cb`), `publish_preread` records nothing
