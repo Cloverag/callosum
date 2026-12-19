@@ -38,15 +38,16 @@ Related: [PRD.md](./PRD.md) · [ROADMAP.md](./ROADMAP.md) · [AGENTS.md](./AGENT
 
   If unsure which lane, it is Full.
 - Phase order is advisory; **only a signed exit gate moves the accepted count.**
-- **Exit gate packet** = [docs/reviews/GATE_TEMPLATE.md](./docs/reviews/GATE_TEMPLATE.md): pinned SHA, criteria quoted verbatim, migration drill, and a non-empty **"Not covered"** section. The author may assemble it; only the maintainer (or someone they name) signs.
+- **Exit gate packet** = [docs/reviews/GATE_TEMPLATE.md](./docs/reviews/GATE_TEMPLATE.md): pinned SHA, criteria quoted verbatim, migration drill, and a non-empty **"Not covered"** section. The author may assemble it; either maintainer (or someone they name) signs, **never for their own work**.
 - A deferred issue is reopened only by meeting its recorded acceptance criteria — never closed by unrelated work.
 - Release: merge → freeze → tag → graphify snapshot → notes → postmortem.
 
 ## 5. Ownership
 
-- **Frontend** = maintainer. **Backend** (domain, migrations, RLS/tenancy, API contracts, tests, infra) = Devguru.
+- **Maintainers: Raghav (`Cloverag`) and Devguru (`Devguru-codes`), with equal authority** to decide, merge and sign gates. "The owner" or "the maintainer" in these docs means either of them. §4's ban on self-approval binds both.
+- **Frontend** = Raghav. **Backend** (domain, migrations, RLS/tenancy, API contracts, tests, infra) = Devguru. This says who leads the work, not who may approve it.
 - Backend publishes contracts; frontend consumes only those.
-- All sessions share one `gh` credential: a comment's author is not evidence of who decided. Only the owner's own words count as a decision.
+- Agent sessions share the `Cloverag` `gh` credential: a comment from that account is not evidence of who decided. Only a maintainer's own words count as a decision.
 
 ## 6. Frontend design rules
 
