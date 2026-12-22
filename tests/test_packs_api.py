@@ -294,7 +294,7 @@ class TestReadsAndIsolation:
         subject = f"sub-{uuid.uuid4()}"
         pid = _principal_with_identity(subject)
         ws, elsewhere = _workspace("all"), _workspace("elsewhere")
-        _member(pid, ws)
+        _member(pid, ws, role="investor")  # not cleared for "Secret"
         try:
             mine = {_seed_pack(ws, [("Open", 1), ("Secret", 4)])[1], _seed_pack(ws, [("Also open", 1)])[1]}
             _seed_pack(elsewhere, [("Not mine", 1)])
