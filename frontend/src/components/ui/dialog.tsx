@@ -47,8 +47,9 @@ export function Dialog({ open, onClose, title, description, children, footer, cl
         <DialogPrimitive.Popup
           className={cn(
             // Level 3 — floating UI. The only surfaces that leave the page
-            // plane (DESIGN.md — Elevation).
-            "surface-glass fixed top-1/2 left-1/2 z-50 w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2",
+            // plane (DESIGN.md — Elevation). Solid, because translucent white over the
+            // dimmed backdrop turned grey.
+            "border border-border bg-surface-raised shadow-overlay fixed top-1/2 left-1/2 z-50 w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2",
             "rounded-[20px] p-0 text-foreground outline-none",
             "transition-[opacity,transform] duration-(--duration-state) ease-(--ease-out-quart)",
             "data-starting-style:scale-95 data-starting-style:opacity-0",

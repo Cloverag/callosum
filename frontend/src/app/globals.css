@@ -99,7 +99,7 @@
   --color-surface-raised: var(--surface-raised);      /* cards, dialogs, popovers */
   --color-surface-alt: var(--surface-alt);            /* secondary / nested panel */
   --color-surface-sunken: var(--surface-sunken);      /* inset wells, quote blocks */
-  --color-surface-glass: var(--surface-glass);        /* blurred overlay only */
+  --color-surface-glass: var(--surface-glass);        /* header and AI rail only */
 
   /* Focal surface (elevation L4) — always ink-based in BOTH themes, so its
      foreground does not flip with the theme the way the page's does. */
@@ -234,7 +234,6 @@
     /* Loosened 0.80 -> 0.72 (2026-07-26) so chrome reads as glass against the
        ambient ground wash rather than as flat white. */
     --surface-glass: rgba(255, 255, 255, 0.72);
-    --surface-glass-border: rgba(15, 25, 38, 0.08);
 
     --sh-card: 0 1px 2px 0 rgba(15, 25, 38, 0.05);
     --sh-raised: 0 1px 2px 0 rgba(15, 25, 38, 0.05), 0 6px 16px -6px rgba(15, 25, 38, 0.12), 0 12px 32px -12px rgba(15, 25, 38, 0.10);
@@ -322,7 +321,6 @@
       --surface-alt: #252b32;
       --surface-sunken: #0c1015;
       --surface-glass: rgba(28, 33, 39, 0.72);
-      --surface-glass-border: rgba(255, 255, 255, 0.08);
 
       /* Deeper and wider than the light theme's: a shadow tuned for white
          surfaces disappears entirely against a dark ground. */
@@ -382,7 +380,6 @@
     --surface-alt: #252b32;
     --surface-sunken: #0c1015;
     --surface-glass: rgba(28, 33, 39, 0.72);
-    --surface-glass-border: rgba(255, 255, 255, 0.08);
 
     --sh-card: 0 1px 2px 0 rgba(0, 0, 0, 0.5);
     --sh-raised: 0 1px 2px 0 rgba(0, 0, 0, 0.5), 0 6px 16px -6px rgba(0, 0, 0, 0.6), 0 12px 32px -12px rgba(0, 0, 0, 0.5);
@@ -473,18 +470,7 @@
 }
 
 @layer utilities {
-  /* Level 3 — floating UI only (dialogs, popovers, command palette): a blurred
-     translucent panel that lifts clearly off the page. Never a dashboard card
-     (those stay solid white for readability). See DESIGN.md — Elevation. */
-  .surface-glass {
-    background: var(--surface-glass);
-    backdrop-filter: blur(20px) saturate(1.4);
-    -webkit-backdrop-filter: blur(20px) saturate(1.4);
-    border: 1px solid var(--surface-glass-border);
-    box-shadow: var(--shadow-overlay);
-  }
-
-  /* Chrome translucency — header and the AI rail: same glass tint, gentler blur,
+  /* Chrome translucency — header and the AI rail: a glass tint with a blur and
      no floating shadow (they are anchored chrome, not floating overlays). */
   .surface-glass-chrome {
     background: var(--surface-glass);

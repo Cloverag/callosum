@@ -139,7 +139,7 @@
       { "name": "The Memory-Only Violet Rule", "body": "Violet appears only on institutional-memory surfaces (graph health, provenance, memory metrics/trend charts). Violet on a button, nav, or generic accent is a bug.", "section": "colors" },
       { "name": "The Neutral-Page Rule", "body": "Page base is neutral #F7F8FA and cards are white; separation comes from hairlines and a subtle shadow, never a tint.", "section": "colors" },
       { "name": "The Fixed-Scale Rule", "body": "Type is a fixed rem scale, never fluid clamp(). A heading that shrinks in a sidebar is a regression.", "section": "typography" },
-      { "name": "The Blur-Is-Chrome-or-Floating Rule", "body": "Backdrop-blur / translucency appears only on the header, the AI rail (anchored chrome), and Level-3 floating UI. Dashboard content cards stay solid white; the left nav is solid.", "section": "elevation" }
+      { "name": "The Blur-Is-Chrome Rule", "body": "Backdrop-blur / translucency appears only on the header and the AI rail (anchored chrome). Dialog panels are solid. Dashboard content cards stay solid white; the left nav is solid.", "section": "elevation" }
     ],
     "dos": [
       "Do keep blue to action only (<=5-10% of any screen) and violet to memory only.",
