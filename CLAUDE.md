@@ -7,21 +7,18 @@ a Claude session needs on top of it. Read in this order: `COORDINATION.md` (lane
 (the short enforceable rules), `ROADMAP.md` / `phase.md` (status). When this file disagrees with
 one of them, they win. Fix this file.
 
-## Where the project is (2026-12-11, master `7306cd5`)
+## Where the project is (2026-12-22, master `30d583f`)
 
 - Research track: closed, frozen at `eval-baseline-v3`. `src/callosum/` is frozen (`rules.md` §1).
 - Product track: **4 / 13** phases accepted (P0, P1, P2, P4). P3 frozen, exit not claimed.
-  **P5 in flight:** P5-A, P5-B and P5-D merged. **P5-C** (stale/missing material, unresolved
-  commitments) is built in PR #289 (endpoint + "Before you publish" in the pack builder) but
-  must not merge until the maintainer approves its definitions on #226. **P5-E** (attendance and objectives): options A and B are posted on #226,
-  awaiting the maintainer's choice. Gate not attempted.
-- After 2026-11-16 every non-merge commit on master has been a dependency bump. The critical
-  path is P5-C → P5-E → P5 gate packet, and both steps now wait on maintainer decisions.
+  **P5:** all checkpoints merged. The exit gate packet
+  (`docs/reviews/2026-12-22-p5-gate-packet.md`) is assembled but **not signed**, and who may sign
+  is open because the phase contains both maintainers' work. P6 comes next.
 - A public demo exists: `callosum-demo.vercel.app/demo`. There is no pilot yet; the pilot is P12.
   A concierge pilot on the P5 flow is proposed (`docs/reviews/2026-12-11-founder-review.md`,
   kit in `docs/pilot/interview-kit.md`). The product records publishes but not reads.
-- Every open maintainer decision is in `docs/reviews/2026-12-11-maintainer-decisions.md`,
-  posted on #226. Check there before asking the maintainer again.
+- Raghav and Devguru are equal co-maintainers (`rules.md` §5, #305). Decisions 1 and 2 in
+  `docs/reviews/2026-12-11-maintainer-decisions.md` were made by Devguru on 2026-12-22 (#226).
 
 ## Known drift (do not "fix" without the measurement)
 

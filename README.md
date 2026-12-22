@@ -176,8 +176,8 @@ implementation detail. Documentation that still names Claude or Kimi as the defa
 
 Two tracks. The research engine is closed and frozen. The product has four phases
 accepted: P4 passed its exit gate on 2026-10-08, at the second attempt. P3 is frozen
-feature-complete with its exit gate unclaimed, and P5 is in flight: P5-A, P5-B and P5-D are
-merged, and P5-C is built in #289, waiting on the maintainer's approval of its definitions.
+feature-complete with its exit gate unclaimed, and P5 is in flight: all of its
+checkpoints are merged and its exit gate is waiting to be signed.
 
 | Track | State |
 |---|---|
