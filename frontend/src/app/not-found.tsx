@@ -12,7 +12,7 @@ export default function NotFound() {
   return (
     <div className="p-8">
       <Card className="mx-auto max-w-lg p-10 text-center">
-        <p className="text-sm text-foreground">That page does not exist.</p>
+        <h1 className="text-sm text-foreground">That page does not exist.</h1>
         <p className="mt-1 text-sm text-muted-foreground">
           The link may be out of date, or the record may have been superseded.
         </p>

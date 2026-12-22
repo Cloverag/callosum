@@ -378,7 +378,7 @@ describe("the version trail", () => {
     const v2 = pack({ id: "p-2", version_no: 2 });
     render(<PackCard pack={v2} all={[v2, v1]} documents={[]} meetingTitle="Q3 Board" />);
 
-    const nav = screen.getByRole("navigation", { name: "Versions of this pack" });
+    const nav = screen.getByRole("navigation", { name: "Versions of Q3 pre-read, from version 2" });
     expect(within(nav).getByText(/2 · Draft/)).toHaveAttribute("aria-current", "true");
     expect(within(nav).getByRole("link", { name: /1 · Published/ })).toHaveAttribute("href", "#p-1");
   });

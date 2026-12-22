@@ -41,7 +41,7 @@ export default function RouteError({
   return (
     <div className="p-8">
       <Card className="p-10 text-center">
-        <p className="text-sm text-foreground">This page could not be displayed.</p>
+        <h1 className="text-sm text-foreground">This page could not be displayed.</h1>
         <p className="mt-1 text-sm text-muted-foreground">
           Something in it failed while rendering. The rest of the application is unaffected —
           you can retry, or use the navigation to go elsewhere.

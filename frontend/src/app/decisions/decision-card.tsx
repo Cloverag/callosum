@@ -40,7 +40,7 @@ export function DecisionCard({
     <Card className="p-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <h3
+          <h2
             className={cn(
               "text-base font-semibold text-foreground",
               // A superseded decision is history, not current policy. Muting it is
@@ -50,7 +50,7 @@ export function DecisionCard({
             )}
           >
             {decision.title}
-          </h3>
+          </h2>
           <p className="mt-1 text-xs text-subtle-foreground">
             {meetingTitle ?? decision.meeting_id} · {formatDate(decision.created_at)}
           </p>

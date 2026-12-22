@@ -72,7 +72,7 @@ export function ThemeToggle({ className }: { className?: string }) {
 
   return (
     <div
-      role="radiogroup"
+      role="group"
       aria-label="Colour theme"
       className={cn(
         "inline-flex items-center gap-0.5 rounded-full border border-border bg-surface-sunken p-0.5",
@@ -85,8 +85,7 @@ export function ThemeToggle({ className }: { className?: string }) {
           <button
             key={value}
             type="button"
-            role="radio"
-            aria-checked={active}
+            aria-pressed={active}
             aria-label={label}
             title={label}
             onClick={() => choose(value)}
