@@ -291,6 +291,34 @@ def test_assigned_material_missing_from_the_pack_is_listed_and_all_hidden_is_cou
         assert hidden["id"] not in res.text
 
 
+def test_a_replaced_document_is_not_reported_missing(board):
+    """Swapping v1 for its latest revision must not make the review ask for v1 back."""
+    director, _, _, meeting_id, pack_id = board
+    v1 = _intake(director, "Forecast v1", INVESTOR)
+    _assign(director, meeting_id, v1["id"])
+    v2 = _supersede(director, v1["id"], "Forecast v2", INVESTOR)
+    assert [m["document_id"] for m in _ok(_review(director, meeting_id), 200)["assigned_not_in_pack"]] == [v1["id"]]
+
+    v3 = _supersede(director, v2["id"], "Forecast v3", INVESTOR)
+    _add(director, pack_id, v3["id"])
+    body = _ok(_review(director, meeting_id), 200)
+    assert body["assigned_not_in_pack"] == [] and body["stale"] == []
+
+
+def test_a_hidden_replacement_in_the_pack_is_not_revealed(board):
+    """The investor still sees v1 as missing: its absence would say the hidden v2 is packed."""
+    director, investor, _, meeting_id, pack_id = board
+    v1 = _intake(director, "Pay memo v1", INVESTOR)
+    _assign(director, meeting_id, v1["id"])
+    hidden = _supersede(director, v1["id"], "HIDDEN_REPLACEMENT_TITLE", CONFIDENTIAL)
+    _add(director, pack_id, hidden["id"])
+
+    assert _ok(_review(director, meeting_id), 200)["assigned_not_in_pack"] == []
+    res = _review(investor, meeting_id)
+    assert [m["document_id"] for m in _ok(res, 200)["assigned_not_in_pack"]] == [v1["id"]]
+    assert "HIDDEN_REPLACEMENT_TITLE" not in res.text and hidden["id"] not in res.text
+
+
 # --- 2b. Agenda items with no document the caller can see --------------------
 
 

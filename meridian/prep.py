@@ -373,14 +373,24 @@ def pack_review(
                     )
                 )
 
+            # `covered`: the pack's documents plus every revision they replaced. Superseding
+            # leaves the old revision assigned to the meeting, so without this the review
+            # would ask for the outdated one back. It starts only from items the caller can
+            # read: a vanished row must not reveal that a hidden successor is in the pack.
             for r in conn.execute(
                 """
+                WITH RECURSIVE covered AS (
+                    SELECT p.id
+                      FROM board_pack_item bpi
+                      JOIN document p ON p.id = bpi.document_id AND p.workspace_id = bpi.workspace_id
+                     WHERE bpi.board_pack_id = %(pack)s AND p.sensitivity <= %(c)s
+                    UNION
+                    SELECT o.id FROM document o JOIN covered ON o.superseded_by_id = covered.id
+                )
                 SELECT CASE WHEN d.sensitivity <= %(c)s THEN d.id END AS document_id,
                        CASE WHEN d.sensitivity <= %(c)s THEN d.title END AS title,
-                       CASE WHEN d.sensitivity <= %(c)s THEN EXISTS (
-                           SELECT 1 FROM board_pack_item bpi
-                            WHERE bpi.board_pack_id = %(pack)s AND bpi.document_id = d.id)
-                       END AS in_pack
+                       CASE WHEN d.sensitivity <= %(c)s
+                            THEN d.id IN (SELECT id FROM covered) END AS in_pack
                   FROM meeting_document md
                   JOIN document d ON d.id = md.document_id AND d.workspace_id = md.workspace_id
                  WHERE md.meeting_id = %(m)s

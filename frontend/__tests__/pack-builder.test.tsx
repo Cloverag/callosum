@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { PackBuilder } from "../src/app/packs/pack-builder";
 import { PackCreateDialog } from "../src/app/packs/pack-create-dialog";
 import { PackCard } from "../src/app/packs/pack-card";
@@ -461,6 +461,34 @@ describe("the pre-publish review (P5-C)", () => {
     setup(pack({}, ["d-1"]));
     expect(await screen.findByText(/2 commitments are still open, 1 overdue/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Review commitments" })).toHaveAttribute("href", "/commitments");
+  });
+
+  it("does not show another pack's review as this pack's", async () => {
+    packs.review.mockResolvedValue(review({ pack_id: "p-2" }));
+    setup(pack({}, ["d-1"]));
+    expect(await screen.findByText(/not the meeting’s latest pack/)).toBeInTheDocument();
+    expect(screen.queryByText(/Nothing in this pack is out of date/)).not.toBeInTheDocument();
+  });
+
+  it("does not call the pack clear when it holds documents the reader cannot see", async () => {
+    setup(pack({ withheld_items: 1 }, ["d-1"]));
+    expect(await screen.findByText(/1 document here is above your clearance, so this review did not check it/)).toBeInTheDocument();
+    expect(screen.queryByText(/Nothing in this pack is out of date/)).not.toBeInTheDocument();
+  });
+
+  it("ignores a slow earlier review that arrives after a newer one", async () => {
+    let finishFirst: (r: PackReview) => void = () => undefined;
+    packs.review
+      .mockReturnValueOnce(new Promise<PackReview>((resolve) => (finishFirst = resolve)))
+      .mockResolvedValue(review({ assigned_not_in_pack: [{ document_id: "d-1", title: "Board deck" }] }));
+    packs.removeItem.mockResolvedValue(undefined);
+    packs.get.mockResolvedValue(pack({ version: 2 }, ["d-2"]));
+    setup(pack({}, ["d-1", "d-2"]));
+
+    fireEvent.click(await screen.findByRole("button", { name: "Remove Board deck" }));
+    expect(await screen.findByText(/1 assigned document is not in this pack yet/)).toBeInTheDocument();
+    await act(async () => finishFirst(review()));
+    expect(screen.getByText(/1 assigned document is not in this pack yet/)).toBeInTheDocument();
   });
 
   it("says when the review could not be loaded", async () => {

@@ -110,8 +110,14 @@ export function PackBuilder({
     };
   }, [initial.meeting_id]);
 
+  // Only the newest request may set the review: a slow earlier one must not overwrite it.
+  const reviewSeq = useRef(0);
   const loadReview = useCallback(() => {
-    packsApi.review(initial.meeting_id).then(setReview, () => setReview("failed"));
+    const seq = ++reviewSeq.current;
+    const show = (r: PackReview | "failed") => {
+      if (seq === reviewSeq.current) setReview(r);
+    };
+    packsApi.review(initial.meeting_id).then(show, () => show("failed"));
   }, [initial.meeting_id]);
 
   useEffect(loadReview, [loadReview]);
@@ -306,7 +312,7 @@ export function PackBuilder({
             </p>
           )}
 
-          <ReviewSection review={review} editable={editable} />
+          <ReviewSection review={review} pack={pack} editable={editable} />
 
           <section aria-labelledby="pack-items-heading">
             <h3 id="pack-items-heading" className="text-xs font-medium text-muted-foreground">
@@ -438,10 +444,26 @@ export function PackBuilder({
  * shown: this builder has no control to link an item to an agenda item yet, so every
  * agenda item would be flagged and none could be fixed from here.
  */
-function ReviewSection({ review, editable }: { review: PackReview | null | "failed"; editable: boolean }) {
+function ReviewSection({
+  review,
+  pack,
+  editable,
+}: {
+  review: PackReview | null | "failed";
+  pack: BoardPack;
+  editable: boolean;
+}) {
   if (review === null) return null;
   if (review === "failed") {
     return <p className="text-sm text-muted-foreground">The pre-publish review could not be loaded.</p>;
+  }
+  // The server reviews the meeting's latest pack, and a meeting can have several drafts.
+  if (review.pack_id !== pack.id) {
+    return (
+      <p className="text-sm text-muted-foreground">
+        This is not the meeting’s latest pack, so it has not been reviewed.
+      </p>
+    );
   }
   const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
   const lines: string[] = [
@@ -452,6 +474,11 @@ function ReviewSection({ review, editable }: { review: PackReview | null | "fail
   if (review.stale_withheld > 0) {
     lines.push(
       `${plural(review.stale_withheld, "document here has", "documents here have")} a newer version above your clearance.`,
+    );
+  }
+  if (pack.withheld_items > 0) {
+    lines.push(
+      `${plural(pack.withheld_items, "document here is", "documents here are")} above your clearance, so this review did not check ${pack.withheld_items === 1 ? "it" : "them"}.`,
     );
   }
   const missing = review.assigned_not_in_pack.length;
