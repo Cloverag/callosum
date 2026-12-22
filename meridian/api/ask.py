@@ -1,9 +1,8 @@
 """Authenticated Q&A over the frozen retrieval engine.
 
-The UI assistant rail still uses a local gold-graph snapshot (issue #100 / P6).
-This route is the HTTP surface for `callosum.retrieve.ask`: identity from the
-session, clearance from membership, never from the request. Graph writes are
-unchanged — extraction still cannot reach Neo4j from here.
+This route is the HTTP surface for `callosum.retrieve.ask`, used by the assistant
+rail: identity from the session, clearance from membership, never from the request.
+Graph writes are unchanged — extraction still cannot reach Neo4j from here.
 """
 
 from __future__ import annotations
@@ -21,6 +20,9 @@ from meridian.api.deps import CurrentMember
 
 router = APIRouter(prefix="/api", tags=["ask"])
 
+#: Replaces the model's reply when nothing was retrieved: it would have no source at all.
+NO_SOURCES_TEXT = "Nothing you can read in this workspace answers that, so there is no answer to give."
+
 
 def _outages() -> tuple[type[Exception], ...]:
     """What a model provider or the graph raises when it is down or answers nonsense.
@@ -29,7 +31,7 @@ def _outages() -> tuple[type[Exception], ...]:
     """
     import anthropic
 
-    return (httpx.HTTPError, RuntimeError, ValueError, DriverError, Neo4jError, anthropic.AnthropicError)
+    return (httpx.HTTPError, OSError, RuntimeError, ValueError, DriverError, Neo4jError, anthropic.AnthropicError)
 
 
 class AskRequest(BaseModel):
@@ -46,6 +48,8 @@ class AskEvidence(BaseModel):
 
 class AskResponse(BaseModel):
     text: str
+    #: No answer was given: nothing was retrieved, or the reply was refused.
+    abstained: bool
     withheld: int
     graph_facts: list[str]
     evidence: list[AskEvidence]
@@ -71,8 +75,10 @@ def ask_question(req: AskRequest, principal: CurrentMember) -> AskResponse:
             status.HTTP_503_SERVICE_UNAVAILABLE,
             detail={"code": "service_unavailable", "detail": "Answers are not available right now. Try again later."},
         ) from exc
+    sourced = bool(answer.evidence or answer.graph_facts)
     return AskResponse(
-        text=answer.text,
+        text=answer.text if sourced else NO_SOURCES_TEXT,
+        abstained=not sourced or answer.text == retrieve.ABSTENTION_TEXT,
         withheld=answer.withheld,
         graph_facts=list(answer.graph_facts),
         evidence=[

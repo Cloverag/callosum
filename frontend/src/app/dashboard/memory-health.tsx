@@ -12,7 +12,7 @@ import {
   TooltipTrigger,
   TooltipContent,
 } from "@/components/vendor/tooltip";
-import { FieldValue, fieldHint } from "@/components/ui/field-value";
+import { FieldValue, fieldHint, NOT_MEASURED } from "@/components/ui/field-value";
 import { fromNullable } from "@/lib/field-state";
 import type { MemoryHealth as MemoryHealthData } from "@/lib/insights";
 
@@ -28,9 +28,9 @@ import type { MemoryHealth as MemoryHealthData } from "@/lib/insights";
  * `number | null`.
  */
 const PENDING_REVIEW_UNMEASURED =
-  "the graph shown here was seeded deterministically, so no approval queue was ever created. Wires up with the API at P3.";
+  "this page does not count the approval queue yet.";
 const QUARANTINED_UNMEASURED =
-  "the seeded graph bypasses extraction, so nothing was ever rejected. Wires up with the API at P3.";
+  "this page does not count rejected extractions yet.";
 
 /**
  * A compact label/value row. `dot` marks quality categories; `tone` tints the label.
@@ -99,6 +99,8 @@ export function MemoryHealth({
    */
   const pendingReview = fromNullable(memory?.pendingReview, PENDING_REVIEW_UNMEASURED);
   const quarantined = fromNullable(memory?.quarantined, QUARANTINED_UNMEASURED);
+  // Counted from the part of the graph that was read, so a large graph has at least these.
+  const atLeast = memory?.partial ? "+" : "";
 
   return (
     <Card className="overflow-hidden">
@@ -130,9 +132,15 @@ export function MemoryHealth({
         <div className="grid gap-x-8 gap-y-6 p-6 md:grid-cols-3">
           {/* Centerpiece: verified share */}
           <div className="flex flex-col items-center justify-center">
-            <Gauge value={memory.verifiedPct} caption="Verified" size={150} strokeWidth={9} />
+            {memory.verifiedPct === null ? (
+              <p className="text-2xl font-light text-foreground">{NOT_MEASURED}</p>
+            ) : (
+              <Gauge value={memory.verifiedPct} caption="Verified" size={150} strokeWidth={9} />
+            )}
             <p className="mt-3 max-w-[16rem] text-center text-xs text-muted-foreground">
-              Every graph edge carries a located source quote.
+              {memory.verifiedPct === null
+                ? "No approved relationships yet."
+                : "Every graph edge carries a located source quote."}
             </p>
           </div>
 
@@ -142,15 +150,13 @@ export function MemoryHealth({
             <div className="mt-1">
               <Row
                 label="Verified"
-                value={`${memory.verifiedPct}%`}
+                value={memory.verifiedPct === null ? NOT_MEASURED : `${memory.verifiedPct}%`}
                 dot="bg-success"
                 tone="text-success-emphasis"
                 hint="Share of graph edges whose evidence quote was located verbatim in the source document. An edge cannot exist without one."
               />
-              {/* Both rows report on the human-approval queue, which only a live
-                  extraction run populates. The graph on this page is the seeded
-                  gold graph, so there is nothing to count — and a `0` would read
-                  as "clean run" rather than "never ran". Say "not measured". */}
+              {/* No endpoint counts either queue yet, and a `0` would read as
+                  "nothing waiting" rather than "nobody looked". */}
               <Row
                 label="Pending review"
                 value={<FieldValue state={pendingReview} />}
@@ -174,12 +180,12 @@ export function MemoryHealth({
             </div>
             <div className="mt-4 text-[10px] font-semibold uppercase tracking-[0.08em] text-subtle-foreground">Coverage</div>
             <div className="mt-1">
-              <Row label="Documents" value={String(memory.documents)} />
+              <Row label="Documents" value={`${memory.documents}${atLeast}`} />
               <Row label="Entities" value={memory.entities.toLocaleString()} />
               <Row label="Edges" value={memory.edges.toLocaleString()} />
               <Row
                 label="Relation types"
-                value={String(memory.relationTypes)}
+                value={`${memory.relationTypes}${atLeast}`}
                 hint="Distinct ontology relations actually present in the graph — APPROVED, OPPOSED, SUPERSEDES, ALIAS_OF and the rest."
               />
             </div>

@@ -45,7 +45,7 @@ export default function DashboardPage() {
     // Needs You count were both reading invented rows. A count the page cannot
     // stand behind must not appear at all.
     apiClient.getPendingConflicts().then(setConflicts).catch((e) => setError(asApiError(e)));
-    insightsApi.get().then(setInsights);
+    insightsApi.get().then(setInsights).catch((e) => setError(asApiError(e)));
   }, []);
 
   const upcoming = useMemo(() => {
@@ -57,12 +57,13 @@ export default function DashboardPage() {
   const nextMeeting = upcoming[0] ?? null;
 
   const counts: ActionCounts | null = useMemo(() => {
-    if (!meetings || !conflicts || !insights) return null;
+    // Not gated on `insights`: a graph outage must not hide the work that is waiting.
+    if (!meetings || !conflicts) return null;
     return {
-      decisions: decisions !== null ? decisions.filter((d) => d.status === "proposed").length : insights.pending.decisionsToSign,
+      decisions: decisions?.filter((d) => d.status === "proposed").length ?? insights?.pending.decisionsToSign ?? null,
       conflicts: conflicts.length,
       meetings: upcoming.filter((m) => m.status === "draft" || m.status === "scheduled").length,
-      docs: insights.pending.docsToIngest,
+      docs: insights?.pending.docsToIngest ?? null,
     };
   }, [meetings, conflicts, insights, decisions, upcoming]);
 

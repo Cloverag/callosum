@@ -1,9 +1,8 @@
 // What the graph is made of — entity types and relation types, counted.
 //
-// Derived from `graph.ts` (which is generated), so these never need maintaining
-// and cannot disagree with the graph they describe.
+// Computed from the graph the page is showing, so the two cannot disagree.
 
-import { NODE_TYPE_LABEL, type GraphView } from "./graph";
+import { nodeTypeLabel, type GraphView } from "./graph";
 
 export type Distribution = {
   /** Stable key used to filter the graph. */
@@ -49,7 +48,7 @@ export function entityTypeDistribution(view: GraphView): Distribution[] {
   return [...counts.entries()]
     .map(([key, count]) => ({
       key,
-      label: NODE_TYPE_LABEL[key as keyof typeof NODE_TYPE_LABEL] ?? key,
+      label: nodeTypeLabel(key),
       count,
       hint: ENTITY_HINT[key],
     }))
@@ -59,10 +58,8 @@ export function entityTypeDistribution(view: GraphView): Distribution[] {
 /**
  * Relation types, largest first.
  *
- * Sorted by count rather than grouped by meaning: the shape of the ontology's
- * ACTUAL use is the finding. `ALIAS_OF` at 4 and `SUPERSEDES` at 1 say the
- * corpus exercises identity resolution heavily and temporal reversal exactly
- * once — which is what a capability matrix is supposed to look like.
+ * Sorted by count rather than grouped by meaning: what the record actually holds
+ * is the finding.
  */
 export function relationTypeDistribution(view: GraphView): Distribution[] {
   const counts = new Map<string, number>();

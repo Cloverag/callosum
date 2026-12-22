@@ -7,8 +7,8 @@ point. Every method takes a context that carries ``workspace_id`` and injects it
 class of bug that caused F2.
 
 **Scope discipline (P2-RFC-001):** build only what the current migration requires. Today that is
-the two operations ``conflicts.py`` needs, plus the compensating chunk-node delete P4 source
-intake needs. The frozen, eval-verified query sites in ``store.py`` and ``retrieve.py`` still
+the two operations ``conflicts.py`` needs, the compensating chunk-node delete P4 source
+intake needs, and the clearance-filtered read behind ``GET /api/graph``. The frozen, eval-verified query sites in ``store.py`` and ``retrieve.py`` still
 open their own (correctly scoped) sessions and are *temporarily* allowlisted by the D-001
 ban-test; they migrate here at the next planned retrieval change. Do not add methods for them —
 or any speculative helpers — ahead of that.
@@ -106,6 +106,66 @@ class GraphGateway:
             )
             rec = result.single()
             return bool(rec and rec["n"] > 0)
+
+    def readable_graph(
+        self, ctx: GraphContext, clearance: int, *, max_entities: int, max_relationships: int
+    ) -> tuple[dict, dict]:
+        """The part of the workspace's graph this clearance may read, and a count of the rest.
+
+        Returns ``(entities, relationships)``. Each is ``{readable, withheld, rows}``: ``rows``
+        holds at most the given maximum, and the two counts cover the whole workspace.
+
+        The rule is ``retrieve.graph_search``'s: an edge is readable only if its ``chunk_id``
+        resolves to a chunk in this workspace at or below ``clearance``. It also needs a quote
+        (``rules.md`` §2). An entity is readable only if a readable chunk mentions it or a
+        readable edge touches it. A missing chunk, chunk id, sensitivity or quote compares as
+        null in Cypher, which is not true, so each of them withholds.
+
+        Withheld rows leave the store only inside ``count()``. Entity attributes are never
+        returned: the node does not record which chunk each came from, so an entity named in
+        an open document can carry a role or status written from a restricted one.
+        """
+        with self._driver.session() as session:
+            entities = session.run(
+                """
+                MATCH (e:Entity {workspace_id: $workspace_id})
+                OPTIONAL MATCH (m:Chunk {workspace_id: $workspace_id})-[:MENTIONS]->(e)
+                WHERE m.sensitivity <= $clearance
+                WITH e, collect(m.id) AS mentions
+                OPTIONAL MATCH (e)-[r]-(:Entity {workspace_id: $workspace_id})
+                OPTIONAL MATCH (src:Chunk {id: r.chunk_id, workspace_id: $workspace_id})
+                WHERE src.sensitivity <= $clearance AND r.quote <> ''
+                WITH e, mentions, collect(src.id) AS linked
+                WITH e.name AS name, e.type AS type, mentions + linked AS chunk_ids,
+                     size(linked) AS degree
+                ORDER BY degree DESC, name, type
+                RETURN count(CASE WHEN size(chunk_ids) > 0 THEN 1 END) AS readable,
+                       count(CASE WHEN size(chunk_ids) = 0 THEN 1 END) AS withheld,
+                       collect(CASE WHEN size(chunk_ids) > 0
+                                    THEN {id: type + ':' + name, name: name, type: type,
+                                          chunk_ids: chunk_ids} END)[..$limit] AS rows
+                """,
+                workspace_id=ctx.workspace_id, clearance=clearance, limit=max_entities,
+            ).single().data()
+            relationships = session.run(
+                """
+                MATCH (a:Entity {workspace_id: $workspace_id})
+                      -[r]->(b:Entity {workspace_id: $workspace_id})
+                OPTIONAL MATCH (src:Chunk {id: r.chunk_id, workspace_id: $workspace_id})
+                WITH a.type + ':' + a.name AS source, type(r) AS relation,
+                     b.type + ':' + b.name AS target, r.quote AS quote, src.id AS chunk_id,
+                     coalesce(src.sensitivity <= $clearance AND r.quote <> '', false) AS readable
+                ORDER BY source, relation, target, chunk_id
+                RETURN count(CASE WHEN readable THEN 1 END) AS readable,
+                       count(CASE WHEN NOT readable THEN 1 END) AS withheld,
+                       collect(CASE WHEN readable AND source IN $ids AND target IN $ids
+                                    THEN {source: source, type: relation, target: target,
+                                          quote: quote, chunk_id: chunk_id} END)[..$limit] AS rows
+                """,
+                workspace_id=ctx.workspace_id, clearance=clearance, limit=max_relationships,
+                ids=[row["id"] for row in entities["rows"]],
+            ).single().data()
+        return entities, relationships
 
     def delete_chunk_nodes(self, ctx: GraphContext, chunk_ids: list[UUID | str]) -> int:
         """Remove bridge ``(:Chunk)`` nodes by id, within this workspace only.

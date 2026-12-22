@@ -1,6 +1,7 @@
 "use client";
 
 import { Card } from "@/components/ui/card";
+import { SampleNote } from "@/components/ui/sample-note";
 import {
   Tooltip,
   TooltipTrigger,
@@ -101,6 +102,8 @@ export function GraphQualityPanel({ quality }: { quality: GraphQuality | null })
           </span>
         )}
       </div>
+
+      <SampleNote className="px-6 pt-4" />
 
       {quality === null ? (
         <div className="grid gap-8 p-6 md:grid-cols-2">

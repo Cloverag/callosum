@@ -26,7 +26,7 @@ import { DURATION } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import {
-  NODE_TYPE_LABEL,
+  nodeTypeLabel,
   type GraphEdgeData,
   type GraphNodeData,
   type GraphView,
@@ -94,7 +94,7 @@ function MemoryNode({ data }: NodeProps<Node<NodePayload>>) {
         {node.label}
       </div>
       <div className="mt-0.5 text-[10px] uppercase tracking-[0.06em] text-subtle-foreground">
-        {NODE_TYPE_LABEL[node.type]}
+        {nodeTypeLabel(node.type)}
       </div>
     </div>
   );
@@ -135,7 +135,7 @@ export function KnowledgeGraph({
     for (const e of view.edges) {
       const hit =
         focus.kind === "document"
-          ? e.document === focus.value
+          ? e.documentId === focus.value
           : focus.kind === "relation"
             ? e.relation === focus.value
             : false;
@@ -161,7 +161,7 @@ export function KnowledgeGraph({
       return set;
     }
     if (focus.kind === "document") {
-      for (const n of view.nodes) if (n.document === focus.value) set.add(n.id);
+      for (const n of view.nodes) if (n.documentId === focus.value) set.add(n.id);
     }
     // An edge matched by the filter also lights the entities it joins, even when
     // those were introduced elsewhere — otherwise a relationship would appear to
@@ -175,9 +175,7 @@ export function KnowledgeGraph({
     return set;
   }, [selected, focus, focusEdges, view.edges, view.nodes]);
 
-  // Positions come from a live simulation, not from `n.x` / `n.y`. Those baked
-  // coordinates are still on the type for now but are no longer read here — see
-  // force-layout.ts for why the frozen layout had to go.
+  // Positions come from a live simulation or from dagre; the data carries none.
   const rf = useRef<ReactFlowInstance<Node<NodePayload>, Edge> | null>(null);
   const [mode, setMode] = useState<LayoutMode>("force");
   /**
@@ -352,20 +350,10 @@ export function KnowledgeGraph({
     [view.edges, neighbours, selected, focus, focusEdges, hovered]
   );
 
-  /** The hovered edge, resolved to labels its readout can show. */
+  /** The hovered edge, for its readout. */
   const hoveredEdge = useMemo(() => {
-    if (!hovered) return null;
-    const e = view.edges.find((x) => x.id === hovered);
-    if (!e) return null;
-    const label = (id: string) => view.nodes.find((n) => n.id === id)?.label ?? id;
-    return {
-      relation: e.relation,
-      quote: e.quote,
-      document: e.document,
-      sourceLabel: label(e.source),
-      targetLabel: label(e.target),
-    };
-  }, [hovered, view.edges, view.nodes]);
+    return view.edges.find((e) => e.id === hovered) ?? null;
+  }, [hovered, view.edges]);
 
   const handleNodeClick = useCallback(
     (_: React.MouseEvent, node: Node) => {
@@ -547,14 +535,9 @@ export function EvidencePanel({
     <div className="flex h-full flex-col overflow-y-auto">
       <div className="border-b border-border px-5 py-4">
         <div className="text-[10px] font-semibold uppercase tracking-[0.08em] text-subtle-foreground">
-          {NODE_TYPE_LABEL[node.type]}
+          {nodeTypeLabel(node.type)}
         </div>
         <h3 className="mt-1 text-base font-semibold text-foreground">{node.label}</h3>
-        {(node.role || node.detail) && (
-          <p className="mt-1 text-sm text-muted-foreground">
-            {[node.role, node.detail].filter(Boolean).join(" · ")}
-          </p>
-        )}
         <p className="mt-2 text-xs text-subtle-foreground">
           Extracted from <span className="text-muted-foreground">{node.document}</span>
         </p>
@@ -577,7 +560,7 @@ export function EvidencePanel({
 
 function EvidenceItem({ edge, from }: { edge: GraphEdgeData; from: string }) {
   const outgoing = edge.source === from;
-  const other = outgoing ? edge.target : edge.source;
+  const other = outgoing ? edge.targetLabel : edge.sourceLabel;
 
   return (
     <li className="rounded-[12px] border border-border bg-surface-raised p-3">

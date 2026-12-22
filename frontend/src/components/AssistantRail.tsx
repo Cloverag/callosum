@@ -4,20 +4,27 @@ import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { Sparkles, PanelRightClose, ArrowUp, BadgeCheck, Lock, FileText } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { SampleNote } from "@/components/ui/sample-note";
-import { assistantApi, type AssistantTurn } from "@/lib/assistant";
+import { asApiError } from "@/components/ui/load-failed";
+import { serverMessage } from "@/lib/error-text";
+import { assistantApi, citationsOf, sourcesOf, type AssistantAnswer } from "@/lib/assistant";
 import { decisionsApi, type Decision } from "@/lib/decisions";
 import { documentsApi, type Document } from "@/lib/documents";
 import { useSession } from "@/components/session-gate";
 import { transition } from "@/lib/motion";
 
-// Quick shortcuts map to questions the approved memory can actually answer —
-// the rail never offers a prompt it would only abstain on.
+type AssistantTurn = {
+  id: string;
+  question: string;
+  answer: AssistantAnswer | null; // both null while waiting
+  error: string | null;
+};
+
+// Questions any board's record can be asked, naming nothing that may not be in it.
 const SHORTCUTS: { label: string; q: string }[] = [
-  { label: "Pricing rationale", q: "Why did we reverse the Q3 pricing decision?" },
-  { label: "Series B lead", q: "Who is leading the Series B?" },
-  { label: "Hiring plan", q: "What did the board decide about hiring?" },
-  { label: "Last meeting", q: "Summarize the last board meeting." },
+  { label: "Decisions", q: "What has the board decided, and who approved it?" },
+  { label: "Disagreements", q: "Who opposed a decision, and what was their reason?" },
+  { label: "Reversals", q: "Which earlier decisions were later reversed, and why?" },
+  { label: "Action items", q: "Which action items are recorded, and who owns them?" },
 ];
 
 /**
@@ -33,25 +40,35 @@ const SHORTCUTS: { label: string; q: string }[] = [
  *
  * It greets by the session's real name and claims nothing else. A proactive opener is
  * worth having, but not at the cost of the one sentence printed beneath the composer:
- * *"Every answer cites its source."*
+ * *"Written by AI from the sources listed."*
  */
 function greeting(name: string | undefined): string {
   const first = name?.trim().split(/\s+/)[0];
   return first
-    ? `${first}, ask about any decision in approved memory. Every answer carries the sentence it came from — and says so plainly when there isn't one.`
-    : "Ask about any decision in approved memory. Every answer carries the sentence it came from — and says so plainly when there isn't one.";
+    ? `${first}, ask about anything in your board's record. Each answer lists the sources it was written from.`
+    : "Ask about anything in your board's record. Each answer lists the sources it was written from.";
 }
 
 const STORAGE_KEY = "meridian.rail.collapsed";
 
+/**
+ * Keyed by who is asking and where, so a change of either starts an empty rail. An answer
+ * still on its way for the previous reader then has nowhere to land.
+ */
 export function AssistantRail() {
+  const context = useSession()?.context;
+  return <Rail key={`${context?.principal_id}:${context?.workspace_id}`} />;
+}
+
+function Rail() {
   const [collapsed, setCollapsed] = useState(false);
   const [turns, setTurns] = useState<AssistantTurn[]>([]);
   const [decisions, setDecisions] = useState<Decision[] | null>(null);
   const [documents, setDocuments] = useState<Document[] | null>(null);
   const session = useSession();
   const [input, setInput] = useState("");
-  const [busy, setBusy] = useState(false);
+  // One question at a time. Each answer is stored on its own turn, never on "the latest".
+  const busy = turns.some((t) => t.answer === null && t.error === null);
   const inputRef = useRef<HTMLInputElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const reduce = useReducedMotion();
@@ -112,12 +129,21 @@ export function AssistantRail() {
     const question = q.trim();
     if (!question || busy) return;
     const id = crypto.randomUUID();
-    setTurns((t) => [...t, { id, question, answer: null }]);
+    const settle = (result: Partial<AssistantTurn>) =>
+      setTurns((t) => t.map((x) => (x.id === id ? { ...x, ...result } : x)));
+    setTurns((t) => [...t, { id, question, answer: null, error: null }]);
     setInput("");
-    setBusy(true);
-    const answer = await assistantApi.ask(question, false);
-    setTurns((t) => t.map((x) => (x.id === id ? { ...x, answer } : x)));
-    setBusy(false);
+    try {
+      settle({ answer: await assistantApi.ask(question) });
+    } catch (e) {
+      const error = asApiError(e);
+      settle({
+        error:
+          error.status === 429
+            ? "Too many questions in a short time. Wait a minute, then ask again."
+            : serverMessage(error),
+      });
+    }
   }
 
   // Collapsed: a slim rail with a single affordance to reopen.
@@ -150,8 +176,7 @@ export function AssistantRail() {
           <div className="leading-tight">
             <div className="text-sm font-semibold text-foreground">Meridian AI</div>
             <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
-              <span className="size-1.5 rounded-full bg-success" aria-hidden />
-              Always on · answers from approved memory
+              Answers from your board&rsquo;s record
             </div>
           </div>
         </div>
@@ -166,7 +191,7 @@ export function AssistantRail() {
       </div>
 
       {/* Body */}
-      <div ref={scrollRef} className="flex-1 space-y-5 overflow-y-auto px-4 py-4">
+      <div ref={scrollRef} aria-live={turns.length > 0 ? "polite" : "off"} className="flex-1 space-y-5 overflow-y-auto px-4 py-4">
         {turns.length === 0 ? (
           <>
             {/* Proactive greeting */}
@@ -259,11 +284,11 @@ export function AssistantRail() {
         }}
         className="border-t border-border p-3"
       >
-        <SampleNote className="mb-2" />
         <div className="flex items-center gap-2 rounded-[12px] border border-border bg-surface-raised px-3 py-1.5 shadow-card transition-colors focus-within:border-accent">
           <input
             ref={inputRef}
             value={input}
+            maxLength={4000}
             onChange={(e) => setInput(e.target.value)}
             placeholder="Ask Meridian anything…"
             aria-label="Ask Meridian anything"
@@ -279,7 +304,7 @@ export function AssistantRail() {
           </button>
         </div>
         <p className="mt-1.5 px-1 text-[11px] text-subtle-foreground">
-          Every answer cites its source. Withheld sources shown as a count.
+          Written by AI from the sources listed. Withheld sources are shown as a count.
         </p>
       </form>
     </aside>
@@ -295,6 +320,9 @@ function RailSection({ label, children }: { label: string; children: React.React
   );
 }
 
+/** Facts shown before the rest are folded into a count; the rail is 368px wide. */
+const MAX_CITATIONS = 4;
+
 function Turn({ turn, reduce }: { turn: AssistantTurn; reduce: boolean }) {
   return (
     <motion.div
@@ -309,54 +337,80 @@ function Turn({ turn, reduce }: { turn: AssistantTurn; reduce: boolean }) {
         </p>
       </div>
 
-      {turn.answer === null ? (
+      {turn.error !== null ? (
+        <p role="alert" className="text-sm text-danger-emphasis">
+          {turn.error}
+        </p>
+      ) : turn.answer === null ? (
         <p className="flex items-center gap-2 text-sm text-muted-foreground">
-          <span className="size-1.5 animate-pulse rounded-full bg-accent" aria-hidden />
-          Searching approved memory…
+          <span className="size-1.5 rounded-full bg-accent" aria-hidden />
+          Searching your board&rsquo;s record. This can take a minute.
         </p>
       ) : (
-        <div className="space-y-2.5">
-          <p className={cn("text-sm leading-relaxed", turn.answer.abstained ? "text-muted-foreground" : "text-foreground")}>
-            {turn.answer.answer}
-          </p>
-
-          {turn.answer.citations.map((c, i) => (
-            <figure key={i} className="rounded-[12px] bg-surface-sunken px-3 py-2.5">
-              <blockquote className="text-xs leading-relaxed text-muted-foreground">
-                <span aria-hidden className="text-subtle-foreground">“</span>
-                {c.quote}
-                <span aria-hidden className="text-subtle-foreground">”</span>
-              </blockquote>
-              <figcaption className="mt-1.5 flex items-center gap-2 text-[11px]">
-                <span className="truncate text-muted-foreground">{c.source}</span>
-                <span className="text-border-strong" aria-hidden>·</span>
-                <span className="inline-flex items-center gap-1 font-medium text-success-emphasis">
-                  <BadgeCheck className="size-3" aria-hidden />
-                  Verified
-                </span>
-              </figcaption>
-            </figure>
-          ))}
-
-          {turn.answer.related.length > 0 && (
-            <div>
-              <div className="text-[10px] font-semibold uppercase tracking-[0.08em] text-subtle-foreground">Related</div>
-              <ul className="mt-1.5 space-y-1">
-                {turn.answer.related.map((r, i) => (
-                  <li key={i} className="text-xs text-muted-foreground">— {r}</li>
-                ))}
-              </ul>
-            </div>
-          )}
-
-          {turn.answer.withheld > 0 && (
-            <p className="inline-flex items-center gap-1.5 rounded-[10px] bg-warning-subtle px-2.5 py-1.5 text-[11px] text-warning-emphasis">
-              <Lock className="size-3" aria-hidden />
-              {turn.answer.withheld} source withheld — insufficient clearance
-            </p>
-          )}
-        </div>
+        <Answer answer={turn.answer} />
       )}
     </motion.div>
+  );
+}
+
+function Answer({ answer }: { answer: AssistantAnswer }) {
+  const citations = citationsOf(answer);
+  const sources = sourcesOf(answer);
+  const more = citations.length - MAX_CITATIONS;
+
+  return (
+    <div className="space-y-2.5">
+      {/* A text node on purpose: the reply is model output and may quote anything. */}
+      <p
+        className={cn(
+          "whitespace-pre-wrap break-words text-sm leading-relaxed",
+          answer.abstained ? "text-muted-foreground" : "text-foreground"
+        )}
+      >
+        {answer.text}
+      </p>
+
+      {citations.slice(0, MAX_CITATIONS).map((c) => (
+        <figure key={`${c.statement}${c.quote}`} className="rounded-[12px] bg-surface-sunken px-3 py-2.5">
+          <blockquote className="break-words text-xs leading-relaxed text-muted-foreground">
+            <span aria-hidden className="text-subtle-foreground">“</span>
+            {c.quote}
+            <span aria-hidden className="text-subtle-foreground">”</span>
+          </blockquote>
+          <figcaption className="mt-1.5 flex items-center gap-2 text-[11px]">
+            <span className="min-w-0 break-words text-muted-foreground">{c.statement}</span>
+            <span className="inline-flex shrink-0 items-center gap-1 font-medium text-success-emphasis">
+              <BadgeCheck className="size-3" aria-hidden />
+              Verified
+            </span>
+          </figcaption>
+        </figure>
+      ))}
+      {more > 0 && (
+        <p className="text-xs text-muted-foreground">
+          {more} more approved fact{more === 1 ? "" : "s"} used.
+        </p>
+      )}
+
+      {sources.length > 0 && (
+        <div>
+          <div className="text-[10px] font-semibold uppercase tracking-[0.08em] text-subtle-foreground">Sources</div>
+          <ul className="mt-1.5 space-y-1">
+            {sources.map(({ title, numbers }) => (
+              <li key={title} className="break-words text-xs text-muted-foreground">
+                {numbers.map((n) => `[${n}]`).join("")} {title}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {answer.withheld > 0 && (
+        <p className="inline-flex items-center gap-1.5 rounded-[10px] bg-warning-subtle px-2.5 py-1.5 text-[11px] text-warning-emphasis">
+          <Lock className="size-3" aria-hidden />
+          {answer.withheld} source{answer.withheld === 1 ? "" : "s"} withheld. This answer may be incomplete.
+        </p>
+      )}
+    </div>
   );
 }
