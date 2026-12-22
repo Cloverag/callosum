@@ -6,6 +6,7 @@ import { ShieldAlert, Check, X, User } from "lucide-react";
 import { PageHeader } from "@/components/ui/page-header";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { useCanEdit } from "@/components/session-gate";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/vendor/skeleton";
 import { LoadFailed, asApiError } from "@/components/ui/load-failed";
@@ -46,6 +47,7 @@ function ConflictCard({
   reduce: boolean;
   onResolve: (id: string, action: "approve" | "reject") => void;
 }) {
+  const canEdit = useCanEdit();
   const pct = Math.round(conflict.similarity * 100);
 
   /*
@@ -94,16 +96,18 @@ function ConflictCard({
           <EntityBlock name={conflict.name_b} quote={conflict.quote_b} />
         </div>
 
-        <div className="relative flex justify-end gap-2 border-t border-border px-5 py-3">
-          <Button variant="ghost" disabled={disabled} onClick={() => onResolve(conflict.id, "reject")}>
-            <X className="size-4" />
-            Reject
-          </Button>
-          <Button loading={processing} disabled={disabled} onClick={() => onResolve(conflict.id, "approve")}>
-            <Check className="size-4" />
-            Approve merge
-          </Button>
-        </div>
+        {canEdit && (
+          <div className="relative flex justify-end gap-2 border-t border-border px-5 py-3">
+            <Button variant="ghost" disabled={disabled} onClick={() => onResolve(conflict.id, "reject")}>
+              <X className="size-4" />
+              Reject
+            </Button>
+            <Button loading={processing} disabled={disabled} onClick={() => onResolve(conflict.id, "approve")}>
+              <Check className="size-4" />
+              Approve merge
+            </Button>
+          </div>
+        )}
       </Card>
     </motion.div>
   );

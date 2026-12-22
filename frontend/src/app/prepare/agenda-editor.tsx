@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { ChevronDown, ChevronUp, Pencil, Trash2 } from "lucide-react";
+import { useCanEdit } from "@/components/session-gate";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ApiError } from "@/lib/http";
@@ -207,6 +208,7 @@ function AgendaRow({
   onSave: (edit: AgendaEdit) => Promise<boolean>;
   onRemove: () => Promise<boolean>;
 }) {
+  const canEdit = useCanEdit();
   const [mode, setMode] = useState<"view" | "edit" | "confirm-remove">("view");
   const [returnTo, setReturnTo] = useState<FocusRequest | null>(null);
   const upRef = useRef<HTMLButtonElement>(null);
@@ -269,7 +271,7 @@ function AgendaRow({
             Keep
           </Button>
         </div>
-      ) : (
+      ) : canEdit && (
         <div className="flex shrink-0 items-center gap-1">
           <Button ref={upRef} variant="ghost" size="sm" disabled={disabled || first} onClick={() => onMove(-1)} aria-label={`Move "${item.title}" up`}>
             <ChevronUp />

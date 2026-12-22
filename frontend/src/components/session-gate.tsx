@@ -81,6 +81,14 @@ export function useSession(): Session | null {
   return useContext(SessionContext);
 }
 
+/**
+ * Whether to offer controls that change board records. A courtesy, not a check: the
+ * server refuses regardless, so an unknown answer shows the control.
+ */
+export function useCanEdit(): boolean {
+  return useSession()?.context.can_edit !== false;
+}
+
 /* The local EASE was `[0.22, 1, 0.36, 1]` under a comment saying it mirrored
    `--ease-out-quart`. That token is `cubic-bezier(0.16, 1, 0.3, 1)`, so the
    claim was never true — and `needs-you.tsx`, cited as the house curve, was

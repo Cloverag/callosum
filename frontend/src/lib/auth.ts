@@ -25,6 +25,8 @@ export type AuthContext = {
   role: string;
   clearance: number;
   workspace_id: string;
+  /** Whether the server accepts this caller's edits. Absent from servers older than this field. */
+  can_edit?: boolean;
 };
 
 /**

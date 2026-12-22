@@ -7,6 +7,7 @@ co-maintainer on 2026-12-22.
 
 from __future__ import annotations
 
+import asyncio
 import os
 import uuid
 
@@ -16,7 +17,7 @@ from starlette.requests import Request
 
 from callosum.identity import ROLE_TO_CLEARANCE
 from callosum.retrieve import Principal
-from meridian.api import deps, limits
+from meridian.api import auth, deps, limits
 from meridian.api import session as sess
 
 READ_ONLY = ("director", "advisor", "investor", "observer")
@@ -114,6 +115,14 @@ def _session(provider: str) -> dict:
     s: dict = {}
     sess.establish(s, principal_id=str(uuid.uuid4()), provider=provider, subject="x")
     return s
+
+
+@pytest.mark.parametrize("role", sorted(ROLE_TO_CLEARANCE))
+@pytest.mark.parametrize("provider", ["https://idp.example", deps.DEMO_PROVIDER])
+def test_the_session_tells_the_ui_who_may_edit(role, provider):
+    current = sess.read(_session(provider))
+    told = asyncio.run(auth.context(_principal(role), current))["can_edit"]
+    assert told is (role in EDITORS and provider != deps.DEMO_PROVIDER)
 
 
 @pytest.mark.parametrize("path", ["/api/meetings", "/workspaces", "/api/membership"])

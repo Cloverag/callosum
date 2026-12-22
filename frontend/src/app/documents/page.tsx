@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { ChevronDown, FileText, History, Upload } from "lucide-react";
 import { PageHeader } from "@/components/ui/page-header";
 import { Card } from "@/components/ui/card";
+import { useCanEdit } from "@/components/session-gate";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { LoadFailed, asApiError } from "@/components/ui/load-failed";
@@ -48,6 +49,7 @@ function formatDate(iso: string): string {
 }
 
 export default function DocumentsPage() {
+  const canEdit = useCanEdit();
   const [documents, setDocuments] = useState<Document[] | null>(null);
   const [quarantine, setQuarantine] = useState<QuarantineItem[] | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
@@ -104,10 +106,12 @@ export default function DocumentsPage() {
           description="Every source the graph was built from, and everything the verifier refused."
           icon={<FileText />}
         />
-        <Button onClick={() => setIntakeOpen(true)}>
-          <Upload className="size-4" />
-          Ingest document
-        </Button>
+        {canEdit && (
+          <Button onClick={() => setIntakeOpen(true)}>
+            <Upload className="size-4" />
+            Ingest document
+          </Button>
+        )}
       </div>
 
       {error && (
@@ -177,6 +181,7 @@ function DocumentList({
   expanded: string | null;
   onToggle: (id: string) => void;
 }) {
+  const canEdit = useCanEdit();
   if (documents === null) {
     return (
       <div className="space-y-3">
@@ -201,10 +206,12 @@ function DocumentList({
           stays attributable and permission-scoped.
         </p>
         {/* The empty state carries the action that ends it — state 2 of the seven. */}
-        <Button className="mt-4" onClick={onIngest}>
-          <Upload className="size-4" />
-          Ingest document
-        </Button>
+        {canEdit && (
+          <Button className="mt-4" onClick={onIngest}>
+            <Upload className="size-4" />
+            Ingest document
+          </Button>
+        )}
       </Card>
     );
   }
@@ -275,9 +282,11 @@ function DocumentList({
                   {/* Offered on every row, superseded ones included. The server refuses a
                       second supersession with a 409 naming what to do instead, and hiding
                       the action would leave a reader guessing why it is missing. */}
-                  <button type="button" onClick={() => onRevise(doc)} className={rowAction}>
-                    Revise
-                  </button>
+                  {canEdit && (
+                    <button type="button" onClick={() => onRevise(doc)} className={rowAction}>
+                      Revise
+                    </button>
+                  )}
                 </div>
               </div>
 

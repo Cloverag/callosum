@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { Briefcase, Plus } from "lucide-react";
+import { useCanEdit } from "@/components/session-gate";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page-header";
 import { LoadFailed, asApiError } from "@/components/ui/load-failed";
@@ -47,6 +48,7 @@ import { PackCreateDialog } from "./pack-create-dialog";
 type Loaded = { packs: BoardPack[]; documents: Document[] };
 
 export default function PacksPage() {
+  const canEdit = useCanEdit();
   const [data, setData] = useState<Loaded | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
   const [meetings, setMeetings] = useState<Meeting[] | null>(null);
@@ -133,9 +135,11 @@ export default function PacksPage() {
         description="The pre-read circulated before each meeting, and which version stood."
         icon={<Briefcase />}
         actions={
-          <Button onClick={() => setCreating(true)} disabled={meetings === null}>
-            <Plus /> New pack
-          </Button>
+          canEdit && (
+            <Button onClick={() => setCreating(true)} disabled={meetings === null}>
+              <Plus /> New pack
+            </Button>
+          )
         }
       />
 
@@ -205,8 +209,8 @@ export default function PacksPage() {
                 documents={documents}
                 meetingTitle={meetingTitle(p.meeting_id)}
                 meetingStatus={meetingById.get(p.meeting_id)?.status}
-                onEdit={() => setEditingId(p.id)}
-                onNewVersion={() => setVersioning(p)}
+                onEdit={canEdit ? () => setEditingId(p.id) : undefined}
+                onNewVersion={canEdit ? () => setVersioning(p) : undefined}
               />
             </div>
           ))

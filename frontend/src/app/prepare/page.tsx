@@ -5,6 +5,7 @@ import { ClipboardList } from "lucide-react";
 import { PageHeader } from "@/components/ui/page-header";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { useCanEdit } from "@/components/session-gate";
 import { Button } from "@/components/ui/button";
 import { LoadFailed, asApiError } from "@/components/ui/load-failed";
 import { ApiError } from "@/lib/http";
@@ -368,6 +369,7 @@ function SuggestionRow({
   suggestion: AgendaSuggestion;
   onAdd: (s: AgendaSuggestion) => Promise<void>;
 }) {
+  const canEdit = useCanEdit();
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
 
@@ -399,9 +401,11 @@ function SuggestionRow({
           <p className="mt-1 text-xs text-muted-foreground">{suggestion.reason}</p>
           <SourceLine source={suggestion.source} />
         </div>
-        <Button variant="secondary" size="sm" onClick={add} loading={busy} className="shrink-0">
-          Add to agenda
-        </Button>
+        {canEdit && (
+          <Button variant="secondary" size="sm" onClick={add} loading={busy} className="shrink-0">
+            Add to agenda
+          </Button>
+        )}
       </div>
       {failed && (
         <p role="alert" className="mt-2 text-xs text-danger-emphasis">
