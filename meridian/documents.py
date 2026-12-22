@@ -37,6 +37,7 @@ from typing import Any
 import psycopg
 
 from callosum import extract, graph, ingest, llm, store
+from callosum.config import settings
 from callosum.store import DEFAULT_WORKSPACE_ID
 from meridian import audit
 
@@ -105,6 +106,11 @@ _INTAKE_NAMESPACE = uuid.UUID("038ccca2-775d-569a-8895-712bfe0451bd")
 #: `ONTOLOGY_VERSION` bump, which would restamp every eval row for a product-layer
 #: concern.
 _EXTRACTION_ERROR = "extraction_error"
+
+#: `document.metadata` mark for a document whose extraction has not been recorded yet.
+#: Written with the document, so a restart that loses the background job leaves a trace.
+_PENDING = json.dumps({"extraction": "pending"})
+_DONE = json.dumps({"extraction": "done"})
 
 
 def _chunk_id(workspace_id: uuid.UUID, content_hash: str, ordinal: int) -> uuid.UUID:
@@ -497,7 +503,10 @@ def intake_document(
                         hash_val,
                         sensitivity,
                         uuid.UUID(str(author_principal_id)) if author_principal_id else None,
-                        json.dumps({"intake_source": "meridian_p4_intake"}),
+                        json.dumps({
+                            "intake_source": "meridian_p4_intake",
+                            "extraction": "pending" if chunks else "done",
+                        }),
                     ),
                 ).fetchone()
 
@@ -600,6 +609,14 @@ def _extract_and_record(doc_uuid: uuid.UUID, chunk_ids: list[uuid.UUID], chunks:
 
     try:
         with store.pg(str(ws_uuid)) as ext_conn:
+            # Whoever flips the mark records the results, in the same transaction. A
+            # restarted server may be extracting the same document as an older process.
+            if ext_conn.execute(
+                "UPDATE document SET metadata = metadata || %s::jsonb"
+                " WHERE id = %s AND metadata @> %s::jsonb RETURNING id",
+                (_DONE, doc_uuid, _PENDING),
+            ).fetchone() is None:
+                return
             for cid, c, verified in extracted:
                 store.queue_proposals(
                     ext_conn,
@@ -630,6 +647,30 @@ def _extract_and_record(doc_uuid: uuid.UUID, chunk_ids: list[uuid.UUID], chunks:
             "committed but its proposals and quarantine rows are not",
             doc_uuid,
         )
+
+
+def resume_extractions() -> int:
+    """Extract documents whose background job was lost to a restart. Returns how many.
+
+    Runs once at startup, across every workspace, so the search uses the admin connection:
+    the runtime role can only see one workspace at a time. Everything after it is scoped
+    to the document's own workspace, as at intake.
+    """
+    with psycopg.connect(settings().postgres_dsn) as admin:
+        waiting = admin.execute(
+            "SELECT id, workspace_id FROM document WHERE metadata @> %s::jsonb ORDER BY ingested_at",
+            (_PENDING,),
+        ).fetchall()
+    for doc_uuid, ws_uuid in waiting:
+        with store.pg(str(ws_uuid)) as conn:
+            rows = conn.execute(
+                "SELECT id, ordinal, text, start_char, end_char FROM chunk"
+                " WHERE document_id = %s ORDER BY ordinal",
+                (doc_uuid,),
+            ).fetchall()
+        chunks = [ingest.Chunk(r["ordinal"], r["text"], r["start_char"], r["end_char"]) for r in rows]
+        _extract_and_record(doc_uuid, [r["id"] for r in rows], chunks, ws_uuid)
+    return len(waiting)
 
 
 def _bridge_chunk_nodes(
