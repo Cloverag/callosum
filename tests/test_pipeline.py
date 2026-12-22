@@ -5,6 +5,8 @@ location, and the verifier's quarantine logic. If these break, provenance is wro
 regardless of how good the model is.
 """
 
+import time
+
 from callosum.extract import verify
 from callosum.ingest import chunk, locate
 from callosum.retrieve import Plan, _render_chain
@@ -846,3 +848,14 @@ def test_candidate_list_is_logged_verbatim_for_the_audit(tmp_path):
 
     assert "Pricing Model B|Board Meeting 12" in row
     assert "42" in row and "310" in row
+
+
+def test_a_long_run_of_blank_lines_does_not_stall_chunking():
+    """The paragraph pattern re-read every following blank line: quadratic, so this input
+    took 60 s, and 1,000,000 characters is allowed at intake."""
+    text = "first" + " \n" * 100_000 + "last"
+    started = time.perf_counter()
+    chunks = chunk(text)
+    assert time.perf_counter() - started < 5
+    assert [text[c.start_char : c.end_char] for c in chunks] == [c.text for c in chunks]
+    assert chunks[0].text.startswith("first") and chunks[-1].text.endswith("last")
