@@ -20,7 +20,7 @@ colors:
   memory-soft: "#8f6ce0"
   foreground: "#0f1926"
   muted-foreground: "#475567"
-  subtle-foreground: "#647489"
+  subtle-foreground: "#5e6e83"
   border: "#e3e7ec"
   border-strong: "#cdd3dc"
   focus: "#2c70e5"
@@ -211,7 +211,7 @@ The product's identity color, **reserved for institutional-memory surfaces only*
 Tonal elevation, base upward, on **one hue anchor** and steps that clear the just-noticeable difference: **Surface** (page base `#F6F8FA`, L\* 97.8), **Surface-elevated** (sidebar, header, AI rail, panels — `#FFFFFF`), **Surface-raised** (cards, dialogs, popovers — `#FFFFFF`, L\* 100), **Surface-alt** (secondary/nested panel `#F1F3F6`, L\* 96.4), **Surface-sunken** (inset wells, quote blocks — `#EBEFF3`, L\* 95.0).
 - **Text / `foreground`** `#0F1926`: primary text and headings. **17.69:1** on white.
 - **Text-muted / `muted-foreground`** `#475567`: secondary text, labels, timestamps. **7.60:1** — AA on every surface.
-- **Subtle / `subtle-foreground`** `#647489`: large or decorative text only — never body.
+- **Subtle / `subtle-foreground`** `#5e6e83`: small labels and captions on the neutral surfaces, never body text and never on a colour wash. It clears 4.5:1 there in both themes; until 2026-12-23 it was declared "large or decorative only" while labels as small as 11px used it.
 - **Border** `#E3E7EC`, **Border-strong** `#CDD3DC`: hairline separators. Never a heavy or colored stripe.
 - **Focus** `#2C70E5`: the focus-ring color; a 2px ring, ≥3:1 against its surface.
 

@@ -86,7 +86,7 @@
   /* Text ------------------------------------------------------------------- */
   --color-foreground: var(--foreground);              /* primary text / headings */
   --color-muted-foreground: var(--muted-foreground);  /* secondary text (AA on all surfaces) */
-  --color-subtle-foreground: var(--subtle-foreground);/* large / decorative text only */
+  --color-subtle-foreground: var(--subtle-foreground);/* small labels and captions, neutral surfaces only */
 
   /* Structure -------------------------------------------------------------- */
   --color-border: var(--border);
@@ -218,7 +218,7 @@
     /* Text — all on the H=255 neutral anchor ------------------------------ */
     --foreground: #0f1926;             /* 17.69:1 on white */
     --muted-foreground: #475567;       /* 7.60:1 — AA on every surface */
-    --subtle-foreground: #647489;      /* large / decorative only */
+    --subtle-foreground: #5e6e83;      /* small labels: 4.5:1 on every neutral surface */
 
     /* Structure ----------------------------------------------------------- */
     --border: #e3e7ec;
@@ -309,7 +309,7 @@
 
       --foreground: #e3e8f0;
       --muted-foreground: #a3acb6;
-      --subtle-foreground: #7b8491;
+      --subtle-foreground: #89929f;
 
       --border: #30363e;
       --border-strong: #49515b;
@@ -368,7 +368,7 @@
 
     --foreground: #e3e8f0;
     --muted-foreground: #a3acb6;
-    --subtle-foreground: #7b8491;
+    --subtle-foreground: #89929f;
 
     --border: #30363e;
     --border-strong: #49515b;

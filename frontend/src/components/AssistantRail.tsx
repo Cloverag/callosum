@@ -141,7 +141,9 @@ function Rail() {
         error:
           error.status === 429
             ? "Too many questions in a short time. Wait a minute, then ask again."
-            : serverMessage(error),
+            : error.code === "http_error" && error.status >= 500
+              ? "No answer arrived. The model may be slow or unavailable. Try again." // the proxy gave up, and said nothing useful
+              : serverMessage(error),
       });
     }
   }
