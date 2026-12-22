@@ -61,6 +61,29 @@ describe.each(LISTS)("%s", (_name, Page, source, nothing) => {
   });
 });
 
+it("draft, approved, withheld and failed each look like themselves", async () => {
+  const card = (id: string) => within(document.getElementById(id)!);
+  serve();
+  const packs = render(<PacksPage />);
+  await screen.findByText("Draft pack");
+  expect(card("p1").getByText("Draft")).toBeInTheDocument();
+  expect(card("p2").getByText("Published")).toBeInTheDocument();
+  expect(card("p2").getByText("1 withheld")).toBeInTheDocument();
+  expect(card("p1").queryByText(/withheld/)).not.toBeInTheDocument();
+  packs.unmount();
+
+  const decisions = render(<DecisionsPage />);
+  await screen.findByText("Hire a CFO");
+  expect(card("x1").getByText("Proposed")).toBeInTheDocument();
+  expect(card("x2").getByText("Approved")).toBeInTheDocument();
+  decisions.unmount();
+
+  serve({ fail: ["/api/packs"] });
+  render(<PacksPage />);
+  expect(await screen.findByRole("alert")).toHaveTextContent("Board packs could not be loaded.");
+  expect(screen.queryByText(/withheld/)).not.toBeInTheDocument();
+});
+
 it("prepare: a failed load is said", async () => {
   serve({ fail: ["/api/agenda"] });
   render(<PreparePage />);
