@@ -5,6 +5,7 @@ import { CalendarDays, ChevronLeft, ChevronRight, Plus, Search } from "lucide-re
 import { PageHeader } from "@/components/ui/page-header";
 import { LoadFailed, asApiError } from "@/components/ui/load-failed";
 import type { ApiError } from "@/lib/http";
+import { useCanEdit } from "@/components/session-gate";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
@@ -61,6 +62,7 @@ function StatusChip({ status, active, onToggle }: { status: MeetingStatus; activ
 }
 
 export default function CalendarPage() {
+  const canEdit = useCanEdit();
   const [view, setView] = useState<View>("month");
   const [cursor, setCursor] = useState(() => new Date());
   const [meetings, setMeetings] = useState<Meeting[] | null>(null);
@@ -161,10 +163,11 @@ export default function CalendarPage() {
   );
 
   const newMeetingOn = useCallback((d: Date) => {
+    if (!canEdit) return;
     setEditing(null);
     setFormDate(startOfDay(d));
     setFormOpen(true);
-  }, []);
+  }, [canEdit]);
 
   return (
     <div className="p-6">
@@ -205,17 +208,19 @@ export default function CalendarPage() {
               </Button>
             </div>
 
-            <Button
-              size="sm"
-              onClick={() => {
-                setEditing(null);
-                setFormDate(null);
-                setFormOpen(true);
-              }}
-            >
-              <Plus className="size-4" />
-              New meeting
-            </Button>
+            {canEdit && (
+              <Button
+                size="sm"
+                onClick={() => {
+                  setEditing(null);
+                  setFormDate(null);
+                  setFormOpen(true);
+                }}
+              >
+                <Plus className="size-4" />
+                New meeting
+              </Button>
+            )}
           </>
         }
       />

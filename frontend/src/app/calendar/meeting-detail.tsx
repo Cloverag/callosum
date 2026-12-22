@@ -5,6 +5,7 @@ import { Clock, MapPin, Pencil } from "lucide-react";
 import { Dialog } from "@/components/ui/dialog";
 import { agendaApi, type AgendaItem } from "@/lib/agenda";
 import { Badge } from "@/components/ui/badge";
+import { useCanEdit } from "@/components/session-gate";
 import { Button } from "@/components/ui/button";
 import { formatDayFull, formatTime } from "@/lib/calendar";
 import { MEETING_STATUS_LABEL, MEETING_STATUS_TONE, type Meeting } from "@/lib/meetings";
@@ -18,6 +19,7 @@ export function MeetingDetail({
   onClose: () => void;
   onEdit: (m: Meeting) => void;
 }) {
+  const canEdit = useCanEdit();
   // Agenda is its own aggregate (CP2), so it is fetched rather than read off the
   // meeting. `null` means "not loaded yet" and renders as loading; an empty array
   // means the meeting genuinely has no items. Conflating the two would show "no
@@ -69,10 +71,12 @@ export function MeetingDetail({
             <Button variant="ghost" onClick={onClose}>
               Close
             </Button>
-            <Button variant="secondary" onClick={() => onEdit(meeting)}>
-              <Pencil className="size-4" />
-              Edit
-            </Button>
+            {canEdit && (
+              <Button variant="secondary" onClick={() => onEdit(meeting)}>
+                <Pencil className="size-4" />
+                Edit
+              </Button>
+            )}
           </>
         ) : undefined
       }

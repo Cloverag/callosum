@@ -262,6 +262,11 @@ def current_principal(
     return member
 
 
+def may_edit(current: AuthenticatedSession, member: Principal) -> bool:
+    """Whether this caller may change board records, so the UI can hide what would be refused."""
+    return member.role in EDITOR_ROLES and current.provider != DEMO_PROVIDER
+
+
 def current_voter(member: Annotated[Principal, Depends(current_member)]) -> Principal:
     """An editor, or a director speaking for their own seat.
 

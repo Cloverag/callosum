@@ -291,7 +291,7 @@ async def select_workspace(request: Request, selection: WorkspaceSelection):
 
 
 @router.get("/context")
-async def context(principal: deps.CurrentPrincipal):
+async def context(principal: deps.CurrentPrincipal, current: deps.CurrentSession):
     """The caller's live authorization context, re-derived for this request.
 
     Every field here comes from the database on this call. The session contributed
@@ -305,4 +305,5 @@ async def context(principal: deps.CurrentPrincipal):
         "role": principal.role,
         "clearance": principal.clearance,
         "workspace_id": principal.workspace_id,
+        "can_edit": deps.may_edit(current, principal),
     }
