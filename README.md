@@ -186,27 +186,26 @@ checkpoints are merged and its exit gate is waiting to be signed.
 
 | | |
 |---|---|
-| Backend tests | **1145** passing, gated suite (0 failed, 5 llm-deselected) |
-| Frontend tests | **357** passing, 29 suites |
-| API | **82 operations** across 64 paths, 14 tags (health is untagged) |
+| Backend tests | **1218** passing, gated suite (0 failed, 5 llm-deselected) |
+| Frontend tests | **371** passing, 30 suites |
+| API | **83 operations** across 65 paths, 14 tags (health is untagged) |
 | Migrations | 31, head `0031_membership_request`, forward and reverse tested |
 | Architecture decisions | 19 ADRs |
-| Commits | 755 (`git rev-list --count 7306cd5`) |
+| Commits | 818 (`git rev-list --count 72ab9e3`) |
 
-Measured on `7306cd5` (master, 2026-12-11, after #231, #288, #290, #286 and the Dependabot
-queue landed). Both test figures are a **real run**: CI run
-[48755432386](https://github.com/Cloverag/callosum/actions/runs/48755432386), the gated
-backend tier against Postgres 16 and Neo4j service containers (1145 passed, 5
-llm-deselected, 0 failed), and Jest (357 tests, 29 suites) with a clean Next 16.4.6 build.
+Measured on `72ab9e3` (master, 2026-12-22, after the audit fixes #317 to #322 landed). Both test figures are a **real run**: CI run
+[51089683945](https://github.com/Cloverag/callosum/actions/runs/51089683945), the gated
+backend tier against Postgres 16 and Neo4j service containers (1218 passed, 5
+llm-deselected, 0 failed), and Jest (371 tests, 30 suites) with a clean Next 16.5.1 build.
 Since #290 the frontend job also runs ESLint. The API figure is counted from
 `app.openapi()`, which reports tags; migrations from `meridian/migrations/versions/`.
-Commits, migrations and ADRs derive at `7306cd5`, and `tests/test_readme_pin.py` checks
-them against that pin. The ungated collection count (452 at the previous pin, `ea47cbc`)
-was not re-measured at this pin and is no longer quoted.
+Commits, migrations and ADRs derive at `72ab9e3`, and `tests/test_readme_pin.py` checks
+them against that pin. The ungated collection count was not
+re-measured at this pin and is not quoted. The evaluation was not re-run after the engine
+changes in #317 and #319; targeted tests cover them.
 
-The previous pin was `ea47cbc` (2026-11-16): 1088 backend tests, 79 operations, 30
-migrations. #231 (the membership-request table, migration `0031`, ADR-019 and three
-operations) landed between the two pins.
+The previous pin was `7306cd5` (2026-12-11): 1145 backend tests, 357 frontend tests, 82
+operations.
 
 **P3 is frozen, not accepted** — of its three exit criteria one is met, one is partial and
 one is not met, because the accessibility and error-state checkpoints were deliberately
@@ -326,13 +325,13 @@ routes. Set `MERIDIAN_API_ORIGIN` if the API is not on `:8000`.
 ```bash
 docker compose up -d && docker compose ps               # all three healthy FIRST
 .venv/bin/callosum eval-mechanism                        # deterministic gate, no LLM
-CALLOSUM_RUN_INTEGRATION=1 .venv/bin/python -m pytest    # 1145 tests, real stores
-cd frontend && npx jest && npm run build                 # 357 tests, 29 suites
+CALLOSUM_RUN_INTEGRATION=1 .venv/bin/python -m pytest    # 1218 tests, real stores
+cd frontend && npx jest && npm run build                 # 371 tests, 30 suites
 ```
 
 `CALLOSUM_RUN_INTEGRATION=1` runs against real Postgres and Neo4j, so the compose stack
 must be up. Without the gate the suite selects only the database-free tests; with it, all
-1145. Run it with the containers stopped and the gated tests fail on connection errors —
+1218. Run it with the containers stopped and the gated tests fail on connection errors —
 the failure looks like a broken build and is a missing database.
 
 ---

@@ -7,7 +7,7 @@ a Claude session needs on top of it. Read in this order: `COORDINATION.md` (lane
 (the short enforceable rules), `ROADMAP.md` / `phase.md` (status). When this file disagrees with
 one of them, they win. Fix this file.
 
-## Where the project is (2026-12-22, master `30d583f`)
+## Where the project is (2026-12-22, master `72ab9e3`)
 
 - Research track: closed, frozen at `eval-baseline-v3`. `src/callosum/` is frozen (`rules.md` §1).
 - Product track: **4 / 13** phases accepted (P0, P1, P2, P4). P3 frozen, exit not claimed.
@@ -22,7 +22,7 @@ one of them, they win. Fix this file.
 
 ## Known drift (do not "fix" without the measurement)
 
-- README and `phase.md` pin their figures to `7306cd5` (CI run 48755432386). Re-pin only from a
+- README and `phase.md` pin their figures to `72ab9e3` (CI run 51089683945). Re-pin only from a
   CI run on `master`, never from a Windows run; `tests/test_readme_pin.py` checks the derivable
   figures against the pin. The ungated collection count was not re-measured at this pin.
 - `COORDINATION.md` lane tables are dated 2026-10-09; most PRs listed there have merged. Its
