@@ -180,7 +180,7 @@ def select_identity(request: Request, selection: DemoSelection) -> dict[str, str
     sess.establish(
         raw,
         principal_id=principal_id,
-        provider="demo-selector",
+        provider=deps.DEMO_PROVIDER,
         subject=email,
     )
     sess.select_workspace(raw, store.DEFAULT_WORKSPACE_ID)

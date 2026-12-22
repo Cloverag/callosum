@@ -23,6 +23,7 @@ Related: [PRD.md](./PRD.md) · [ROADMAP.md](./ROADMAP.md) · [AGENTS.md](./AGENT
 - Postgres: RLS `ENABLE` + `FORCE`, runtime as non-superuser `callosum_app`.
 - Neo4j: `workspace_id` in MERGE identity; every access goes through the gateway (`src/callosum/graph.py`). New Neo4j operations go in the gateway, never in `store.py`. The raw-Cypher allowlist only shrinks.
 - `workspace_id` and `clearance` come from the session, never from a client (enforced by the OpenAPI test).
+- **Founders, admins and execs change board records. Everyone else reads**, except that a director may vote and record a position for their own seat. New write routes get this by default (`deps.current_principal`, enforced by `test_write_roles.py`). Decided by Devguru, 2026-12-22.
 
 ## 4. How we ship
 

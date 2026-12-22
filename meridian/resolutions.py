@@ -471,7 +471,6 @@ def record_vote(
     *,
     workspace_id: str = DEFAULT_WORKSPACE_ID,
     actor_principal_id: str | None = None,
-    actor_clearance: int | None = None,
 ) -> ResolutionVote:
     """Records or changes a board member's vote on a `draft` resolution.
 
@@ -514,8 +513,7 @@ def record_vote(
             raise BoardMemberNotFound(str(board_member_id))
 
         board_members.assert_may_act_for(
-            conn, member_uuid,
-            actor_principal_id=actor_principal_id, actor_clearance=actor_clearance,
+            conn, member_id=member_uuid, actor_principal_id=actor_principal_id,
         )
 
         # Two standing states cannot cast a counted vote, for different reasons, and

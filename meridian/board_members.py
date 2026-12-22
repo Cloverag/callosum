@@ -32,10 +32,11 @@ import uuid
 from dataclasses import dataclass
 from datetime import datetime
 
-from callosum import identity, store
+from callosum import store
 from callosum.store import DEFAULT_WORKSPACE_ID
 
 from meridian import audit
+from meridian.workspaces import EDITOR_ROLES
 
 DIRECTOR = "director"
 OBSERVER = "observer"
@@ -80,44 +81,37 @@ class ActingForMemberDenied(BoardMemberError):
     """The caller tried to record a vote or update in another board member's name."""
 
 
-#: Lowest clearance that may record on behalf of another board member — the company
-#: secretary case, for directors with no login (`exec`/`director` and up).
-RECORD_FOR_OTHERS_CLEARANCE = 3
-
-
 def assert_may_act_for(
     conn,
-    member_id: uuid.UUID,
     *,
     actor_principal_id: str | None,
-    actor_clearance: int | None,
+    member_id: uuid.UUID | None = None,
+    full_name: str | None = None,
 ) -> None:
     """Refuses a write made in a board member's name by someone who is not them (#249).
 
-    Allowed when the member's login IS the actor, or the actor holds clearance
-    `RECORD_FOR_OTHERS_CLEARANCE` or above. `actor_principal_id=None` is the non-HTTP
-    caller (CLI, tests); every API route passes the resolved principal.
+    Allowed for an editor (the company secretary case, for directors with no login) or when
+    the member's login IS the actor. The member is named by `member_id`, or by `full_name`
+    for a stance, which records a name rather than a seat. `actor_principal_id=None` is the
+    non-HTTP caller (CLI, tests); every API route passes the resolved principal.
 
-    `actor_clearance=None` means "not supplied", never "none": the actor's level is then
-    derived from their active membership's `role` on this RLS-scoped connection — the
-    same rule `workspaces.grant_membership` follows, that an actor's clearance comes from
-    the database rather than the caller. Denying instead refused a director's direct
-    domain call that only passed its id for attribution.
+    The role is read from the active membership on this RLS-scoped connection, never taken
+    from the caller.
     """
     if actor_principal_id is None:
         return
-    if actor_clearance is None:
-        m = conn.execute(
-            "SELECT role FROM membership WHERE principal_id = %s AND active",
-            (uuid.UUID(str(actor_principal_id)),),
-        ).fetchone()
-        actor_clearance = identity.ROLE_TO_CLEARANCE.get(m["role"], -1) if m else -1
-    if actor_clearance >= RECORD_FOR_OTHERS_CLEARANCE:
-        return
-    row = conn.execute(
-        "SELECT principal_id FROM board_member WHERE id = %s", (member_id,)
+    actor = uuid.UUID(str(actor_principal_id))
+    m = conn.execute(
+        "SELECT role FROM membership WHERE principal_id = %s AND active", (actor,)
     ).fetchone()
-    if row is None or row["principal_id"] is None or str(row["principal_id"]) != str(actor_principal_id):
+    if m is not None and m["role"] in EDITOR_ROLES:
+        return
+    seat = conn.execute(
+        "SELECT 1 FROM board_member WHERE principal_id = %s AND active"
+        " AND (id = %s OR full_name = %s)",
+        (actor, member_id, full_name),
+    ).fetchone()
+    if seat is None:
         raise ActingForMemberDenied("you may only record this for your own board seat")
 
 

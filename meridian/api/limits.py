@@ -25,6 +25,9 @@ _DEMO_PER_MINUTE = 30
 
 _hits: dict[str, deque[float]] = defaultdict(deque)
 
+#: Buckets to hold before dropping the idle ones, so many addresses cannot fill memory.
+_MAX_BUCKETS = 10_000
+
 
 def _truthy(name: str) -> bool:
     return os.environ.get(name, "").strip().lower() in {"true", "1", "yes"}
@@ -37,8 +40,11 @@ def limiter_disabled() -> bool:
 def allow(key: str, *, limit: int, window_s: float, now: float | None = None) -> bool:
     """True when `key` is still inside `limit` events in the trailing window."""
     clock = time.monotonic() if now is None else now
-    bucket = _hits[key]
     cutoff = clock - window_s
+    if len(_hits) > _MAX_BUCKETS:
+        for idle in [k for k, b in _hits.items() if not b or b[-1] <= cutoff]:
+            del _hits[idle]
+    bucket = _hits[key]
     while bucket and bucket[0] <= cutoff:
         bucket.popleft()
     if len(bucket) >= limit:
@@ -52,12 +58,29 @@ def reset() -> None:
     _hits.clear()
 
 
+def client_ip(request: Request) -> str:
+    """The visitor's address, or the proxy's when no proxy is trusted.
+
+    Behind the demo tunnel every visitor arrives from one address, so one of them could
+    use up everybody's allowance. `MERIDIAN_TRUST_PROXY` says the API is reachable only
+    through a proxy that sets `X-Forwarded-For`; anywhere else the header is ignored.
+
+    shortcut: a caller who reaches the tunnel directly can invent this header and dodge
+    the limit, though not use up another visitor's; use an edge rate limit if that matters.
+    """
+    if _truthy("MERIDIAN_TRUST_PROXY"):
+        forwarded = request.headers.get("x-forwarded-for", "").split(",")[0].strip()
+        if forwarded:
+            return forwarded[:64]
+    return request.client.host if request.client else "unknown"
+
+
 class RateLimitMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next) -> Response:
         if limiter_disabled() or request.method not in {"POST", "PATCH", "DELETE", "PUT"}:
             return await call_next(request)
 
-        ip = request.client.host if request.client else "unknown"
+        ip = client_ip(request)
         path = request.url.path
 
         if path == _DEMO_SELECT or path.rstrip("/") == _DEMO_SELECT:
