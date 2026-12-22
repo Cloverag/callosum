@@ -1,14 +1,16 @@
 # Code owners
-
-GitHub cannot tell two agents apart when they share the `Cloverag` credential,
-and that account cannot approve its own pull requests. CODEOWNERS is the
-**intended** review map, not a substitute for a second human login. Enable
-"Require review from Code Owners" only after a second reviewer account exists
-(see `docs/compliance/GITHUB.md`).
+#
+# Raghav (@Cloverag) and Devguru (@Devguru-codes) are equal co-maintainers
+# (rules.md section 5). Either can review any path; nobody approves their own work.
+#
+# GitHub cannot tell two agents apart when they share the `Cloverag` credential,
+# and that account cannot approve its own pull requests. "Require review from
+# Code Owners" is a GitHub setting, not something this file turns on
+# (see docs/compliance/GITHUB.md).
 
 * @Cloverag @Devguru-codes
 
-/src/callosum/ @Cloverag
-/schema/ @Cloverag
-/meridian/api/ @Cloverag
-/.github/ @Cloverag
+/src/callosum/ @Cloverag @Devguru-codes
+/schema/ @Cloverag @Devguru-codes
+/meridian/api/ @Cloverag @Devguru-codes
+/.github/ @Cloverag @Devguru-codes

@@ -14,8 +14,8 @@ and collision avoidance*.
 |---|---|---|---|
 | **Claude** | Claude Code CLI | `CLAUDE.md`, `AGENTS.md`, this file | Yes — long memory of this repo across ~15 sessions |
 | **Codex** | OpenAI Codex CLI | `AGENTS.md`, this file | No — starts cold every time |
-| **Raghav** (`Cloverag`) | The maintainer and owner. Decides; merges. | — | — |
-| **Devguru** (`Devguru-codes`) | Human contributor. **Backend owner** per [`rules.md`](./rules.md) §5 — domain, migrations, RLS/tenancy, API contracts, tests, infra. Pushes under his own account. | `AGENTS.md`, `CLAUDE.md`, this file | Yes |
+| **Raghav** (`Cloverag`) | **Co-maintainer**, equal authority with Devguru. Decides; merges; signs gates. **Frontend owner** per [`rules.md`](./rules.md) §5. | — | — |
+| **Devguru** (`Devguru-codes`) | **Co-maintainer**, equal authority with Raghav. Decides; merges; signs gates. **Backend owner** per [`rules.md`](./rules.md) §5 — domain, migrations, RLS/tenancy, API contracts, tests, infra. Pushes under his own account. | `AGENTS.md`, `CLAUDE.md`, this file | Yes |
 
 > **Unresolved, and for Raghav to settle (flagged 2026-10-09).** The Claude lane below claims
 > ingest & tenancy, identity/RBAC, audit coverage and every measured README figure. `rules.md`
@@ -31,12 +31,11 @@ own. Consequences that are not negotiable:
   which agent did what** — so every PR body must open with a line naming its author agent:
   `Agent: Claude` or `Agent: Codex`.
 - GitHub refuses self-review on the shared account. **Neither agent can formally approve the
-  other's PR.** Post review findings as a normal issue comment and let Raghav merge. A peer
+  other's PR.** Post review findings as a normal issue comment and let a maintainer merge. A peer
   agent's approval is not a merge authorisation.
-- Only Raghav merges to `master`. Neither agent merges its own work. **A human reviewer who is
-  not the author may merge** — `rules.md` §4's rule is *"nobody merges their own PR on their own
-  review"*, not that one person holds the button. (Devguru merged #222 on that basis,
-  2026-10-09.)
+- **Either maintainer, Raghav or Devguru, merges to `master`**, and an agent merges only on a
+  maintainer's instruction. `rules.md` §4 binds both maintainers: *"nobody merges their own PR on
+  their own review"*.
 
 ## Worktrees — the physical separation
 
@@ -59,7 +58,7 @@ parallel branch, add a *new* worktree (`git worktree add ../callosum-codex-2 <br
 do not switch branches inside a worktree another task is mid-way through.
 
 Before **every** commit, in any worktree: `git status --short`. If you see a file you did not
-touch, stop and report it. It belongs to the other agent or to Raghav. This has already cost
+touch, stop and report it. It belongs to the other agent or to a maintainer. This has already cost
 this repo an uncommitted `.gitignore` edit once.
 
 ## The lanes
@@ -167,6 +166,7 @@ Status: `CLAIMED` → `IN PROGRESS` → `PR #n OPEN` → `MERGED` / `DROPPED`.
 | 2026-12-11 | Claude | frontend lint under TS 7 | `claude/silly-cartwright-60c5af` | its own worktree | **MERGED** (#290, on Devguru's instruction) |
 | 2026-12-11 | Claude | React Flow 13 adaptation | `dependabot/npm_and_yarn/frontend/xyflow/react-13.0.3` | same worktree | **MERGED** (#286, on Devguru's instruction) |
 | 2026-12-11 | Claude | decision brief, pilot kit, status re-pin | `docs/p5-decisions-pilot-kit` | same worktree | PR #291 |
+| 2026-12-20 | Claude | Devguru as co-maintainer | `docs/devguru-co-maintainer` | callosum-comaint | PR OPEN |
 
 ## Known dirty state
 
