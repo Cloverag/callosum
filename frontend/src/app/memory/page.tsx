@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Network } from "lucide-react";
 import { PageHeader } from "@/components/ui/page-header";
 import { Badge } from "@/components/ui/badge";
+import { SampleNote } from "@/components/ui/sample-note";
 import { Skeleton } from "@/components/vendor/skeleton";
 import { graphApi, NODE_TYPE_LABEL, type GraphView } from "@/lib/graph";
 import { entityTypeDistribution, relationTypeDistribution } from "@/lib/graph-stats";
@@ -79,6 +80,7 @@ export default function MemoryPage() {
         description="Every relationship carries the quote it came from. No quote, no edge."
         icon={<Network />}
       />
+      <SampleNote className="mt-3" />
 
       <div className="mt-4 flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
         {view ? (

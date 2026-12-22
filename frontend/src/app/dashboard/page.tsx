@@ -78,15 +78,11 @@ export default function DashboardPage() {
   /**
    * The orientation line, assembled here rather than stored as prose.
    *
-   * The counts used to be baked into `insights.dailyBrief` as a sentence — which
-   * meant the page could greet you with "3 meetings this week" on a week with
-   * none, and restated an approval-queue figure that was never measured. Every
-   * number below is counted from the same mock data the cards render, so the
-   * brief cannot contradict the page beneath it. Clauses with nothing to report
-   * are dropped instead of printing a zero.
+   * Every number is counted from the records the cards render, so the brief cannot
+   * contradict the page beneath it. Clauses with nothing to report are dropped.
    */
   const brief: string | null = useMemo(() => {
-    if (!meetings || !conflicts || !insights) return null;
+    if (!meetings || !conflicts) return null;
     const weekStart = startOfWeek(new Date());
     const weekEnd = addDays(weekStart, 7);
     const thisWeek = scheduledOnly(meetings).filter((m) => {
@@ -100,9 +96,10 @@ export default function DashboardPage() {
       clauses.push(`${conflicts.length} name conflict${conflicts.length === 1 ? "" : "s"} awaiting your review`);
     }
 
-    const lead = clauses.length ? `${clauses.join(" and ")}. ` : "";
-    return `${lead}${insights.dailyBrief}`;
-  }, [meetings, conflicts, insights]);
+    return clauses.length
+      ? `${clauses.join(" and ")}.`
+      : "No meetings this week, and no name conflicts to review.";
+  }, [meetings, conflicts]);
 
   const statusSegments: StatSegment[] = useMemo(() => {
     const byStatus = new Map<Meeting["status"], number>();

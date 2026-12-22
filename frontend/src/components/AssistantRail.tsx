@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { Sparkles, PanelRightClose, ArrowUp, BadgeCheck, Lock, FileText } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { SampleNote } from "@/components/ui/sample-note";
 import { assistantApi, type AssistantTurn } from "@/lib/assistant";
 import { meetingsApi } from "@/lib/meetings";
 import { decisionsApi, type Decision } from "@/lib/decisions";
@@ -261,6 +262,7 @@ export function AssistantRail() {
         }}
         className="border-t border-border p-3"
       >
+        <SampleNote className="mb-2" />
         <div className="flex items-center gap-2 rounded-[12px] border border-border bg-surface-raised px-3 py-1.5 shadow-card transition-colors focus-within:border-accent">
           <input
             ref={inputRef}

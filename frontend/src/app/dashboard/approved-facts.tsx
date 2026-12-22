@@ -1,5 +1,6 @@
 import { BadgeCheck } from "lucide-react";
 import { Card } from "@/components/ui/card";
+import { SampleNote } from "@/components/ui/sample-note";
 import type { ApprovedFact } from "@/lib/insights";
 
 /**
@@ -13,6 +14,7 @@ export function ApprovedFacts({ facts }: { facts: ApprovedFact[] | null }) {
       <div className="border-b border-border px-6 py-4">
         <h3 className="text-sm font-semibold text-foreground">Recent approved facts</h3>
         <p className="mt-0.5 text-xs text-muted-foreground">Evidence, not summaries — each with its source quote.</p>
+        <SampleNote className="mt-2" />
       </div>
 
       {facts === null ? (
