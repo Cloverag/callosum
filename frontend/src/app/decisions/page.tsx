@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Gavel } from "lucide-react";
 import { PageHeader } from "@/components/ui/page-header";
+import { ListLoading } from "@/components/ui/list-loading";
 import { LoadFailed, asApiError } from "@/components/ui/load-failed";
 import type { ApiError } from "@/lib/http";
 import { Card } from "@/components/ui/card";
@@ -116,16 +117,12 @@ export default function DecisionsPage() {
         {error ? (
           <LoadFailed what="Decisions" error={error} />
         ) : visible === null ? (
-          Array.from({ length: 3 }).map((_, i) => (
-            <Card key={i} className="p-6">
-              <div className="h-4 w-2/5 rounded bg-surface-sunken" />
-              <div className="mt-3 h-3 w-1/4 rounded bg-surface-sunken" />
-              <div className="mt-5 h-2 w-full rounded-full bg-surface-sunken" />
-            </Card>
-          ))
+          <ListLoading what="decisions" />
         ) : visible.length === 0 ? (
           <Card className="p-10 text-center">
-            <p className="text-sm text-muted-foreground">No decisions match these filters.</p>
+            <p className="text-sm text-muted-foreground">
+              {active.size > 0 ? "No decisions match these filters." : "No decisions yet."}
+            </p>
           </Card>
         ) : (
           visible.map((d) => (

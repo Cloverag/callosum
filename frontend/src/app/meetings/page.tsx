@@ -3,11 +3,13 @@
 import { useEffect, useMemo, useState } from "react";
 import { ChevronDown, Users } from "lucide-react";
 import { PageHeader } from "@/components/ui/page-header";
+import { ListLoading } from "@/components/ui/list-loading";
 import { LoadFailed, asApiError } from "@/components/ui/load-failed";
 import type { ApiError } from "@/lib/http";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import {
+  isScheduled,
   meetingsApi,
   scheduledOnly,
   MEETING_STATUS_LABEL,
@@ -83,14 +85,14 @@ export default function MeetingsPage() {
     meetingsApi.list().then(setMeetings).catch((e) => setError(asApiError(e)));
   }, []);
 
-  const { upcoming, past } = useMemo(() => {
+  const { upcoming, past, unscheduled } = useMemo(() => {
     const now = startOfDay(new Date());
     const up: Meeting[] = [];
     const pa: Meeting[] = [];
     // Undated meetings are neither upcoming nor past — they are unscheduled, and
     // sorting them into either bucket would assert a date the record does not have.
     for (const m of scheduledOnly(meetings ?? [])) (new Date(m.scheduled_start) >= now ? up : pa).push(m);
-    return { upcoming: up, past: pa.reverse() };
+    return { upcoming: up, past: pa.reverse(), unscheduled: (meetings ?? []).filter((m) => !isScheduled(m)) };
   }, [meetings]);
 
   return (
@@ -100,13 +102,12 @@ export default function MeetingsPage() {
         {error ? (
           <LoadFailed what="Meetings" error={error} />
         ) : meetings === null ? (
-          <Card>
-            <p className="px-5 py-8 text-center text-sm text-muted-foreground">Loading…</p>
-          </Card>
+          <ListLoading what="meetings" />
         ) : (
           <>
             <Section title="Upcoming" meetings={upcoming} />
             <Section title="Past" meetings={past} />
+            {unscheduled.length > 0 && <Section title="Not scheduled" meetings={unscheduled} />}
           </>
         )}
       </div>

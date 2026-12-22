@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { ClipboardCheck } from "lucide-react";
 import { PageHeader } from "@/components/ui/page-header";
+import { ListLoading } from "@/components/ui/list-loading";
 import { LoadFailed, asApiError } from "@/components/ui/load-failed";
 import type { ApiError } from "@/lib/http";
 import { Card } from "@/components/ui/card";
@@ -19,6 +20,7 @@ import {
   type CommitmentStatus,
 } from "@/lib/commitments";
 import { boardMembersApi, type BoardMember } from "@/lib/board-members";
+import { loadFailedText } from "@/lib/error-text";
 import { CommitmentCard } from "./commitment-card";
 
 /**
@@ -36,7 +38,8 @@ import { CommitmentCard } from "./commitment-card";
 export default function CommitmentsPage() {
   const [commitments, setCommitments] = useState<Commitment[] | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
-  const [members, setMembers] = useState<BoardMember[]>([]);
+  const [members, setMembers] = useState<BoardMember[] | null>(null);
+  const [membersError, setMembersError] = useState<ApiError | null>(null);
   const [active, setActive] = useState<Set<CommitmentStatus>>(new Set());
   const [openOnly, setOpenOnly] = useState(false);
 
@@ -45,7 +48,7 @@ export default function CommitmentsPage() {
 
   useEffect(() => {
     commitmentsApi.list().then(setCommitments).catch((e) => setError(asApiError(e)));
-    boardMembersApi.list({ active: "all" }).then(setMembers);
+    boardMembersApi.list({ active: "all" }).then(setMembers).catch((e) => setMembersError(asApiError(e)));
   }, []);
 
   // Counts describe the data, not the current view, so a chip never reports zero for
@@ -156,20 +159,22 @@ export default function CommitmentsPage() {
         </p>
       )}
 
+      {membersError && !error && (
+        <p role="alert" className="mt-4 text-sm text-muted-foreground">
+          {loadFailedText("Owner names", membersError)}
+        </p>
+      )}
+
       <div className="mt-6 space-y-4">
         {error ? (
           <LoadFailed what="Commitments" error={error} />
         ) : visible === null ? (
-          Array.from({ length: 3 }).map((_, i) => (
-            <Card key={i} className="p-6">
-              <div className="h-4 w-2/5 rounded bg-surface-sunken" />
-              <div className="mt-3 h-3 w-1/4 rounded bg-surface-sunken" />
-              <div className="mt-5 h-2 w-full rounded-full bg-surface-sunken" />
-            </Card>
-          ))
+          <ListLoading what="commitments" />
         ) : visible.length === 0 ? (
           <Card className="p-10 text-center">
-            <p className="text-sm text-muted-foreground">No commitments match these filters.</p>
+            <p className="text-sm text-muted-foreground">
+              {filtersActive ? "No commitments match these filters." : "No commitments yet."}
+            </p>
           </Card>
         ) : (
           visible.map((c) => (

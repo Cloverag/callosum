@@ -39,7 +39,8 @@ export function ResolutionCard({
 }: {
   resolution: Resolution;
   all: Resolution[];
-  members: BoardMember[];
+  /** `null` until the directory has loaded, or if it could not be. */
+  members: BoardMember[] | null;
 }) {
   const replacement = supersededBy(resolution, all);
   const diverges = outcomeDivergesFromTally(resolution);
@@ -48,7 +49,7 @@ export function ResolutionCard({
     <Card className="p-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <h3
+          <h2
             className={cn(
               "text-base font-semibold text-foreground",
               // A superseded instrument is history, not current policy.
@@ -56,7 +57,7 @@ export function ResolutionCard({
             )}
           >
             {resolution.title}
-          </h3>
+          </h2>
           <p className="mt-1 text-xs text-subtle-foreground">
             Version {resolution.version_no}
             {resolution.adopted_at
@@ -106,7 +107,7 @@ export function ResolutionCard({
       {resolution.votes.length > 0 && (
         <ul className="mt-4 space-y-2 border-t border-border pt-4">
           {resolution.votes.map((v) => {
-            const name = nameOf(v.board_member_id, members);
+            const name = nameOf(v.board_member_id, members ?? []);
             return (
               <li key={v.id} className="flex items-center gap-3">
                 <span
@@ -119,7 +120,7 @@ export function ResolutionCard({
                     invented name. The directory is clearance-scoped, so a voter the
                     reader cannot resolve is a legitimate state. */}
                 <span className="min-w-0 flex-1 truncate text-sm text-foreground">
-                  {name ?? "Director not in the visible directory"}
+                  {name ?? (members ? "Director not in the visible directory" : "Director name not loaded")}
                 </span>
                 <Badge tone={VOTE_TONE[v.vote]}>{VOTE_LABEL[v.vote]}</Badge>
               </li>

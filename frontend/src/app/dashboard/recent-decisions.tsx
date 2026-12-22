@@ -38,6 +38,8 @@ export function RecentDecisions({ decisions }: { decisions: Decision[] | null })
             </div>
           ))}
         </div>
+      ) : decisions.length === 0 ? (
+        <p className="px-6 py-8 text-center text-sm text-muted-foreground">No decisions yet.</p>
       ) : (
         <ul className="divide-y divide-border">
           {decisions.map((d) => (

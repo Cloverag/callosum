@@ -5,6 +5,7 @@ import { Briefcase, Plus } from "lucide-react";
 import { useCanEdit } from "@/components/session-gate";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page-header";
+import { ListLoading } from "@/components/ui/list-loading";
 import { LoadFailed, asApiError } from "@/components/ui/load-failed";
 import type { ApiError } from "@/lib/http";
 import { Card } from "@/components/ui/card";
@@ -78,6 +79,7 @@ export default function PacksPage() {
     Promise.all([meetingsApi.list(), documentsApi.list(), packsApi.list()])
       .then(([ms, d, p]) => {
         if (stale) return;
+        setMeetings(ms);
         setData({ packs: byMeetingOrder(p, ms), documents: d });
       })
       .catch((e) => {
@@ -91,10 +93,6 @@ export default function PacksPage() {
 
   const packs = data?.packs ?? null;
   const documents = data?.documents ?? [];
-
-  useEffect(() => {
-    meetingsApi.list().then(setMeetings).catch(() => setMeetings([]));
-  }, []);
 
   const meetingById = useMemo(() => new Map((meetings ?? []).map((m) => [m.id, m])), [meetings]);
   const editing = packs?.find((p) => p.id === editingId) ?? null;
@@ -188,16 +186,12 @@ export default function PacksPage() {
         {error ? (
           <LoadFailed what="Board packs" error={error} />
         ) : visible === null ? (
-          Array.from({ length: 3 }).map((_, i) => (
-            <Card key={i} className="p-6">
-              <div className="h-4 w-2/5 rounded bg-surface-sunken" />
-              <div className="mt-3 h-3 w-1/4 rounded bg-surface-sunken" />
-              <div className="mt-5 h-2 w-full rounded-full bg-surface-sunken" />
-            </Card>
-          ))
+          <ListLoading what="board packs" />
         ) : visible.length === 0 ? (
           <Card className="p-10 text-center">
-            <p className="text-sm text-muted-foreground">No board packs match these filters.</p>
+            <p className="text-sm text-muted-foreground">
+              {active.size > 0 ? "No board packs match these filters." : "No board packs yet."}
+            </p>
           </Card>
         ) : (
           visible.map((p) => (

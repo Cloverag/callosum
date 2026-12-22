@@ -4,6 +4,9 @@ import { useEffect, useState } from "react";
 import { Clock, MapPin, Pencil } from "lucide-react";
 import { Dialog } from "@/components/ui/dialog";
 import { agendaApi, type AgendaItem } from "@/lib/agenda";
+import { asApiError } from "@/components/ui/load-failed";
+import { loadFailedText } from "@/lib/error-text";
+import type { ApiError } from "@/lib/http";
 import { Badge } from "@/components/ui/badge";
 import { useCanEdit } from "@/components/session-gate";
 import { Button } from "@/components/ui/button";
@@ -24,7 +27,7 @@ export function MeetingDetail({
   // meeting. `null` means "not loaded yet" and renders as loading; an empty array
   // means the meeting genuinely has no items. Conflating the two would show "no
   // agenda items yet" while the request was still in flight.
-  const [loaded, setLoaded] = useState<{ meetingId: string; items: AgendaItem[] } | null>(null);
+  const [loaded, setLoaded] = useState<{ meetingId: string; items: AgendaItem[]; error?: ApiError } | null>(null);
 
   useEffect(() => {
     if (!meeting) return;
@@ -32,9 +35,8 @@ export function MeetingDetail({
     agendaApi
       .list(meeting.id)
       .then((items) => !stale && setLoaded({ meetingId: meeting.id, items }))
-      // An agenda that cannot be loaded shows as empty rather than blocking the rest
-      // of the dialog, which still carries the meeting's own details.
-      .catch(() => !stale && setLoaded({ meetingId: meeting.id, items: [] }));
+      // Said in place, so the rest of the dialog still carries the meeting's own details.
+      .catch((e) => !stale && setLoaded({ meetingId: meeting.id, items: [], error: asApiError(e) }));
     return () => {
       stale = true;
     };
@@ -44,7 +46,8 @@ export function MeetingDetail({
   // cleared in the effect. That avoids a cascading render, and — the reason that
   // matters — it makes it impossible to paint one meeting's agenda under another's
   // title while a new fetch is in flight.
-  const agenda = loaded && meeting && loaded.meetingId === meeting.id ? loaded.items : null;
+  const current = loaded && meeting && loaded.meetingId === meeting.id ? loaded : null;
+  const agenda = current?.items ?? null;
 
   return (
     <Dialog
@@ -107,7 +110,9 @@ export function MeetingDetail({
           <div>
             <h3 className="mb-2 text-xs font-semibold uppercase tracking-[0.08em] text-muted-foreground">Agenda</h3>
             {agenda === null ? (
-              <p className="text-muted-foreground">Loading agenda…</p>
+              <p role="status" className="text-muted-foreground">Loading agenda…</p>
+            ) : current?.error ? (
+              <p role="alert" className="text-muted-foreground">{loadFailedText("The agenda", current.error)}</p>
             ) : agenda.length === 0 ? (
               <p className="text-muted-foreground">No agenda items yet.</p>
             ) : (

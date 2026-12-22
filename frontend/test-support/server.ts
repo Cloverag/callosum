@@ -1,0 +1,107 @@
+/** A stand-in for the API: one record of everything, in the wire shapes, with switches for how it fails. */
+
+const T = "2026-07-01T09:00:00Z";
+const W = "00000000-0000-0000-0000-000000000001";
+const base = { workspace_id: W, version: 1, created_at: T, updated_at: T };
+const soon = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString();
+
+const document = (id: string, title: string) => ({
+  id, title, doc_type: "memo", source_uri: null, sensitivity: 1, authored_at: null, ingested_at: T, revision: 1, superseded_by_id: null,
+});
+const deck = document("d1", "Board deck");
+const memo = document("d2", "CFO memo");
+const packItem = { id: "i1", board_pack_id: "p1", document_id: "d1", agenda_item_id: null, position: 1, note: null, created_at: T, workspace_id: W };
+
+const RECORDS: Record<string, unknown> = {
+  "/api/meetings": [
+    { ...base, id: "m1", title: "Q3 board", status: "scheduled", scheduled_start: soon(1), scheduled_end: soon(1), location: "Zoom", created_by: null },
+    { ...base, id: "m2", title: "Undated draft", status: "draft", scheduled_start: null, scheduled_end: null, location: null, created_by: null },
+  ],
+  "/api/meetings/m1/material": { documents: [deck, memo], withheld: 1 },
+  "/api/meetings/m1/pack-review": {
+    meeting_id: "m1", pack_id: "p1", pack_version_no: 1, pack_status: "draft", stale: [], stale_withheld: 0,
+    assigned_not_in_pack: [{ document_id: "d2", title: "CFO memo" }], assigned_withheld: 0, agenda_without_document: [], open_commitments: [],
+  },
+  "/api/agenda": [{ ...base, id: "a1", meeting_id: "m1", title: "Runway", description: null, position: 1, duration_minutes: 10, presenter: "Pat" }],
+  "/api/documents": [deck, memo],
+  "/api/documents/d1/versions": { revisions: [deck, { ...memo, revision: 2 }], withheld: 0, current_id: "d2" },
+  "/api/documents/quarantine": [
+    { id: "q1", workspace_id: W, document_id: "d1", chunk_id: null, source: "Priya", relation: "APPROVED", target: "Plan B", quote: "Maybe later.", confidence: 0.6, reason: "quote_not_found", detail: null, provider: "ollama", extractor_model: "m", created_at: T },
+  ],
+  "/api/packs": [
+    { ...base, id: "p1", meeting_id: "m1", title: "Draft pack", status: "draft", version_no: 1, superseded_by_id: null, published_at: null, items: [packItem], withheld_items: 0 },
+    { ...base, id: "p2", meeting_id: "m1", title: "Sent pack", status: "published", version_no: 1, superseded_by_id: null, published_at: T, items: [], withheld_items: 1 },
+  ],
+  "/api/decisions": [
+    {
+      ...base, id: "x1", meeting_id: "m1", agenda_item_id: null, title: "Adopt the plan", rationale: "It is cheaper.", status: "proposed", superseded_by_id: null,
+      stances: [{ id: "s1", decision_id: "x1", workspace_id: W, person_name: "Pat Lee", board_member_id: "b1", stance: "SUPPORTED", comment: "Yes.", created_at: T, updated_at: T }],
+    },
+  ],
+  "/api/resolutions": [
+    {
+      ...base, id: "r1", decision_id: "x1", title: "Resolved to adopt", body: "The plan is adopted.", status: "draft", signing_state: "not_applicable",
+      version_no: 1, superseded_by_id: null, adopted_at: null,
+      votes: [{ id: "v1", resolution_id: "r1", board_member_id: "b1", vote: "for", created_at: T, updated_at: T, workspace_id: W }],
+    },
+  ],
+  "/api/minutes": [{ ...base, id: "n1", meeting_id: "m1", body: "The board met.", status: "draft", version_no: 1, superseded_by_id: null, finalised_at: null }],
+  "/api/commitments": [
+    {
+      ...base, id: "c1", decision_id: "x1", resolution_id: null, owner_board_member_id: "b1", accountable_team: "Finance", title: "Send the forecast", detail: null,
+      due_date: "2026-01-01", status: "open", completed_at: null, external_system: null, external_task_id: null, delivery_status: "not_dispatched", delivery_attempts: 0,
+      updates: [{ id: "u1", commitment_id: "c1", note: "Started.", new_status: null, author_board_member_id: "b1", created_at: T, workspace_id: W }],
+    },
+  ],
+  "/api/board-members": [{ ...base, id: "b1", principal_id: null, full_name: "Pat Lee", organization: null, role: "director", contact_email: null, voting: "voting", active: true }],
+  "/api/conflicts": [
+    { id: "e1", name_a: "Raj Patel", type_a: "PERSON", name_b: "Rajesh Patel", type_b: "PERSON", similarity: 0.9, quote_a: "a", quote_b: "b", sensitivity: 1, status: "pending", created_at: T },
+    { id: "e2", name_a: "Sequoia", type_a: "ORG", name_b: "Sequoia Capital", type_b: "ORG", similarity: 0.8, quote_a: "c", quote_b: "d", sensitivity: 1, status: "pending", created_at: T },
+  ],
+  "/auth/context": { principal_id: "p", name: "Pat Lee", role: "founder", clearance: 4, workspace_id: W, can_edit: true },
+};
+
+/** Every read the pages make, for "nothing loads". The session still does, or there is no page. */
+export const EVERYTHING = Object.keys(RECORDS).filter((path) => path !== "/auth/context");
+
+const reply = (status: number, body: unknown) => ({ ok: status < 400, status, statusText: "", json: async () => body }) as Response;
+const refusal = (status: number) => reply(status, { error: { code: "internal", detail: "The server said no." } });
+
+export type Switches = {
+  /** Paths (`"/api/meetings"`) or writes (`"POST /api/meetings"`) that answer 500. */
+  fail?: string[];
+  /** Paths that never answer. */
+  hang?: string[];
+  /** Every list is empty. */
+  empty?: boolean;
+  /** Answers to writes, keyed `"POST /api/meetings"`. A write not named here answers `{}`. */
+  writes?: Record<string, unknown>;
+};
+
+export function serve({ fail = [], hang = [], empty = false, writes = {} }: Switches = {}) {
+  const server = jest.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const path = String(input).split("?")[0];
+    const method = init?.method ?? "GET";
+    if (method !== "GET") {
+      const write = `${method} ${path}`;
+      return fail.includes(write) ? refusal(500) : reply(200, writes[write] ?? {});
+    }
+    if (hang.includes(path)) return new Promise<Response>(() => {});
+    if (fail.includes(path)) return refusal(500);
+    const pack = (RECORDS["/api/packs"] as { id: string }[]).find((p) => path === `/api/packs/${p.id}`);
+    const record = pack ?? RECORDS[path];
+    if (record === undefined) return refusal(404);
+    return reply(200, empty && Array.isArray(record) ? [] : record);
+  });
+  global.fetch = server as unknown as typeof fetch;
+  return server;
+}
+
+/** jsdom has no `matchMedia` and cannot scroll. The shell asks for both. */
+export function stubBrowser(matches: (query: string) => boolean = () => false) {
+  window.matchMedia = ((query: string) => ({
+    matches: matches(query), media: query, onchange: null,
+    addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, dispatchEvent: () => false,
+  })) as unknown as typeof window.matchMedia;
+  Element.prototype.scrollTo = () => {};
+}

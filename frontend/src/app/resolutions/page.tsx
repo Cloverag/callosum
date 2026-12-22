@@ -3,6 +3,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { Scale } from "lucide-react";
 import { PageHeader } from "@/components/ui/page-header";
+import { ListLoading } from "@/components/ui/list-loading";
+import { LoadFailed, asApiError } from "@/components/ui/load-failed";
 import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 import {
@@ -14,8 +16,8 @@ import {
   type ResolutionStatus,
 } from "@/lib/resolutions";
 import { boardMembersApi, type BoardMember } from "@/lib/board-members";
-import { ApiError } from "@/lib/http";
-import { serverMessage } from "@/lib/error-text";
+import { loadFailedText } from "@/lib/error-text";
+import type { ApiError } from "@/lib/http";
 import { ResolutionCard } from "./resolution-card";
 
 /**
@@ -28,7 +30,8 @@ import { ResolutionCard } from "./resolution-card";
  */
 export default function ResolutionsPage() {
   const [resolutions, setResolutions] = useState<Resolution[] | null>(null);
-  const [members, setMembers] = useState<BoardMember[]>([]);
+  const [members, setMembers] = useState<BoardMember[] | null>(null);
+  const [membersError, setMembersError] = useState<ApiError | null>(null);
   const [active, setActive] = useState<Set<ResolutionStatus>>(new Set());
   const [error, setError] = useState<ApiError | null>(null);
 
@@ -44,8 +47,8 @@ export default function ResolutionsPage() {
     resolutionsApi
       .list()
       .then(setResolutions)
-      .catch((err: unknown) => setError(err instanceof ApiError ? err : new ApiError(0, "network", "Could not reach the server.")));
-    boardMembersApi.list({ active: "all" }).then(setMembers).catch(() => setMembers([]));
+      .catch((e) => setError(asApiError(e)));
+    boardMembersApi.list({ active: "all" }).then(setMembers).catch((e) => setMembersError(asApiError(e)));
   }, []);
 
   // Counts come from the unfiltered set, so a chip never reports zero for a status
@@ -117,25 +120,22 @@ export default function ResolutionsPage() {
         )}
       </div>
 
+      {membersError && !error && (
+        <p role="alert" className="mt-4 text-sm text-muted-foreground">
+          {loadFailedText("Director names", membersError)}
+        </p>
+      )}
+
       <div className="mt-6 space-y-4">
         {error ? (
-          <Card className="p-10 text-center">
-            <p className="text-sm text-foreground">Resolutions could not be loaded.</p>
-            <p className="mt-1 text-sm text-muted-foreground">
-              {serverMessage(error)}
-            </p>
-          </Card>
+          <LoadFailed what="Resolutions" error={error} />
         ) : visible === null ? (
-          Array.from({ length: 3 }).map((_, i) => (
-            <Card key={i} className="p-6">
-              <div className="h-4 w-2/5 rounded bg-surface-sunken" />
-              <div className="mt-3 h-3 w-1/4 rounded bg-surface-sunken" />
-              <div className="mt-5 h-2 w-full rounded-full bg-surface-sunken" />
-            </Card>
-          ))
+          <ListLoading what="resolutions" />
         ) : visible.length === 0 ? (
           <Card className="p-10 text-center">
-            <p className="text-sm text-muted-foreground">No resolutions match these filters.</p>
+            <p className="text-sm text-muted-foreground">
+              {active.size > 0 ? "No resolutions match these filters." : "No resolutions yet."}
+            </p>
           </Card>
         ) : (
           visible.map((r) => (

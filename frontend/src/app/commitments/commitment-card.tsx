@@ -46,25 +46,26 @@ export function CommitmentCard({
   today,
 }: {
   commitment: Commitment;
-  members: BoardMember[];
+  /** `null` until the directory has loaded, or if it could not be. */
+  members: BoardMember[] | null;
   /** The page decides what "today" is, once — see `isOverdue`. */
   today: string;
 }) {
   const overdue = isOverdue(commitment, today);
-  const ownerName = nameOf(commitment.owner_board_member_id, members);
+  const ownerName = nameOf(commitment.owner_board_member_id, members ?? []);
 
   return (
     <Card className="p-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <h3
+          <h2
             className={cn(
               "text-base font-semibold text-foreground",
               commitment.status === "cancelled" && "text-muted-foreground line-through decoration-1",
             )}
           >
             {commitment.title}
-          </h3>
+          </h2>
           <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-subtle-foreground">
             <span className="inline-flex items-center gap-1.5">
               <span
@@ -75,7 +76,7 @@ export function CommitmentCard({
               </span>
               {/* An unresolved owner renders as a plain statement, never as an
                   invented name. The directory is clearance-scoped. */}
-              {ownerName ?? "Owner not in the visible directory"}
+              {ownerName ?? (members ? "Owner not in the visible directory" : "Owner name not loaded")}
             </span>
             {commitment.accountable_team && (
               <>
@@ -128,7 +129,7 @@ export function CommitmentCard({
       {commitment.updates.length > 0 && (
         <ol className="mt-4 space-y-3 border-t border-border pt-4">
           {commitment.updates.map((u) => {
-            const author = nameOf(u.author_board_member_id, members);
+            const author = nameOf(u.author_board_member_id, members ?? []);
             return (
               <li key={u.id} className="flex gap-3">
                 <MessageSquare

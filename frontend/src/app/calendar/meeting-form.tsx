@@ -46,7 +46,7 @@ type Conflict = {
 const field =
   "h-10 w-full rounded-[12px] border border-border bg-surface-raised px-3 text-sm text-foreground " +
   "transition-colors duration-(--duration-hover) " +
-  "focus-visible:outline-none focus-visible:border-accent focus-visible:ring-2 focus-visible:ring-focus/40 " +
+  "focus-visible:outline-none focus-visible:border-accent focus-visible:ring-2 focus-visible:ring-focus " +
   "disabled:opacity-50";
 
 const toDateInput = (iso: string) => dayKey(new Date(iso));
@@ -84,6 +84,10 @@ export function MeetingForm({
   const [saveError, setSaveError] = React.useState<string | null>(null);
   const [conflict, setConflict] = React.useState<Conflict | null>(null);
   const [saving, setSaving] = React.useState(false);
+  // The server's copy once it is newer than `editing`: our own half-finished save, or their
+  // version after a conflict. Saving against `editing` again would be refused as stale.
+  const [newer, setNewer] = React.useState<Meeting | null>(null);
+  const base = newer ?? editing;
 
   React.useEffect(() => {
     if (!open) return;
@@ -107,6 +111,7 @@ export function MeetingForm({
     }
     setSaveError(null);
     setConflict(null);
+    setNewer(null);
   }, [open, editing, defaultDate]);
 
   /** Local date + time inputs to the ISO instant the API stores. */
@@ -125,7 +130,7 @@ export function MeetingForm({
     setSaving(true);
     setSaveError(null);
     try {
-      if (!editing || againstVersion === null) {
+      if (!base || againstVersion === null) {
         await meetingsApi.create({
           title,
           scheduled_start: isoAt(start),
@@ -135,20 +140,27 @@ export function MeetingForm({
       } else {
         // Only what changed. Sending the whole form would clear every field the user
         // left empty, because the API reads `null` as "clear this".
-        const changes = changesBetween(editing, {
+        const changes = changesBetween(base, {
           title,
           scheduled_start: isoAt(start),
           scheduled_end: isoAt(end),
           location: location.trim() === "" ? null : location,
         });
-        let current = editing;
+        let current = base;
         if (Object.keys(changes).length > 0) {
-          current = await meetingsApi.update(editing.id, againstVersion, changes);
+          current = await meetingsApi.update(base.id, againstVersion, changes);
+          setNewer(current);
         }
         // Status is deliberately not patchable — it moves through the state machine,
         // so it is a second call and only when it actually changed.
-        if (status !== editing.status) {
-          await meetingsApi.transition(editing.id, status, current.version);
+        if (status !== base.status) {
+          try {
+            await meetingsApi.transition(base.id, status, current.version);
+          } catch (error) {
+            // The calendar behind this form must show the half that did save.
+            if (current !== base) onSaved?.();
+            throw error;
+          }
         }
       }
       setConflict(null);
@@ -171,7 +183,8 @@ export function MeetingForm({
     // decision rather than a message. Fetch what is actually there now — showing the
     // other version without showing what it says would be an error dressed as help.
     if (error.isStale && editing) {
-      const theirs = await meetingsApi.get(editing.id);
+      // If their version cannot be read either, the message below still says what happened.
+      const theirs = await meetingsApi.get(editing.id).catch(() => null);
       const versions = error.versions;
       if (theirs && versions) {
         setConflict({ theirs, expected: versions.expected, current: versions.current });
@@ -194,7 +207,7 @@ export function MeetingForm({
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    await save(editing ? editing.version : null);
+    await save(base ? base.version : null);
   }
 
   return (
@@ -267,6 +280,7 @@ export function MeetingForm({
                 setEnd(t.scheduled_end ? toTimeInput(t.scheduled_end) : "10:00");
                 setLocation(t.location ?? "");
                 setStatus(t.status);
+                setNewer(t);
                 setConflict(null);
               }}
             >

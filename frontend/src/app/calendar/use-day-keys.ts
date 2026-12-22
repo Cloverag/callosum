@@ -11,8 +11,8 @@ import { addDays, dayKey, isSameDay, startOfWeek } from "@/lib/calendar";
  * re-focuses the matching cell (the page shifts the period first if the target
  * day scrolled off-grid, so the cell always exists by the time we look for it).
  *
- * Not a full ARIA grid (no row/gridcell roles over the flat CSS grid) — just an
- * operable, labelled, focus-visible widget. Enter/Space activate the day.
+ * Not a full ARIA grid (no row/gridcell roles over the flat CSS grid) — just labelled
+ * groups that are operable and focus-visible. The role is what lets a cell have a name. Enter/Space activate the day.
  */
 export function useDayGridKeys({
   active,
@@ -81,6 +81,8 @@ export function useDayGridKeys({
 
   const gridProps = {
     ref: gridRef,
+    role: "group",
+    "aria-label": "Days — use the arrow keys to move between them",
     onKeyDown,
     onFocusCapture: () => {
       hasFocus.current = true;
@@ -96,6 +98,7 @@ export function useDayGridKeys({
   function cellProps(day: Date, meetingCount: number, label: string) {
     return {
       "data-daykey": dayKey(day),
+      role: "group",
       tabIndex: isSameDay(day, active) ? 0 : -1,
       "aria-label": `${label}, ${
         meetingCount === 0
