@@ -40,6 +40,22 @@ import pytest
 _ENV = "CALLOSUM_RUN_INTEGRATION"
 
 
+@pytest.fixture
+def any_role_may_write(monkeypatch):
+    """Lifts the write-role gate, for files that test the rules underneath it.
+
+    Clearance ceilings, existence oracles and the leak sweep all need a low-clearance
+    WRITER to exercise, and the gate would answer 403 first and make them pass without
+    checking anything. The gate itself is covered by `test_write_roles.py`.
+    """
+    from callosum.identity import ROLE_TO_CLEARANCE
+    from meridian import board_members
+    from meridian.api import deps
+
+    monkeypatch.setattr(deps, "EDITOR_ROLES", frozenset(ROLE_TO_CLEARANCE))
+    monkeypatch.setattr(board_members, "EDITOR_ROLES", board_members.EDITOR_ROLES | {"director"})
+
+
 def pytest_collection_modifyitems(config, items):
     """Skip `integration`-marked tests unless the gate variable is set.
 

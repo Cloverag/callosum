@@ -34,7 +34,7 @@ from fastapi import APIRouter, status
 from pydantic import BaseModel, ConfigDict
 
 from meridian import decisions as domain
-from meridian.api.deps import CurrentPrincipal
+from meridian.api.deps import CurrentPrincipal, CurrentVoter
 
 router = APIRouter(prefix="/api/decisions", tags=["decisions"])
 
@@ -155,7 +155,7 @@ def update_decision(
 
 @router.post("/{decision_id}/stance", status_code=status.HTTP_201_CREATED)
 def record_stance(
-    decision_id: uuid.UUID, body: StanceRecord, principal: CurrentPrincipal
+    decision_id: uuid.UUID, body: StanceRecord, principal: CurrentVoter
 ) -> domain.DecisionStance:
     """Records or changes one director's stance.
 

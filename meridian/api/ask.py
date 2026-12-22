@@ -12,7 +12,7 @@ from fastapi import APIRouter
 from pydantic import BaseModel, ConfigDict, Field
 
 from callosum import retrieve, store
-from meridian.api.deps import CurrentPrincipal
+from meridian.api.deps import CurrentMember
 
 router = APIRouter(prefix="/api", tags=["ask"])
 
@@ -38,7 +38,7 @@ class AskResponse(BaseModel):
 
 
 @router.post("/ask", response_model=AskResponse)
-def ask_question(req: AskRequest, principal: CurrentPrincipal) -> AskResponse:
+def ask_question(req: AskRequest, principal: CurrentMember) -> AskResponse:
     """Answer a question for the session principal.
 
     Evidence *text* is omitted on purpose: titles and the synthesised answer are

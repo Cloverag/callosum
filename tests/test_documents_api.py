@@ -36,7 +36,7 @@ from meridian import documents
 from meridian.api import auth, errors
 from meridian.api import documents as documents_api
 
-pytestmark = pytest.mark.integration
+pytestmark = [pytest.mark.integration, pytest.mark.usefixtures("any_role_may_write")]
 
 #: The genuine `llm.embed`, captured at import — before the autouse `mock_llm_embed`
 #: fixture below replaces it. `TestProviderBoundary` needs the real implementation:

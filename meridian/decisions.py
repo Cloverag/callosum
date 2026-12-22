@@ -20,7 +20,7 @@ from datetime import datetime
 
 from callosum import store
 from callosum.store import DEFAULT_WORKSPACE_ID
-from meridian import audit
+from meridian import audit, board_members
 from meridian.meetings import MeetingNotFound
 
 PROPOSED = "proposed"
@@ -416,6 +416,9 @@ def record_stance(
             )
 
         _assert_meeting_active(conn, dec["meeting_id"])
+        board_members.assert_may_act_for(
+            conn, full_name=person_name.strip(), actor_principal_id=actor_principal_id
+        )
 
         # Read the prior stance before the upsert overwrites it. The audit event is
         # only worth writing if it records what changed, and after `ON CONFLICT DO

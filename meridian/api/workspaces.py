@@ -19,7 +19,7 @@ from fastapi import APIRouter, Response, status
 from pydantic import BaseModel, ConfigDict
 
 from meridian import workspaces as domain
-from meridian.api.deps import CurrentPrincipal, CurrentSession
+from meridian.api.deps import CurrentMember, CurrentSession
 
 router = APIRouter(tags=["workspaces"])
 
@@ -73,7 +73,7 @@ def create_workspace(payload: WorkspaceCreate, session: CurrentSession) -> Works
     },
 )
 def grant_membership(
-    payload: MembershipGrant, principal: CurrentPrincipal, response: Response
+    payload: MembershipGrant, principal: CurrentMember, response: Response
 ) -> domain.Membership | domain.MembershipRequest:
     """Grants a membership, or files one for approval — **200 vs 202** (#225).
 
@@ -103,7 +103,7 @@ def grant_membership(
 
 
 @router.get("/api/membership/requests")
-def list_membership_requests(principal: CurrentPrincipal) -> list[domain.MembershipRequest]:
+def list_membership_requests(principal: CurrentMember) -> list[domain.MembershipRequest]:
     """The pending approval queue for the caller's workspace. Founders and admins only.
 
     There is no matching ambiguity with `/api/membership/{principal_id}/revoke`, despite
@@ -121,7 +121,7 @@ def list_membership_requests(principal: CurrentPrincipal) -> list[domain.Members
 
 @router.post("/api/membership/requests/{request_id}/approve")
 def approve_membership_request(
-    request_id: uuid.UUID, principal: CurrentPrincipal
+    request_id: uuid.UUID, principal: CurrentMember
 ) -> domain.Membership:
     """Signs a pending request. Returns the membership that is now in effect.
 
@@ -138,7 +138,7 @@ def approve_membership_request(
 
 @router.post("/api/membership/requests/{request_id}/reject")
 def reject_membership_request(
-    request_id: uuid.UUID, principal: CurrentPrincipal
+    request_id: uuid.UUID, principal: CurrentMember
 ) -> domain.MembershipRequest:
     """Refuses a pending request. Nothing is written to `membership`."""
     return domain.reject_membership_request(
@@ -149,7 +149,7 @@ def reject_membership_request(
 
 
 @router.post("/api/membership/{principal_id}/revoke")
-def revoke_membership(principal_id: uuid.UUID, principal: CurrentPrincipal) -> domain.Membership:
+def revoke_membership(principal_id: uuid.UUID, principal: CurrentMember) -> domain.Membership:
     """Revokes a membership (`active = false`) in the caller's workspace."""
     return domain.revoke_membership(
         str(principal_id),

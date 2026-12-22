@@ -307,6 +307,13 @@ def _clearance_for(role: str) -> int:
 _APPROVER_ROLES = frozenset({"founder", "admin"})
 
 
+#: The roles that may change board records (decided by Devguru as co-maintainer,
+#: 2026-12-22). Everyone else reads. A director may also vote and record a position, for
+#: their own seat only. Listed rather than derived from clearance: `exec` and `director`
+#: share clearance 3 and differ here.
+EDITOR_ROLES = frozenset({"founder", "admin", "exec"})
+
+
 def _upsert_membership(conn, principal_id: str, role: str, workspace_id: str) -> dict:
     """The one statement that puts a membership into effect. Shared by both grant paths.
 

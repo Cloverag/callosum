@@ -34,7 +34,7 @@ from meridian.api import auth
 from meridian.api import decisions as decisions_api
 from meridian.api import errors
 
-pytestmark = pytest.mark.integration
+pytestmark = [pytest.mark.integration, pytest.mark.usefixtures("any_role_may_write")]
 
 ISSUER = "https://keycloak.example/realms/meridian"
 
@@ -92,13 +92,11 @@ def _principal_with_identity(subject: str) -> str:
     return pid
 
 
-def _member(principal_id: str, workspace_id: str, role: str = "advisor") -> None:
+def _member(principal_id: str, workspace_id: str, role: str = "exec") -> None:
     """`role`, not `clearance` (#166): effective clearance is derived from
     `membership.role` at read time — a stored `clearance` this helper's caller
-    picked independently is inert. No call site in this file ever passed an
-    explicit value, so there was no boundary being tested by the old default
-    (`clearance=2`); `role="advisor"` (2) keeps the same effective clearance
-    rather than changing what any existing test exercises.
+    picked independently is inert. `exec`, because this file records stances in other
+    people's names, which only an editor may do.
     """
     _admin(
         "INSERT INTO membership (principal_id, workspace_id, role, clearance, active)"
