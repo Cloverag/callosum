@@ -5,7 +5,7 @@ description = "Institutional Memory: a graph + vector knowledge layer for board 
 license = { text = "MIT" }
 requires-python = ">=3.12,<3.13"
 dependencies = [
-    "httpx>=0.28.1",       # Ollama (default provider)
+    "httpx>=0.29.0",       # Ollama (default provider)
     "anthropic>=2.20.0",   # optional provider — kept live for the Phase 7 comparison
     "voyageai>=0.6.1",
     "neo4j>=5.25",
