@@ -105,8 +105,8 @@ export default function MemoryPage() {
 
       {withheld > 0 && (
         <p className="mt-2 max-w-[62ch] text-xs text-subtle-foreground">
-          Withheld content is disclosed as a count, never as a title — this caller's
-          clearance is below the source's sensitivity, so the rows are filtered before
+          Withheld content is disclosed as a count, never as a title — this caller’s
+          clearance is below the source’s sensitivity, so the rows are filtered before
           retrieval rather than hidden afterwards.
         </p>
       )}

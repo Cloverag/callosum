@@ -1,7 +1,6 @@
 import {
   COMMITMENT_TRANSITIONS,
   OPEN_STATUSES,
-  isOpen,
   isOverdue,
   isTerminal,
   latestUpdate,

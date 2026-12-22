@@ -93,6 +93,7 @@ export function useForceLayout(
   // Held in a ref so a caller passing an inline arrow does not restart the
   // simulation on every render.
   const settleCb = useRef(onFirstSettle);
+  // eslint-disable-next-line react-hooks/refs -- pre-existing, left as-is: latest-callback ref, so an inline arrow does not restart the simulation.
   settleCb.current = onFirstSettle;
   const hasSettled = useRef(false);
 

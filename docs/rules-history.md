@@ -54,6 +54,11 @@ Related: [PRD.md](../PRD.md) · [ROADMAP.md](../ROADMAP.md) · [AGENTS.md](../AG
   during implementation** — two people building an auth layer from the same design is how
   architectural work gets done twice and agrees with itself nowhere. CP6/CP7 were taken the
   same way and handed back in #58.
+- **Amendment, owner's decision 2026-12-20 — Devguru becomes co-maintainer.** Raghav and Devguru
+  hold equal authority to decide, merge and sign exit gates. Before this, decisions and gate
+  signatures were Raghav's, or went to someone Raghav named; merging was already open to a human
+  reviewer who was not the author. §4's ban on self-approval is unchanged and binds both. The
+  frontend/backend split stays, as a statement of who leads the work.
 
 ## 6. Frontend design rules
 

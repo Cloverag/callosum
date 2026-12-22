@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { Sparkles, PanelRightClose, ArrowUp, BadgeCheck, Lock, FileText } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -58,6 +58,7 @@ export function AssistantRail() {
 
   // Persist collapse across navigations/sessions.
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- pre-existing, left as-is: reads localStorage after hydration; the server render has none.
     setCollapsed(localStorage.getItem(STORAGE_KEY) === "1");
   }, []);
   useEffect(() => {

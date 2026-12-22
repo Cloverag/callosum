@@ -25,9 +25,12 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   // Close the drawer when the route changes. Tapping a link inside it should not
   // leave it hanging open over the page it navigated to.
+  // A block pair, not a line comment, because __tests__/mobile-shell.test.ts matches this effect's source.
+  /* eslint-disable react-hooks/set-state-in-effect -- pre-existing, left as-is: closes the drawer when the route changes. */
   useEffect(() => {
     setNavOpen(false);
   }, [pathname]);
+  /* eslint-enable react-hooks/set-state-in-effect */
 
   // Close the drawer if the viewport grows past the static-sidebar breakpoint.
   // 1024px is Tailwind's `lg`, the same breakpoint the sidebar's `lg:flex` and

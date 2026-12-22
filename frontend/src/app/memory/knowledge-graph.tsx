@@ -18,6 +18,9 @@ import {
 import "@xyflow/react/dist/style.css";
 import { X } from "lucide-react";
 import { useForceLayout } from "./force-layout";
+
+/** 16% of the pane on every side: what `padding: 0.16` meant before React Flow 13. */
+const FIT_PADDING = "16%";
 import { hierarchyLayout } from "./hierarchy-layout";
 import { DURATION } from "@/lib/motion";
 import { cn } from "@/lib/utils";
@@ -192,7 +195,8 @@ export function KnowledgeGraph({
     // every other one. React Flow counts in milliseconds and the token is in
     // seconds — the conversion belongs here rather than as a second literal, which
     // is exactly what `__tests__/motion-contract.test.ts` exists to prevent.
-    rf.current?.fitView({ padding: 0.16, duration: DURATION.state * 1000 });
+    // A string: since @xyflow/react 13 a bare number is pixels, not a fraction.
+    rf.current?.fitView({ padding: FIT_PADDING, duration: DURATION.state * 1000 });
   }, []);
 
   const layout = useForceLayout(view.nodes, view.edges, refit, mode === "force");
@@ -409,7 +413,12 @@ export function KnowledgeGraph({
         onNodeDrag={(_, node) => layout.onDrag(node.id, node.position)}
         onNodeDragStop={(_, node) => layout.onDragStop(node.id)}
         fitView
-        fitViewOptions={{ padding: 0.16 }}
+        fitViewOptions={{ padding: FIT_PADDING }}
+        // React Flow 13 follows the OS colour scheme by default, putting `.dark` on
+        // the flow root; that would switch on Tailwind's `dark:` inside the graph,
+        // which `globals.css` binds off on purpose. Theming comes from the tokens
+        // in `shadcn-compat.css`, so pin the class to light (v12's default).
+        forceColorMode="light"
         // The settled graph is ~1000px across whatever the pane is — a property
         // of 38 boxes at 168px wide, not of the viewport. On a pane under 640px
         // `fitView` would clamp near this floor, where the labels stop being

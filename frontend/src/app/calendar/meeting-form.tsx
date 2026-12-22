@@ -88,6 +88,7 @@ export function MeetingForm({
   React.useEffect(() => {
     if (!open) return;
     if (editing) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- pre-existing, left as-is: seeds the form from `editing` each time the dialog opens.
       setTitle(editing.title);
       // A draft has no window until it is scheduled, so fall back to the defaults
       // rather than formatting a null into an Invalid Date.

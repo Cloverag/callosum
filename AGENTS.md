@@ -18,8 +18,9 @@ relationships. A `chunk.id` UUID exists in both stores and is the bridge between
 The repository is a Python 3.12 CLI application **and** a FastAPI product API with a
 Next.js frontend. The research track (R0–R13) is closed and frozen at `eval-baseline-v3`;
 the product track has P0–P2 accepted, P3 frozen feature-complete with its exit gate not
-claimed, and P4 work items shipped (intake, versions, meeting assignment, membership
-grant/revoke) with the exit gate not attempted. Evaluation has a deterministic seeded graph,
+claimed, P4 accepted 2026-10-08 (`docs/reviews/2026-10-08-p4-gate-packet.md`), and P5
+(meeting, agenda and board-pack lifecycle) in flight: P5-A, P5-B and P5-D merged, P5-C and
+P5-E open, gate not attempted. Evaluation has a deterministic seeded graph,
 while normal ingestion/extraction remains model-driven. See `ROADMAP.md` and `phase.md`
 for authoritative status — not this paragraph, which is a summary and will age.
 
@@ -31,8 +32,10 @@ this on 2026-08-15.
 CI is `.github/workflows/ci.yml`: a backend job running pytest with
 `CALLOSUM_RUN_INTEGRATION=1` against Postgres and Neo4j service containers (DSN vars are
 `POSTGRES_DSN` / `NEO4J_*`, no `CALLOSUM_` prefix), `pip-audit` on the installed graph,
-and a frontend job on **Node 22** running Jest, `npm audit --omit=dev --audit-level=critical`,
-and a Next build. CodeQL is `.github/workflows/codeql.yml`. The `llm`-marked tests stay
+a migration-chain job (every migration up, down to base, and up again), and a frontend job
+on **Node 22** running ESLint (since #290; ESLint resolves `typescript` to a TypeScript 6
+alias because typescript-eslint does not support TS 7), Jest,
+`npm audit --omit=dev --audit-level=critical`, and a Next build. CodeQL is `.github/workflows/codeql.yml`. The `llm`-marked tests stay
 excluded through `addopts` in `pyproject.toml`, so their exclusion is not visible in the
 workflow file. The mechanism gate is not in CI and remains a local run.
 
@@ -51,10 +54,12 @@ board pack → publish a permissioned pre-read → run the meeting with grounded
 review decisions and minutes → convert approved decisions into owned commitments → track
 execution → retrieve history for the next meeting. Callosum provides the trustworthy
 memory layer in that lifecycle: raw source retention, source-backed graph proposals,
-human approval, hybrid graph/vector retrieval, and pre-retrieval RBAC. It does **not**
-yet provide the workspace, meeting, agenda, board-pack, resolution, external action,
-or integration capabilities of Meridian. A foundational Next.js frontend shell exists,
-starting with the Entity Conflict resolution UI.
+human approval, hybrid graph/vector retrieval, and pre-retrieval RBAC. The `meridian/`
+package adds the product domain on top: workspaces and membership, meetings, agenda,
+board packs, minutes, decisions, resolutions, commitments, documents and an audit trail,
+served by FastAPI and consumed by the Next.js app in `frontend/`. It does **not** yet
+provide live meeting capture, external sends (email, calendar, e-signature, task tools)
+or cross-module integrations; those are P6–P10.
 
 Product priorities from the original research are:
 
@@ -140,7 +145,7 @@ readable chunk; a vector result can follow `Chunk -[:MENTIONS]-> Entity` into th
 | `.env.example` | Copy to `.env` for provider and database settings. Contains no secrets; `.env` is ignored. |
 | `.gitignore` | Excludes local environment/build artifacts, `reference/`, generated graph outputs, and generated `eval/results.md`. |
 | `docker-compose.yml` | Local Postgres 16 + pgvector on host `5433`, Neo4j 5 on `7474`/`7687`, and Keycloak 26 on `8080` for the P3 OIDC path; mounts the schema only on fresh Postgres volume initialization. All three bind to `127.0.0.1` only. Keycloak runs `start-dev` — in-memory H2, no TLS, nothing survives a restart. |
-| `.github/workflows/ci.yml` | Backend job (pytest, gated suite, Postgres + Neo4j services) and frontend job (Jest + Next build). |
+| `.github/workflows/ci.yml` | Backend job (pytest, gated suite, Postgres + Neo4j services), migration-chain job, and frontend job (ESLint + Jest + audit + Next build). |
 
 ### Application package: `src/callosum/`
 
@@ -156,13 +161,24 @@ readable chunk; a vector result can follow `Chunk -[:MENTIONS]-> Entity` into th
 | `retrieve.py` | Planner, canonical entity grounding, permission-filtered vector and graph search, graph-chunk resolution, context rendering, LLM answer synthesis, and query audit logging. It includes the graph-vs-vector ablation hook used only by evaluation. |
 | `evaluate.py` | Deterministic gold graph seed, JSONL gold-set loader, hybrid/vector-only evaluation, grounding/traversal metrics, append-only CSV recording, and Markdown results rendering. |
 | `cli.py` | Typer interface for health checking, initialization, ingest, approval review/commit, query, Anthropic batch collection, gold seeding, evaluation, and failure reporting. |
+| `graph.py` | Neo4j query gateway: the single place that opens Neo4j sessions. One method per query shape, every one scoped by `workspace_id`. New Neo4j operations go here, not in `store.py`. |
+| `identity.py` | Resolves the caller and their per-workspace clearance from `membership` (not the legacy `principal.clearance`). |
+| `conflicts.py` | Advisory post-ingest alias scan for entity conflicts. Writes nothing to Neo4j; resolution still goes through `store.approve()`. |
+
+### Product package: `meridian/`
+
+| Path | Responsibility |
+|---|---|
+| `meridian/*.py` | Domain modules, one per aggregate: `workspaces`, `tenancy`, `meetings`, `agenda`, `packs`, `prep`, `minutes`, `decisions`, `resolutions`, `commitments`, `board_members`, `documents`, `audit`. Mutations record audit events via `audit.record_audit_event()` inside the caller's transaction; remaining coverage gaps are tracked in #166. |
+| `meridian/api/` | FastAPI app (`main.py`) with one router per domain plus `auth`/`session` (OIDC + demo sessions), `ask` (`POST /api/ask` over `retrieve.ask`), `limits` and `errors`. `workspace_id` and clearance come from the session, never the client. |
+| `meridian/migrations/` | Alembic chain (`alembic upgrade head`). Derive the head with `ls meridian/migrations/versions/`; files are checksummed in `CHECKSUMS.json` and immutable once merged. |
 
 ### Frontend Application: `frontend/`
 
 | Path | Responsibility |
 |---|---|
 | `src/app/` | Next.js App Router providing the Meridian shell (Sidebar, Header, Layout) and feature pages (e.g., `entity-conflicts`). |
-| `src/app/globals.css` | Implements design system v2 **"Calm Desk"**: **light mode only**, semantic token layer, blue `#2563EB` = action, violet `#6D28D9` reserved for Institutional Memory. The `dark` variant is deliberately bound to a `.dark` class that is never applied, so third-party `dark:` classes can never fire — do not remove that binding. See `frontend/DESIGN.md`. |
+| `src/app/globals.css` | Implements design system v2 **"Calm Desk"**: **light-first** semantic token layer with a generated dark theme (`data-theme`, toggled in `components/theme.tsx`), blue `#2563EB` = action, violet `#6D28D9` reserved for Institutional Memory. Tailwind's `dark:` variant is deliberately bound to a `.dark` class that is never applied, so vendored `dark:` classes can never fire (the dark theme comes only from the tokens) — do not remove that binding. See `frontend/DESIGN.md`. |
 | `src/components/` | Reusable UI components, `lucide-react` for iconography. |
 | `src/lib/` | The typed API client layer. Nine modules call the real API through `lib/http.ts` (agenda, board members, commitments, decisions, documents, meetings, minutes, packs, resolutions). `graph` and `assistant` remain local snapshots deferred to P6 (#100); this working tree makes the snapshot fail-closed on unknown filters and drops restricted quotes (#213), but it is still not `retrieve.ask`. `insights` is a tile-by-tile audited local module — recorded exceptions, not pending swaps. |
 
@@ -170,7 +186,7 @@ readable chunk; a vector result can follow `Chunk -[:MENTIONS]-> Entity` into th
 
 | Path | Responsibility |
 |---|---|
-| `schema/postgres.sql` | Initial Postgres schema. Defines clearance ladder, principals/ACL grants, source documents, vector chunks, append-only versions, pending proposals, extraction quarantine, and query logs. Also creates pgvector/HNSW indexes. Changing it requires migration/rebuild planning because Compose only runs it on a fresh volume. |
+| `schema/postgres.sql` | Initial Postgres schema. Defines clearance ladder, principals/ACL grants, source documents, vector chunks, append-only versions, pending proposals, extraction quarantine, and query logs. Also creates pgvector/HNSW indexes. Compose only runs it on a fresh volume; product schema changes are Alembic migrations in `meridian/migrations/`, not edits here. |
 
 Key tables:
 
@@ -207,6 +223,9 @@ Key tables:
 | `scripts/eval.sh` | Destructive reproducible evaluation: resets volumes, ingests without extraction, seeds the declared gold graph, then runs the benchmark. |
 | `tests/test_pipeline.py` | Fast deterministic coverage of chunk/quote offsets, graph-chain rendering, gold graph/question consistency, verification/quarantine behavior, and evaluator scoring. |
 | `tests/test_extraction.py` | Live-provider LLM regression tests for polarity, recall floor, supersession, boilerplate restraint, and quarantine. Marked `llm`, excluded from normal pytest runs. |
+| `tests/test_*_api.py`, `test_*_audit*.py`, `test_*_write_api.py` | Product API, audit-coverage and write-path tests. Most need `CALLOSUM_RUN_INTEGRATION=1` and the Compose stack. |
+| `tests/test_no_raw_cypher.py`, `test_openapi_input_guard.py`, `test_migration_immutability.py`, `test_readme_pin.py` | Structural guards: no new raw Cypher, no client-supplied tenancy, merged migrations unchanged, README figures match their pinned SHA. |
+| `frontend/__tests__/` | Jest suites, including the design guards `tailwind-var-syntax`, `palette-contrast` and `motion-contract`. |
 
 ## Operational workflows
 
@@ -324,7 +343,7 @@ the graph-fact mechanism measure, provider/model, corpus, and baseline compariso
 - The corpus is still synthetic/small. Board Meeting 12 tests polarity; Meeting 13 tests
   temporal reversal. The findings document identifies aliasing, conflicting evidence, and
   contextual references as future corpus capabilities.
-- A foundational Next.js frontend exists, but full workspace data integration, real-time transcription, role inheritance, robust entity resolution, and automatic migration frameworks do not yet exist.
+- A foundational Next.js frontend exists, but full workspace data integration, real-time transcription, role inheritance and robust entity resolution do not yet exist. (Alembic migrations do exist, under `meridian/migrations/`.)
 - `acl_grant` exists in the schema as an escape hatch, but the current retrieval predicates
   use clearance only. Do not state that per-object ACL grants are enforced until the query
   paths actually incorporate them.

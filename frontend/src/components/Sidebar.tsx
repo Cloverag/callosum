@@ -6,34 +6,39 @@ import { LayoutDashboard, CalendarDays, Users, FileText, Gavel, Scale, Clipboard
 import { cn } from "@/lib/utils";
 import { NavItem } from "./ui/nav-item";
 
-const nav = [
-  { href: "/dashboard", label: "Dashboard", icon: <LayoutDashboard /> },
-  // Directly after Dashboard: preparing the next meeting is the thing a founder
-  // arrives to do, and the dashboard's hero sends them here.
-  { href: "/prepare", label: "Prepare meeting", icon: <ClipboardList /> },
-  { href: "/calendar", label: "Calendar", icon: <CalendarDays /> },
-  { href: "/meetings", label: "Meetings", icon: <Users /> },
-  // Decisions sits after Meetings because that is where they come from, and
-  // before Documents because a founder reaches for the decision far more often
-  // than for the file it came in on.
-  { href: "/decisions", label: "Decisions", icon: <Gavel /> },
-  // Decision -> Resolution -> Commitment is the FR-EXEC-02 chain: what was
-  // concluded, the formal instrument recording it, and the work it produced. They
-  // are three separate objects and the nav follows that order, because it is how a
-  // founder traces one to the next.
-  { href: "/resolutions", label: "Resolutions", icon: <Scale /> },
-  { href: "/commitments", label: "Commitments", icon: <ClipboardCheck /> },
-  // Board packs sit between Decisions and Documents: a pack is the bundle a
-  // meeting was read into, which is a step closer to the decision than the loose
-  // file is.
-  { href: "/packs", label: "Board packs", icon: <Briefcase /> },
-  // Minutes follow packs: the pre-read, then the record of what came of it.
-  { href: "/minutes", label: "Minutes", icon: <ScrollText /> },
-  { href: "/documents", label: "Documents", icon: <FileText /> },
-  { href: "/memory", label: "Institutional Memory", icon: <Network /> },
-  { href: "/entity-conflicts", label: "Review queue", icon: <GitMerge /> },
-  { href: "/settings", label: "Settings", icon: <Settings /> },
+// Grouped by the meeting lifecycle (plan → record → remember) so a founder scans
+// four short groups instead of thirteen flat links. Order inside each group is
+// the FR-EXEC-02 chain: decision → resolution → commitment.
+const groups = [
+  { label: null, items: [{ href: "/dashboard", label: "Dashboard", icon: <LayoutDashboard /> }] },
+  {
+    label: "Prepare",
+    items: [
+      { href: "/prepare", label: "Prepare meeting", icon: <ClipboardList /> },
+      { href: "/calendar", label: "Calendar", icon: <CalendarDays /> },
+      { href: "/meetings", label: "Meetings", icon: <Users /> },
+      { href: "/packs", label: "Board packs", icon: <Briefcase /> },
+    ],
+  },
+  {
+    label: "Record",
+    items: [
+      { href: "/minutes", label: "Minutes", icon: <ScrollText /> },
+      { href: "/decisions", label: "Decisions", icon: <Gavel /> },
+      { href: "/resolutions", label: "Resolutions", icon: <Scale /> },
+      { href: "/commitments", label: "Commitments", icon: <ClipboardCheck /> },
+    ],
+  },
+  {
+    label: "Memory",
+    items: [
+      { href: "/documents", label: "Documents", icon: <FileText /> },
+      { href: "/memory", label: "Institutional Memory", icon: <Network /> },
+      { href: "/entity-conflicts", label: "Review queue", icon: <GitMerge /> },
+    ],
+  },
 ];
+const settings = { href: "/settings", label: "Settings", icon: <Settings /> };
 
 // The Meridian mark: a wireframe globe with a highlighted meridian — the line of
 // reference the product is named for. Thin stroke on a solid blue tile.
@@ -63,6 +68,7 @@ function MeridianMark() {
  */
 function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
   const pathname = usePathname();
+  const isActive = (href: string) => pathname === href || pathname.startsWith(href + "/");
   return (
     <>
       <div className="flex h-16 items-center gap-2.5 px-4">
@@ -70,20 +76,23 @@ function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
         <span className="text-base font-semibold tracking-tight text-foreground">Meridian</span>
       </div>
 
-      <nav className="flex-1 overflow-y-auto px-3 pb-3" onClick={onNavigate}>
-        <div className="px-2.5 pb-1.5 pt-2 text-[11px] font-semibold uppercase tracking-[0.08em] text-subtle-foreground">
-          Workspace
-        </div>
-        <div className="space-y-0.5">
-          {nav.map((item) => (
-            <NavItem
-              key={item.href}
-              href={item.href}
-              label={item.label}
-              icon={item.icon}
-              active={pathname === item.href || pathname.startsWith(item.href + "/")}
-            />
-          ))}
+      <nav aria-label="Workspace" className="flex flex-1 flex-col overflow-y-auto px-3 pb-3" onClick={onNavigate}>
+        {groups.map((group) => (
+          <div key={group.label ?? "home"} className={group.label ? "mt-4" : "mt-2"}>
+            {group.label && (
+              <div className="px-2.5 pb-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-subtle-foreground">
+                {group.label}
+              </div>
+            )}
+            <div className="space-y-0.5">
+              {group.items.map((item) => (
+                <NavItem key={item.href} {...item} active={isActive(item.href)} />
+              ))}
+            </div>
+          </div>
+        ))}
+        <div className="mt-auto border-t border-border pt-3">
+          <NavItem {...settings} active={isActive(settings.href)} />
         </div>
       </nav>
 
