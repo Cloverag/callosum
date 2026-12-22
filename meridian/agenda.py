@@ -12,7 +12,7 @@ Design contract:
   - Reordering is atomic (`reorder_agenda_items` updates all positions in a single transaction).
     The database constraint `UNIQUE (meeting_id, position) INITIALLY DEFERRED` defers uniqueness
     checks to transaction commit, enabling seamless swaps and re-keying.
-  - Parent meeting status is locked inside the same SQL transaction via `SELECT FOR SHARE`, preventing
+  - Parent meeting status is locked inside the same SQL transaction via `SELECT ... FOR NO KEY UPDATE`, preventing
     race conditions during status transitions.
   - Every update/delete/reorder is protected by version-guarded optimistic concurrency.
 """
@@ -21,7 +21,6 @@ import uuid
 from dataclasses import dataclass
 from datetime import datetime
 
-import psycopg.errors
 
 from callosum import store
 from callosum.store import DEFAULT_WORKSPACE_ID
@@ -99,9 +98,14 @@ def _row_to_agenda_item(row: dict) -> AgendaItem:
 # ---------------------------------------------------------------------------
 
 def _assert_meeting_mutable(conn, meeting_id_uuid: uuid.UUID) -> None:
-    """Verifies parent meeting exists and is in a mutable status inside the active transaction."""
+    """Locks the parent meeting and verifies its status allows agenda changes.
+
+    An exclusive lock, so changes to one agenda queue up: `position` is unique, and that
+    constraint is only checked at commit, too late for the caller to handle a clash. Take
+    this lock BEFORE any item lock, everywhere, or two changes can deadlock.
+    """
     row = conn.execute(
-        "SELECT status FROM meeting WHERE id = %s FOR SHARE", (meeting_id_uuid,)
+        "SELECT status FROM meeting WHERE id = %s FOR NO KEY UPDATE", (meeting_id_uuid,)
     ).fetchone()
     if row is None:
         raise MeetingNotFound(str(meeting_id_uuid))
@@ -110,6 +114,21 @@ def _assert_meeting_mutable(conn, meeting_id_uuid: uuid.UUID) -> None:
         raise AgendaLockedError(
             f"cannot modify agenda for meeting in status {status!r}"
         )
+
+
+def _lock_item(conn, item_uuid: uuid.UUID) -> dict:
+    """Locks an item for change, its meeting first. Returns the item's row."""
+    parent = conn.execute(
+        "SELECT meeting_id FROM agenda_item WHERE id = %s", (item_uuid,)
+    ).fetchone()
+    if parent is not None:
+        _assert_meeting_mutable(conn, parent["meeting_id"])
+        row = conn.execute(
+            "SELECT * FROM agenda_item WHERE id = %s FOR UPDATE", (item_uuid,)
+        ).fetchone()
+        if row is not None:
+            return row
+    raise AgendaItemNotFound(str(item_uuid))
 
 
 # ---------------------------------------------------------------------------
@@ -202,26 +221,23 @@ def create_agenda_item(
                 (meeting_uuid, target_pos),
             )
 
-        try:
-            row = conn.execute(
-                """
-                INSERT INTO agenda_item
-                    (meeting_id, title, description, duration_minutes, presenter, position, workspace_id)
-                VALUES (%s, %s, %s, %s, %s, %s, %s)
-                RETURNING *
-                """,
-                (
-                    meeting_uuid,
-                    title.strip(),
-                    description.strip() if description else None,
-                    duration_val,
-                    presenter.strip() if presenter else None,
-                    target_pos,
-                    workspace_id,
-                ),
-            ).fetchone()
-        except psycopg.errors.UniqueViolation:
-            raise AgendaItemValidationError("position collision during concurrent insert; please retry")
+        row = conn.execute(
+            """
+            INSERT INTO agenda_item
+                (meeting_id, title, description, duration_minutes, presenter, position, workspace_id)
+            VALUES (%s, %s, %s, %s, %s, %s, %s)
+            RETURNING *
+            """,
+            (
+                meeting_uuid,
+                title.strip(),
+                description.strip() if description else None,
+                duration_val,
+                presenter.strip() if presenter else None,
+                target_pos,
+                workspace_id,
+            ),
+        ).fetchone()
 
         _audit_item(conn, row, "created", actor_principal_id, workspace_id)
 
@@ -307,21 +323,12 @@ def update_agenda_item(
     item_uuid = uuid.UUID(str(agenda_item_id))
 
     with store.pg(workspace_id) as conn:
-        # Lock item and fetch meeting_id + version
-        item_row = conn.execute(
-            "SELECT meeting_id, version FROM agenda_item WHERE id = %s FOR UPDATE",
-            (item_uuid,),
-        ).fetchone()
-        if item_row is None:
-            raise AgendaItemNotFound(str(agenda_item_id))
+        item_row = _lock_item(conn, item_uuid)
         if item_row["version"] != expected_version:
             raise StaleAgendaItemError(
                 f"agenda_item {agenda_item_id}: expected version {expected_version}, "
                 f"current {item_row['version']}"
             )
-
-        # Check parent meeting mutability
-        _assert_meeting_mutable(conn, item_row["meeting_id"])
 
         sets.append("version = version + 1")
         sets.append("updated_at = now()")
@@ -354,12 +361,7 @@ def delete_agenda_item(
     item_uuid = uuid.UUID(str(agenda_item_id))
 
     with store.pg(workspace_id) as conn:
-        item_row = conn.execute(
-            "SELECT * FROM agenda_item WHERE id = %s FOR UPDATE",
-            (item_uuid,),
-        ).fetchone()
-        if item_row is None:
-            raise AgendaItemNotFound(str(agenda_item_id))
+        item_row = _lock_item(conn, item_uuid)
         if item_row["version"] != expected_version:
             raise StaleAgendaItemError(
                 f"agenda_item {agenda_item_id}: expected version {expected_version}, "
@@ -368,8 +370,6 @@ def delete_agenda_item(
 
         meeting_uuid = item_row["meeting_id"]
         deleted_pos = item_row["position"]
-
-        _assert_meeting_mutable(conn, meeting_uuid)
 
         deleted = conn.execute(
             "DELETE FROM agenda_item WHERE id = %s AND version = %s RETURNING id",
