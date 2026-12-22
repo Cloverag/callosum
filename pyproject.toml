@@ -30,7 +30,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8.3"]
+dev = ["pytest>=9.2.0"]
 
 [tool.pytest.ini_options]
 # callosum is installed (src/ layout); the meridian product package lives at the repo
