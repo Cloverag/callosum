@@ -766,63 +766,8 @@ def supersede_resolution(
 
 
 # ---------------------------------------------------------------------------
-# Policy Evaluation Engine & Commitment Bridge (Issue #93, Meridian P3 CP-F/G/H)
+# Commitment Bridge (Issue #93, Meridian P3 CP-F/G/H)
 # ---------------------------------------------------------------------------
-
-POLICY_SIMPLE_MAJORITY = "simple_majority"
-POLICY_SUPERMAJORITY_TWOTHIRDS = "supermajority_twothirds"
-POLICY_UNANIMOUS = "unanimous"
-
-SUPPORTED_POLICIES = frozenset({
-    POLICY_SIMPLE_MAJORITY,
-    POLICY_SUPERMAJORITY_TWOTHIRDS,
-    POLICY_UNANIMOUS,
-})
-
-
-def evaluate_resolution_policy(
-    resolution: Resolution,
-    total_voting_members: int,
-    *,
-    policy_type: str = POLICY_SIMPLE_MAJORITY,
-    quorum_percent: float = 50.0,
-) -> dict[str, Any]:
-    """Evaluates voting quorum and policy thresholds for a resolution motion."""
-    if policy_type not in SUPPORTED_POLICIES:
-        raise ResolutionValidationError(f"unknown policy_type: {policy_type!r}")
-    if total_voting_members <= 0:
-        raise ResolutionValidationError("total_voting_members must be > 0")
-
-    t = tally(resolution)
-    total_participants = t.for_ + t.against + t.abstain + t.recused
-    actual_quorum_pct = (total_participants / float(total_voting_members)) * 100.0
-    quorum_met = actual_quorum_pct >= quorum_percent
-
-    threshold_passed = False
-    if policy_type == POLICY_SIMPLE_MAJORITY:
-        threshold_passed = t.for_ > t.against
-    elif policy_type == POLICY_SUPERMAJORITY_TWOTHIRDS:
-        threshold_passed = t.counted > 0 and ((t.for_ / float(t.counted)) >= (2.0 / 3.0))
-    elif policy_type == POLICY_UNANIMOUS:
-        threshold_passed = t.for_ > 0 and t.against == 0 and t.abstain == 0
-
-    return {
-        "resolution_id": resolution.id,
-        "policy_type": policy_type,
-        "quorum_percent_required": quorum_percent,
-        "quorum_percent_actual": round(actual_quorum_pct, 2),
-        "quorum_met": quorum_met,
-        "threshold_passed": threshold_passed,
-        "passed": quorum_met and threshold_passed,
-        "tally": {
-            "for": t.for_,
-            "against": t.against,
-            "abstain": t.abstain,
-            "recused": t.recused,
-            "counted": t.counted,
-        },
-    }
-
 
 def bridge_resolution_to_commitment(
     resolution_id: str,

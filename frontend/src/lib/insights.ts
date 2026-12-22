@@ -125,12 +125,6 @@ export type BoardReadiness = {
 };
 
 export type DashboardInsights = {
-  /**
-   * The narrative half of the operator's orientation line. Counts are NOT in
-   * here — the dashboard derives those from live mock data and prepends them,
-   * so the sentence cannot drift out of step with what the page shows.
-   */
-  dailyBrief: string;
   /** How ready the next board pack is, by track. */
   readiness: BoardReadiness | null;
   memory: MemoryHealth;
@@ -200,13 +194,6 @@ function deriveApprovedFacts(): ApprovedFact[] {
 }
 
 const insights: DashboardInsights = {
-  // CORRECTED 2026-07-27. Previously opened "3 meetings this week and 5 items
-  // awaiting your review" — a hard-coded meeting count that no mock backed, and
-  // a restatement of the invented `pendingReview: 5`. The counts now come from
-  // the real mock data in `dashboard/page.tsx`; this field carries only the
-  // narrative tail, which the gold graph does support (Sequoia leading the
-  // Series B is an approved fact in `graph.ts`).
-  dailyBrief: "Series B terms are still open ahead of the Q3 board meeting.",
   // AUDITED 2026-08-01 (CP-E). Was `{agenda: 90, metrics: 55, documents: 70,
   // approvals: 40}` — four percentages with no definition and no source, rendered
   // as "Board readiness 64%". Nothing in the system computes readiness, and no

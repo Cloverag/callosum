@@ -218,25 +218,9 @@ class BridgeCommitmentRequest(BaseModel):
 # `record_vote` above and `transition_resolution` in the domain both restate it.
 # The endpoint sat three functions below the docstring forbidding it.
 #
-# `domain.evaluate_resolution_policy` is KEPT, and its shape is now the one
-# decision 2 sanctions: a pure function with no endpoint, exactly like
-# `resolutions.tally`. A caller who has a board's standing orders in hand can
-# evaluate against them; the API does not do it on their behalf and does not
-# certify the result.
-#
-# The arithmetic was not sound either, which is why the denominator could not be
-# fixed on its own. Measured against the live database on 2026-08-14:
-#
-#     roster : 1 voting, 1 non_voting, 1 standing-recused
-#     votes  : voting→for, non_voting→recused, standing-recused→for
-#     => quorum_percent_actual = 300.0%
-#
-# `total_participants` counts every recorded vote including `recused`, while
-# `record_vote` permits a `non_voting` member to minute a recusal and does not
-# restrain a standing-`recused` member at all. Any denominator narrower than the
-# whole roster can therefore exceed 100%. Settling that needs `record_vote`'s
-# guard, the numerator's definition and a stored policy decided together — see
-# the decision issue.
+# The domain function behind it is gone too (2026-12-22). Nothing called it, and its
+# arithmetic was unsound: it counted recusals toward quorum, so a small roster could
+# reach 300%. A real one needs a stored policy per board first.
 # ---------------------------------------------------------------------------
 
 
