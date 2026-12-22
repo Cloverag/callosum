@@ -266,11 +266,18 @@ def install_exception_handlers(app) -> None:
     from fastapi.exceptions import HTTPException, RequestValidationError
     from fastapi.responses import JSONResponse
 
-    async def handle(_request, exc: BaseException):
-        mapped = classify(exc)
-        return JSONResponse(status_code=mapped.status, content=mapped.as_response())
+    def respond(request, exc: BaseException, status: int, error: dict) -> JSONResponse:
+        # A failure on our side carries the id of its log line, and the log line says what failed.
+        if status >= 500:
+            request.state.error = type(exc.__cause__ or exc).__name__
+            error = {**error, "request_id": getattr(request.state, "request_id", None)}
+        return JSONResponse(status_code=status, content={"error": error})
 
-    async def handle_http_exception(_request, exc: HTTPException):
+    async def handle(request, exc: BaseException):
+        mapped = classify(exc)
+        return respond(request, exc, mapped.status, mapped.as_response()["error"])
+
+    async def handle_http_exception(request, exc: HTTPException):
         if isinstance(exc.detail, dict) and "code" in exc.detail:
             code = exc.detail["code"]
             detail = exc.detail.get("detail", str(exc.detail))
@@ -283,10 +290,7 @@ def install_exception_handlers(app) -> None:
                 else INTERNAL
             )
             detail = str(exc.detail) if exc.detail else "An error occurred."
-        return JSONResponse(
-            status_code=exc.status_code,
-            content={"error": {"code": code, "detail": detail}},
-        )
+        return respond(request, exc, exc.status_code, {"code": code, "detail": detail})
 
     bases: list[type[BaseException]] = [
         agenda.AgendaItemError,
