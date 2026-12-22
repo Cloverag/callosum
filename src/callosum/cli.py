@@ -298,7 +298,9 @@ def approve(
         if all_pending:
             rows = conn.execute(
                 "SELECT id FROM proposed_change WHERE status = 'pending' "
-                "AND coalesce(confidence, 1) >= %s "
+                # The threshold is for facts. A name below it may still be an endpoint of
+                # one above it, and a relationship without its endpoints cannot be written.
+                "AND (kind = 'add_entity' OR coalesce(confidence, 1) >= %s) "
                 # Entities first: a relationship MATCHes both endpoints, so the
                 # nodes must exist before the edge can be written.
                 "ORDER BY CASE kind WHEN 'add_entity' THEN 0 ELSE 1 END",
