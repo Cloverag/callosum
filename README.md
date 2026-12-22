@@ -1,153 +1,110 @@
-# Callosum — verified institutional memory
+<div align="center">
 
-**An AI system that answers questions about an organisation's decisions and cannot
-fabricate the answer.**
+# Meridian, built on Callosum
 
-Every fact it surfaces carries a verbatim quote from a source document that a machine
-located character-for-character. If the quote cannot be found in the source, the fact
-never enters the system — it is quarantined, not stored.
+**The board workspace that shows its evidence.**
+
+Plan the meeting, build the pack, record the decision, and find out a year later
+why it was made, with the sentence that proves it.
+
+[![CI](https://github.com/Cloverag/callosum/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/Cloverag/callosum/actions/workflows/ci.yml)
+[![CodeQL](https://github.com/Cloverag/callosum/actions/workflows/codeql.yml/badge.svg?branch=master)](https://github.com/Cloverag/callosum/actions/workflows/codeql.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-2563EB)](LICENSE)
+![Python 3.12](https://img.shields.io/badge/python-3.12-2563EB)
+![Next.js 16](https://img.shields.io/badge/next.js-16-2563EB)
+
+[Watch the demo](#see-it-work) · [Quick start](#quick-start) · [How it works](#how-it-works) · [What was measured](#what-was-measured) · [Limitations](#limitations)
+
+<img src="docs/media/meridian.gif" width="830" alt="The Meridian app: the same board pack opened by a founder, who sees three documents, and by an investor, who sees two and a notice that one was withheld. Then an overdue commitment is added to the agenda, a pack is published, and a relationship in the memory graph shows its source quote.">
+
+[Full-quality video (MP4)](docs/media/meridian-demo.mp4)
+
+</div>
+
+## What it is
+
+Startup board work is spread over Drive, email, Slack and Notion. Six months later nobody
+can say why a decision was made, or who objected.
+
+This repository holds two things that solve that together:
+
+- **Meridian** is the product: meetings, agendas, board packs, minutes, decisions,
+  resolutions and commitments in one workspace, with access rules checked on the server.
+- **Callosum** is the memory engine underneath. It reads source documents and proposes
+  facts. Each proposed relationship must carry a quote that a string search found in the
+  source, and a person must approve it before it is stored.
 
 > **"Why did we reject Pricing Model B?"**
 >
-> → who proposed it, who supported it, who opposed it, in which meeting, what the
-> rationale was, what came out of it — each with the sentence that proves it.
+> Who proposed it, who supported it, who opposed it, in which meeting, and what came out
+> of it. Each with the sentence that proves it.
 
-Named for the *corpus callosum*, the fibre bundle joining the brain's hemispheres. This
-system has two hemispheres — a knowledge graph and a vector store — and the bridge
-between them is the whole idea.
+The name comes from the *corpus callosum*, the fibres that join the two halves of the
+brain. Here the halves are a knowledge graph and a vector store.
 
----
+## See it work
 
-## Try it — live demo
+Every clip is a recording of the real app at `7c0e36e`, filled with made-up data about a
+fictional company. Nothing is a mock-up. Waiting time is cut.
 
-**[callosum-demo.vercel.app/demo](https://callosum-demo.vercel.app/demo)**
+### The same pack, two people
 
-No sign-up. Pick one of three **fictional** identities and watch the same request
-return different material:
+<img src="docs/media/access.gif" width="830" alt="Two recordings side by side. The founder's pack lists three documents. The investor's lists two and says one document is above their clearance.">
 
-| You are | Documents in the pack | Withheld |
-|---|---|---|
-| Raj Malhotra — founder, clearance 4 | 3 | 0 |
-| Priya Nair — exec, clearance 3 | 3 | 0 |
-| Marcus Webb — investor, clearance 1 | **2** | **1** |
+The investor learns that one document is missing, and never learns its title. The query
+leaves it out on the server, so there is nothing hidden in the page to find.
 
-Founder and exec are deliberately identical — the restricted document is sensitivity 3
-and exec clearance is 3, and the filter is `<=`. The investor is the demo.
+### Prepare from what the board left unfinished
 
-Nothing is precomputed and no answer is cached. Every request runs the real
-authorization path: the session resolves a principal through a JOIN on an **active**
-membership, clearance is derived from `membership.role`, tenancy is enforced by
-Postgres row-level security, and the sensitivity filter runs in SQL. The withheld
-**count** is disclosed and the withheld **title** never is — restricted rows are
-filtered before retrieval rather than hidden afterwards.
+<img src="docs/media/prepare.gif" width="830" alt="The Prepare meeting page lists overdue commitments. One is added to the agenda with a click.">
 
-The API runs on a 2008 Core 2 Duo behind a Cloudflare tunnel; the frontend is on
-Vercel and proxies to it, so the browser only ever talks to one origin.
+Overdue commitments and open decisions become suggested agenda items. Each one links to
+its source, and nothing joins the agenda until someone adds it.
 
-> The identity selector is an impersonation endpoint, deliberately. It is safe there
-> and only there because that deployment serves fabricated board minutes and nothing
-> else. See `docs/deploy/DEMO_AUTH_SPEC.md` and the [privacy notice](docs/privacy.md).
+### Build and publish a board pack
 
----
+<img src="docs/media/pack.gif" width="830" alt="A new pack is created for a meeting, three documents are added, and version 1 is published.">
 
-## The measured claim
+Meridian checks the pack for stale or missing material first. A published version is
+frozen: to change it you issue the next version, and the old one stays on record.
 
-The graph is not decoration on a vector store. Its contribution is isolated by ablation,
-holding the corpus, the questions and the traversal code constant:
+### Follow a decision back to its quote
 
-| Configuration | Graph-fact recall on graph-dependent questions |
+<img src="docs/media/memory.gif" width="830" alt="Zooming into the memory graph. The line from Marcus Webb to Reject Pricing Model B says OPPOSED, and shows the quote and the source document.">
+
+Point at any line in the graph to read the sentence it came from. The page still shows sample
+data, and says so; connecting it to live retrieval is planned for phase P6.
+
+<details>
+<summary><b>More screens</b>: dashboard, decisions, resolutions, documents</summary>
+
+| | |
 |---|---|
-| Exact match only, no grounding | **38%** |
-| Planner grounding enabled | **100%** |
+| ![Dashboard with the next board meeting and open actions](docs/screenshots/dashboard.png) | ![Decisions, showing who supported and who opposed, in their own words](docs/screenshots/decisions.png) |
+| ![An adopted resolution with each director's vote](docs/screenshots/resolutions.png) | ![Documents with their access level and version history](docs/screenshots/documents.png) |
 
-And the evaluation says precisely *where* retrieval fails, which turned out not to be
-where intuition said:
+</details>
 
-| Stage | Result |
-|---|---|
-| Candidate recall — right entity offered | **100%** (21/21) |
-| Entity grounding — correct seed chosen | **81%** (17/21) |
-| Traversal — given correct grounding | **100%** |
-| Grounding precision — abstain when there is no referent | **50%** (1/2) |
+### Try it yourself
 
-> **Provenance.** These figures come from the runs recorded in `eval/results-v2.csv`,
-> the most recent dated **2026-07-20**, measured on a **29-item** gold set. `eval/gold.jsonl`
-> has held **36 items since 2026-08-23** and 46 since 2026-09-06, so seven questions
-> present in the set today — `E4 L4 C3 T5 E5 N3 D3` — have never been measured, and
-> neither have the clearance items added in #204/#205.
->
-> The numbers are correct for what they measured. They are **not** current, and the
-> denominators are the honest reason to be careful with the last row: grounding precision
-> is one item out of two. The gold set now carries four abstention negatives, so that
-> row's denominator doubles the moment it is re-run. Tracked in #203, which carries the
-> counts and the full gap analysis.
+The public demo is at
+**[callosum-demo.vercel.app/demo](https://callosum-demo.vercel.app/demo)**. No sign-up:
+pick a fictional person and compare what they can open.
 
-**All the loss is in one stage.** The right entity was offered every single time, and
-traversal never failed once seeded — so the bottleneck is *named entity linking*, not the
-graph. That measurement is why a planned abstention algorithm was never built: the
-instrumentation removed the reason for it.
+| You are | Clearance | Documents in the pack | Withheld |
+|---|---|---|---|
+| Raj Malhotra, founder | 4 | 3 | 0 |
+| Priya Nair, exec | 3 | 3 | 0 |
+| Marcus Webb, investor | 1 | **2** | **1** |
 
-Source: [`eval/results.md`](eval/results.md) · run 2026-07-20.
+Its API runs on one 2008 home computer, so **it is sometimes offline**. If the page cannot
+load a pack, use the clips above or the [quick start](#quick-start). The person picker is
+safe only because that server holds nothing but invented minutes; see the
+[demo sign-in spec](docs/deploy/DEMO_AUTH_SPEC.md) and the [privacy notice](docs/privacy.md).
 
----
-
-## Screenshots
-
-**The board home.** Note the em dashes: figures that were never measured render as "—",
-not as a plausible zero.
-
-![Dashboard](docs/screenshots/dashboard.png)
-
-**Access control, before retrieval.** A board pack as its author sees it. Items are
-filtered server-side at the caller's own clearance and the survivors are renumbered from
-1 — so a lower-cleared reader sees a shorter list with no gap in the numbering, and no
-count of what was removed. The notice states that filtering applies; it never says how
-much.
-
-![Board pack with clearance-filtered items](docs/screenshots/packs.png)
-
-<!--
-INCOMPLETE — two of the five specified captures. `memory-graph.png`,
-`memory-withheld.png` and `meeting-conflict.png` are not taken; see
-docs/screenshots/README.md. Both images above also predate the assistant-rail
-fixes of 2026-08-03, so the right-hand rail in them still shows the old greeting
-and the old document list.
--->
-
----
-
-## Why this is not ordinary RAG
-
-| | Typical RAG | Callosum |
-|---|---|---|
-| Stored | chunks + embeddings | chunks + embeddings **+ a verified edge graph** |
-| Source of truth | the model's output | the located quote |
-| Fabrication | mitigated by prompting | **refused at write time** |
-| Multi-hop | hope the chunks co-occur | explicit 2-hop traversal from a grounded seed |
-| Access control | filtered after retrieval, or not at all | excluded **before** retrieval, in SQL and Cypher |
-| AI autonomy | writes freely | **none for writes** — a human approves every change |
-
-### The invariant
-
-> No relationship enters the graph without a verbatim quote that `locate()` found in the
-> source document.
-
-The model may hallucinate freely; the hallucination cannot become memory, because the
-verifier is a string search rather than a judgement call. `locate()` tolerates whitespace
-reflow, case and typographic glyph differences — the ways a faithful quote's *bytes*
-differ — and nothing else. **A paraphrase is treated as a fabrication.**
-
-Rejected edges are quarantined with a typed reason, not dropped. *"This model fabricates
-a quote on 8% of `APPROVED` edges"* is a finding, and you can only make it if you kept the
-failures.
-
----
-
-## Architecture
+## How it works
 
 ![Architecture](docs/architecture.png)
-
-Two stores, bridged by a shared chunk UUID:
 
 ```
 documents ──► ingest ──► chunks ─┬─► pgvector embeddings   (Postgres)
@@ -160,29 +117,84 @@ documents ──► ingest ──► chunks ─┬─► pgvector embeddings   (
                                                     entities + edges (Neo4j)
 ```
 
-A chunk row in Postgres and its `(:Chunk)` node in Neo4j share one UUID, so a **vector
-hit can traverse into the graph** and a **graph hit can pull back the passage that proves
-it**.
+A chunk has the same UUID in Postgres and in Neo4j. A vector hit can therefore walk into
+the graph, and a graph hit can fetch the passage that proves it.
 
-**Stack** — Postgres 16 + pgvector · Neo4j **5.26** · Python 3.12 + FastAPI · Next.js
-**16.4.6** + React 19 + Tailwind v4 · Keycloak 26 (OIDC). The LLM provider is pluggable and defaults to a
-free tier (Ollama Cloud / `gpt-oss:120b-cloud`, bge-m3 embeddings), because *extraction quality is
-graph quality* — which model does the extracting is a research variable, not an
-implementation detail. Documentation that still names Claude or Kimi as the default is stale.
+**Stack:** Postgres 16 with pgvector, Neo4j 5.26, Python 3.12 with FastAPI, Next.js 16.5.1
+with React 19 and Tailwind v4, Keycloak 26 for sign-in. The model provider is swappable and
+defaults to Ollama (`gpt-oss:120b-cloud` to extract, `bge-m3` to embed).
 
----
+### Compared with ordinary RAG
 
-## What is built
+| | Typical RAG | Callosum |
+|---|---|---|
+| Stored | chunks + embeddings | chunks + embeddings **+ a verified edge graph** |
+| Source of truth | the model's output | the located quote |
+| Fabrication | mitigated by prompting | **refused at write time** |
+| Multi-hop | hope the chunks co-occur | explicit 2-hop traversal from a grounded seed |
+| Access control | filtered after retrieval, or not at all | excluded **before** retrieval, in SQL and Cypher |
+| AI autonomy | writes freely | **none for writes**: a person approves every change |
 
-Two tracks. The research engine is closed and frozen. The product has four phases
-accepted: P4 passed its exit gate on 2026-10-08, at the second attempt. P3 is frozen
-feature-complete with its exit gate unclaimed, and P5 is in flight: all of its
-checkpoints are merged and its exit gate is waiting to be signed.
+### The rule that everything rests on
+
+> No relationship enters the graph without a verbatim quote that `locate()` found in the
+> source document.
+
+The model may still invent things. An invention cannot become memory, because the check is
+a string search and not a judgement. `locate()` allows for differences in spacing, letter
+case and typographic punctuation, and nothing else. **A paraphrase counts as a
+fabrication.**
+
+A rejected relationship is kept in quarantine with a typed reason, so you can see how often
+a model makes quotes up, and on which kinds of fact.
+
+## What was measured
+
+The graph has to earn its place next to a vector store. This test keeps the documents, the
+questions and the traversal code the same, and changes only whether the planner may link a
+question to a known entity:
+
+| Setup | Graph facts recalled, on questions that need the graph |
+|---|---|
+| Exact name match only | **38%** |
+| Planner grounding on | **100%** |
+
+The same run shows where retrieval goes wrong:
+
+| Stage | Result |
+|---|---|
+| Candidate recall — right entity offered | **100%** (21/21) |
+| Entity grounding — correct seed chosen | **81%** (17/21) |
+| Traversal — given correct grounding | **100%** |
+| Grounding precision — abstain when there is no referent | **50%** (1/2) |
+
+The loss is in choosing the entity. Traversal did not fail once it had the right start.
+
+> **Provenance.** One model, one synthetic corpus and a **30-item** gold set, last run on
+> **2026-07-20** and recorded in `eval/results-v2.csv`. Across the last four recorded runs the first table ranged from 38 to 43%
+> without grounding and 95 to 100% with it. `eval/gold.jsonl` has since grown to 52
+> questions, and the engine changed in #317 and #319. Neither has been measured with a
+> full run (#203).
+
+See the [raw rows](eval/results-v2.csv), and [the research log](docs/findings.md) for the
+method and the experiments that failed.
+
+## Where the project is
 
 | Track | State |
 |---|---|
-| **Research engine** (`src/callosum/`) | **14 / 14 checkpoints accepted**, frozen at `eval-baseline-v3` |
-| **Product** (`meridian/`, `frontend/`) | **4 / 13 phases accepted** (P0, P1, P2, P4 — [P4 accepted 2026-10-08](./docs/reviews/2026-10-08-p4-gate-packet.md)); P3 frozen, exit gate not claimed |
+| **Memory engine** (`src/callosum/`) | **14 / 14 checkpoints accepted**, frozen at `eval-baseline-v3` |
+| **Product** (`meridian/`, `frontend/`) | **4 / 13 phases accepted**: P0, P1, P2 and [P4](docs/reviews/2026-10-08-p4-gate-packet.md) |
+
+P3 (sign-in and tenancy) is [frozen, not accepted](docs/reviews/2026-08-01-p3-freeze.md):
+of its three exit criteria one is met, one is partly met and one is not, because
+accessibility and error-state checks were put off. P5 (meetings, agendas and packs) is
+merged, and its [exit gate](docs/reviews/2026-12-22-p5-gate-packet.md) is waiting to be
+signed. Live meeting capture, email, e-signature and task tools are later phases; see the
+[roadmap](ROADMAP.md).
+
+<details open>
+<summary><b>Size and test results, pinned to one commit</b></summary>
 
 | | |
 |---|---|
@@ -204,99 +216,85 @@ them against that pin. The ungated collection count was not
 re-measured at this pin and is not quoted. The evaluation was not re-run after the engine
 changes in #317 and #319; targeted tests cover them.
 
-The previous pin was `7306cd5` (2026-12-11): 1145 backend tests, 357 frontend tests, 82
-operations.
-
-**P3 is frozen, not accepted** — of its three exit criteria one is met, one is partial and
-one is not met, because the accessibility and error-state checkpoints were deliberately
-deferred. That distinction is recorded in the
-[freeze record](docs/reviews/2026-08-01-p3-freeze.md) rather than rounded up.
-
----
+</details>
 
 ## Engineering worth a look
 
-**The mechanism gate.** A deterministic evaluation that runs with no cloud LLM — because
-security verification must never depend on a model provider being up. It appends to
-`eval/mechanism.csv`, and **the rows must come back byte-identical**. When the definition
-of "verified" was changed inside the frozen core, the gate passed *and* the rows were
-unchanged: proof that the accepted-input set narrowed without a single retrieval outcome
-moving. No amount of code review demonstrates that.
+**A gate with no model in it.** The security part of the evaluation is deterministic, so it
+runs even when no model provider is up. It appends to `eval/mechanism.csv`, and the rows
+must come back byte-identical. When the definition of "verified" was tightened inside the
+frozen core, the rows did not change, which showed that no retrieval result had moved.
 
-**A schema test instead of a review habit.** `workspace_id` and `clearance` are never
-accepted from a client. That is enforced by walking the generated OpenAPI schema and
-failing the build if either name appears anywhere — including nested inside a request body
-or as a header. Code review is the wrong instrument here: an endpoint taking a
-`workspace_id` filter looks entirely ordinary, and the harm is invisible at the call site.
+**A schema test in place of a review habit.** No endpoint accepts `workspace_id` or
+`clearance` from a client. A test walks the generated OpenAPI schema and fails the build if
+either name appears anywhere, including inside a request body or as a header. A reviewer
+would miss it, because an endpoint with a `workspace_id` filter looks ordinary.
 
-**Withholding contracts that differ on purpose.** The graph page discloses a *count* of
-withheld items; board packs disclose nothing at all — because a notice appearing only when
-something is hidden would itself be a disclosure. Both are correct; the underlying
-contracts differ.
+**Withholding is announced, never silent.** A reader with lower clearance is told how many
+documents a board pack withheld, and never which ones. A pack that looked complete when it
+was not would mislead the board. [ADR-018](docs/ARCHITECTURE_DECISIONS.md) records the
+decision.
 
-**Constraints over conventions.** Postgres validates foreign keys as the table *owner*,
-bypassing row-level security — so a single-column reference can link two tenants through a
-constraint neither can read across. Reproduced as an attack, then fixed with composite
-`(id, workspace_id)` keys that reject it *even through a superuser connection*.
+**Tenant isolation in the constraints.** Postgres checks foreign keys as the table *owner*,
+which skips row-level security. A single-column reference can therefore link two tenants
+that cannot read each other. The team reproduced that as an attack, then closed it with
+composite `(id, workspace_id)` keys that reject it even on a superuser connection. The keys
+cover 16 relationships across 14 tables (`0019_composite_tenant_fks`, #41). That migration
+also changed some delete rules by accident, and `0021_fix_composite_fk_cascades` restored
+them (#122, #127).
 
-That covers **16 relationships across 14 tables** (`0019_composite_tenant_fks`, closing
-issue #41). It is listed here rather than under Limitations because it used to be a
-limitation: only one relationship was protected this way, and the rest relied on an
-application-level check every future author had to remember. The follow-up matters too —
-`0019` rewrote 16 keys but gave only 11 an explicit `ON DELETE`, so the cascade semantics
-silently changed until `0021_fix_composite_fk_cascades` restored them (#122, #127).
-
-Full detail: **[Technical Overview](docs/TECHNICAL_OVERVIEW.md)** — problem, architecture,
-evaluation methodology, results, security model, limitations, future work.
-
----
+The [Technical Overview](docs/TECHNICAL_OVERVIEW.md) has the full write-up: architecture,
+evaluation method, security model and future work.
 
 ## Quick start
 
+You need Docker, Python 3.12, [uv](https://docs.astral.sh/uv/), Node 22 and
+[Ollama](https://ollama.com). On Windows, activate with `.venv\Scripts\activate`.
+
+**1. Start the databases and install**
+
 ```bash
-docker compose up -d                     # Postgres + Neo4j
-uv venv --python 3.12 && uv pip install -e .
+docker compose up -d                     # Postgres, Neo4j, Keycloak
+uv venv --python 3.12 && uv pip install -e ".[dev]"
+source .venv/bin/activate
 cp .env.example .env
+ollama signin && ollama pull bge-m3      # cloud model + local embeddings
 
-ollama signin                            # once, for the free cloud model
-ollama pull bge-m3                       # local embeddings
-
-callosum doctor                          # check provider + both stores
+alembic upgrade head
 callosum init
-callosum ingest-doc data/demo/board_meeting_12_transcript.txt --type transcript --sensitivity 1
-callosum ingest-doc data/demo/compensation_review_CONFIDENTIAL.txt --type transcript --sensitivity 3
-
-callosum pending                         # proposed edges, lowest confidence first
-callosum failures                        # quarantined edges, with typed reasons
-callosum approve --all
-
-callosum query "Why did we reject Pricing Model B?" --as Raj
-callosum query "What is Priya's compensation?" --as Marcus   # withheld — investor clearance
+callosum doctor                          # checks the provider and both stores
 ```
 
-The last two lines are the demo: the same system, two callers, one of whom does not get
-the answer — and is not told what they are missing.
-
-**The web application** — it needs *two* processes. The browser talks only to Next,
-which proxies `/api` and `/auth` through to FastAPI, because the session is a
-same-origin httpOnly cookie:
-
-Both commands `cd` first, because `.venv/bin/uvicorn` is relative to the repository
-root and the second one is not — running them in the wrong directory is the first thing
-that goes wrong.
+**2. Ask the engine something**
 
 ```bash
-# terminal 1 — the API, from the repository root
-cd /path/to/callosum
-.venv/bin/uvicorn meridian.api.main:app --reload --port 8000
+callosum ingest-doc data/demo/board_meeting_12_transcript.txt --type transcript --sensitivity 1
+callosum ingest-doc data/demo/compensation_review_CONFIDENTIAL.txt --type memo --sensitivity 3
 
-# terminal 2 — the web app
-cd /path/to/callosum/frontend
-npm install && npm run dev                    # http://localhost:3000
+callosum pending                         # proposed facts, lowest confidence first
+callosum failures                        # rejected ones, each with its reason
+callosum approve --all                   # demo shortcut; review one by one in real use
+
+callosum query "Why did we reject Pricing Model B?" --as "Raj Malhotra"
+callosum query "What is Priya's compensation?" --as "Marcus Webb"   # withheld
 ```
 
-**Calling the API yourself** (a script, `curl`, another client) — three rules the web
-app already follows:
+**3. Open the web app**
+
+It needs two processes. Load the demo board and sign-ins first by following
+[docs/demo-setup.md](docs/demo-setup.md).
+
+```bash
+uvicorn meridian.api.main:app --reload --port 8000        # terminal 1, repository root, venv active
+cd frontend && npm install && npm run dev                 # terminal 2, http://localhost:3000
+```
+
+If pages load but every panel shows an error, the API is not running. Check it with
+`curl -s localhost:8000/health/engine`, and set `MERIDIAN_API_ORIGIN` if it is not on
+port 8000.
+
+<details>
+<summary><b>Calling the API from your own code</b></summary>
 
 - **Writes that carry the session cookie need an `X-Requested-With` header** (any value).
   It is the CSRF check: `SameSite=Lax` alone treats other localhost ports and sibling
@@ -307,66 +305,41 @@ app already follows:
   after the `201`, not in it. `raw_text` is capped at 1,000,000 characters.
 - **pgvector is pinned to `0.8.0`** (`docker-compose.yml` and CI), because vector search
   depends on its iterative index scan to fill `k` after the clearance filter. An existing
-  local volume keeps whatever image created it — `docker compose pull` and recreate it.
+  local volume keeps whatever image created it, so run `docker compose pull` and recreate it.
 
-Check the API is up before loading a page:
+</details>
 
-```bash
-curl -s localhost:8000/health/engine
-# {"status":"ok","engine":"callosum","engine_version":"0.1.5"}
-```
-
-Starting only the second one is the common mistake: every page loads and every panel
-shows an error, because `/api/...` resolves to the Next dev server, which has no such
-routes. Set `MERIDIAN_API_ORIGIN` if the API is not on `:8000`.
-
-**Verification:**
+### Run the checks
 
 ```bash
-docker compose up -d && docker compose ps               # all three healthy FIRST
-.venv/bin/callosum eval-mechanism                        # deterministic gate, no LLM
-CALLOSUM_RUN_INTEGRATION=1 .venv/bin/python -m pytest    # 1218 tests, real stores
-cd frontend && npx jest && npm run build                 # 371 tests, 30 suites
+callosum eval-mechanism                                   # deterministic gate, no LLM
+CALLOSUM_RUN_INTEGRATION=1 python -m pytest               # 1218 tests, real stores
+cd frontend && npx jest && npm run build                  # 371 tests, 30 suites
 ```
 
-`CALLOSUM_RUN_INTEGRATION=1` runs against real Postgres and Neo4j, so the compose stack
-must be up. Without the gate the suite selects only the database-free tests; with it, all
-1218. Run it with the containers stopped and the gated tests fail on connection errors —
-the failure looks like a broken build and is a missing database.
-
----
+The second line needs the containers running. Without `CALLOSUM_RUN_INTEGRATION=1`, only
+the tests that need no database run.
 
 ## Limitations
 
-Stated because a limitation a reader finds is worth less than one they are told.
-
-- **The corpus is entirely synthetic.** 16 authored documents about a fictional company.
+- **The corpus is entirely synthetic.** 19 authored documents about a fictional company.
   No real organisational documents have ever been ingested, and this is the largest threat
   to the results. There is direct evidence it matters: a quote-location defect that would
   have silently dropped edges from every Windows-sourced document survived 461 tests and a
-  green evaluation gate, because no file in the corpus uses CRLF line endings. **The
-  corpus could not exercise the bug.**
+  green evaluation gate, because no file in the corpus used CRLF line endings.
 - **Accessibility is designed, not audited.** Built to WCAG 2.2 AA as a hard floor; the
   verification checkpoint was deferred.
-- **Grounding precision is 50%** on abstention negatives — one item out of two, on the
-  2026-07-20 run; the set now holds four such negatives and this has not been re-measured
-  — the linker does not reliably
-  refuse a question with no referent in the graph. The weakest measured number here.
-- **CI runs the gated suite, and it is younger than most of this document.**
-  `.github/workflows/ci.yml` builds Postgres and Neo4j as services, applies
-  `schema/postgres.sql` and the Alembic chain, and runs pytest with
-  `CALLOSUM_RUN_INTEGRATION=1`; the frontend job (Node **22**, this working tree)
-  runs Jest, a production-dep `npm audit` at critical, and a Next build. The backend
-  job also runs `pip-audit` on the installed graph. It earned
-  its place immediately by catching that migrations `0018`–`0020` shipped with revision
-  ids longer than Alembic's `varchar(32)` and could never have applied. Two caveats: for
-  its first days it ran the fast suite only and reported green while 26 gated tests failed
-  (#123), and the mechanism gate is **not** part of it — that figure is still a local run.
+- **The linker does not reliably refuse.** Asked about something the graph has never heard
+  of, it declined one time out of two in the 2026-07-20 run. The set now holds four such
+  questions, and this has not been measured again. It is the weakest number here.
+- **The mechanism gate is not in CI.** CI runs the gated backend suite against real Postgres
+  and Neo4j, the migration chain both ways, `pip-audit`, ESLint, Jest, `npm audit` and a
+  production build. The mechanism gate and the full evaluation are still run by hand.
 - **Observed-tier numbers are a single run of a single model.** Multi-run stability has not
   been characterised.
 - **Open items from the #249 audit.** These are not fixed yet, and the reasons are given here:
   - **No connection pool.** `store.pg()` still opens a fresh Postgres connection on every
-    call, so one request opens 2–4 of them. A pool belongs in `store.py`, which is frozen,
+    call, so one request opens two to four of them. A pool belongs in `store.py`, which is frozen,
     and it needs a new dependency.
   - **A name shared by two entity types gets the edge twice.** `apply_relationship` matches endpoints by
     name alone. It now refuses to mark an edge approved when it wrote nothing, but if one
@@ -374,24 +347,21 @@ Stated because a limitation a reader finds is worth less than one they are told.
   - **The vector-search change needs an evaluation run.** It touches frozen
     `retrieve.py`; `scripts/eval.sh` has to be run and compared before it is treated as
     measured.
-  - **Stances are recorded by name.** A decision stance is keyed by `person_name`, which
-    has no link to a login, so stances cannot get the "your own seat only" check that
-    votes and commitment updates now have. Their audit rows do now name who recorded
-    them.
-
----
+  - **Stances are recorded by name.** A decision stance is keyed by `person_name`, not by a
+    login. Since #318 a member who cannot edit may record a stance only for their own board
+    seat, but the row still holds just the name.
 
 ## Repository map
 
 | Path | |
 |---|---|
-| `src/callosum/` | the research engine — **frozen** at `eval-baseline-v3` |
+| `src/callosum/` | the memory engine, **frozen** at `eval-baseline-v3` |
 | `meridian/` | the product: domain modules, FastAPI, Alembic migrations |
 | `frontend/` | Next.js application, 15 routes including `/demo` and `/privacy` |
 | `eval/` | gold questions, results, the deterministic gate log |
 | `docs/TECHNICAL_OVERVIEW.md` | the full engineering write-up |
-| `docs/findings.md` | the running research log — every experiment, including the failures |
-| `docs/ARCHITECTURE_DECISIONS.md` | 19 ADRs, 001–019, no gaps |
+| `docs/findings.md` | the research log, with every experiment including the failures |
+| `docs/ARCHITECTURE_DECISIONS.md` | 19 decision records, 001 to 019 |
 | `docs/compliance/` | control matrix, processors, incident one-pager, GitHub settings checklist |
 | `docs/privacy.md` | public demo privacy notice (also `/privacy`) |
 | `ROADMAP.md` | phase gates and what is deliberately deferred |
@@ -399,14 +369,12 @@ Stated because a limitation a reader finds is worth less than one they are told.
 | `SECURITY.md` | how to report a vulnerability |
 | `LICENSE` | MIT |
 
----
-
 ## Provenance
 
-The product requirements originate in an assignment by
-[@Devguru-codes](https://github.com/Devguru-codes/meridian_pre_intern_work) — a PRD, use
-cases and a static HTML mockup, with no backend or engineering. This repository is the
-system that document describes, plus the research engine underneath it. He is also a
-contributor here; the board-pack, decision and audit-event aggregates are among his work.
+The product requirements come from an assignment by
+[@Devguru-codes](https://github.com/Devguru-codes/meridian_pre_intern_work): a PRD, use
+cases and a static HTML mock-up. This repository is the working system that document
+describes, plus the memory engine underneath it. Devguru now co-maintains it with
+[@Cloverag](https://github.com/Cloverag).
 
 Licensed under the MIT License. See `LICENSE`.
