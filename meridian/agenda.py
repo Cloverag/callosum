@@ -75,6 +75,10 @@ class AgendaItem:
     version: int
     created_at: datetime
     updated_at: datetime
+    #: The unfinished business this item was raised from, at most one of the two. Set at
+    #: creation only; the database clears it if the source is deleted (#110).
+    source_commitment_id: str | None
+    source_decision_id: str | None
 
 
 def _row_to_agenda_item(row: dict) -> AgendaItem:
@@ -90,6 +94,8 @@ def _row_to_agenda_item(row: dict) -> AgendaItem:
         version=row["version"],
         created_at=row["created_at"],
         updated_at=row["updated_at"],
+        source_commitment_id=str(row["source_commitment_id"]) if row["source_commitment_id"] else None,
+        source_decision_id=str(row["source_decision_id"]) if row["source_decision_id"] else None,
     )
 
 
@@ -156,6 +162,8 @@ def _audit_item(conn, row: dict, action: str, actor_principal_id, workspace_id, 
             "duration_minutes": row["duration_minutes"],
             "presenter": row["presenter"],
             "position": row["position"],
+            "source_commitment_id": str(row["source_commitment_id"]) if row["source_commitment_id"] else None,
+            "source_decision_id": str(row["source_decision_id"]) if row["source_decision_id"] else None,
             **extra,
         },
         workspace_id=workspace_id,
@@ -171,6 +179,8 @@ def create_agenda_item(
     duration_minutes: str | int | None = None,
     presenter: str | None = None,
     position: int | None = None,
+    source_commitment_id: str | None = None,
+    source_decision_id: str | None = None,
     actor_principal_id: str | None = None,
 ) -> AgendaItem:
     """Creates a new agenda item attached to `meeting_id`.
@@ -178,6 +188,9 @@ def create_agenda_item(
     If `position` is None, the item is appended at `max(position) + 1` (or 1 if empty).
     If `position` is explicit (1..N), existing items at position >= target are shifted up by 1.
     If `position` exceeds N + 1, it is clamped to N + 1 to preserve contiguity.
+
+    `source_commitment_id` / `source_decision_id` name what the item was raised from. At
+    most one, and it must exist in this workspace.
     """
     if not title or not title.strip():
         raise AgendaItemValidationError("title must not be empty")
@@ -191,9 +204,25 @@ def create_agenda_item(
         if duration_val <= 0:
             raise AgendaItemValidationError("duration_minutes must be positive")
 
+    if source_commitment_id and source_decision_id:
+        raise AgendaItemValidationError("an agenda item can have only one source")
+
     meeting_uuid = uuid.UUID(str(meeting_id))
+    commitment_uuid = uuid.UUID(str(source_commitment_id)) if source_commitment_id else None
+    decision_uuid = uuid.UUID(str(source_decision_id)) if source_decision_id else None
 
     with store.pg(workspace_id) as conn:
+        # Before the meeting lock: `decisions` locks a decision and then its meeting, so
+        # the opposite order here could deadlock with it.
+        if commitment_uuid and conn.execute(
+            "SELECT 1 FROM commitment WHERE id = %s FOR KEY SHARE", (commitment_uuid,)
+        ).fetchone() is None:
+            raise AgendaItemValidationError(f"commitment {source_commitment_id} not found")
+        if decision_uuid and conn.execute(
+            "SELECT 1 FROM decision WHERE id = %s FOR KEY SHARE", (decision_uuid,)
+        ).fetchone() is None:
+            raise AgendaItemValidationError(f"decision {source_decision_id} not found")
+
         _assert_meeting_mutable(conn, meeting_uuid)
 
         # Get current max position for this meeting
@@ -224,8 +253,9 @@ def create_agenda_item(
         row = conn.execute(
             """
             INSERT INTO agenda_item
-                (meeting_id, title, description, duration_minutes, presenter, position, workspace_id)
-            VALUES (%s, %s, %s, %s, %s, %s, %s)
+                (meeting_id, title, description, duration_minutes, presenter, position,
+                 source_commitment_id, source_decision_id, workspace_id)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
             RETURNING *
             """,
             (
@@ -235,6 +265,8 @@ def create_agenda_item(
                 duration_val,
                 presenter.strip() if presenter else None,
                 target_pos,
+                commitment_uuid,
+                decision_uuid,
                 workspace_id,
             ),
         ).fetchone()
