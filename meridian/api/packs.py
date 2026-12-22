@@ -114,14 +114,14 @@ router = APIRouter(prefix="/api/packs", tags=["packs"])
 
 @router.get("")
 def list_packs(
-    meeting_id: uuid.UUID,
     principal: CurrentPrincipal,
+    meeting_id: uuid.UUID | None = None,
     status: str | None = None,
 ) -> list[domain.BoardPack]:
-    """Board packs for a meeting, `version_no DESC, created_at DESC`.
+    """Board packs, `version_no DESC, created_at DESC`: one meeting's, or the workspace's.
 
-    `meeting_id` is required: a pack is a pre-read *for a meeting*, and a
-    workspace-wide list of every pack is not a question any surface asks.
+    The packs page shows every meeting's packs, and asking once per meeting made it slower
+    with every meeting held.
     """
     return domain.list_packs(
         meeting_id,

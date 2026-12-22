@@ -37,15 +37,8 @@ export default function DashboardPage() {
   const [decisions, setDecisions] = useState<Decision[] | null>(null);
 
   useEffect(() => {
-    meetingsApi
-      .list()
-      .then((ms) => {
-        setMeetings(ms);
-        // Recent decisions need meetings first: the API has no workspace-wide list.
-        return decisionsApi.listForMeetings(ms.map((m) => m.id));
-      })
-      .then((d) => setDecisions(d.slice(0, 5)))
-      .catch((e) => setError(asApiError(e)));
+    meetingsApi.list().then(setMeetings).catch((e) => setError(asApiError(e)));
+    decisionsApi.list().then(setDecisions).catch((e) => setError(asApiError(e)));
     // Routed into the same `error` as the meetings load, not into an empty array.
     // This call returned 500 for four days while the page showed "2 name conflicts
     // awaiting your review" from a client-side fallback — the daily brief and the
@@ -53,8 +46,6 @@ export default function DashboardPage() {
     // stand behind must not appear at all.
     apiClient.getPendingConflicts().then(setConflicts).catch((e) => setError(asApiError(e)));
     insightsApi.get().then(setInsights);
-    // Newest five. The card links through to /decisions for the rest rather than
-    // growing without bound on the dashboard.
   }, []);
 
   const upcoming = useMemo(() => {
@@ -170,7 +161,8 @@ export default function DashboardPage() {
         <InstitutionalMemoryBand memory={insights?.memory ?? null} />
         <div className="mt-6 flex flex-col gap-8">
           <div className="grid gap-8 lg:grid-cols-2">
-            <RecentDecisions decisions={decisions} />
+            {/* Newest five; the card links to /decisions for the rest. */}
+            <RecentDecisions decisions={decisions?.slice(0, 5) ?? null} />
             <ApprovedFacts facts={insights?.approvedFacts ?? null} />
           </div>
           {/* The analytics a founder checks occasionally, not daily: folded so the

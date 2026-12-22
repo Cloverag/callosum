@@ -178,52 +178,12 @@ export function supersededBy(d: Decision, all: Decision[]): Decision | null {
 
 // --- API client ------------------------------------------------------------
 
-/**
- * Meridian decisions API. **Live; the in-memory mock is gone.**
- *
- * ---------------------------------------------------------------------------
- * THE SEVENTH CONTRACT DEFECT: THERE IS NO WORKSPACE-WIDE DECISIONS LIST
- * ---------------------------------------------------------------------------
- * The mock offered `list()` with no arguments, returning every decision in the
- * workspace. **The domain has never had that query.** `list_decisions(meeting_id, ...)`
- * requires a meeting, because a decision exists only in the context of one — so
- * `GET /api/decisions` requires `meeting_id` and refuses without it.
- *
- * Three surfaces were written against the mock's shape. Rather than invent a
- * workspace-wide endpoint during a feature freeze, `listForMeetings` fans out and
- * concatenates. That is N requests for N meetings, and it is exactly the round-trip
- * cost ADR-014 named when it chose 1:1 endpoints: *"a screen needing four aggregates
- * makes four round trips… neither bites at P3's scale… revisit at P6."* This is the
- * bill for that decision arriving, on schedule.
- */
+/** Meridian decisions API. Without `meeting_id`, `list` covers the whole workspace. */
 export const decisionsApi = {
-  /** Decisions for one meeting, newest first — the shape the API actually offers. */
-  async listForMeeting(
-    meetingId: string,
-    opts?: { status?: DecisionStatus },
-  ): Promise<Decision[]> {
-    return apiGet<Decision[]>("/decisions", {
-      meeting_id: meetingId,
-      status: opts?.status,
-    });
-  },
-
-  /**
-   * Decisions across several meetings, newest first.
-   *
-   * Ordering is re-applied here because each request is sorted only within its own
-   * meeting; concatenating them would interleave nothing and produce a list that is
-   * sorted by meeting rather than by date.
-   */
-  async listForMeetings(
-    meetingIds: string[],
-    opts?: { status?: DecisionStatus },
-  ): Promise<Decision[]> {
-    if (meetingIds.length === 0) return [];
-    const perMeeting = await Promise.all(
-      meetingIds.map((id) => this.listForMeeting(id, opts)),
-    );
-    return perMeeting.flat().sort((a, b) => b.created_at.localeCompare(a.created_at));
+  /** Newest first. */
+  async list(opts?: { meeting_id?: string; status?: DecisionStatus }): Promise<Decision[]> {
+    const decisions = await apiGet<Decision[]>("/decisions", opts);
+    return decisions.sort((a, b) => b.created_at.localeCompare(a.created_at));
   },
 
   async get(id: string): Promise<Decision | null> {

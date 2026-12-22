@@ -241,11 +241,9 @@ export type PackReview = {
 };
 
 export const packsApi = {
-  async list(opts: { meeting_id: string; status?: PackStatus }): Promise<BoardPack[]> {
-    return apiGet<BoardPack[]>("/packs", {
-      meeting_id: opts.meeting_id,
-      status: opts.status,
-    });
+  /** One meeting's packs, or the whole workspace's. */
+  async list(opts?: { meeting_id?: string; status?: PackStatus }): Promise<BoardPack[]> {
+    return apiGet<BoardPack[]>("/packs", opts);
   },
 
   async get(id: string): Promise<BoardPack | null> {

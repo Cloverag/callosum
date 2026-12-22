@@ -280,15 +280,18 @@ def get_decision(
 
 
 def list_decisions(
-    meeting_id: str,
+    meeting_id: str | None = None,
     *,
     workspace_id: str = DEFAULT_WORKSPACE_ID,
     status: str | None = None,
 ) -> list[Decision]:
-    """Lists all decisions for a meeting, optionally filtered by status."""
-    meeting_uuid = uuid.UUID(str(meeting_id))
-    query = "SELECT * FROM decision WHERE meeting_id = %s"
-    params: list = [meeting_uuid]
+    """Decisions for one meeting, or for the whole workspace when none is named."""
+    query = "SELECT * FROM decision WHERE true"
+    params: list = []
+
+    if meeting_id is not None:
+        query += " AND meeting_id = %s"
+        params.append(uuid.UUID(str(meeting_id)))
 
     if status is not None:
         if status not in DECISION_STATUSES:

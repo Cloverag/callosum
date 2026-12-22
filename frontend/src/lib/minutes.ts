@@ -142,20 +142,16 @@ export function current(all: Minutes[], meetingId: string): Minutes | null {
 /**
  * Meridian minutes API. Live as of CP-C; the in-memory mock is gone.
  *
- * **`meeting_id` is required and the `status` filter is gone**, because
- * `list_minutes` requires one and has never had the other. The mock made the meeting
- * optional and invented a status filter — the same defect as inventing a field:
- * offering a capability the backend cannot honour. Status is still filtered on this
- * surface, in the browser, over minutes already returned; that is presentation rather
- * than a query, and it is not a security filter of any kind.
+ * `meeting_id` is optional: without it, `list` covers the whole workspace. Status is
+ * filtered in the browser, because `list_minutes` has no such filter.
  *
  * Still no `clearance` argument, because the domain has none. See the note at the top
  * of this file and issue #49.
  */
 export const minutesApi = {
-  /** Every version for a meeting, newest first — the correction trail included. */
-  async list(opts: { meeting_id: string }): Promise<Minutes[]> {
-    return apiGet<Minutes[]>("/minutes", { meeting_id: opts.meeting_id });
+  /** Every version, newest first — the correction trail included. */
+  async list(opts?: { meeting_id?: string }): Promise<Minutes[]> {
+    return apiGet<Minutes[]>("/minutes", opts);
   },
 
   async get(id: string): Promise<Minutes | null> {

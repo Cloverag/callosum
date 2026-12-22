@@ -89,17 +89,17 @@ class Supersession(BaseModel):
 
 @router.get("")
 def list_decisions(
-    meeting_id: uuid.UUID,
     principal: CurrentPrincipal,
+    meeting_id: uuid.UUID | None = None,
     status: str | None = None,
 ) -> list[domain.Decision]:
-    """Decisions for one meeting, each with its director stances.
+    """Decisions, each with its director stances: one meeting's, or the workspace's.
 
     The dataclass is returned as-is. Field names match `frontend/src/lib/decisions.ts`
     one for one, so a response model would only be a place for the two to drift.
     """
     return domain.list_decisions(
-        str(meeting_id),
+        meeting_id,
         workspace_id=principal.workspace_id,
         status=status,
     )
