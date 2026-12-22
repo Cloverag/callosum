@@ -39,26 +39,29 @@ import { meetingsApi, type MeetingMaterial } from "@/lib/meetings";
  * component holding a title it must not render is one careless edit from rendering it.
  */
 export function MaterialList({ meetingId, className }: { meetingId: string; className?: string }) {
-  const [material, setMaterial] = useState<MeetingMaterial | null>(null);
-  const [error, setError] = useState<ApiError | null>(null);
+  // Tagged with the meeting it was loaded for, so the previous meeting's material is
+  // never shown for the next one and nothing has to be cleared when `meetingId` changes.
+  const [loaded, setLoaded] = useState<{ id: string; material?: MeetingMaterial; error?: ApiError } | null>(null);
 
   useEffect(() => {
     let live = true;
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- pre-existing, left as-is: clears the previous material before refetching for a new id.
-    setMaterial(null);
-    setError(null);
+    const id = meetingId;
     meetingsApi
-      .material(meetingId)
-      .then((m) => live && setMaterial(m))
+      .material(id)
+      .then((material) => live && setLoaded({ id, material }))
       .catch(
         (e) =>
           live &&
-          setError(e instanceof ApiError ? e : new ApiError(0, "network", "Could not reach the server.")),
+          setLoaded({ id, error: e instanceof ApiError ? e : new ApiError(0, "network", "Could not reach the server.") }),
       );
     return () => {
       live = false;
     };
   }, [meetingId]);
+
+  const current = loaded?.id === meetingId ? loaded : null;
+  const material = current?.material ?? null;
+  const error = current?.error ?? null;
 
   if (error) {
     return (

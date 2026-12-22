@@ -173,6 +173,7 @@ def _endpoints(meeting_id: str) -> list[tuple[str, str]]:
     return [
         ("GET", f"/api/meetings/{meeting_id}/readiness"),
         ("GET", f"/api/meetings/{meeting_id}/agenda-suggestions"),
+        ("GET", f"/api/meetings/{meeting_id}/pack-review"),
         ("POST", f"/api/meetings/{meeting_id}/publish-preread"),
     ]
 
@@ -195,6 +196,7 @@ class TestAnActiveMemberIsServed:
             assert (
                 client.get(f"/api/meetings/{meeting_id}/agenda-suggestions").status_code == 200
             )
+            assert client.get(f"/api/meetings/{meeting_id}/pack-review").status_code == 200
         finally:
             _cleanup([pid], [ws])
 
@@ -217,7 +219,8 @@ class TestRevocationTakesEffectOnTheNextRequest:
     """The regression this PR exists for. Every case here fails against the old code."""
 
     @pytest.mark.parametrize("method,path_tmpl", [
-        ("GET", "readiness"), ("GET", "agenda-suggestions"), ("POST", "publish-preread"),
+        ("GET", "readiness"), ("GET", "agenda-suggestions"), ("GET", "pack-review"),
+        ("POST", "publish-preread"),
     ])
     def test_a_deactivated_membership_is_refused(self, restore_client, method, path_tmpl):
         client, pid, ws, meeting_id = _signed_in("deactivated")
@@ -232,7 +235,8 @@ class TestRevocationTakesEffectOnTheNextRequest:
             _cleanup([pid], [ws])
 
     @pytest.mark.parametrize("method,path_tmpl", [
-        ("GET", "readiness"), ("GET", "agenda-suggestions"), ("POST", "publish-preread"),
+        ("GET", "readiness"), ("GET", "agenda-suggestions"), ("GET", "pack-review"),
+        ("POST", "publish-preread"),
     ])
     def test_a_deleted_membership_is_refused(self, restore_client, method, path_tmpl):
         """Deletion rather than deactivation — `active = false` is not the only revocation."""
@@ -334,6 +338,7 @@ def test_every_route_on_this_router_depends_on_current_principal():
     handlers = [
         prep_api.get_readiness,
         prep_api.get_agenda_suggestions,
+        prep_api.get_pack_review,
         prep_api.publish_preread,
     ]
     routes = {r.endpoint for r in prep_api.router.routes}
