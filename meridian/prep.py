@@ -68,12 +68,13 @@ def get_meeting_readiness(
         ).fetchone()
         open_decisions_count = int(dec_row["n"]) if dec_row else 0
 
-        # Count active board members (attendees)
-        att_row = conn.execute(
+        # Every active board member in the WORKSPACE, not attendees of this meeting:
+        # attendance is not modelled (P5-E, #226), so the field is named for what it counts.
+        member_row = conn.execute(
             "SELECT COUNT(*) AS n FROM board_member WHERE workspace_id = %s AND active = TRUE",
             (workspace_id,),
         ).fetchone()
-        attendee_count = int(att_row["n"]) if att_row else 0
+        active_board_member_count = int(member_row["n"]) if member_row else 0
 
     overdue_commitments_count = len(_overdue_commitments(workspace_id))
 
@@ -87,7 +88,7 @@ def get_meeting_readiness(
         "pack_version": pack_row["version_no"] if pack_row else None,
         "open_decisions_count": open_decisions_count,
         "overdue_commitments_count": overdue_commitments_count,
-        "attendee_count": attendee_count,
+        "active_board_member_count": active_board_member_count,
     }
 
 
