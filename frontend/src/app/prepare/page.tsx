@@ -82,7 +82,7 @@ export default function PreparePage() {
 
       const [commitments, decisions, agenda, packs] = await Promise.all([
         commitmentsApi.list(),
-        decisionsApi.listForMeetings(meetings.map((m) => m.id)),
+        decisionsApi.list(),
         agendaApi.list(meeting.id),
         packsApi.list({ meeting_id: meeting.id }),
       ]);

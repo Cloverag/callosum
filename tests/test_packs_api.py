@@ -290,15 +290,20 @@ class TestReadsAndIsolation:
         finally:
             _cleanup([pid], [ws])
 
-    def test_meeting_id_is_required(self, restore_client):
-        ws = _workspace("req")
+    def test_without_a_meeting_it_lists_the_whole_workspace_and_no_other(self, restore_client):
         subject = f"sub-{uuid.uuid4()}"
         pid = _principal_with_identity(subject)
+        ws, elsewhere = _workspace("all"), _workspace("elsewhere")
         _member(pid, ws)
         try:
-            assert _client(subject, ws).get("/api/packs").status_code == 422
+            mine = {_seed_pack(ws, [("Open", 1), ("Secret", 4)])[1], _seed_pack(ws, [("Also open", 1)])[1]}
+            _seed_pack(elsewhere, [("Not mine", 1)])
+            body = _client(subject, ws).get("/api/packs").json()
+            assert {x["id"] for x in body} == mine
+            # The workspace list hides and counts items exactly as one meeting's does.
+            assert sorted((len(p["items"]), p["withheld_items"]) for p in body) == [(1, 0), (1, 1)]
         finally:
-            _cleanup([pid], [ws])
+            _cleanup([pid], [ws, elsewhere])
 
     def test_another_workspaces_pack_is_not_found(self, restore_client):
         mine, theirs = _workspace("mine"), _workspace("theirs")

@@ -211,16 +211,17 @@ def get_minutes(
 
 
 def list_minutes(
-    meeting_id: str,
+    meeting_id: str | None = None,
     *,
     workspace_id: str = DEFAULT_WORKSPACE_ID,
 ) -> list[Minutes]:
-    """Returns all minutes versions for a meeting, ordered by version_no DESC."""
-    meeting_uuid = uuid.UUID(str(meeting_id))
+    """Every minutes version for one meeting, or for the workspace when none is named."""
+    meeting_uuid = uuid.UUID(str(meeting_id)) if meeting_id is not None else None
     with store.pg(workspace_id) as conn:
         rows = conn.execute(
-            "SELECT * FROM minutes WHERE meeting_id = %s ORDER BY version_no DESC, created_at DESC",
-            (meeting_uuid,),
+            "SELECT * FROM minutes WHERE %s::uuid IS NULL OR meeting_id = %s"
+            " ORDER BY version_no DESC, created_at DESC",
+            (meeting_uuid, meeting_uuid),
         ).fetchall()
     return [_row_to_minutes(r) for r in rows]
 

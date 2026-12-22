@@ -339,16 +339,22 @@ def get_pack(
 
 
 def list_packs(
-    meeting_id: str,
+    meeting_id: str | None = None,
     *,
     workspace_id: str = DEFAULT_WORKSPACE_ID,
     status: str | None = None,
     clearance: int,
 ) -> list[BoardPack]:
-    """Returns all board packs for a meeting, ordered by version_no DESC, with items filtered by clearance."""
-    meeting_uuid = uuid.UUID(str(meeting_id))
-    query = "SELECT * FROM board_pack WHERE meeting_id = %s"
-    params: list = [meeting_uuid]
+    """Board packs for one meeting, or for the whole workspace when none is named.
+
+    Ordered by version_no DESC, with items filtered by clearance.
+    """
+    query = "SELECT * FROM board_pack WHERE true"
+    params: list = []
+
+    if meeting_id is not None:
+        query += " AND meeting_id = %s"
+        params.append(uuid.UUID(str(meeting_id)))
 
     if status is not None:
         if status not in PACK_STATUSES:

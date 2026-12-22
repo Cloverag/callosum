@@ -144,6 +144,12 @@ export function scheduledOnly(meetings: Meeting[]): ScheduledMeeting[] {
  * disagree with the database to suit the calendar — the calendar narrows with
  * `scheduledOnly()` instead, at the point where the constraint actually applies.
  */
+/** Sorts records into the order of their meetings, keeping each meeting's own order. */
+export function byMeetingOrder<T extends { meeting_id: string }>(records: T[], meetings: Meeting[]): T[] {
+  const order = new Map(meetings.map((m, i) => [m.id, i]));
+  return records.sort((a, b) => (order.get(a.meeting_id) ?? 0) - (order.get(b.meeting_id) ?? 0));
+}
+
 export const meetingsApi = {
   async list(opts?: { status?: MeetingStatus }): Promise<Meeting[]> {
     return apiGet<Meeting[]>("/meetings", { status: opts?.status });

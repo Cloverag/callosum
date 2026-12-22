@@ -15,7 +15,7 @@ import {
   type Minutes,
   type MinutesStatus,
 } from "@/lib/minutes";
-import { meetingsApi, type Meeting } from "@/lib/meetings";
+import { byMeetingOrder, meetingsApi, type Meeting } from "@/lib/meetings";
 
 import { MinutesCard } from "./minutes-card";
 
@@ -38,20 +38,11 @@ export default function MinutesPage() {
 
   useEffect(() => {
     let stale = false;
-    // `MEETING_ID = "m-q3"` used to be hard-coded here — a mock identifier that no
-    // real meeting has, so against the live API this page asked for minutes of a
-    // meeting that does not exist and rendered nothing. `/packs` was fixed for this
-    // in 9d11390 and this page was missed. Minutes belong to a meeting, so the
-    // meetings are fetched first and every meeting's minutes are collected.
-    meetingsApi
-      .list()
-      .then(async (ms) => {
-        const perMeeting = await Promise.all(
-          ms.map((m) => minutesApi.list({ meeting_id: m.id })),
-        );
+    Promise.all([meetingsApi.list(), minutesApi.list()])
+      .then(([ms, all]) => {
         if (stale) return;
         setMeetings(ms);
-        setMinutes(perMeeting.flat());
+        setMinutes(byMeetingOrder(all, ms));
       })
       // Deliberately NOT `.catch(() => setMinutes([]))`, which is what this was. That
       // renders "No minutes match these filters" — a confident statement about the

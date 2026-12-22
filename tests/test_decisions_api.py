@@ -162,21 +162,18 @@ class TestReads:
         finally:
             _cleanup([pid], [ws])
 
-    def test_meeting_id_is_required(self, restore_client):
-        """The shape difference from every other read module.
-
-        A decision exists only in the context of a meeting, so there is no
-        workspace-wide listing to fall back to. Omitting the parameter must fail
-        loudly rather than quietly widen the query.
-        """
+    def test_without_a_meeting_it_lists_the_whole_workspace_and_no_other(self, restore_client):
         subject = f"sub-{uuid.uuid4()}"
         pid = _principal_with_identity(subject)
-        ws = _workspace("required")
+        ws, elsewhere = _workspace("all"), _workspace("elsewhere")
         _member(pid, ws)
         try:
-            assert _client(subject, ws).get("/api/decisions").status_code == 422
+            mine = {_seed_decision(ws, "One")[1], _seed_decision(ws, "Two")[1]}
+            _seed_decision(elsewhere, "Not mine")
+            body = _client(subject, ws).get("/api/decisions").json()
+            assert {x["id"] for x in body} == mine
         finally:
-            _cleanup([pid], [ws])
+            _cleanup([pid], [ws, elsewhere])
 
     def test_fetches_one_decision_with_its_stances(self, restore_client):
         subject = f"sub-{uuid.uuid4()}"

@@ -17,7 +17,7 @@ import {
   type PackStatus,
 } from "@/lib/packs";
 import { documentsApi, type Document } from "@/lib/documents";
-import { meetingsApi, type Meeting } from "@/lib/meetings";
+import { byMeetingOrder, meetingsApi, type Meeting } from "@/lib/meetings";
 import { PackCard } from "./pack-card";
 import { PackBuilder } from "./pack-builder";
 import { PackCreateDialog } from "./pack-create-dialog";
@@ -73,17 +73,10 @@ export default function PacksPage() {
     // at a document the caller may not read — the card renders that as an unresolved
     // reference, never as withheld content, which is the honest reading of a
     // dangling id.
-    // `MEETING_ID = "m-q3"` used to be hard-coded here — a mock identifier that no
-    // real meeting has, so against the live API this page asked for a meeting that
-    // does not exist and rendered nothing. Packs belong to a meeting, so the meetings
-    // are fetched first and every meeting's packs are collected.
-    Promise.all([meetingsApi.list(), documentsApi.list()])
-      .then(async ([ms, d]) => {
-        const perMeeting = await Promise.all(
-          ms.map((m) => packsApi.list({ meeting_id: m.id })),
-        );
+    Promise.all([meetingsApi.list(), documentsApi.list(), packsApi.list()])
+      .then(([ms, d, p]) => {
         if (stale) return;
-        setData({ packs: perMeeting.flat(), documents: d });
+        setData({ packs: byMeetingOrder(p, ms), documents: d });
       })
       .catch((e) => {
         if (stale) return;
