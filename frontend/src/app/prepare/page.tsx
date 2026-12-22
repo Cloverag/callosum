@@ -17,6 +17,7 @@ import { decisionsApi, type Decision } from "@/lib/decisions";
 import { agendaApi, type AgendaItem } from "@/lib/agenda";
 import { packsApi, type BoardPack } from "@/lib/packs";
 import {
+  agendaItemSource,
   nextMeetingToPrepare,
   prepReadiness,
   prepSignals,
@@ -106,7 +107,7 @@ export default function PreparePage() {
    * server's response IS the record — it carries the real id, position and version —
    * so re-reading would only confirm what it already told us, and would race with a
    * second add. `suggestAgenda` then drops the suggestion on the next render because
-   * its title now matches an agenda item.
+   * the new item links to its source.
    *
    * Errors are deliberately re-thrown: the row that was clicked reports its own
    * failure, and swallowing here would leave the reader with a button that did nothing
@@ -114,13 +115,14 @@ export default function PreparePage() {
    */
   async function addToAgenda(suggestion: AgendaSuggestion) {
     if (!data) return;
+    const { source } = suggestion;
     const created = await agendaApi.create({
       meeting_id: data.meeting.id,
       title: suggestion.title,
-      // The reason is stored as the description so the agenda item carries the
-      // provenance of its own existence. Without it, "why is this here?" is
-      // answerable on this page and nowhere else.
-      description: suggestion.reason,
+      // The link, not the reason: the reason is re-derived from the live record, and
+      // `description` belongs to whoever edits the item (#110).
+      source_commitment_id: source.kind === "commitment" ? source.id : null,
+      source_decision_id: source.kind === "decision" ? source.id : null,
     });
     setData((prev) => (prev ? { ...prev, agenda: [...prev.agenda, created] } : prev));
   }
@@ -204,6 +206,17 @@ export default function PreparePage() {
               meetingId={data.meeting.id}
               items={data.agenda}
               onChange={(agenda) => setData((prev) => (prev ? { ...prev, agenda } : prev))}
+              sourceNote={(item) => {
+                const from = agendaItemSource(item, data.commitments, data.decisions, today);
+                return (
+                  from && (
+                    <>
+                      <p className="mt-1 text-xs text-muted-foreground">{from.reason}</p>
+                      <SourceLine source={from.source} />
+                    </>
+                  )
+                );
+              }}
             />
           </div>
         )}

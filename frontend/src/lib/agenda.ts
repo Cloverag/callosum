@@ -34,6 +34,9 @@ export type AgendaItem = {
   version: number;
   created_at: string; // ISO
   updated_at: string; // ISO
+  /** What the item was raised from: at most one is set. Null once the source is deleted. */
+  source_commitment_id: string | null;
+  source_decision_id: string | null;
 };
 
 /** Total timebox in minutes, ignoring untimed items. */
@@ -67,6 +70,9 @@ export type AgendaItemCreate = {
   duration_minutes?: number | null;
   presenter?: string | null;
   position?: number | null;
+  /** At most one of the two; both is a 422. Not patchable afterwards. */
+  source_commitment_id?: string | null;
+  source_decision_id?: string | null;
 };
 
 /**
