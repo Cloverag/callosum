@@ -16,12 +16,12 @@ security cases), updated docs/status, runnable verification commands, and a revi
 No checkpoint may weaken evidence verification, human approval, RBAC, provenance, or audit
 requirements.
 
-## Current progress — 2026-12-11
+## Current progress — 2026-12-22
 
 | Track | Completed | Active | Remaining |
 |---|---:|---|---:|
 | Research engine | **14 / 14** accepted (`R0`–`R13`) | — research track CLOSED 2026-07-18, baseline frozen at `6ed5ed5` | 0 |
-| Meridian product | **4 / 13** accepted (`P0`, `P1`, `P2`, `P4`) | **P3 FROZEN**, exit gate not claimed (CP-F/G/H deferred, #93) · **P4 ACCEPTED 2026-10-08** at `7f8a84b` — [packet](./docs/reviews/2026-10-08-p4-gate-packet.md) · **P5 IN FLIGHT**: P5-A, P5-B, P5-D merged; P5-C in review (#289), waiting on the maintainer — [checkpoints](#p5-checkpoints) | **9** (`P3`, `P5`–`P12`) |
+| Meridian product | **4 / 13** accepted (`P0`, `P1`, `P2`, `P4`) | **P3 FROZEN**, exit gate not claimed (CP-F/G/H deferred, #93) · **P4 ACCEPTED 2026-10-08** at `7f8a84b` — [packet](./docs/reviews/2026-10-08-p4-gate-packet.md) · **P5 IN FLIGHT**: all checkpoints merged, gate **awaiting signature** — [packet](./docs/reviews/2026-12-22-p5-gate-packet.md) · [checkpoints](#p5-checkpoints) | **9** (`P3`, `P5`–`P12`) |
 
 The counts must not be combined into one percentage: the research track validates the
 memory engine; the product track makes it a deployable board operating system. P3 gave the
@@ -34,8 +34,8 @@ of CI.
 see the same pack on that demo because the corpus has no sensitivity-4 document on
 `master` — that is #203 / PR #204, not a product bug.
 
-**2026-12-11: P5's remaining steps wait on maintainer decisions, not code.** The six open
-decisions (P5-C definitions, P5-E option, three frontend merges made without the maintainer's
+**2026-12-22: every P5 checkpoint is merged; the gate waits for a signature.** The six
+decisions raised on 2026-12-11 (P5-C definitions, P5-E option, three frontend merges made without the maintainer's
 OK, #283, the pilot, backend ownership) are collected with recommendations in
 [`docs/reviews/2026-12-11-maintainer-decisions.md`](./docs/reviews/2026-12-11-maintainer-decisions.md)
 and posted on #226. The founder review
@@ -486,10 +486,10 @@ mapping is kept here.
 |---|---|---|---|---|
 | **P5-A** | `CP5A` | Full | Audit every mutation in `packs` and `agenda` | ✅ merged (#227, `4c217b4`) |
 | **P5-B** | `CP5B` | Fast | Pack builder UI on existing endpoints | ✅ merged (#229, `f5bcf24`) |
-| **P5-C** | — | Full | Review: stale material, missing material, unresolved commitments | 🟩 built in **#289** to the definitions reviewed on #226 (A = count, B = workspace-wide): `GET /api/meetings/{id}/pack-review` plus a "Before you publish" section in the pack builder; CI green. **Must not merge until the maintainer approves the definitions** |
+| **P5-C** | — | Full | Review: stale material, missing material, unresolved commitments | ✅ merged (#289, `30d583f`) to the definitions Devguru approved on 2026-12-22 (#226: A = count, B = workspace-wide): `GET /api/meetings/{id}/pack-review` plus a "Before you publish" section in the pack builder |
 | **P5-D** | `CP5D` | Fast | Agenda editing: edit, delete, reorder, timebox | ✅ merged (#228, `c495690`) |
 | **P5-E** | `CP5E` | — | Attendance / objectives | ✅ option A: readiness field `attendee_count` renamed `active_board_member_count` (it counted every active board member, not attendees); attendance and objectives are a **recorded exception outside the P5 exit criteria**, which do not mention them |
-| Gate | — | — | P5 packet per `docs/reviews/GATE_TEMPLATE.md` (#222) | ⬜ not attempted |
+| Gate | — | — | P5 packet per `docs/reviews/GATE_TEMPLATE.md` (#222) | 🟩 [packet](./docs/reviews/2026-12-22-p5-gate-packet.md) assembled at `30d583f`, **not signed** |
 
 Also in scope but not a checkpoint: #230 (`5fe90cb`), `publish_preread` records nothing
 when the pack is already published.

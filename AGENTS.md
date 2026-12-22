@@ -19,8 +19,8 @@ The repository is a Python 3.12 CLI application **and** a FastAPI product API wi
 Next.js frontend. The research track (R0–R13) is closed and frozen at `eval-baseline-v3`;
 the product track has P0–P2 accepted, P3 frozen feature-complete with its exit gate not
 claimed, P4 accepted 2026-10-08 (`docs/reviews/2026-10-08-p4-gate-packet.md`), and P5
-(meeting, agenda and board-pack lifecycle) in flight: P5-A, P5-B and P5-D merged, P5-C and
-P5-E open, gate not attempted. Evaluation has a deterministic seeded graph,
+(meeting, agenda and board-pack lifecycle) in flight: P5-A to P5-E merged, exit gate
+packet assembled (`docs/reviews/2026-12-22-p5-gate-packet.md`) but not signed. Evaluation has a deterministic seeded graph,
 while normal ingestion/extraction remains model-driven. See `ROADMAP.md` and `phase.md`
 for authoritative status — not this paragraph, which is a summary and will age.
 

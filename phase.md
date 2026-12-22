@@ -260,10 +260,10 @@ exceptions: [ROADMAP.md § P5 checkpoints](./ROADMAP.md#p5-checkpoints). Ids are
 |---|---|
 | P5-A — audit every `packs` / `agenda` mutation | ✅ merged (#227) |
 | P5-B — pack builder UI | ✅ merged (#229) |
-| P5-C — review: stale / missing / unresolved | 🟩 built in #289 (endpoint + pack-builder section, CI green); merge waits on the maintainer approving the #226 definitions |
+| P5-C — review: stale / missing / unresolved | ✅ merged (#289); definitions approved by Devguru 2026-12-22 (#226) |
 | P5-D — agenda editing | ✅ merged (#228) |
-| P5-E — attendance / objectives | 🟩 measured: not modelled; options A / B await the maintainer (#226) |
-| Gate | ⬜ not attempted |
+| P5-E — attendance / objectives | ✅ option A (#292): misleading field renamed; both deferred outside the exit criteria |
+| Gate | 🟩 [packet](./docs/reviews/2026-12-22-p5-gate-packet.md) assembled at `30d583f`, **not signed** |
 
 Sends (email/calendar) are a recorded exception for the P5 gate; P5 covers publishing.
 
