@@ -6,7 +6,7 @@ license = { text = "MIT" }
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "httpx>=0.28.1",       # Ollama (default provider)
-    "anthropic>=2.20.0",   # optional provider — kept live for the Phase 7 comparison
+    "anthropic>=2.23.0",   # optional provider — kept live for the Phase 7 comparison
     "voyageai>=0.6.1",
     "neo4j>=5.25",
     "psycopg[binary]>=3.3.10",
