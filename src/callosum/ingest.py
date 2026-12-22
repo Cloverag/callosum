@@ -74,9 +74,11 @@ def chunk(
 
     # (start, end) spans of each paragraph in the ORIGINAL text — not stripped copies,
     # so offsets stay true.
+    # The blank-line check must stop at the first newline (`[^\S\n]`, not `\s`): scanning past
+    # it re-reads every following blank line, which is quadratic on a run of them.
     spans = [
         (m.start(), m.end())
-        for m in re.finditer(r"[^\n]+(?:\n(?!\s*\n)[^\n]+)*", text)
+        for m in re.finditer(r"[^\n]+(?:\n(?![^\S\n]*\n)[^\n]+)*", text)
         if text[m.start() : m.end()].strip()
     ]
     if not spans:
@@ -100,7 +102,7 @@ def chunk(
         # A single paragraph over budget (a wall-of-text PDF page) is split on
         # sentence boundaries. Offsets still come from the original text.
         if para_len > target:
-            for m in re.finditer(r"[^.!?]+(?:[.!?]+|$)", text[span[0] : span[1]]):
+            for m in re.finditer(r"[^.!?]+[.!?]*", text[span[0] : span[1]]):
                 sub = (span[0] + m.start(), span[0] + m.end())
                 if current and size_of(current) + (sub[1] - sub[0]) > target:
                     flush()
