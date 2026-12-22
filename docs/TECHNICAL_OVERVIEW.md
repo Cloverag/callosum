@@ -520,8 +520,8 @@ Stated in full, because a limitation an evaluator finds is worse than one they a
 4. **CP-F and CP-G were intentionally deferred** (#93), with CP-H, to P9. Failed and
    loading states are handled on five surfaces but have no systematic treatment.
 
-5. **`graph` and `assistant` are snapshots, not live reads** (#100). Both show real
-   data derived from the gold graph; neither is wired to the engine at runtime.
+5. **The assistant answers one question at a time.** It has no conversation memory and no
+   streaming. The dashboard's graph-quality panel is still sample data, and says so.
 
 6. **Grounding precision is 50%** on abstention negatives. The linker does not reliably
    refuse a question with no referent.

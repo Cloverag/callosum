@@ -315,6 +315,7 @@ The discriminator is whether a reader will *act on what is shown as if it were t
 | `meridian.documents.list_documents` | a browse view over everything filed | erase |
 | `meridian.documents.list_quarantine` | a browse view over refused extractions | erase |
 | `meridian.meetings.meeting_material` | "this is the material for this meeting" | **count** |
+| `meridian.graph.read_graph` | "this is what the record says", so a missing OPPOSED edge would read as "nobody opposed" (added 2026-12-23, #100) | **count** |
 
 **Alternatives:** (a) count everywhere, reading `rules.md` §2 literally; (b) erase everywhere, following `packs`' argument that a count is "the same disclosure, just quieter"; (c) leave it per-author, which is the status quo; (d) let the caller ask for the count via a query parameter.
 

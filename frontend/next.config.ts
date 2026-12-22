@@ -26,6 +26,9 @@ const nextConfig: NextConfig = {
       }
     : {}),
 
+  // An answer from `POST /api/ask` can take longer than the proxy's 30-second default.
+  experimental: { proxyTimeout: 120_000 },
+
   /**
    * Without these, nothing on this site loads data.
    *
