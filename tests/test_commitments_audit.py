@@ -66,18 +66,18 @@ class _World:
     def __init__(self) -> None:
         self.ws = str(uuid.uuid4())
         self.actor = str(uuid.uuid4())
-        clearance = identity.ROLE_TO_CLEARANCE["director"]
+        clearance = identity.ROLE_TO_CLEARANCE["exec"]
         _admin(
             "INSERT INTO workspace (id, name, external_id) VALUES (%s, %s, %s)",
             (self.ws, f"com-{self.ws[:8]}", self.ws),
         )
         _admin(
-            "INSERT INTO principal (id, name, role, clearance) VALUES (%s, %s, 'director', %s)",
+            "INSERT INTO principal (id, name, role, clearance) VALUES (%s, %s, 'exec', %s)",
             (self.actor, f"Com Actor {self.actor[:6]}", clearance),
         )
         _admin(
             "INSERT INTO membership (principal_id, workspace_id, role, clearance, active)"
-            " VALUES (%s, %s, 'director', %s, true)",
+            " VALUES (%s, %s, 'exec', %s, true)",
             (self.actor, self.ws, clearance),
         )
         self.meeting = meetings.create_meeting("Audited Board Meeting", workspace_id=self.ws)

@@ -105,6 +105,9 @@ services:
       # rather than a baked-in default. See #191: the last affordance that let an
       # anonymous request become the founder was on by default; this one is not.
       MERIDIAN_DEMO_SELECTOR: ${MERIDIAN_DEMO_SELECTOR:-}
+      # Nothing but the tunnel can reach this service, so its X-Forwarded-For names the
+      # visitor. Without this, every visitor shares one sign-in allowance.
+      MERIDIAN_TRUST_PROXY: "true"
     depends_on:
       postgres:
         condition: service_healthy

@@ -25,7 +25,7 @@ from fastapi import APIRouter, status
 from pydantic import BaseModel, ConfigDict
 
 from meridian import resolutions as domain
-from meridian.api.deps import CurrentPrincipal
+from meridian.api.deps import CurrentPrincipal, CurrentVoter
 
 
 class ResolutionCreate(BaseModel):
@@ -139,7 +139,7 @@ def update_resolution(
 
 @router.post("/{resolution_id}/vote", status_code=status.HTTP_201_CREATED)
 def record_vote(
-    resolution_id: uuid.UUID, payload: VoteRecord, principal: CurrentPrincipal
+    resolution_id: uuid.UUID, payload: VoteRecord, principal: CurrentVoter
 ) -> domain.ResolutionVote:
     """Records one director's vote.
 
@@ -159,7 +159,6 @@ def record_vote(
         payload.vote,
         workspace_id=principal.workspace_id,
         actor_principal_id=str(principal.id),
-        actor_clearance=principal.clearance,
     )
 
 

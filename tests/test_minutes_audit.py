@@ -71,7 +71,7 @@ from meridian.minutes import (
     StaleMinutesError,
 )
 
-pytestmark = pytest.mark.integration
+pytestmark = [pytest.mark.integration, pytest.mark.usefixtures("any_role_may_write")]
 
 
 def _admin(sql: str, params: tuple = ()) -> None:

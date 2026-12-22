@@ -28,7 +28,7 @@ from meridian import board_members
 from meridian.api import auth, errors
 from meridian.api import board_members as board_members_api
 
-pytestmark = pytest.mark.integration
+pytestmark = [pytest.mark.integration, pytest.mark.usefixtures("any_role_may_write")]
 
 ISSUER = "https://keycloak.example/realms/meridian"
 
