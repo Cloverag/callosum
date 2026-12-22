@@ -105,6 +105,7 @@ def test_only_hidden_sources_among_the_best_matches_are_counted(ws, monkeypatch)
     """Eight unrelated confidential chunks must not make every answer say '8 withheld'."""
     wid, admin = ws
     query = [1.0] + [0.0] * 1023
+    near = [1.0, 0.2] + [0.0] * 1022  # close, but further than an exact match
     far = [0.0] * 1023 + [1.0]
     monkeypatch.setattr(retrieve, "embed", lambda *_a, **_k: [query])
 
@@ -121,7 +122,7 @@ def test_only_hidden_sources_among_the_best_matches_are_counted(ws, monkeypatch)
                 (str(uuid.uuid4()), wid, doc, i, sensitivity, str(vector)),
             )
 
-    add(1, query, 8)
+    add(1, near, 8)
     add(3, far, 8)
     with store.pg(wid) as conn:
         hits, withheld = retrieve.vector_search(conn, "q", _reader(wid, 1))
@@ -131,7 +132,7 @@ def test_only_hidden_sources_among_the_best_matches_are_counted(ws, monkeypatch)
     with store.pg(wid) as conn:
         _, withheld = retrieve.vector_search(conn, "q", _reader(wid, 1))
         _, for_cleared = retrieve.vector_search(conn, "q", _reader(wid, 3))
-    assert withheld > 0 and for_cleared == 0
+    assert withheld == 8 and for_cleared == 0
 
 
 @pytest.mark.integration
