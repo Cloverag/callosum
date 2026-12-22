@@ -37,8 +37,9 @@ cd frontend && npx jest                                          → 367 passed 
 callosum eval-mechanism                                          → — (not run; not in CI)
 ```
 
-The separate CodeQL workflow is **red at the pin**: code scanning is disabled on the repository
-since it became private. What it last covered is in §4.
+CodeQL run [51046845148](https://github.com/Cloverag/callosum/actions/runs/51046845148) on `30d583f`:
+passed. Its first attempt failed because code scanning was off while the repository was
+private; it was re-run once the repository was public again. One alert that predates P5 is open.
 
 ## 3. Migration drill (clean volume)
 
@@ -53,8 +54,6 @@ passed at the pin: `alembic upgrade head` → `downgrade base` → `upgrade head
   is a reason for a second reader and not a substitute for one.
 - **Any browser.** The pack builder, the publish confirmation and the "Before you publish"
   section are covered by Jest in jsdom only. Nobody has checked them in a real browser.
-- **CodeQL at the pin.** It last passed on #289 at `b4006e2` and #292 at `7bc19f5`. It has not
-  scanned the bug fixes in `5b23aee` or the merged result.
 - **Sends.** No email or calendar delivery exists, so there is nothing to audit (exception 3b).
 - **Reads.** The product records publishes but not who read a published pack, so "the board
   received the pre-read" is not evidenced by anything here.

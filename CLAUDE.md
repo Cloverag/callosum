@@ -14,8 +14,6 @@ one of them, they win. Fix this file.
   **P5:** all checkpoints merged. The exit gate packet
   (`docs/reviews/2026-12-22-p5-gate-packet.md`) is assembled but **not signed**, and who may sign
   is open because the phase contains both maintainers' work. P6 comes next.
-- CodeQL is red on every PR: code scanning is off since the repository became private. Check the
-  other jobs before calling a PR broken.
 - A public demo exists: `callosum-demo.vercel.app/demo`. There is no pilot yet; the pilot is P12.
   A concierge pilot on the P5 flow is proposed (`docs/reviews/2026-12-11-founder-review.md`,
   kit in `docs/pilot/interview-kit.md`). The product records publishes but not reads.
