@@ -4,23 +4,23 @@ Where the project is, at a glance. Detail lives in [ROADMAP.md](./ROADMAP.md), t
 
 Legend: ✅ done/frozen · 🟩 in progress · ⬜ not started
 
-## Current snapshot — 2026-12-11
+## Current snapshot — 2026-12-22
 
 The dated tables later in this file are **records of the date they name**. They are not
-live counts. Measured on `master` at `7306cd5`, after #231, #288, #290, #286 and the
-Dependabot queue landed; CI run 48755432386. The previous snapshot was `ea47cbc`
-(2026-11-16): 1088 backend tests, 79 operations, 30 migrations, 18 ADRs.
+live counts. Measured on `master` at `72ab9e3`, after the audit fixes #317 to #322 landed;
+CI run 51089683945. The previous snapshot was `7306cd5` (2026-12-11): 1145 backend tests,
+357 frontend tests, 82 operations.
 
 | | |
 |---|---|
 | Product track | **4 / 13** accepted (P0, P1, P2, P4). **P4 accepted 2026-10-08** (#224); P3 frozen, exit unclaimed; P5 in flight. |
 | Public demo | [callosum-demo.vercel.app/demo](https://callosum-demo.vercel.app/demo) |
-| Backend | gated **1145 passed** / 5 llm-deselected / 0 failed (CI run 48755432386); ungated collection not re-measured at this pin |
-| Frontend | **357** tests, 29 suites, Next **16.4.6**; ESLint runs in CI since #290 |
-| API | **82 operations** / 64 paths / 14 tags (`POST /api/ask` in; `/auth/demo/*` out of schema) |
+| Backend | gated **1218 passed** / 5 llm-deselected / 0 failed (CI run 51089683945); ungated collection not re-measured at this pin |
+| Frontend | **371** tests, 30 suites, Next **16.5.1**; ESLint runs in CI since #290 |
+| API | **83 operations** / 65 paths / 14 tags (`POST /api/ask` in; `/auth/demo/*` out of schema) |
 | Migrations | 31, head `0031_membership_request` |
 | ADRs | 19 numbered, 001–019, no gaps |
-| Commits on `7306cd5` | **755** (`git rev-list --count 7306cd5`) |
+| Commits on `72ab9e3` | **818** (`git rev-list --count 72ab9e3`) |
 | Gold set | `eval/gold.jsonl` is **52** items; README ablation table is still the **29-item** 2026-07-20 run (#203) |
 
 `/entity-conflicts` is no longer mock-backed. `graph` and `assistant` remain local
