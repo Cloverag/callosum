@@ -20,7 +20,6 @@ const SCRIPT_FOCUS_ONLY: Record<string, number> = {
   "components/Sidebar.tsx": 1, // the drawer
   "components/ui/dialog.tsx": 1, // the panel
   "components/vendor/select.tsx": 1, // an option: the highlight is a background
-  "components/AssistantRail.tsx": 1, // reported on #93: the question box shows focus by border colour alone
 };
 
 /** A class string that removes the outline, with the strings concatenated onto it. */

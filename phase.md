@@ -23,8 +23,8 @@ CI run 51089683945. The previous snapshot was `7306cd5` (2026-12-11): 1145 backe
 | Commits on `72ab9e3` | **818** (`git rev-list --count 72ab9e3`) |
 | Gold set | `eval/gold.jsonl` is **52** items; README ablation table is still the **29-item** 2026-07-20 run (#203) |
 
-`/entity-conflicts` is no longer mock-backed. `graph` and `assistant` remain local
-gold-graph snapshots deferred to P6 (#100).
+`/entity-conflicts` is no longer mock-backed. `graph` and `assistant` read `GET /api/graph`
+and `POST /api/ask` since 2026-12-23 (#100); the paragraph below is history.
 
 **The snapshot's restricted row is gone, not blanked.** This branch originally emptied the
 confidential quote and kept the row; #223 merged the stronger fix and removed the node and
@@ -83,10 +83,8 @@ Measure-first, one aggregate root per checkpoint (own migration → domain modul
 - **Settled 2026-07-28 — the product frontend is Next.js `frontend/`.** The Vite glassmorphism prototype at `frontendglass/meridian-glass/` is a visual reference only: it does not get wired to the P3 API and no further work goes into it. It stays in the tree for now; removing it is a separate deliberate commit. See [memory.md](./memory.md).
 - **Both open items from this list are closed:** `/commitments` shipped against CP7, and `decision_stance` now resolves to the board directory (the stale `board_member_id` "coming in CP5" note is gone). The responsive/mobile AI rail is **not** done — it is deferred with the rest of P3, not pending.
 - **2026-12-11 (merged on Devguru's instruction, without the maintainer's frontend OK; each PR carries a note):** the sidebar's 13 flat links are grouped into Dashboard / Prepare / Record / Memory with Settings at the bottom, and the dashboard's memory analytics sit behind one disclosure (#288). Lint restored under TypeScript 7 and added to CI (#290). React Flow 13 (#286: `fitView` padding `"16%"`, `forceColorMode="light"`; `/memory` not checked in a browser) and framer-motion 15 (#271).
-- **Still a local snapshot, not a mock in the usual sense:** `/memory` and the assistant
-  rail read `lib/graph.ts` / `lib/assistant.ts` generated from `GOLD_GROUPS` (#100). #213
-  (uncommitted) defaults the filter fail-closed and drops restricted evidence quotes from
-  the bundle. Wire-up to `POST /api/ask` / Neo4j is still P6.
+- **Live since 2026-12-23 (#100):** `/memory` reads `GET /api/graph` and the assistant rail
+  reads `POST /api/ask`, both filtered to the caller's clearance on the server.
 
 ## Product P3 — Authenticated API — ⏸️ FROZEN (feature-complete, exit gate NOT claimed)
 

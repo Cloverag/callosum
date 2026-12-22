@@ -9,20 +9,16 @@ import type { MemoryGrowthPoint } from "@/lib/insights";
  *
  * FORM — contribution bars behind a cumulative line, both for verified edges.
  * The first version plotted edges AND entities as two series; rendered, they sat
- * almost exactly on top of each other (40 vs 38), so the second line cost ink and
+ * almost exactly on top of each other, so the second line cost ink and
  * returned nothing. Entities moved to the tooltip and the table, where the number
  * is still available but is not pretending to be a shape.
  *
  * What replaced it answers a question the cumulative curve alone cannot: WHICH
- * documents actually added memory. The bars make the corpus's design visible —
- * M14 contributes 12 edges, Sales contributes 1 — because the corpus is a
- * capability matrix, not a pile of similar transcripts. Two different quantities,
- * two different marks, one shared scale, no second axis.
+ * documents actually added memory. Two different quantities, two different marks,
+ * one shared scale, no second axis.
  *
- * AXIS — ingestion order, not time. The gold graph has no timestamps, so a date
- * axis would be invented. Ordinal x also makes the real story visible: the curve
- * FLATTENS at Finance/Sales, because those documents mostly mention entities the
- * board meetings already established. A smooth line would have hidden that.
+ * AXIS — ingestion order, not time: the graph carries no approval dates. The curve
+ * flattens where a document mostly repeats what earlier ones established.
  *
  * Hand-rolled SVG rather than a chart library: ten ordinal points with a shared
  * scale is not what a time-series library is for, and this way the marks obey
@@ -49,7 +45,7 @@ export function MemoryGrowth({ growth }: { growth: MemoryGrowthPoint[] | null })
   const clipId = useId();
   const [active, setActive] = useState<number | null>(null);
 
-  const ready = growth !== null && growth.length > 1;
+  const ready = growth !== null && growth.length > 1 && growth[growth.length - 1].edges > 0;
   if (!ready) {
     return (
       <Card className="overflow-hidden">
@@ -57,7 +53,14 @@ export function MemoryGrowth({ growth }: { growth: MemoryGrowthPoint[] | null })
           <h3 className="text-sm font-semibold text-foreground">Memory growth</h3>
         </div>
         <div className="p-6">
-          <div className="h-[200px] w-full rounded-[12px] bg-surface-sunken" />
+          {growth === null ? (
+            <div className="h-[200px] w-full rounded-[12px] bg-surface-sunken" />
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              Charted once two documents have approved facts. A graph too large to read whole is
+              not charted.
+            </p>
+          )}
         </div>
       </Card>
     );
@@ -97,7 +100,7 @@ export function MemoryGrowth({ growth }: { growth: MemoryGrowthPoint[] | null })
       <div className="flex items-baseline justify-between gap-4 border-b border-border px-6 py-4">
         <h3 className="text-sm font-semibold text-foreground">Memory growth</h3>
         <span className="text-xs text-muted-foreground">
-          <span className="tabular-nums text-foreground">{points.length}</span> documents ingested
+          <span className="tabular-nums text-foreground">{points.length}</span> documents with approved facts
         </span>
       </div>
 
@@ -152,7 +155,7 @@ export function MemoryGrowth({ growth }: { growth: MemoryGrowthPoint[] | null })
               if (h <= 0) return null;
               return (
                 <rect
-                  key={p.document}
+                  key={p.documentId}
                   x={x(i) - barW / 2}
                   y={y(added[i])}
                   width={barW}
@@ -198,7 +201,7 @@ export function MemoryGrowth({ growth }: { growth: MemoryGrowthPoint[] | null })
             {/* Hit targets, wider than the marks. */}
             {points.map((p, i) => (
               <rect
-                key={p.document}
+                key={p.documentId}
                 x={x(i) - plotW / (points.length - 1) / 2}
                 y={PAD.top}
                 width={plotW / (points.length - 1)}
@@ -235,8 +238,8 @@ export function MemoryGrowth({ growth }: { growth: MemoryGrowthPoint[] | null })
         {/* Axis ends only, so ten labels never collide. `pl-9` clears the tick
             gutter (w-7 + gap-2) so "first document" sits under the plot origin. */}
         <div className="mt-1.5 flex justify-between pl-9 text-[11px] text-subtle-foreground">
-          <span>{points[0].label}</span>
-          <span>{last.label}</span>
+          <span className="max-w-[45%] truncate">{points[0].label}</span>
+          <span className="max-w-[45%] truncate">{last.label}</span>
         </div>
 
         {/* Legend, doubling as the direct label by carrying each series' final
@@ -277,7 +280,7 @@ export function MemoryGrowth({ growth }: { growth: MemoryGrowthPoint[] | null })
               </thead>
               <tbody className="text-muted-foreground">
                 {points.map((p, i) => (
-                  <tr key={p.document} className="border-t border-border">
+                  <tr key={p.documentId} className="border-t border-border">
                     <td className="py-1">{p.label}</td>
                     <td className="py-1 text-right tabular-nums">+{added[i]}</td>
                     <td className="py-1 text-right tabular-nums text-foreground">{p.edges}</td>

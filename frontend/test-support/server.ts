@@ -59,7 +59,23 @@ const RECORDS: Record<string, unknown> = {
     { id: "e1", name_a: "Raj Patel", type_a: "PERSON", name_b: "Rajesh Patel", type_b: "PERSON", similarity: 0.9, quote_a: "a", quote_b: "b", sensitivity: 1, status: "pending", created_at: T },
     { id: "e2", name_a: "Sequoia", type_a: "ORG", name_b: "Sequoia Capital", type_b: "ORG", similarity: 0.8, quote_a: "c", quote_b: "d", sensitivity: 1, status: "pending", created_at: T },
   ],
+  "/api/graph": {
+    documents: [{ id: "d1", title: "Board deck" }],
+    entities: [
+      { id: "Person:Pat Lee", name: "Pat Lee", type: "Person", document_id: "d1" },
+      { id: "Decision:Adopt the plan", name: "Adopt the plan", type: "Decision", document_id: "d1" },
+    ],
+    relationships: [
+      { id: "r0", source: "Person:Pat Lee", target: "Decision:Adopt the plan", type: "APPROVED", quote: "Let us adopt it.", document_id: "d1" },
+    ],
+    total_entities: 2, total_relationships: 1, withheld_entities: 1, withheld_relationships: 1, truncated: false,
+  },
   "/auth/context": { principal_id: "p", name: "Pat Lee", role: "founder", clearance: 4, workspace_id: W, can_edit: true },
+};
+
+const EMPTY_GRAPH = {
+  documents: [], entities: [], relationships: [],
+  total_entities: 0, total_relationships: 0, withheld_entities: 0, withheld_relationships: 0, truncated: false,
 };
 
 /** Every read the pages make, for "nothing loads". The session still does, or there is no page. */
@@ -92,6 +108,7 @@ export function serve({ fail = [], hang = [], empty = false, writes = {} }: Swit
     const pack = (RECORDS["/api/packs"] as { id: string }[]).find((p) => path === `/api/packs/${p.id}`);
     const record = pack ?? RECORDS[path];
     if (record === undefined) return refusal(404);
+    if (empty && path === "/api/graph") return reply(200, EMPTY_GRAPH);
     return reply(200, empty && Array.isArray(record) ? [] : record);
   });
   global.fetch = server as unknown as typeof fetch;

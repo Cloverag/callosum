@@ -141,6 +141,7 @@ describe("dashboard", () => {
     ["/api/meetings", "Meetings could not be loaded.", ["Needs you", "No upcoming meetings", "Daily brief"], "Recent decisions"],
     ["/api/conflicts", "Entity conflicts could not be loaded.", ["Needs you", "Daily brief"], "Recent decisions"],
     ["/api/decisions", "Decisions could not be loaded.", ["Recent decisions"], "Needs you"],
+    ["/api/graph", "Institutional memory could not be loaded.", ["Recent approved facts", "Institutional memory"], "Needs you"],
   ])("%s failing names it and leaves out only the cards that need it", async (path, said, gone, kept) => {
     serve({ fail: [path] });
     render(<DashboardPage />);

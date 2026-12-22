@@ -4,9 +4,11 @@ import { useEffect, useState } from "react";
 import { Network } from "lucide-react";
 import { PageHeader } from "@/components/ui/page-header";
 import { Badge } from "@/components/ui/badge";
-import { SampleNote } from "@/components/ui/sample-note";
+import { Card } from "@/components/ui/card";
+import { LoadFailed, asApiError } from "@/components/ui/load-failed";
 import { Skeleton } from "@/components/vendor/skeleton";
-import { graphApi, NODE_TYPE_LABEL, type GraphView } from "@/lib/graph";
+import { graphApi, nodeTypeLabel, type GraphView } from "@/lib/graph";
+import type { ApiError } from "@/lib/http";
 import { entityTypeDistribution, relationTypeDistribution } from "@/lib/graph-stats";
 import { KnowledgeGraph, EvidencePanel, type GraphFocus } from "./knowledge-graph";
 import { ProvenanceTimeline } from "./provenance-timeline";
@@ -16,39 +18,21 @@ import { OntologyBars } from "./ontology-bars";
  * Institutional Memory — the verified knowledge graph itself.
  *
  * Every other surface in the product reports *about* the graph. This one is the
- * graph, and it is the strongest thing the project has to show: the public portion
- * of the gold graph, each relationship carrying the verbatim quote it came from.
- *
- * There is no clearance switch. This page reads a snapshot shipped to every
- * visitor, so it carries no restricted rows and cannot demonstrate RBAC; claiming
- * it did was #213 C2. The withheld badge stays for the P6 endpoint (#100).
+ * graph, each relationship carrying the verbatim quote it came from. The server filters
+ * it to the reader's clearance and says how much it held back.
  */
 export default function MemoryPage() {
   const [view, setView] = useState<GraphView | null>(null);
+  const [error, setError] = useState<ApiError | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [focus, setFocus] = useState<GraphFocus | null>(null);
 
   useEffect(() => {
     let live = true;
-    graphApi.get().then((v) => {
-      if (!live) return;
-      setView(v);
-      // Drop a selection that this clearance can no longer see.
-      setSelected((s) => (s && v.nodes.some((n) => n.id === s) ? s : null));
-      // A filter whose subject this clearance can no longer see is dropped, so
-      // the page never shows an active filter matching nothing.
-      setFocus((f) => {
-        if (!f) return null;
-        const stillThere =
-          f.kind === "document"
-            ? v.nodes.some((n) => n.document === f.value) ||
-              v.edges.some((e) => e.document === f.value)
-            : f.kind === "entityType"
-              ? v.nodes.some((n) => n.type === f.value)
-              : v.edges.some((e) => e.relation === f.value);
-        return stillThere ? f : null;
-      });
-    });
+    graphApi.get().then(
+      (v) => live && setView(v),
+      (e) => live && setError(asApiError(e))
+    );
     return () => {
       live = false;
     };
@@ -73,14 +57,46 @@ export default function MemoryPage() {
 
   const withheld = (view?.withheldNodes ?? 0) + (view?.withheldEdges ?? 0);
 
+  const header = (
+    <PageHeader
+      title="Institutional Memory"
+      description="Every relationship carries the quote it came from. No quote, no edge."
+      icon={<Network />}
+    />
+  );
+  const withheldBadge = view && withheld > 0 && (
+    <Badge tone="warning">
+      {view.withheldNodes} entit{view.withheldNodes === 1 ? "y" : "ies"} and {view.withheldEdges}{" "}
+      relationship{view.withheldEdges === 1 ? "" : "s"} withheld
+    </Badge>
+  );
+
+  if (error || view?.nodes.length === 0) {
+    return (
+      <div className="p-8">
+        {header}
+        <div className="mt-6">
+          {error ? (
+            <LoadFailed what="Institutional memory" error={error} />
+          ) : (
+            <Card className="p-10 text-center">
+              <p className="text-sm text-foreground">
+                {withheld > 0 ? "Nothing here is readable at your clearance." : "No approved facts yet."}
+              </p>
+              <p className="mt-1 text-sm text-muted-foreground">
+                {withheldBadge ||
+                  "File a document. What is found in it appears here once someone approves it."}
+              </p>
+            </Card>
+          )}
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="p-8">
-      <PageHeader
-        title="Institutional Memory"
-        description="Every relationship carries the quote it came from. No quote, no edge."
-        icon={<Network />}
-      />
-      <SampleNote className="mt-3" />
+      {header}
 
       <div className="mt-4 flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
         {view ? (
@@ -92,13 +108,7 @@ export default function MemoryPage() {
             <span>
               <span className="tabular-nums text-foreground">{view.edges.length}</span> relationships
             </span>
-            {withheld > 0 && (
-              <Badge tone="warning">
-                {view.withheldNodes} entit{view.withheldNodes === 1 ? "y" : "ies"} and{" "}
-                {view.withheldEdges} relationship
-                {view.withheldEdges === 1 ? "" : "s"} withheld
-              </Badge>
-            )}
+            {withheldBadge}
           </>
         ) : (
           <span className="text-subtle-foreground">Reading the graph…</span>
@@ -107,9 +117,16 @@ export default function MemoryPage() {
 
       {withheld > 0 && (
         <p className="mt-2 max-w-[62ch] text-xs text-subtle-foreground">
-          Withheld content is disclosed as a count, never as a title — this caller’s
-          clearance is below the source’s sensitivity, so the rows are filtered before
-          retrieval rather than hidden afterwards.
+          Withheld means the source is above your clearance, or is not on record. Only the
+          count is shown.
+        </p>
+      )}
+
+      {view?.truncated && (
+        <p role="status" className="mt-2 max-w-[62ch] text-xs text-subtle-foreground">
+          This graph is too large to draw whole. Showing {view.nodes.length} of{" "}
+          {view.totalNodes} entities, the best connected first, and {view.edges.length} of{" "}
+          {view.totalEdges} relationships.
         </p>
       )}
 
@@ -204,11 +221,11 @@ export default function MemoryPage() {
               <tbody>
                 {view.edges.map((e) => (
                   <tr key={e.id} className="border-t border-border align-top">
-                    <td className="px-4 py-2 text-foreground">{e.source}</td>
+                    <td className="px-4 py-2 text-foreground">{e.sourceLabel}</td>
                     <td className="px-4 py-2 font-mono text-[11px] uppercase text-accent-emphasis">
                       {e.relation}
                     </td>
-                    <td className="px-4 py-2 text-foreground">{e.target}</td>
+                    <td className="px-4 py-2 text-foreground">{e.targetLabel}</td>
                     <td className="px-4 py-2 italic text-muted-foreground">“{e.quote}”</td>
                   </tr>
                 ))}
@@ -217,7 +234,7 @@ export default function MemoryPage() {
           </div>
           <p className="mt-2 text-xs text-subtle-foreground">
             Entity types present:{" "}
-            {[...new Set(view.nodes.map((n) => NODE_TYPE_LABEL[n.type]))].join(" · ")}
+            {[...new Set(view.nodes.map((n) => nodeTypeLabel(n.type)))].join(" · ")}
           </p>
         </details>
       )}

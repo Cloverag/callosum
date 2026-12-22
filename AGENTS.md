@@ -180,7 +180,7 @@ readable chunk; a vector result can follow `Chunk -[:MENTIONS]-> Entity` into th
 | `src/app/` | Next.js App Router providing the Meridian shell (Sidebar, Header, Layout) and feature pages (e.g., `entity-conflicts`). |
 | `src/app/globals.css` | Implements design system v2 **"Calm Desk"**: **light-first** semantic token layer with a generated dark theme (`data-theme`, toggled in `components/theme.tsx`), blue `#2563EB` = action, violet `#6D28D9` reserved for Institutional Memory. Tailwind's `dark:` variant is deliberately bound to a `.dark` class that is never applied, so vendored `dark:` classes can never fire (the dark theme comes only from the tokens) — do not remove that binding. See `frontend/DESIGN.md`. |
 | `src/components/` | Reusable UI components, `lucide-react` for iconography. |
-| `src/lib/` | The typed API client layer. Nine modules call the real API through `lib/http.ts` (agenda, board members, commitments, decisions, documents, meetings, minutes, packs, resolutions). `graph` and `assistant` remain local snapshots deferred to P6 (#100); this working tree makes the snapshot fail-closed on unknown filters and drops restricted quotes (#213), but it is still not `retrieve.ask`. `insights` is a tile-by-tile audited local module — recorded exceptions, not pending swaps. |
+| `src/lib/` | The typed API client layer. Nine modules call the real API through `lib/http.ts` (agenda, board members, commitments, decisions, documents, meetings, minutes, packs, resolutions). `graph` reads `GET /api/graph` and `assistant` reads `POST /api/ask` (#100). `insights` derives the dashboard's memory tiles from the live graph; only its quality panel is sample data, and it is labelled. |
 
 ### Persistence: `schema/`
 

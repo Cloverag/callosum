@@ -1,0 +1,115 @@
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { AssistantRail } from "../src/components/AssistantRail";
+import { ApiError, apiPost } from "../src/lib/http";
+
+jest.mock("../src/lib/http", () => ({
+  ...jest.requireActual("../src/lib/http"),
+  apiGet: jest.fn().mockResolvedValue([]),
+  apiPost: jest.fn(),
+}));
+let context = { principal_id: "p1", workspace_id: "w1", name: "Ana Ito" };
+jest.mock("../src/components/session-gate", () => ({ useSession: () => ({ context }) }));
+
+const post = apiPost as jest.Mock;
+const answer = (over: object = {}) => ({
+  text: "Ana approved it [1].",
+  abstained: false,
+  withheld: 0,
+  graph_facts: [],
+  evidence: [],
+  ...over,
+});
+
+beforeAll(() => {
+  let n = 0;
+  Object.defineProperty(globalThis, "crypto", { value: { randomUUID: () => `t${n++}` }, configurable: true });
+  Element.prototype.scrollTo = jest.fn() as never;
+});
+beforeEach(() => {
+  post.mockReset();
+  context = { principal_id: "p1", workspace_id: "w1", name: "Ana Ito" };
+});
+
+async function ask(question = "Who approved the lease?") {
+  fireEvent.change(screen.getByLabelText("Ask Meridian anything"), { target: { value: question } });
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Send" })));
+}
+
+describe("the assistant rail asks the live engine", () => {
+  it("shows it is waiting, and takes no second question meanwhile", async () => {
+    post.mockReturnValue(new Promise(() => {}));
+    render(<AssistantRail />);
+    await ask();
+    expect(post).toHaveBeenCalledWith("/ask", { question: "Who approved the lease?" });
+    expect(screen.getByText(/Searching your board’s record/)).toBeInTheDocument();
+    await ask("Another?");
+    expect(post).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText(/Sample data/)).not.toBeInTheDocument();
+  });
+
+  it("cites the returned facts, and numbers each source as the answer does", async () => {
+    post.mockResolvedValue(
+      answer({
+        withheld: 1,
+        graph_facts: [
+          'Ana —APPROVED→ Lease  (evidence: "I said "yes" to it")',
+          "path: Ana —APPROVED→ Lease ←ABOUT— Memo",
+        ],
+        evidence: ["Lease memo", "Minutes", "Lease memo"].map((document_title) => ({ document_title })),
+      })
+    );
+    render(<AssistantRail />);
+    await ask();
+    expect(screen.getByText("Ana —APPROVED→ Lease")).toBeInTheDocument();
+    expect(screen.getByText(/I said "yes" to it/)).toBeInTheDocument();
+    expect(screen.queryByText(/path:/)).not.toBeInTheDocument();
+    expect(screen.getByText("[1][3] Lease memo")).toBeInTheDocument();
+    expect(screen.getByText("[2] Minutes")).toBeInTheDocument();
+    expect(screen.getByText(/1 source withheld/)).toBeInTheDocument();
+  });
+
+  it("renders the reply as text, never as markup", async () => {
+    post.mockResolvedValue(answer({ text: '<img src=x onerror="alert(1)"><b>hi</b>' }));
+    const { container } = render(<AssistantRail />);
+    await ask();
+    expect(screen.getByText('<img src=x onerror="alert(1)"><b>hi</b>')).toBeInTheDocument();
+    expect(container.querySelector("img, b")).toBeNull();
+  });
+
+  it("shows an abstention as one, with its withheld count", async () => {
+    post.mockResolvedValue(answer({ text: "Nothing you can read answers that.", abstained: true, withheld: 3 }));
+    render(<AssistantRail />);
+    await ask();
+    expect(screen.getByText("Nothing you can read answers that.")).toHaveClass("text-muted-foreground");
+    expect(screen.getByText(/3 sources withheld/)).toBeInTheDocument();
+    expect(screen.queryByText("Verified")).not.toBeInTheDocument();
+  });
+
+  it.each([
+    [new ApiError(503, "service_unavailable", "Answers are not available right now."), "Answers are not available right now."],
+    [new ApiError(429, "rate_limited", "Too many requests."), "Too many questions in a short time. Wait a minute, then ask again."],
+    [new TypeError("fetch failed"), "Could not reach the server."],
+  ])("explains a failure and lets the reader ask again", async (failure, message) => {
+    post.mockRejectedValueOnce(failure).mockResolvedValueOnce(answer());
+    render(<AssistantRail />);
+    await ask();
+    expect(screen.getByRole("alert")).toHaveTextContent(message);
+    await ask("Again?");
+    expect(screen.getByText("Ana approved it [1].")).toBeInTheDocument();
+  });
+
+  it.each([
+    ["person", { principal_id: "p2", workspace_id: "w1", name: "Bo" }],
+    ["workspace", { principal_id: "p1", workspace_id: "w2", name: "Ana Ito" }],
+  ])("drops the conversation and any late answer when the %s changes", async (_, next) => {
+    let send: (a: unknown) => void = () => {};
+    post.mockReturnValue(new Promise((resolve) => (send = resolve)));
+    const { rerender } = render(<AssistantRail />);
+    await ask();
+    context = next;
+    rerender(<AssistantRail />);
+    await act(async () => send(answer()));
+    expect(screen.queryByText("Who approved the lease?")).not.toBeInTheDocument();
+    expect(screen.queryByText("Ana approved it [1].")).not.toBeInTheDocument();
+  });
+});

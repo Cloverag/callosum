@@ -1,7 +1,6 @@
 "use client";
 
 import { useMemo } from "react";
-import { Lock } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { provenanceOf } from "@/lib/provenance";
@@ -16,9 +15,7 @@ import type { GraphView } from "@/lib/graph";
  * separately clickable and jump straight to that node's evidence.
  *
  * The bar is contribution, on one shared scale across all rows, so a reader can
- * compare documents at a glance — three board transcripts do most of the work
- * and the rest add one or two edges each. That is the corpus being a capability
- * matrix rather than a pile of similar meetings, made visible.
+ * compare documents at a glance.
  */
 export function ProvenanceTimeline({
   view,
@@ -57,18 +54,18 @@ export function ProvenanceTimeline({
 
       <ol className="flex flex-col">
         {entries.map((entry, i) => {
-          const active = activeDocument === entry.document;
+          const active = activeDocument === entry.documentId;
           const total = entry.entities + entry.relationships;
 
           return (
-            <li key={entry.document} className="relative flex gap-3">
+            <li key={entry.documentId} className="relative flex gap-3">
               {/* Timeline rule. The last item stops the line so it reads as an
                   end, not a truncation. */}
               <div className="flex flex-col items-center pt-4">
                 <span
                   className={cn(
                     "size-2 shrink-0 rounded-full ring-2 ring-surface-raised",
-                    active ? "bg-accent" : entry.restricted ? "bg-warning" : "bg-border-strong"
+                    active ? "bg-accent" : "bg-border-strong"
                   )}
                   aria-hidden
                 />
@@ -77,33 +74,22 @@ export function ProvenanceTimeline({
                 )}
               </div>
 
-              <button
-                type="button"
-                onClick={() => onSelectDocument(active ? null : entry.document)}
-                aria-pressed={active}
+              <div
                 className={cn(
-                  "mb-1 flex-1 rounded-[12px] border px-3.5 py-3 text-left transition-colors",
-                  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-surface",
+                  "mb-1 min-w-0 flex-1 rounded-[12px] border px-3.5 py-3 transition-colors",
                   active
                     ? "border-accent-border bg-accent-subtle"
                     : "border-transparent hover:border-border hover:bg-surface-alt"
                 )}
               >
+              <button
+                type="button"
+                onClick={() => onSelectDocument(active ? null : entry.documentId)}
+                aria-pressed={active}
+                className="block w-full rounded-[8px] text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
+              >
                 <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-                  <span className="flex items-center gap-2 text-sm font-medium text-foreground">
-                    {entry.label}
-                    {/* `role="img"` is required: an aria-label on a bare <svg> is
-                        not reliably exposed, because svg's implicit role varies by
-                        engine. Without it the only signal that this row is
-                        restricted is a colour and a glyph. */}
-                    {entry.restricted && (
-                      <Lock
-                        className="size-3 text-warning-emphasis"
-                        role="img"
-                        aria-label="Restricted"
-                      />
-                    )}
-                  </span>
+                  <span className="text-sm font-medium text-foreground">{entry.label}</span>
                   <span className="text-xs tabular-nums text-muted-foreground">
                     +{entry.entities} entities · +{entry.relationships} relationships
                   </span>
@@ -133,53 +119,41 @@ export function ProvenanceTimeline({
                 </div>
 
                 <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-subtle-foreground">
-                  <span className="uppercase tracking-[0.06em]">{entry.kind}</span>
-                  {entry.types.map((t) => (
+                  {entry.types.map((t, n) => (
                     <span key={t.type}>
-                      · {t.count} {t.label}
+                      {n > 0 && "· "}
+                      {t.count} {t.label}
                       {t.count > 1 && !t.label.endsWith("s") ? "s" : ""}
                     </span>
                   ))}
                 </div>
 
+              </button>
+
+                {/* Beside the document's button, not inside it: a button cannot hold another. */}
                 {entry.decisions.length > 0 && (
                   <div className="mt-2 flex flex-wrap gap-1.5">
                     {entry.decisions.map((d) => (
-                      // Nested interactive content inside a button is invalid, so
-                      // these are spans with an explicit click handler and their
-                      // own keyboard affordance.
-                      <span
-                        key={d}
-                        role="button"
-                        tabIndex={0}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onSelectNode(d);
-                        }}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter" || e.key === " ") {
-                            e.preventDefault();
-                            e.stopPropagation();
-                            onSelectNode(d);
-                          }
-                        }}
+                      <button
+                        key={d.id}
+                        type="button"
+                        onClick={() => onSelectNode(d.id)}
                         className="cursor-pointer rounded-full border border-memory-emphasis/35 bg-memory-subtle px-2 py-0.5 text-[11px] font-medium text-memory-emphasis hover:border-memory-emphasis/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-surface-raised"
                       >
-                        {d}
-                      </span>
+                        {d.label}
+                      </button>
                     ))}
                   </div>
                 )}
-              </button>
+              </div>
             </li>
           );
         })}
       </ol>
 
-      {view.withheldNodes > 0 && (
+      {view.withheldNodes + view.withheldEdges > 0 && (
         <p className="text-xs text-subtle-foreground">
-          One source is missing from this list at the current clearance — see the withheld
-          count above.
+          This list covers only what you can read. See the withheld count above.
         </p>
       )}
 

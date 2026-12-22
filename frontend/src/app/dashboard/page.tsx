@@ -29,7 +29,7 @@ import { MemoryGrowth } from "./memory-growth";
 import { RecentDecisions } from "./recent-decisions";
 import { ApprovedFacts } from "./approved-facts";
 
-type Source = "Meetings" | "Decisions" | "Entity conflicts";
+type Source = "Meetings" | "Decisions" | "Entity conflicts" | "Institutional memory";
 
 export default function DashboardPage() {
   const [meetings, setMeetings] = useState<Meeting[] | null>(null);
@@ -49,7 +49,7 @@ export default function DashboardPage() {
     // Needs You count were both reading invented rows. A count the page cannot
     // stand behind must not appear at all.
     apiClient.getPendingConflicts().then(setConflicts).catch(failed("Entity conflicts"));
-    insightsApi.get().then(setInsights);
+    insightsApi.get().then(setInsights).catch(failed("Institutional memory"));
   }, []);
 
   const upcoming = useMemo(() => {
@@ -61,12 +61,13 @@ export default function DashboardPage() {
   const nextMeeting = upcoming[0] ?? null;
 
   const counts: ActionCounts | null = useMemo(() => {
-    if (!meetings || !conflicts || !insights) return null;
+    // Not gated on `insights`: a graph outage must not hide the work that is waiting.
+    if (!meetings || !conflicts) return null;
     return {
-      decisions: decisions !== null ? decisions.filter((d) => d.status === "proposed").length : insights.pending.decisionsToSign,
+      decisions: decisions?.filter((d) => d.status === "proposed").length ?? insights?.pending.decisionsToSign ?? null,
       conflicts: conflicts.length,
       meetings: upcoming.filter((m) => m.status === "draft" || m.status === "scheduled").length,
-      docs: insights.pending.docsToIngest,
+      docs: insights?.pending.docsToIngest ?? null,
     };
   }, [meetings, conflicts, insights, decisions, upcoming]);
 
@@ -108,6 +109,7 @@ export default function DashboardPage() {
 
   const firstError = Object.values(errors)[0];
   const noCounts = errors.Meetings !== undefined || errors["Entity conflicts"] !== undefined;
+  const noMemory = errors["Institutional memory"] !== undefined;
 
   return (
     <div className="p-8">
@@ -164,17 +166,17 @@ export default function DashboardPage() {
           type in the system introducing half the page. It now opens on the
           second focal surface, which is what `--focal-memory` was declared for. */}
       <div className="rise-in mt-10" style={{ "--rise-index": 2 } as CSSProperties}>
-        <InstitutionalMemoryBand memory={insights?.memory ?? null} />
+        {!noMemory && <InstitutionalMemoryBand memory={insights?.memory ?? null} />}
         <div className="mt-6 flex flex-col gap-8">
           <div className="grid gap-8 lg:grid-cols-2">
             {/* Newest five; the card links to /decisions for the rest. */}
             {!errors.Decisions && <RecentDecisions decisions={decisions?.slice(0, 5) ?? null} />}
-            <ApprovedFacts facts={insights?.approvedFacts ?? null} />
+            {!noMemory && <ApprovedFacts facts={insights?.approvedFacts ?? null} />}
           </div>
           {/* The analytics a founder checks occasionally, not daily: folded so the
               page answers "what needs me" without scrolling past three charts.
               Native <details> keeps it keyboard-operable with no extra state. */}
-          <details className="group">
+          {!noMemory && <details className="group">
             <summary className="w-fit cursor-pointer rounded-[12px] px-3 py-2 text-sm font-medium text-muted-foreground transition-colors duration-(--duration-hover) hover:bg-surface-sunken hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-surface">
               <span className="group-open:hidden">Show memory health, graph quality and growth</span>
               <span className="hidden group-open:inline">Hide memory analytics</span>
@@ -188,7 +190,7 @@ export default function DashboardPage() {
               <GraphQualityPanel quality={insights?.quality ?? null} />
               <MemoryGrowth growth={insights?.memoryGrowth ?? null} />
             </div>
-          </details>
+          </details>}
         </div>
       </div>
     </div>

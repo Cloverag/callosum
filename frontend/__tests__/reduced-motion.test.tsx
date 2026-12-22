@@ -33,11 +33,14 @@ const still = (el: HTMLElement | null) => {
 };
 
 describe("every Framer call site, rendered with reduced motion", () => {
-  it("is one of the five checked below", () => {
+  it("is one of the ones checked below", () => {
     const sites = FILES.filter(([, src]) => src.includes('from "framer-motion"')).map(([f]) => f);
     expect(sites.sort()).toEqual([
       "app/dashboard/needs-you.tsx",
       "app/entity-conflicts/page.tsx",
+      // Animates nothing with Framer; it asks so its camera can jump. Jest cannot load the
+      // canvas, so the source check at the end of this file covers it.
+      "app/memory/knowledge-graph.tsx",
       "components/AssistantRail.tsx",
       "components/session-gate.tsx",
       "components/ui/gauge.tsx",
@@ -88,10 +91,7 @@ describe("motion that a render cannot show", () => {
   });
 
   it("does not glide when scrolling or framing from script", () => {
-    // knowledge-graph.tsx glides for 200 ms whatever the reader asked for. Reported on #93;
-    // it is in a file another change owns. Delete the exception with the fix.
-    const glides = all(/behavior: "smooth"|duration: DURATION\.\w+[^}\n]*/g);
-    expect(glides).toEqual(["app/memory/knowledge-graph.tsx: duration: DURATION.state * 1000 "]);
+    expect(all(/behavior: "smooth"|duration: DURATION\.\w+[^}\n]*/g)).toEqual([]);
   });
 
   it("ends every CSS animation and transition at once, loading loops included", () => {

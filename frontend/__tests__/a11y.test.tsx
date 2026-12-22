@@ -50,23 +50,13 @@ beforeEach(() => {
   window.localStorage.clear();
 });
 
-/**
- * Faults in files another change owns, reported on #93 rather than silently passed over.
- * Delete the entry with the fix.
- */
-const KNOWN = [
-  /^heading-order: .*Quick shortcuts/, // AssistantRail.tsx: h3 sections under no h2
-  /^nested-interactive: <button type="button" aria-pressed="false" class="mb-1 flex-1/, // memory/provenance-timeline.tsx
-];
-
 async function violations(node: Element | Document = document): Promise<string[]> {
   const { violations: found } = await axe.run(node, {
     runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"],
     rules: { "color-contrast": { enabled: false } },
   });
   return found
-    .flatMap((v) => v.nodes.map((n) => `${v.id}: ${n.html.slice(0, 160)}`))
-    .filter((fault) => !KNOWN.some((known) => known.test(fault)));
+    .flatMap((v) => v.nodes.map((n) => `${v.id}: ${n.html.slice(0, 160)}`));
 }
 
 async function open(Page: ComponentType, path: string) {
@@ -110,7 +100,7 @@ describe("every page", () => {
     expect(await violations()).toEqual([]);
   });
 
-  const LISTS = PAGES.filter(([path]) => !["/memory", "/privacy", "/settings"].includes(path));
+  const LISTS = PAGES.filter(([path]) => !["/privacy", "/settings"].includes(path));
 
   it.each(LISTS)("%s when nothing loads", async (path, Page) => {
     serve({ fail: EVERYTHING });
@@ -122,7 +112,7 @@ describe("every page", () => {
   it.each(LISTS)("%s when there is nothing", async (path, Page) => {
     serve({ empty: true });
     await open(Page, path);
-    await act(async () => void (await new Promise((r) => setTimeout(r, 600)))); // the dashboard's local snapshot takes 500 ms
+    await act(async () => void (await new Promise((r) => setTimeout(r, 600))));
     expect(await violations()).toEqual([]);
   });
 
@@ -137,10 +127,10 @@ describe("every page", () => {
     expect(await violations()).toEqual([]);
   });
 
-  it("the demo page, apart from a second <main> it nests in the shell's (demo/page.tsx, reported on #93)", async () => {
+  it("the demo page", async () => {
     serve();
     await open(DemoPage, "/demo");
-    expect((await violations()).filter((fault) => !fault.startsWith("landmark-"))).toEqual([]);
+    expect(await violations()).toEqual([]);
   });
 
   it("the page shown when the shell itself fails", async () => {

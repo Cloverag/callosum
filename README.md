@@ -72,8 +72,9 @@ frozen: to change it you issue the next version, and the old one stays on record
 
 <img src="docs/media/memory.gif" width="830" alt="Zooming into the memory graph. The line from Marcus Webb to Reject Pricing Model B says OPPOSED, and shows the quote and the source document.">
 
-Point at any line in the graph to read the sentence it came from. The page still shows sample
-data, and says so; connecting it to live retrieval is planned for phase P6.
+Point at any line in the graph to read the sentence it came from. This clip was recorded when
+the page still showed sample data. It now shows your workspace's approved facts, filtered to
+what you may read.
 
 <details>
 <summary><b>More screens</b>: dashboard, decisions, resolutions, documents</summary>

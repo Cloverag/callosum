@@ -65,9 +65,8 @@ The Next.js app in `frontend/` exists. It is not a greenfield mockup. Open work 
 the GitHub issue list, not "build a UI from `reference/`". Highest-leverage remaining
 gaps:
 
-1. **P6 surfaces (#100, #110, #211)** — `/memory` and the assistant rail are still a
-   local gold-graph snapshot. `POST /api/ask` exists in this working tree (#213) but
-   is not wired to the rail. Keyboard edge readout is #211.
+1. **P6 surfaces (#211)** — `/memory` and the assistant rail read the live graph and
+   `POST /api/ask` (#100). Keyboard edge readout is #211.
 2. **Eval honesty (#203 and stacked PRs #204–#208)** — expand RBAC/abstention strata
    and stop quoting 29-item numbers as if they were the 36-item gold file.
 3. **P4 exit (#166, #168)** — membership audit remaining steps, then the rest of the

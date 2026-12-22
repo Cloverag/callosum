@@ -46,7 +46,7 @@ import {
 const PACK_ID = process.env.NEXT_PUBLIC_DEMO_PACK_ID ?? "";
 
 export default function DemoPage() {
-  const [options, setOptions] = useState<DemoIdentityOption[] | null>(null);
+  const [options, setOptions] = useState<DemoIdentityOption[] | null | undefined>(undefined);
   const [active, setActive] = useState<DemoIdentity | null>(null);
   const [pack, setPack] = useState<BoardPack | null>(null);
   const [titles, setTitles] = useState<Record<string, string>>({});
@@ -95,9 +95,18 @@ export default function DemoPage() {
     }
   }, [refreshSession]);
 
+  // `undefined` is still asking; `null` is the server saying there is no selector.
+  if (options === undefined) {
+    return (
+      <p role="status" className="p-8 text-sm text-muted-foreground">
+        Loading the demo…
+      </p>
+    );
+  }
+
   if (options === null) {
     return (
-      <main className="mx-auto max-w-2xl p-8">
+      <div className="mx-auto max-w-2xl p-8">
         <h1 className="text-2xl font-semibold">Demo selector unavailable</h1>
         <p className="mt-2 text-sm opacity-70">
           This build does not have the demo selector enabled.
@@ -107,13 +116,13 @@ export default function DemoPage() {
             Privacy
           </a>
         </p>
-      </main>
+      </div>
     );
   }
 
   if (!PACK_ID) {
     return (
-      <main className="mx-auto max-w-2xl p-8">
+      <div className="mx-auto max-w-2xl p-8">
         <h1 className="text-2xl font-semibold">Demo pack not configured</h1>
         <p className="mt-2 text-sm opacity-70">
           Set <code>NEXT_PUBLIC_DEMO_PACK_ID</code> to the seeded Board Meeting 14 pack.
@@ -123,12 +132,12 @@ export default function DemoPage() {
             Privacy
           </a>
         </p>
-      </main>
+      </div>
     );
   }
 
   return (
-    <main className="mx-auto max-w-2xl p-8">
+    <div className="mx-auto max-w-2xl p-8">
       <h1 className="text-2xl font-semibold">Who are you?</h1>
       <p className="mt-1 text-sm opacity-70">
         The same request, as different people. Nothing below is computed in your browser.
@@ -200,6 +209,6 @@ export default function DemoPage() {
           Privacy
         </a>
       </p>
-    </main>
+    </div>
   );
 }
