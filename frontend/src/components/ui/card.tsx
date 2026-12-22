@@ -1,15 +1,14 @@
 import * as React from "react";
 import { cn } from "@/lib/utils";
 
-type CardVariant = "default" | "elevated" | "glass";
+type CardVariant = "default" | "elevated";
 
 // Cards are sheets on a desk: white surface, 1px hairline, 16px radius, a very
-// subtle shadow. `elevated` lifts a little more (the meeting hero); `glass` is
-// reserved for true overlays. See DESIGN.md — Cards / Elevation.
+// subtle shadow. `elevated` lifts a little more (the meeting hero).
+// See DESIGN.md — Cards / Elevation.
 const surfaces: Record<CardVariant, string> = {
   default: "bg-surface-raised border border-border shadow-card",
   elevated: "bg-surface-raised border border-border shadow-raised",
-  glass: "surface-glass", // structural glass utility — overlays only
 };
 
 export interface CardProps extends React.HTMLAttributes<HTMLDivElement> {

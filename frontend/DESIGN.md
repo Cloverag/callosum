@@ -285,9 +285,9 @@ The theme marker is **`data-theme` on `<html>`**, never a `.dark` class. Tailwin
 
 - **Level 1 — Normal cards** (`shadow-card`, white + 1px hairline + tiny shadow): the default. Board Readiness, Needs You, Recent Decisions, Approved Facts, Graph Health.
 - **Level 2 — Important cards** (`shadow-raised` + a `border-strong` hairline): the Meeting Hero and the AI panel — the surfaces the eye should land on first. Slightly stronger elevation, never a color change.
-- **Level 3 — Floating UI only** (`.surface-glass` = blur + translucency + `shadow-overlay`): dialogs, popovers, dropdowns, command palette. The only surfaces that leave the page plane.
+- **Level 3 — Floating UI only** (solid `surface-raised` + hairline `border` + `shadow-overlay`): dialogs, popovers, dropdowns, command palette. The only surfaces that leave the page plane.
 
-**The Blur-Is-Chrome-or-Floating Rule.** Backdrop-blur / translucency appears in exactly three places: the **header**, the **AI rail** (both use `.surface-glass-chrome` — the glass tint with a gentler blur and no floating shadow, because they are anchored chrome), and **Level 3 floating UI**. **Dashboard content cards stay solid white** for readability — glass on a content card is a bug. The left navigation sidebar is solid, not glass.
+**The Blur-Is-Chrome Rule.** Backdrop-blur / translucency appears on exactly two surfaces: the **header** and the **AI rail** (both use `.surface-glass-chrome`, with no floating shadow, because they are anchored chrome). A dialog may blur the page *behind* it, but its own panel is solid: translucent white over the dimmed backdrop read as grey (2026-12-22). **Dashboard content cards stay solid white** for readability — glass on a content card is a bug. The left navigation sidebar is solid, not glass.
 
 ## 5. Components
 

@@ -31,6 +31,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 
+import { useRefreshSession } from "@/components/session-gate";
 import { loadFailedText } from "@/lib/error-text";
 import { ApiError, apiGet } from "@/lib/http";
 import { documentsApi, type Document } from "@/lib/documents";
@@ -51,6 +52,7 @@ export default function DemoPage() {
   const [titles, setTitles] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const refreshSession = useRefreshSession();
 
   useEffect(() => {
     listDemoIdentities().then(setOptions);
@@ -72,6 +74,7 @@ export default function DemoPage() {
       const [fresh, docs] = await Promise.all([
         apiGet<BoardPack>(`/packs/${PACK_ID}`),
         documentsApi.list(),
+        refreshSession(), // the header names whoever the gate last asked about
       ]);
       setTitles(Object.fromEntries(docs.map((d: Document) => [d.id, d.title])));
       setPack(fresh);
@@ -90,7 +93,7 @@ export default function DemoPage() {
     } finally {
       setBusy(false);
     }
-  }, []);
+  }, [refreshSession]);
 
   if (options === null) {
     return (
