@@ -37,7 +37,7 @@ from meridian.api import meetings as meetings_api
 from meridian.api import packs as packs_api
 from meridian.api import prep as prep_api
 
-pytestmark = pytest.mark.integration
+pytestmark = [pytest.mark.integration, pytest.mark.usefixtures("any_role_may_write")]
 
 ISSUER = "https://keycloak.example/realms/meridian"
 INVESTOR = 1

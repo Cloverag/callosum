@@ -40,6 +40,7 @@ from callosum.retrieve import Principal
 from meridian.api import session as sess
 from meridian.api.session import AuthenticatedSession
 from meridian.tenancy import WorkspaceRequired, require_workspace
+from meridian.workspaces import EDITOR_ROLES
 
 #: Machine-readable codes, so a client can tell "log in" from "pick a workspace"
 #: without parsing prose. Both are 4xx and only one of them means re-authenticate.
@@ -47,6 +48,11 @@ NOT_AUTHENTICATED = "not_authenticated"
 SESSION_NOT_CONFIGURED = "session_not_configured"
 WORKSPACE_NOT_SELECTED = "workspace_not_selected"
 FORBIDDEN = "forbidden"
+
+#: The provider a public-demo session carries (written by `meridian.api.demo`).
+DEMO_PROVIDER = "demo-selector"
+
+_SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 
 
 #: Environments in which the development auto-login affordance may run at all.
@@ -153,6 +159,19 @@ def current_session(request: Request) -> AuthenticatedSession:
             status.HTTP_401_UNAUTHORIZED,
             detail={"code": NOT_AUTHENTICATED, "detail": "Not authenticated."},
         )
+    # Anyone may become the demo founder, so a demo session never writes. Asking is a read
+    # that happens to be a POST, and `/auth/*` only changes the caller's own session.
+    path = request.url.path
+    if (
+        current.provider == DEMO_PROVIDER
+        and request.method not in _SAFE_METHODS
+        and path != "/api/ask"
+        and not path.startswith("/auth/")
+    ):
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN,
+            detail={"code": FORBIDDEN, "detail": "The public demo is read-only."},
+        )
     return current
 
 
@@ -189,11 +208,14 @@ def current_workspace(
         ) from exc
 
 
-def current_principal(
+def current_member(
     current: Annotated[AuthenticatedSession, Depends(current_session)],
     workspace_id: Annotated[str, Depends(current_workspace)],
 ) -> Principal:
-    """The caller's live authorization context. **Every endpoint should depend on this.**
+    """The caller's live authorization context, with no rule about who may write.
+
+    Use `current_principal`, which adds that rule. This is only for routes where every
+    member may act: membership has its own rules, and `/api/ask` is a read.
 
     Rebuilds a `Principal` — including clearance — from the database on every request,
     using only the identity and selection the session carries.
@@ -220,6 +242,36 @@ def current_principal(
             ) from exc
 
 
+def _refuse_write(role: str) -> HTTPException:
+    return HTTPException(
+        status.HTTP_403_FORBIDDEN,
+        detail={"code": FORBIDDEN, "detail": f"Your role ({role}) cannot make this change."},
+    )
+
+
+def current_principal(
+    request: Request, member: Annotated[Principal, Depends(current_member)]
+) -> Principal:
+    """The caller, refused if their role may not write. **Every endpoint should use this.**
+
+    The rule keys on the HTTP method, so a new write route is closed to read-only roles
+    without its author remembering to say so.
+    """
+    if request.method not in _SAFE_METHODS and member.role not in EDITOR_ROLES:
+        raise _refuse_write(member.role)
+    return member
+
+
+def current_voter(member: Annotated[Principal, Depends(current_member)]) -> Principal:
+    """An editor, or a director speaking for their own seat.
+
+    Whose seat is `board_members.assert_may_act_for`'s question, not this one's.
+    """
+    if member.role not in EDITOR_ROLES and member.role != "director":
+        raise _refuse_write(member.role)
+    return member
+
+
 def verify_membership(principal_id: str, workspace_id: str) -> Principal:
     """Checks a principal into a workspace, for the selection step.
 
@@ -239,3 +291,5 @@ def verify_membership(principal_id: str, workspace_id: str) -> Principal:
 CurrentSession = Annotated[AuthenticatedSession, Depends(current_session)]
 CurrentWorkspace = Annotated[str, Depends(current_workspace)]
 CurrentPrincipal = Annotated[Principal, Depends(current_principal)]
+CurrentMember = Annotated[Principal, Depends(current_member)]
+CurrentVoter = Annotated[Principal, Depends(current_voter)]

@@ -553,7 +553,6 @@ def record_update(
     new_status: str | None = None,
     author_board_member_id: str | None = None,
     actor_principal_id: str | None = None,
-    actor_clearance: int | None = None,
 ) -> Commitment:
     """Appends a progress note, optionally moving the commitment to `new_status`.
 
@@ -598,8 +597,7 @@ def record_update(
             _assert_active_member(conn, author_uuid)
             from meridian import board_members
             board_members.assert_may_act_for(
-                conn, author_uuid,
-                actor_principal_id=actor_principal_id, actor_clearance=actor_clearance,
+                conn, member_id=author_uuid, actor_principal_id=actor_principal_id,
             )
 
         conn.execute(

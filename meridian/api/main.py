@@ -10,7 +10,10 @@ Run it (from the repo root, with the venv):
 Then open http://localhost:8000/health  and  http://localhost:8000/health/engine
 """
 
+import logging
 import os
+import threading
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -19,6 +22,7 @@ from starlette.middleware.sessions import SessionMiddleware
 
 # The proof of separation: Meridian depends ON Callosum, as an ordinary import.
 import callosum
+from meridian import documents
 from meridian.api import auth, errors
 from meridian.api import agenda as agenda_api
 from meridian.api import ask as ask_api
@@ -51,6 +55,20 @@ def docs_enabled() -> bool:
 
 _docs = docs_enabled()
 
+
+def _resume_extractions() -> None:
+    try:
+        documents.resume_extractions()
+    except Exception:
+        logging.getLogger(__name__).exception("could not resume unfinished extractions")
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    # A daemon thread: extraction is slow, and must delay neither startup nor shutdown.
+    threading.Thread(target=_resume_extractions, daemon=True).start()
+    yield
+
 app = FastAPI(
     title="Meridian API",
     version="0.0.1",
@@ -58,6 +76,7 @@ app = FastAPI(
     docs_url="/docs" if _docs else None,
     redoc_url="/redoc" if _docs else None,
     openapi_url="/openapi.json" if _docs else None,
+    lifespan=lifespan,
 )
 
 _settings = api_settings()
