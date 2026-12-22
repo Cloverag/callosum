@@ -165,9 +165,11 @@ def _token_pattern(token: str) -> str:
 #: input reflows like LF. Leaving it out silently broke every CRLF document, which is
 #: most of what arrives from Windows and from email.
 #:
-#: The lookahead is `[ \t\r]*\n` rather than `\s*\n` so it cannot itself consume a
-#: newline while deciding whether a newline follows.
-_REFLOW = r"(?:[ \t\r]*\n[ \t\r]*(?![ \t\r]*\n)|[ \t\r]+)"
+#: The lookahead refuses a second line break: a blank line is never bridged.
+#:
+#: `*+` and `++` never give characters back. A token cannot start with whitespace, so a
+#: shorter run could not match either, and retrying each length is quadratic on a long run.
+_REFLOW = r"(?:[ \t\r]*+\n[ \t\r]*+(?!\n)|[ \t\r]++)"
 
 
 def locate(quote: str, haystack: str) -> tuple[int, int] | None:

@@ -32,7 +32,13 @@ DOCUMENT_END = "END_DOCUMENT_TEXT"
 
 
 def fence_document(chunk_text: str) -> str:
-    """Wrap the extractor's user turn. `verify()` / `locate()` still see `chunk_text` raw."""
+    """Wrap the extractor's user turn. `verify()` / `locate()` still see `chunk_text` raw.
+
+    A marker inside the document is broken up, so it cannot close its own fence.
+    """
+    chunk_text = chunk_text.replace(DOCUMENT_BEGIN, "BEGIN DOCUMENT TEXT").replace(
+        DOCUMENT_END, "END DOCUMENT TEXT"
+    )
     return f"{DOCUMENT_BEGIN}\n{chunk_text}\n{DOCUMENT_END}"
 
 

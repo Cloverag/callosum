@@ -21,6 +21,7 @@ from neo4j import Driver, GraphDatabase
 from pgvector.psycopg import register_vector
 from psycopg.rows import dict_row
 
+from callosum import ingest
 from callosum.config import settings
 
 # ---------------------------------------------------------------------------
@@ -177,8 +178,9 @@ def queue_proposals(
                     "chunk_id": str(chunk_id),
                 }),
                 # An entity that literally appears in the text is not a judgment call.
-                # The judgment — and therefore the uncertainty — lives in the edges.
-                1.0,
+                # One that does not is the model's wording or its invention, and nothing
+                # else checks it, so it sorts ahead of the certain ones for review.
+                1.0 if ingest.locate(entity.name, chunk_text) else 0.5,
                 stamp["provider"], stamp["extractor_model"],
                 stamp["prompt_version"], stamp["ontology_version"],
             ),
@@ -463,6 +465,10 @@ def apply_relationship(driver: Driver, payload: dict[str, Any], workspace_id: st
     value is checked against the RelationType enum before it gets here — never
     relax that check, and never let an unvalidated string reach this function.
 
+    One edge per source chunk. Evidence decides who may read an edge, so folding two
+    sources into one let a confidential document hide a relationship from readers who
+    already had it from an open one.
+
     `workspace_id` follows the same explicit-wins / `None`-means-unsupplied rule as
     `apply_entity`; see the note there.
     """
@@ -478,8 +484,8 @@ def apply_relationship(driver: Driver, payload: dict[str, Any], workspace_id: st
             f"""
             MATCH (s:Entity {{name: $source, workspace_id: $workspace_id}})
             MATCH (t:Entity {{name: $target, workspace_id: $workspace_id}})
-            MERGE (s)-[r:{rel_type}]->(t)
-            SET r.quote = $quote, r.chunk_id = $chunk_id
+            MERGE (s)-[r:{rel_type} {{chunk_id: $chunk_id}}]->(t)
+            SET r.quote = $quote
             RETURN count(r) AS n
             """,
             source=payload["source"],

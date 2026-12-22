@@ -88,7 +88,12 @@ _PROMPT_FINGERPRINTS = (
 
 
 def fence_source(index: int, body: str) -> str:
-    """Wrap one untrusted excerpt so the model cannot treat it as instructions."""
+    """Wrap one untrusted excerpt so the model cannot treat it as instructions.
+
+    Markers inside the excerpt are broken up first, or a document could close its own
+    fence and have the rest read as instructions.
+    """
+    body = body.replace(SOURCE_BEGIN, "BEGIN SOURCE ").replace(SOURCE_END, "END SOURCE ")
     return f"{SOURCE_BEGIN}{index}\n{body}\n{SOURCE_END}{index}"
 
 
@@ -340,7 +345,9 @@ def vector_search(
 
     Returns (hits, withheld). We run the same search twice — once with the clearance
     predicate and once without — purely so we can *tell the caller how many results
-    were withheld*. Reporting "2 sources withheld" is a feature: it tells a founder
+    were withheld*: how many of the best `k` matches overall they may not read. Counting
+    the nearest `k` unreadable chunks instead would report `k` for every question once
+    the corpus holds that many, relevant or not. Reporting "2 sources withheld" is a feature: it tells a founder
     that a fuller answer exists, without leaking what it says.
     """
     try:
@@ -376,13 +383,13 @@ def vector_search(
     blocked = conn.execute(
         """
         SELECT count(*) AS n FROM (
-            SELECT c.id FROM chunk c
-            WHERE c.sensitivity > %s
+            SELECT c.sensitivity FROM chunk c
             ORDER BY c.embedding <=> %s::vector
             LIMIT %s
         ) t
+        WHERE t.sensitivity > %s
         """,
-        (principal.clearance, vector, k),
+        (vector, k, principal.clearance),
     ).fetchone()
 
     evidence = [
@@ -671,7 +678,9 @@ def _render(graph_facts: list[str], evidence: list[Evidence], withheld: int) -> 
         passages = []
         for i, e in enumerate(evidence, start=1):
             n += 1
-            passages.append(f"[{i}] {e.document_title}\n{fence_source(n, e.text)}")
+            # The title sits outside the fence, so keep it to one line of text.
+            title = " ".join(e.document_title.split())
+            passages.append(f"[{i}] {title}\n{fence_source(n, e.text)}")
         parts.append("## Source passages\n" + "\n\n".join(passages))
 
     if withheld:
