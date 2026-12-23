@@ -10,6 +10,7 @@ import DocumentsPage from "../src/app/documents/page";
 import EntityConflictsPage from "../src/app/entity-conflicts/page";
 import MeetingsPage from "../src/app/meetings/page";
 import MinutesPage from "../src/app/minutes/page";
+import NotesPage from "../src/app/notes/page";
 import PacksPage from "../src/app/packs/page";
 import PreparePage from "../src/app/prepare/page";
 import ResolutionsPage from "../src/app/resolutions/page";
@@ -28,6 +29,7 @@ const LISTS: [string, ComponentType, string, string | null][] = [
   ["entity conflicts", EntityConflictsPage, "/api/conflicts", "No conflicts pending review"],
   ["meetings", MeetingsPage, "/api/meetings", "No upcoming meetings."],
   ["minutes", MinutesPage, "/api/minutes", "No minutes yet."],
+  ["meeting notes", NotesPage, "/api/notes", "No meeting notes yet."],
   ["packs", PacksPage, "/api/packs", "No board packs yet."],
   ["resolutions", ResolutionsPage, "/api/resolutions", "No resolutions yet."],
   // An empty calendar is a grid of days that each say "no meetings", not a sentence.

@@ -24,7 +24,8 @@ export type DocType =
   | "email"
   | "memo"
   | "contract"
-  | "minutes";
+  | "minutes"
+  | "meeting_notes";
 
 export const DOC_TYPE_LABEL: Record<DocType, string> = {
   board_deck: "Board deck",
@@ -33,6 +34,7 @@ export const DOC_TYPE_LABEL: Record<DocType, string> = {
   memo: "Memo",
   contract: "Contract",
   minutes: "Minutes",
+  meeting_notes: "Meeting notes",
 };
 
 /**
@@ -60,6 +62,22 @@ export const SENSITIVITY_LABEL: Record<Sensitivity, string> = {
   2: "Internal",
   3: "Confidential",
   4: "Restricted",
+};
+
+/**
+ * What each level means, in the words the schema uses for it.
+ *
+ * `schema/postgres.sql:19-23` annotates every level with the material it is for —
+ * "salary, legal, M&A" for confidential, "board packs, cap table" for investor. Those
+ * annotations are the only thing that makes the choice answerable by someone who has
+ * not read the schema, and the form is where that person is standing.
+ */
+export const SENSITIVITY_HINT: Record<Sensitivity, string> = {
+  0: "Press releases, public metrics",
+  1: "Board packs, cap table, KPIs shared with the board",
+  2: "Team-wide docs, product decisions",
+  3: "Salary, legal, M&A, termination discussions",
+  4: "Founder-only",
 };
 
 /** Mirrors the readable columns of `document`. */

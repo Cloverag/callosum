@@ -61,6 +61,10 @@ AGGREGATE_TYPES = frozenset(
         # is not a membership, and the two answer different questions of the trail —
         # "how did this person get access" versus "what happened to request X".
         "membership_request",
+        # Meeting notes with their consent record, and what the model suggested from them
+        # (P6-A, migration 0033).
+        "meeting_note",
+        "note_suggestion",
     }
 )
 

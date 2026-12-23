@@ -15,8 +15,11 @@ Design contract:
 """
 
 import uuid
+from contextlib import nullcontext
 from dataclasses import dataclass
 from datetime import datetime
+
+import psycopg
 
 from callosum import store
 from callosum.store import DEFAULT_WORKSPACE_ID
@@ -216,12 +219,14 @@ def create_decision(
     agenda_item_id: str | None = None,
     rationale: str | None = None,
     actor_principal_id: str | None = None,
+    conn: psycopg.Connection | None = None,
 ) -> Decision:
     """Creates a decision in `proposed` status attached to `meeting_id`.
 
     `actor_principal_id` is optional because the demo seed scripts are bootstrap paths
     with no authenticated caller (#166); every route passes it, and
-    `test_decisions_audit_static.py` holds that true.
+    `test_decisions_audit_static.py` holds that true. `conn` joins the caller's open
+    transaction instead of opening one.
     """
     if not title or not title.strip():
         raise DecisionValidationError("title must not be empty")
@@ -229,7 +234,7 @@ def create_decision(
     meeting_uuid = uuid.UUID(str(meeting_id))
     agenda_uuid = uuid.UUID(str(agenda_item_id)) if agenda_item_id else None
 
-    with store.pg(workspace_id) as conn:
+    with nullcontext(conn) if conn else store.pg(workspace_id) as conn:
         _assert_meeting_active(conn, meeting_uuid)
 
         if agenda_uuid:
@@ -390,6 +395,7 @@ def record_stance(
     workspace_id: str = DEFAULT_WORKSPACE_ID,
     comment: str | None = None,
     actor_principal_id: str | None = None,
+    conn: psycopg.Connection | None = None,
 ) -> DecisionStance:
     """Records or updates a person's stance (SUPPORTED, OPPOSED, APPROVED, REQUESTED).
 
@@ -405,7 +411,7 @@ def record_stance(
 
     dec_uuid = uuid.UUID(str(decision_id))
 
-    with store.pg(workspace_id) as conn:
+    with nullcontext(conn) if conn else store.pg(workspace_id) as conn:
         dec = conn.execute(
             "SELECT meeting_id, status FROM decision WHERE id = %s FOR SHARE", (dec_uuid,)
         ).fetchone()
