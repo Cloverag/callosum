@@ -22,7 +22,7 @@ from starlette.middleware.sessions import SessionMiddleware
 
 # The proof of separation: Meridian depends ON Callosum, as an ordinary import.
 import callosum
-from meridian import documents
+from meridian import documents, notes
 from meridian.api import auth, errors
 from meridian.api import agenda as agenda_api
 from meridian.api import ask as ask_api
@@ -35,6 +35,7 @@ from meridian.api import documents as documents_api
 from meridian.api import graph as graph_api
 from meridian.api import meetings as meetings_api
 from meridian.api import minutes as minutes_api
+from meridian.api import notes as notes_api
 from meridian.api import packs as packs_api
 from meridian.api import prep as prep_api
 from meridian.api import resolutions as resolutions_api
@@ -59,10 +60,12 @@ _docs = docs_enabled()
 
 
 def _resume_extractions() -> None:
-    try:
-        documents.resume_extractions()
-    except Exception:
-        logging.getLogger(__name__).exception("could not resume unfinished extractions")
+    # Notes first: a person is waiting for those.
+    for resume in (notes.resume_notes, documents.resume_extractions):
+        try:
+            resume()
+        except Exception:
+            logging.getLogger(__name__).exception("could not finish %s", resume.__name__)
 
 
 @asynccontextmanager
@@ -177,6 +180,7 @@ app.include_router(agenda_api.router)
 app.include_router(meetings_api.router)
 app.include_router(packs_api.router)
 app.include_router(minutes_api.router)
+app.include_router(notes_api.router)
 app.include_router(decisions_api.router)
 app.include_router(commitments_api.router)
 app.include_router(documents_api.router)

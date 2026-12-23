@@ -101,6 +101,7 @@ def list_decisions(
     return domain.list_decisions(
         meeting_id,
         workspace_id=principal.workspace_id,
+        clearance=principal.clearance,
         status=status,
     )
 
@@ -113,7 +114,7 @@ def get_decision(decision_id: uuid.UUID, principal: CurrentPrincipal) -> domain.
     is not there to find rather than because this function checks. "Missing" and "exists
     but not yours" are deliberately the same answer.
     """
-    return domain.get_decision(str(decision_id), workspace_id=principal.workspace_id)
+    return domain.get_decision(str(decision_id), workspace_id=principal.workspace_id, clearance=principal.clearance)
 
 
 @router.post("", status_code=status.HTTP_201_CREATED)
@@ -148,6 +149,7 @@ def update_decision(
         str(decision_id),
         expected_version=body.expected_version,
         workspace_id=principal.workspace_id,
+        clearance=principal.clearance,
         actor_principal_id=str(principal.id) if principal.id else None,
         **changes,
     )
@@ -169,6 +171,7 @@ def record_stance(
         body.person_name,
         body.stance,
         workspace_id=principal.workspace_id,
+        clearance=principal.clearance,
         comment=body.comment,
         actor_principal_id=str(principal.id) if principal.id else None,
     )
@@ -188,6 +191,7 @@ def transition_decision(
         body.new_status,
         expected_version=body.expected_version,
         workspace_id=principal.workspace_id,
+        clearance=principal.clearance,
         actor_principal_id=str(principal.id) if principal.id else None,
     )
 
@@ -211,6 +215,7 @@ def supersede_decision(
         body.new_title,
         expected_version=body.expected_version,
         workspace_id=principal.workspace_id,
+        clearance=principal.clearance,
         agenda_item_id=str(body.agenda_item_id) if body.agenda_item_id else None,
         rationale=body.rationale,
         actor_principal_id=str(principal.id) if principal.id else None,

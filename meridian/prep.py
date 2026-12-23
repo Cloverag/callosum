@@ -11,14 +11,14 @@ from typing import Any
 
 from callosum import store
 from callosum.store import DEFAULT_WORKSPACE_ID
-from meridian import audit, commitments, meetings, packs
+from meridian import agenda, audit, commitments, meetings, packs
 
 
 class MeetingPrepError(ValueError):
     """Base exception for meeting preparation operations."""
 
 
-def _overdue_commitments(workspace_id: str) -> list[commitments.Commitment]:
+def _overdue_commitments(workspace_id: str, clearance: int) -> list[commitments.Commitment]:
     """Overdue by `Commitment.is_overdue`, the domain's one definition (#238).
 
     `today` is the UTC date, which is what the `due_date < NOW()` this replaced compared
@@ -26,7 +26,7 @@ def _overdue_commitments(workspace_id: str) -> list[commitments.Commitment]:
     """
     today = datetime.now(timezone.utc).date()
     return [
-        c for c in commitments.list_commitments(workspace_id=workspace_id, open_only=True)
+        c for c in commitments.list_commitments(workspace_id=workspace_id, open_only=True, clearance=clearance)
         if c.is_overdue(today=today)
     ]
 
@@ -77,7 +77,8 @@ def get_meeting_readiness(
         ).fetchone()
         active_board_member_count = int(member_row["n"]) if member_row else 0
 
-    overdue_commitments_count = len(_overdue_commitments(workspace_id))
+    # A total for the whole board, like the counts above: it discloses a number and no record.
+    overdue_commitments_count = len(_overdue_commitments(workspace_id, clearance=4))
 
     return {
         "meeting_id": str(meeting.id),
@@ -94,7 +95,7 @@ def get_meeting_readiness(
 
 
 def get_agenda_suggestions(
-    meeting_id: uuid.UUID | str, *, workspace_id: str = DEFAULT_WORKSPACE_ID
+    meeting_id: uuid.UUID | str, *, workspace_id: str = DEFAULT_WORKSPACE_ID, clearance: int = 0
 ) -> list[dict[str, Any]]:
     """Derives source-backed agenda item suggestions from unresolved state.
 
@@ -120,7 +121,7 @@ def get_agenda_suggestions(
                 (m_uuid,),
             ).fetchall()
         }
-        overdue = [c for c in _overdue_commitments(workspace_id) if c.id not in on_agenda][:5]
+        overdue = [c for c in _overdue_commitments(workspace_id, clearance) if c.id not in on_agenda][:5]
         owner_names = {
             str(r["id"]): r["full_name"]
             for r in conn.execute(
@@ -152,14 +153,14 @@ def get_agenda_suggestions(
             """
             SELECT id, title, status
               FROM decision d
-             WHERE workspace_id = %s AND status IN ('proposed', 'open')
+             WHERE workspace_id = %s AND sensitivity <= %s AND status IN ('proposed', 'open')
                AND NOT EXISTS (
                    SELECT 1 FROM agenda_item a
                     WHERE a.meeting_id = %s AND a.source_decision_id = d.id)
              ORDER BY created_at ASC
              LIMIT 5
             """,
-            (workspace_id, m_uuid),
+            (workspace_id, clearance, m_uuid),
         ).fetchall()
 
         for d in decisions:
@@ -324,9 +325,10 @@ class PackReview:
     #: item whose only linked document is hidden shows here too, which over-reports for
     #: that caller rather than revealing the hidden link by a flag disappearing.
     agenda_without_document: list[UnlinkedAgendaItem]
-    #: Workspace-wide outstanding work (`open`, `in_progress`, `blocked`). Commitments
-    #: carry no sensitivity, so nothing is withheld from this list.
+    #: Workspace-wide outstanding work (`open`, `in_progress`, `blocked`). Those
+    #: above the caller's clearance are only counted.
     open_commitments: list[OpenCommitment]
+    open_commitments_withheld: int
 
 
 def pack_review(
@@ -344,7 +346,9 @@ def pack_review(
     missing: list[MissingDocument] = []
     missing_withheld = 0
     unlinked: list[UnlinkedAgendaItem] = []
-    open_work = commitments.list_commitments(workspace_id=workspace_id, open_only=True)
+    # All of it in one read, split here, so the list and the count describe the same moment.
+    all_open = commitments.list_commitments(workspace_id=workspace_id, open_only=True, clearance=4)
+    open_work = [c for c in all_open if c.sensitivity <= clearance]
 
     with store.pg(workspace_id) as conn:
         pack = conn.execute(
@@ -421,11 +425,9 @@ def pack_review(
                     missing.append(MissingDocument(document_id=str(r["document_id"]), title=r["title"]))
 
             unlinked = [
-                UnlinkedAgendaItem(agenda_item_id=str(r["id"]), title=r["title"], position=r["position"])
+                UnlinkedAgendaItem(agenda_item_id=str(r["id"]), title=agenda._readable(r, clearance)["title"], position=r["position"])
                 for r in conn.execute(
-                    """
-                    SELECT a.id, a.title, a.position
-                      FROM agenda_item a
+                    agenda._ITEM_SELECT + """
                      WHERE a.meeting_id = %(m)s
                        AND NOT EXISTS (
                            SELECT 1 FROM board_pack_item bpi
@@ -469,4 +471,5 @@ def pack_review(
             )
             for c in open_work
         ],
+        open_commitments_withheld=len(all_open) - len(open_work),
     )

@@ -79,12 +79,12 @@ def list_agenda_items(meeting_id: uuid.UUID, principal: CurrentPrincipal) -> lis
     against the meeting it belongs to, and a workspace-wide list of every item across
     every meeting is not a question any surface asks.
     """
-    return domain.list_agenda_items(str(meeting_id), workspace_id=principal.workspace_id)
+    return domain.list_agenda_items(str(meeting_id), workspace_id=principal.workspace_id, clearance=principal.clearance)
 
 
 @router.get("/{agenda_item_id}")
 def get_agenda_item(agenda_item_id: uuid.UUID, principal: CurrentPrincipal) -> domain.AgendaItem:
-    return domain.get_agenda_item(str(agenda_item_id), workspace_id=principal.workspace_id)
+    return domain.get_agenda_item(str(agenda_item_id), workspace_id=principal.workspace_id, clearance=principal.clearance)
 
 
 @router.post("", status_code=status.HTTP_201_CREATED)
@@ -99,6 +99,7 @@ def create_agenda_item(body: AgendaItemCreate, principal: CurrentPrincipal) -> d
         str(body.meeting_id),
         body.title,
         workspace_id=principal.workspace_id,
+        clearance=principal.clearance,
         actor_principal_id=str(principal.id) if principal.id else None,
         description=body.description,
         duration_minutes=body.duration_minutes,
@@ -125,6 +126,7 @@ def update_agenda_item(
         str(agenda_item_id),
         expected_version=body.expected_version,
         workspace_id=principal.workspace_id,
+        clearance=principal.clearance,
         actor_principal_id=str(principal.id) if principal.id else None,
         **changes,
     )
@@ -143,6 +145,7 @@ def delete_agenda_item(
         str(agenda_item_id),
         expected_version=expected_version,
         workspace_id=principal.workspace_id,
+        clearance=principal.clearance,
         actor_principal_id=str(principal.id) if principal.id else None,
     )
 
@@ -161,5 +164,6 @@ def reorder_agenda_items(
         str(body.meeting_id),
         [str(i) for i in body.ordered_item_ids],
         workspace_id=principal.workspace_id,
+        clearance=principal.clearance,
         actor_principal_id=str(principal.id) if principal.id else None,
     )

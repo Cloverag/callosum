@@ -109,6 +109,7 @@ function review(over: Partial<PackReview> = {}): PackReview {
     assigned_withheld: 0,
     agenda_without_document: [],
     open_commitments: [],
+    open_commitments_withheld: 0,
     ...over,
   };
 }

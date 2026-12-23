@@ -3,6 +3,7 @@
 import { AlertTriangle, CalendarClock, MessageSquare, Users } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
+import { SENSITIVITY_LABEL } from "@/lib/documents";
 import { cn, formatDate } from "@/lib/utils";
 import {
   COMMITMENT_STATUS_LABEL,
@@ -89,9 +90,12 @@ export function CommitmentCard({
             )}
           </p>
         </div>
-        <Badge tone={COMMITMENT_STATUS_TONE[commitment.status]}>
-          {COMMITMENT_STATUS_LABEL[commitment.status]}
-        </Badge>
+        <div className="flex items-center gap-2">
+          {commitment.sensitivity > 0 && <Badge>{SENSITIVITY_LABEL[commitment.sensitivity]}</Badge>}
+          <Badge tone={COMMITMENT_STATUS_TONE[commitment.status]}>
+            {COMMITMENT_STATUS_LABEL[commitment.status]}
+          </Badge>
+        </div>
       </div>
 
       {commitment.detail && (

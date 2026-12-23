@@ -39,6 +39,7 @@ from meridian import (
     documents,
     meetings,
     minutes,
+    notes,
     packs,
     prep,
     resolutions,
@@ -192,6 +193,7 @@ COVERED_MODULES = (
     documents,
     meetings,
     minutes,
+    notes,
     packs,
     prep,
     resolutions,
@@ -301,6 +303,7 @@ def install_exception_handlers(app) -> None:
         documents.DocumentError,
         meetings.MeetingError,
         minutes.MinutesError,
+        notes.NoteError,
         packs.BoardPackError,
         # A `ValueError`, not a `MeetingError`, so it needs its own registration (#239).
         prep.MeetingPrepError,

@@ -15,8 +15,11 @@ Design contract:
 """
 
 import uuid
+from contextlib import nullcontext
 from dataclasses import dataclass
 from datetime import datetime
+
+import psycopg
 
 from callosum import store
 from callosum.store import DEFAULT_WORKSPACE_ID
@@ -114,7 +117,12 @@ class Decision:
     version: int
     created_at: datetime
     updated_at: datetime
+    #: Who may read this record: the level of the notes it came from, else 0 (everyone).
+    sensitivity: int
     stances: list[DecisionStance]
+    #: Positions above the reader's clearance. Without the count, a hidden objection would
+    #: read as nobody objecting (ADR-018).
+    withheld_stances: int
 
 
 def _row_to_stance(row: dict) -> DecisionStance:
@@ -131,7 +139,7 @@ def _row_to_stance(row: dict) -> DecisionStance:
     )
 
 
-def _row_to_decision(row: dict, stances: list[DecisionStance] | None = None) -> Decision:
+def _row_to_decision(row: dict, stances: tuple[list[DecisionStance], int] = ([], 0)) -> Decision:
     return Decision(
         id=str(row["id"]),
         meeting_id=str(row["meeting_id"]),
@@ -144,7 +152,9 @@ def _row_to_decision(row: dict, stances: list[DecisionStance] | None = None) -> 
         version=row["version"],
         created_at=row["created_at"],
         updated_at=row["updated_at"],
-        stances=stances or [],
+        sensitivity=row["sensitivity"],
+        stances=stances[0],
+        withheld_stances=stances[1],
     )
 
 
@@ -165,17 +175,33 @@ def _assert_meeting_active(conn, meeting_id_uuid: uuid.UUID) -> None:
         )
 
 
-def _fetch_stances_for_decisions(conn, decision_ids: list[uuid.UUID]) -> dict[str, list[DecisionStance]]:
+def _fetch_stances_for_decisions(
+    conn, decision_ids: list[uuid.UUID], clearance: int
+) -> dict[str, tuple[list[DecisionStance], int]]:
+    """Per decision, the positions this reader may see and how many they may not.
+
+    One statement, so the two agree, and a withheld row leaves the database as NULLs.
+    """
     if not decision_ids:
         return {}
     rows = conn.execute(
-        "SELECT * FROM decision_stance WHERE decision_id = ANY(%s) ORDER BY created_at ASC",
-        (decision_ids,),
+        """
+        SELECT s.decision_id AS of_decision, v.*
+          FROM decision_stance s
+          LEFT JOIN decision_stance v ON v.id = s.id AND v.sensitivity <= %s
+         WHERE s.decision_id = ANY(%s)
+         ORDER BY s.created_at ASC
+        """,
+        (clearance, decision_ids),
     ).fetchall()
-    result: dict[str, list[DecisionStance]] = {}
+    result: dict[str, tuple[list[DecisionStance], int]] = {}
     for r in rows:
-        st = _row_to_stance(r)
-        result.setdefault(st.decision_id, []).append(st)
+        seen, withheld = result.get(str(r["of_decision"]), ([], 0))
+        if r["id"] is None:
+            withheld += 1
+        else:
+            seen.append(_row_to_stance(r))
+        result[str(r["of_decision"])] = (seen, withheld)
     return result
 
 
@@ -213,15 +239,18 @@ def create_decision(
     title: str,
     *,
     workspace_id: str = DEFAULT_WORKSPACE_ID,
+    sensitivity: int = 0,
     agenda_item_id: str | None = None,
     rationale: str | None = None,
     actor_principal_id: str | None = None,
+    conn: psycopg.Connection | None = None,
 ) -> Decision:
     """Creates a decision in `proposed` status attached to `meeting_id`.
 
     `actor_principal_id` is optional because the demo seed scripts are bootstrap paths
     with no authenticated caller (#166); every route passes it, and
-    `test_decisions_audit_static.py` holds that true.
+    `test_decisions_audit_static.py` holds that true. `conn` joins the caller's open
+    transaction instead of opening one.
     """
     if not title or not title.strip():
         raise DecisionValidationError("title must not be empty")
@@ -229,7 +258,7 @@ def create_decision(
     meeting_uuid = uuid.UUID(str(meeting_id))
     agenda_uuid = uuid.UUID(str(agenda_item_id)) if agenda_item_id else None
 
-    with store.pg(workspace_id) as conn:
+    with nullcontext(conn) if conn else store.pg(workspace_id) as conn:
         _assert_meeting_active(conn, meeting_uuid)
 
         if agenda_uuid:
@@ -246,8 +275,8 @@ def create_decision(
         row = conn.execute(
             """
             INSERT INTO decision
-                (meeting_id, agenda_item_id, title, rationale, status, workspace_id)
-            VALUES (%s, %s, %s, %s, 'proposed', %s)
+                (meeting_id, agenda_item_id, title, rationale, status, sensitivity, workspace_id)
+            VALUES (%s, %s, %s, %s, 'proposed', %s, %s)
             RETURNING *
             """,
             (
@@ -255,27 +284,29 @@ def create_decision(
                 agenda_uuid,
                 title.strip(),
                 rationale.strip() if rationale and rationale.strip() else None,
+                sensitivity,
                 workspace_id,
             ),
         ).fetchone()
 
         _audit_decision(conn, row, "created", actor_principal_id, workspace_id)
 
-    return _row_to_decision(row, stances=[])
+    return _row_to_decision(row)
 
 
 def get_decision(
-    decision_id: str, *, workspace_id: str = DEFAULT_WORKSPACE_ID
+    decision_id: str, *, workspace_id: str = DEFAULT_WORKSPACE_ID, clearance: int = 0
 ) -> Decision:
-    """Fetches a single decision with its director stances. Raises DecisionNotFound if missing."""
+    """Fetches a single decision with its director stances. Raises DecisionNotFound if missing
+    or above `clearance`; the two are the same answer."""
     dec_uuid = uuid.UUID(str(decision_id))
     with store.pg(workspace_id) as conn:
         row = conn.execute(
-            "SELECT * FROM decision WHERE id = %s", (dec_uuid,)
+            "SELECT * FROM decision WHERE id = %s AND sensitivity <= %s", (dec_uuid, clearance)
         ).fetchone()
         if row is None:
             raise DecisionNotFound(str(decision_id))
-        stances = _fetch_stances_for_decisions(conn, [dec_uuid]).get(str(dec_uuid), [])
+        stances = _fetch_stances_for_decisions(conn, [dec_uuid], clearance).get(str(dec_uuid), ([], 0))
     return _row_to_decision(row, stances=stances)
 
 
@@ -283,11 +314,12 @@ def list_decisions(
     meeting_id: str | None = None,
     *,
     workspace_id: str = DEFAULT_WORKSPACE_ID,
+    clearance: int = 0,
     status: str | None = None,
 ) -> list[Decision]:
     """Decisions for one meeting, or for the whole workspace when none is named."""
-    query = "SELECT * FROM decision WHERE true"
-    params: list = []
+    query = "SELECT * FROM decision WHERE sensitivity <= %s"
+    params: list = [clearance]
 
     if meeting_id is not None:
         query += " AND meeting_id = %s"
@@ -304,9 +336,9 @@ def list_decisions(
     with store.pg(workspace_id) as conn:
         rows = conn.execute(query, params).fetchall()
         dec_uuids = [r["id"] for r in rows]
-        stances_map = _fetch_stances_for_decisions(conn, dec_uuids)
+        stances_map = _fetch_stances_for_decisions(conn, dec_uuids, clearance)
 
-    return [_row_to_decision(r, stances=stances_map.get(str(r["id"]), [])) for r in rows]
+    return [_row_to_decision(r, stances=stances_map.get(str(r["id"]), ([], 0))) for r in rows]
 
 
 def update_decision(
@@ -314,6 +346,7 @@ def update_decision(
     *,
     expected_version: int,
     workspace_id: str = DEFAULT_WORKSPACE_ID,
+    clearance: int = 0,
     title=_UNSET,
     rationale=_UNSET,
     actor_principal_id: str | None = None,
@@ -343,8 +376,8 @@ def update_decision(
 
     with store.pg(workspace_id) as conn:
         current = conn.execute(
-            "SELECT meeting_id, status, version FROM decision WHERE id = %s FOR UPDATE",
-            (dec_uuid,),
+            "SELECT meeting_id, status, version FROM decision WHERE id = %s AND sensitivity <= %s FOR UPDATE",
+            (dec_uuid, clearance),
         ).fetchone()
 
         if current is None:
@@ -377,7 +410,7 @@ def update_decision(
         changed = [n for n, v in (("title", title), ("rationale", rationale)) if v is not _UNSET]
         _audit_decision(conn, row, "updated", actor_principal_id, workspace_id, changed_fields=changed)
 
-        stances = _fetch_stances_for_decisions(conn, [dec_uuid]).get(str(dec_uuid), [])
+        stances = _fetch_stances_for_decisions(conn, [dec_uuid], clearance).get(str(dec_uuid), ([], 0))
 
     return _row_to_decision(row, stances=stances)
 
@@ -388,8 +421,11 @@ def record_stance(
     stance: str,
     *,
     workspace_id: str = DEFAULT_WORKSPACE_ID,
+    clearance: int = 0,
+    sensitivity: int = 0,
     comment: str | None = None,
     actor_principal_id: str | None = None,
+    conn: psycopg.Connection | None = None,
 ) -> DecisionStance:
     """Records or updates a person's stance (SUPPORTED, OPPOSED, APPROVED, REQUESTED).
 
@@ -405,9 +441,10 @@ def record_stance(
 
     dec_uuid = uuid.UUID(str(decision_id))
 
-    with store.pg(workspace_id) as conn:
+    with nullcontext(conn) if conn else store.pg(workspace_id) as conn:
         dec = conn.execute(
-            "SELECT meeting_id, status FROM decision WHERE id = %s FOR SHARE", (dec_uuid,)
+            "SELECT meeting_id, status FROM decision WHERE id = %s AND sensitivity <= %s FOR SHARE",
+            (dec_uuid, clearance),
         ).fetchone()
 
         if dec is None:
@@ -427,18 +464,24 @@ def record_stance(
         # only worth writing if it records what changed, and after `ON CONFLICT DO
         # UPDATE` the old value is gone.
         previous = conn.execute(
-            "SELECT stance FROM decision_stance WHERE decision_id = %s AND person_name = %s",
+            "SELECT stance, sensitivity FROM decision_stance WHERE decision_id = %s AND person_name = %s",
             (dec_uuid, person_name.strip()),
         ).fetchone()
+
+        if previous and previous["sensitivity"] > clearance:
+            raise DecisionLockedError(
+                f"{person_name.strip()} already has a position you do not have access to"
+            )
 
         row = conn.execute(
             """
             INSERT INTO decision_stance
-                (decision_id, person_name, stance, comment, workspace_id)
-            VALUES (%s, %s, %s, %s, %s)
+                (decision_id, person_name, stance, comment, sensitivity, workspace_id)
+            VALUES (%s, %s, %s, %s, %s, %s)
             ON CONFLICT (decision_id, person_name) DO UPDATE
                SET stance = EXCLUDED.stance,
                    comment = EXCLUDED.comment,
+                   sensitivity = EXCLUDED.sensitivity,
                    updated_at = now()
             RETURNING *
             """,
@@ -447,6 +490,7 @@ def record_stance(
                 person_name.strip(),
                 stance,
                 comment.strip() if comment and comment.strip() else None,
+                sensitivity,
                 workspace_id,
             ),
         ).fetchone()
@@ -485,6 +529,7 @@ def transition_decision_status(
     *,
     expected_version: int,
     workspace_id: str = DEFAULT_WORKSPACE_ID,
+    clearance: int = 0,
     actor_principal_id: str | None = None,
 ) -> Decision:
     """Transitions decision status (e.g. proposed -> approved/rejected/deferred)."""
@@ -495,8 +540,8 @@ def transition_decision_status(
 
     with store.pg(workspace_id) as conn:
         current = conn.execute(
-            "SELECT meeting_id, status, version FROM decision WHERE id = %s FOR UPDATE",
-            (dec_uuid,),
+            "SELECT meeting_id, status, version FROM decision WHERE id = %s AND sensitivity <= %s FOR UPDATE",
+            (dec_uuid, clearance),
         ).fetchone()
 
         if current is None:
@@ -538,7 +583,7 @@ def transition_decision_status(
             from_status=current["status"],
         )
 
-        stances = _fetch_stances_for_decisions(conn, [dec_uuid]).get(str(dec_uuid), [])
+        stances = _fetch_stances_for_decisions(conn, [dec_uuid], clearance).get(str(dec_uuid), ([], 0))
 
     return _row_to_decision(row, stances=stances)
 
@@ -549,6 +594,7 @@ def supersede_decision(
     *,
     expected_version: int,
     workspace_id: str = DEFAULT_WORKSPACE_ID,
+    clearance: int = 0,
     agenda_item_id: str | None = None,
     rationale: str | None = None,
     actor_principal_id: str | None = None,
@@ -566,8 +612,9 @@ def supersede_decision(
 
     with store.pg(workspace_id) as conn:
         old_row = conn.execute(
-            "SELECT meeting_id, status, version FROM decision WHERE id = %s FOR UPDATE",
-            (old_uuid,),
+            "SELECT meeting_id, status, version, sensitivity FROM decision"
+            " WHERE id = %s AND sensitivity <= %s FOR UPDATE",
+            (old_uuid, clearance),
         ).fetchone()
 
         if old_row is None:
@@ -600,8 +647,8 @@ def supersede_decision(
         new_row = conn.execute(
             """
             INSERT INTO decision
-                (meeting_id, agenda_item_id, title, rationale, status, workspace_id)
-            VALUES (%s, %s, %s, %s, 'proposed', %s)
+                (meeting_id, agenda_item_id, title, rationale, status, sensitivity, workspace_id)
+            VALUES (%s, %s, %s, %s, 'proposed', %s, %s)
             RETURNING *
             """,
             (
@@ -609,6 +656,7 @@ def supersede_decision(
                 agenda_uuid,
                 new_title.strip(),
                 rationale.strip() if rationale else None,
+                old_row["sensitivity"],
                 workspace_id,
             ),
         ).fetchone()
@@ -634,6 +682,6 @@ def supersede_decision(
             new_decision_id=str(new_id),
         )
 
-        old_stances = _fetch_stances_for_decisions(conn, [old_uuid]).get(str(old_uuid), [])
+        old_stances = _fetch_stances_for_decisions(conn, [old_uuid], clearance).get(str(old_uuid), ([], 0))
 
-    return _row_to_decision(new_row, stances=[]), _row_to_decision(updated_old, stances=old_stances)
+    return _row_to_decision(new_row), _row_to_decision(updated_old, stances=old_stances)

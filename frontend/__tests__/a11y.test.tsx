@@ -20,6 +20,7 @@ import Loading from "../src/app/loading";
 import MeetingsPage from "../src/app/meetings/page";
 import MemoryPage from "../src/app/memory/page";
 import MinutesPage from "../src/app/minutes/page";
+import NotesPage from "../src/app/notes/page";
 import NotFound from "../src/app/not-found";
 import PacksPage from "../src/app/packs/page";
 import PreparePage from "../src/app/prepare/page";
@@ -85,6 +86,7 @@ const PAGES: [string, ComponentType, RegExp][] = [
   ["/meetings", MeetingsPage, /Q3 board/],
   ["/memory", MemoryPage, /View the graph as a list/],
   ["/minutes", MinutesPage, /The board met/],
+  ["/notes", NotesPage, /Launch in March/],
   ["/packs", PacksPage, /Draft pack/],
   ["/prepare", PreparePage, /Runway/],
   ["/privacy", PrivacyPage, /What this demo stores/],
@@ -155,6 +157,7 @@ describe("every dialog", () => {
     ["edit meeting", "/calendar", CalendarPage, async () => { await click(/Q3 board/); await click("Edit"); }],
     ["ingest", "/documents", DocumentsPage, () => click("Ingest document")],
     ["revise", "/documents", DocumentsPage, () => click("Revise")],
+    ["add notes", "/notes", NotesPage, () => click("Add notes")],
     ["new pack", "/packs", PacksPage, async () => { await screen.findByText("Draft pack"); await click("New pack"); }],
     ["new pack version", "/packs", PacksPage, () => click("New version")],
     ["pack builder", "/packs", PacksPage, async () => { await click("Edit pack"); await screen.findByText("Before you publish"); }],
@@ -178,6 +181,14 @@ describe("every dialog", () => {
     await act(async () => {});
     expect(await violations()).toEqual([]);
   });
+});
+
+it("the review form for each kind of suggestion", async () => {
+  serve();
+  await open(NotesPage, "/notes");
+  for (const review of await screen.findAllByRole("button", { name: "Review" })) fireEvent.click(review);
+  expect(screen.getAllByRole("group", { name: /^Review:/ })).toHaveLength(3);
+  expect(await violations()).toEqual([]);
 });
 
 describe("the check itself", () => {

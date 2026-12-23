@@ -79,6 +79,31 @@ class AgendaItem:
     #: creation only; the database clears it if the source is deleted (#110).
     source_commitment_id: str | None
     source_decision_id: str | None
+    #: The source is above the reader's clearance, so only the slot is shown.
+    restricted: bool = False
+
+
+#: `source_sensitivity` is the level of what the item was raised from, or NULL (`0034`).
+_ITEM_SELECT = """
+    SELECT a.*, GREATEST(
+               (SELECT d.sensitivity FROM decision d WHERE d.id = a.source_decision_id),
+               (SELECT c.sensitivity FROM commitment c WHERE c.id = a.source_commitment_id)
+           ) AS source_sensitivity
+      FROM agenda_item a
+"""
+
+
+def _readable(row: dict, clearance: int) -> dict:
+    """The row, or only its time slot when it was raised from something above `clearance`.
+
+    The slot stays because it already shows as a gap in the positions and in the total time.
+    """
+    if (row["source_sensitivity"] or 0) <= clearance:
+        return row
+    return row | {
+        "title": "Restricted item", "description": None, "presenter": None,
+        "source_decision_id": None, "source_commitment_id": None, "restricted": True,
+    }
 
 
 def _row_to_agenda_item(row: dict) -> AgendaItem:
@@ -96,6 +121,7 @@ def _row_to_agenda_item(row: dict) -> AgendaItem:
         updated_at=row["updated_at"],
         source_commitment_id=str(row["source_commitment_id"]) if row["source_commitment_id"] else None,
         source_decision_id=str(row["source_decision_id"]) if row["source_decision_id"] else None,
+        restricted=row.get("restricted", False),
     )
 
 
@@ -122,7 +148,7 @@ def _assert_meeting_mutable(conn, meeting_id_uuid: uuid.UUID) -> None:
         )
 
 
-def _lock_item(conn, item_uuid: uuid.UUID) -> dict:
+def _lock_item(conn, item_uuid: uuid.UUID, clearance: int) -> dict:
     """Locks an item for change, its meeting first. Returns the item's row."""
     parent = conn.execute(
         "SELECT meeting_id FROM agenda_item WHERE id = %s", (item_uuid,)
@@ -130,9 +156,11 @@ def _lock_item(conn, item_uuid: uuid.UUID) -> dict:
     if parent is not None:
         _assert_meeting_mutable(conn, parent["meeting_id"])
         row = conn.execute(
-            "SELECT * FROM agenda_item WHERE id = %s FOR UPDATE", (item_uuid,)
+            _ITEM_SELECT + " WHERE a.id = %s FOR UPDATE OF a", (item_uuid,)
         ).fetchone()
         if row is not None:
+            if (row["source_sensitivity"] or 0) > clearance:
+                raise AgendaLockedError("this item was raised from a record you do not have access to")
             return row
     raise AgendaItemNotFound(str(item_uuid))
 
@@ -175,6 +203,7 @@ def create_agenda_item(
     title: str,
     *,
     workspace_id: str = DEFAULT_WORKSPACE_ID,
+    clearance: int = 0,
     description: str | None = None,
     duration_minutes: str | int | None = None,
     presenter: str | None = None,
@@ -215,11 +244,13 @@ def create_agenda_item(
         # Before the meeting lock: `decisions` locks a decision and then its meeting, so
         # the opposite order here could deadlock with it.
         if commitment_uuid and conn.execute(
-            "SELECT 1 FROM commitment WHERE id = %s FOR KEY SHARE", (commitment_uuid,)
+            "SELECT 1 FROM commitment WHERE id = %s AND sensitivity <= %s FOR KEY SHARE",
+            (commitment_uuid, clearance),
         ).fetchone() is None:
             raise AgendaItemValidationError(f"commitment {source_commitment_id} not found")
         if decision_uuid and conn.execute(
-            "SELECT 1 FROM decision WHERE id = %s FOR KEY SHARE", (decision_uuid,)
+            "SELECT 1 FROM decision WHERE id = %s AND sensitivity <= %s FOR KEY SHARE",
+            (decision_uuid, clearance),
         ).fetchone() is None:
             raise AgendaItemValidationError(f"decision {source_decision_id} not found")
 
@@ -277,28 +308,28 @@ def create_agenda_item(
 
 
 def get_agenda_item(
-    agenda_item_id: str, *, workspace_id: str = DEFAULT_WORKSPACE_ID
+    agenda_item_id: str, *, workspace_id: str = DEFAULT_WORKSPACE_ID, clearance: int = 0
 ) -> AgendaItem:
     """Fetches a single agenda item by ID. Raises AgendaItemNotFound if missing/invisible."""
     with store.pg(workspace_id) as conn:
         row = conn.execute(
-            "SELECT * FROM agenda_item WHERE id = %s", (uuid.UUID(str(agenda_item_id)),)
+            _ITEM_SELECT + " WHERE a.id = %s", (uuid.UUID(str(agenda_item_id)),)
         ).fetchone()
     if row is None:
         raise AgendaItemNotFound(str(agenda_item_id))
-    return _row_to_agenda_item(row)
+    return _row_to_agenda_item(_readable(row, clearance))
 
 
 def list_agenda_items(
-    meeting_id: str, *, workspace_id: str = DEFAULT_WORKSPACE_ID
+    meeting_id: str, *, workspace_id: str = DEFAULT_WORKSPACE_ID, clearance: int = 0
 ) -> list[AgendaItem]:
     """Returns all agenda items for a meeting, ordered deterministically by position ASC."""
     with store.pg(workspace_id) as conn:
         rows = conn.execute(
-            "SELECT * FROM agenda_item WHERE meeting_id = %s ORDER BY position ASC",
+            _ITEM_SELECT + " WHERE a.meeting_id = %s ORDER BY a.position ASC",
             (uuid.UUID(str(meeting_id)),),
         ).fetchall()
-    return [_row_to_agenda_item(r) for r in rows]
+    return [_row_to_agenda_item(_readable(r, clearance)) for r in rows]
 
 
 def update_agenda_item(
@@ -306,6 +337,7 @@ def update_agenda_item(
     *,
     expected_version: int,
     workspace_id: str = DEFAULT_WORKSPACE_ID,
+    clearance: int = 0,
     title=_UNSET,
     description=_UNSET,
     duration_minutes=_UNSET,
@@ -355,7 +387,7 @@ def update_agenda_item(
     item_uuid = uuid.UUID(str(agenda_item_id))
 
     with store.pg(workspace_id) as conn:
-        item_row = _lock_item(conn, item_uuid)
+        item_row = _lock_item(conn, item_uuid, clearance)
         if item_row["version"] != expected_version:
             raise StaleAgendaItemError(
                 f"agenda_item {agenda_item_id}: expected version {expected_version}, "
@@ -383,6 +415,7 @@ def delete_agenda_item(
     *,
     expected_version: int,
     workspace_id: str = DEFAULT_WORKSPACE_ID,
+    clearance: int = 0,
     actor_principal_id: str | None = None,
 ) -> None:
     """Deletes an agenda item and automatically shifts subsequent item positions down by 1.
@@ -393,7 +426,7 @@ def delete_agenda_item(
     item_uuid = uuid.UUID(str(agenda_item_id))
 
     with store.pg(workspace_id) as conn:
-        item_row = _lock_item(conn, item_uuid)
+        item_row = _lock_item(conn, item_uuid, clearance)
         if item_row["version"] != expected_version:
             raise StaleAgendaItemError(
                 f"agenda_item {agenda_item_id}: expected version {expected_version}, "
@@ -427,6 +460,7 @@ def reorder_agenda_items(
     ordered_item_ids: list[str],
     *,
     workspace_id: str = DEFAULT_WORKSPACE_ID,
+    clearance: int = 0,
     actor_principal_id: str | None = None,
 ) -> list[AgendaItem]:
     """Atomically re-keys positions (1..N) according to `ordered_item_ids`.
@@ -469,7 +503,7 @@ def reorder_agenda_items(
             )
 
         rows = conn.execute(
-            "SELECT * FROM agenda_item WHERE meeting_id = %s ORDER BY position ASC",
+            _ITEM_SELECT + " WHERE a.meeting_id = %s ORDER BY a.position ASC",
             (meeting_uuid,),
         ).fetchall()
 
@@ -486,4 +520,4 @@ def reorder_agenda_items(
             workspace_id=workspace_id,
         )
 
-    return [_row_to_agenda_item(r) for r in rows]
+    return [_row_to_agenda_item(_readable(r, clearance)) for r in rows]

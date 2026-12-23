@@ -51,7 +51,7 @@ describe("navigation", () => {
     shell(SettingsPage);
     const links = within(await screen.findByRole("navigation", { name: "Workspace" })).getAllByRole("link");
     expect(links.map((a) => a.getAttribute("href"))).toEqual([
-      "/dashboard", "/prepare", "/calendar", "/meetings", "/packs", "/minutes", "/decisions",
+      "/dashboard", "/prepare", "/calendar", "/meetings", "/packs", "/notes", "/minutes", "/decisions",
       "/resolutions", "/commitments", "/documents", "/memory", "/entity-conflicts", "/settings",
     ]);
     for (const link of links) expect(link.tabIndex).toBe(0);
@@ -63,7 +63,7 @@ describe("navigation", () => {
     const menu = await button("Open navigation");
     press(menu);
     const drawer = await dialogHoldingFocus();
-    expect(within(drawer).getAllByRole("link")).toHaveLength(13);
+    expect(within(drawer).getAllByRole("link")).toHaveLength(14);
     escape();
     await closed();
     await waitFor(() => expect(menu).toHaveFocus());

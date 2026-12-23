@@ -140,6 +140,8 @@ class Commitment:
     created_at: datetime
     updated_at: datetime
     workspace_id: str
+    #: Who may read this record: at least its decision's level. 0 is everyone.
+    sensitivity: int
     updates: list[CommitmentUpdate]
 
     @property
@@ -193,6 +195,7 @@ def _row_to_commitment(row: dict, updates: list[CommitmentUpdate]) -> Commitment
         created_at=row["created_at"],
         updated_at=row["updated_at"],
         workspace_id=str(row["workspace_id"]),
+        sensitivity=row["sensitivity"],
         updates=updates,
     )
 
@@ -276,6 +279,7 @@ def create_commitment(
     owner_board_member_id: str,
     *,
     workspace_id: str = DEFAULT_WORKSPACE_ID,
+    clearance: int = 0,
     resolution_id: str | None = None,
     accountable_team: str | None = None,
     detail: str | None = None,
@@ -295,7 +299,7 @@ def create_commitment(
             conn, decision_id, title, owner_board_member_id,
             workspace_id=workspace_id, resolution_id=resolution_id,
             accountable_team=accountable_team, detail=detail, due_date=due_date,
-            actor_principal_id=actor_principal_id,
+            actor_principal_id=actor_principal_id, clearance=clearance,
         )
 
 
@@ -306,6 +310,8 @@ def insert_commitment(
     owner_board_member_id: str,
     *,
     workspace_id: str,
+    clearance: int = 0,
+    sensitivity: int = 0,
     resolution_id: str | None = None,
     accountable_team: str | None = None,
     detail: str | None = None,
@@ -316,7 +322,7 @@ def insert_commitment(
     """`create_commitment` on the caller's open transaction, so a caller (the resolution
     bridge) can lock, check, insert and audit atomically. `audit_extra` adds keys to the
     one `created` event's payload (the bridge marks itself there rather than writing a
-    second event for the same act)."""
+    second event for the same act). The commitment is never less restricted than its decision."""
     if not title or not title.strip():
         raise CommitmentValidationError("title must not be empty")
 
@@ -327,7 +333,10 @@ def insert_commitment(
     # RLS-scoped existence checks. The composite FKs would also reject a
     # cross-workspace id, but as a ForeignKeyViolation — callers should not have
     # to catch psycopg exceptions to handle a missing parent.
-    if conn.execute("SELECT id FROM decision WHERE id = %s", (dec_uuid,)).fetchone() is None:
+    decision = conn.execute(
+        "SELECT sensitivity FROM decision WHERE id = %s AND sensitivity <= %s", (dec_uuid, clearance)
+    ).fetchone()
+    if decision is None:
         raise DecisionNotFound(str(decision_id))
 
     _assert_active_member(conn, owner_uuid)
@@ -350,8 +359,8 @@ def insert_commitment(
         """
         INSERT INTO commitment
             (decision_id, resolution_id, owner_board_member_id, accountable_team,
-             title, detail, due_date, status, workspace_id)
-        VALUES (%s, %s, %s, %s, %s, %s, %s, 'open', %s)
+             title, detail, due_date, status, sensitivity, workspace_id)
+        VALUES (%s, %s, %s, %s, %s, %s, %s, 'open', %s, %s)
         RETURNING *
         """,
         (
@@ -362,6 +371,7 @@ def insert_commitment(
             title.strip(),
             detail.strip() if detail and detail.strip() else None,
             due_date,
+            max(sensitivity, decision["sensitivity"]),
             workspace_id,
         ),
     ).fetchone()
@@ -372,12 +382,14 @@ def insert_commitment(
 
 
 def get_commitment(
-    commitment_id: str, *, workspace_id: str = DEFAULT_WORKSPACE_ID
+    commitment_id: str, *, workspace_id: str = DEFAULT_WORKSPACE_ID, clearance: int = 0
 ) -> Commitment:
     """Fetches one commitment with its update trail."""
     c_uuid = uuid.UUID(str(commitment_id))
     with store.pg(workspace_id) as conn:
-        row = conn.execute("SELECT * FROM commitment WHERE id = %s", (c_uuid,)).fetchone()
+        row = conn.execute(
+            "SELECT * FROM commitment WHERE id = %s AND sensitivity <= %s", (c_uuid, clearance)
+        ).fetchone()
         if row is None:
             raise CommitmentNotFound(str(commitment_id))
         updates = _fetch_updates(conn, [c_uuid]).get(str(c_uuid), [])
@@ -387,6 +399,7 @@ def get_commitment(
 def list_commitments(
     *,
     workspace_id: str = DEFAULT_WORKSPACE_ID,
+    clearance: int = 0,
     decision_id: str | None = None,
     owner_board_member_id: str | None = None,
     status: str | None = None,
@@ -397,8 +410,8 @@ def list_commitments(
     `open_only` selects outstanding work (`open`, `in_progress`, `blocked`) — the
     question a board actually asks, which no single status answers.
     """
-    query = "SELECT * FROM commitment WHERE true"
-    params: list = []
+    query = "SELECT * FROM commitment WHERE sensitivity <= %s"
+    params: list = [clearance]
 
     if decision_id is not None:
         query += " AND decision_id = %s"
@@ -433,6 +446,7 @@ def update_commitment(
     *,
     expected_version: int,
     workspace_id: str = DEFAULT_WORKSPACE_ID,
+    clearance: int = 0,
     title=_UNSET,
     detail=_UNSET,
     due_date=_UNSET,
@@ -466,8 +480,8 @@ def update_commitment(
         # who owned it or by when it was due *before*.
         current = conn.execute(
             "SELECT status, version, owner_board_member_id, due_date"
-            " FROM commitment WHERE id = %s FOR UPDATE",
-            (c_uuid,),
+            " FROM commitment WHERE id = %s AND sensitivity <= %s FOR UPDATE",
+            (c_uuid, clearance),
         ).fetchone()
         if current is None:
             raise CommitmentNotFound(str(commitment_id))
@@ -550,6 +564,7 @@ def record_update(
     *,
     expected_version: int,
     workspace_id: str = DEFAULT_WORKSPACE_ID,
+    clearance: int = 0,
     new_status: str | None = None,
     author_board_member_id: str | None = None,
     actor_principal_id: str | None = None,
@@ -571,7 +586,8 @@ def record_update(
 
     with store.pg(workspace_id) as conn:
         current = conn.execute(
-            "SELECT status, version FROM commitment WHERE id = %s FOR UPDATE", (c_uuid,)
+            "SELECT status, version FROM commitment WHERE id = %s AND sensitivity <= %s FOR UPDATE",
+            (c_uuid, clearance),
         ).fetchone()
         if current is None:
             raise CommitmentNotFound(str(commitment_id))

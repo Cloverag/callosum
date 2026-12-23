@@ -44,6 +44,8 @@ const REJECT: Decision = {
   version: 2,
   created_at: "2026-03-11T10:00:00Z",
   updated_at: "2026-06-10T10:00:00Z",
+  sensitivity: 0,
+  withheld_stances: 0,
   stances: [
     STANCE({ id: "s-1", person_name: "Raj Malhotra", stance: "APPROVED", board_member_id: "bm-raj" }),
     STANCE({ id: "s-2", person_name: "Priya Nair", stance: "SUPPORTED" }),

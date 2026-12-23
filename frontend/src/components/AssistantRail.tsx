@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils";
 import { asApiError } from "@/components/ui/load-failed";
 import { serverMessage } from "@/lib/error-text";
 import { assistantApi, citationsOf, sourcesOf, type AssistantAnswer } from "@/lib/assistant";
-import { decisionsApi, type Decision } from "@/lib/decisions";
+import { decisionsApi, stanceCount, type Decision } from "@/lib/decisions";
 import { documentsApi, type Document } from "@/lib/documents";
 import { useSession } from "@/components/session-gate";
 import { transition } from "@/lib/motion";
@@ -231,9 +231,7 @@ function Rail() {
                         id would be worse than useless. Stance count says something
                         true and needs no join. */}
                     <p className="mt-0.5 text-xs text-muted-foreground">
-                      {d.stances.length === 0
-                        ? "No stances recorded"
-                        : `${d.stances.length} ${d.stances.length === 1 ? "stance" : "stances"} on record`}
+                      {stanceCount(d)}
                     </p>
                   </li>
                 ))}

@@ -15,6 +15,7 @@ const SRC = join(__dirname, "..", "src");
 /** Focused only by script, to say where the reader now is. Tab never stops on them. */
 const SCRIPT_FOCUS_ONLY: Record<string, number> = {
   "app/entity-conflicts/page.tsx": 1, // the queue, after a card leaves it
+  "app/notes/suggestion-item.tsx": 1, // the suggestion, after its form closes
   "app/packs/pack-builder.tsx": 2, // the item list, and the line that replaces it
   "app/prepare/agenda-editor.tsx": 2, // the same pair
   "components/Sidebar.tsx": 1, // the drawer

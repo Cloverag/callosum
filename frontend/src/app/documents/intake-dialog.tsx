@@ -11,29 +11,15 @@ import {
   documentsApi,
   DOC_TYPE_LABEL,
   INTAKE_SENSITIVITIES,
+  SENSITIVITY_HINT,
   SENSITIVITY_LABEL,
   type DocType,
   type Document,
   type Sensitivity,
 } from "@/lib/documents";
 
-const DOC_TYPES = Object.keys(DOC_TYPE_LABEL) as DocType[];
-
-/**
- * What each level means, in the words the schema uses for it.
- *
- * `schema/postgres.sql:19-23` annotates every level with the material it is for —
- * "salary, legal, M&A" for confidential, "board packs, cap table" for investor. Those
- * annotations are the only thing that makes the choice answerable by someone who has
- * not read the schema, and the form is where that person is standing.
- */
-const SENSITIVITY_HINT: Record<Sensitivity, string> = {
-  0: "Press releases, public metrics",
-  1: "Board packs, cap table, KPIs shared with the board",
-  2: "Team-wide docs, product decisions",
-  3: "Salary, legal, M&A, termination discussions",
-  4: "Founder-only",
-};
+// Meeting notes need a consent record, so they are added on /notes.
+const DOC_TYPES = (Object.keys(DOC_TYPE_LABEL) as DocType[]).filter((t) => t !== "meeting_notes");
 
 const field = "flex flex-col gap-1.5";
 const label = "text-xs font-medium text-muted-foreground";

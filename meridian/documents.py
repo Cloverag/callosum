@@ -281,9 +281,9 @@ def _row_to_quarantine(row: dict[str, Any]) -> QuarantineItem:
         workspace_id=row["workspace_id"],
         document_id=row["document_id"],
         chunk_id=row["chunk_id"],
-        source=row["source"],
-        relation=row["relation"],
-        target=row["target"],
+        source=row["source"] or "",
+        relation=row["relation"] or "",
+        target=row["target"] or "",
         quote=row["quote"] or "",
         confidence=float(row["confidence"] or 0.0),
         reason=row["reason"],
@@ -362,6 +362,7 @@ def intake_document(
     author_principal_id: str | None = None,
     source_uri: str | None = None,
     schedule: Callable[..., Any] | None = None,
+    alongside: Callable[[psycopg.Connection, uuid.UUID], None] | None = None,
 ) -> Document:
     """Intake a source document into tenant memory.
 
@@ -377,6 +378,9 @@ def intake_document(
     on.
 
     Extraction happens last and holds **no** connection while it runs.
+
+    `alongside(conn, document_id)` writes in the transaction that commits the document, so
+    neither exists without the other. Meeting notes store their consent record this way.
     """
     if not title or not title.strip():
         raise DocumentError("Document title cannot be empty.")
@@ -537,6 +541,8 @@ def intake_document(
                     },
                     workspace_id=str(ws_uuid),
                 )
+                if alongside is not None:
+                    alongside(conn, doc_uuid)
         except psycopg.errors.UniqueViolation as exc:
             # No unbridge here (#249 finding 8). Chunk ids are derived from the content
             # hash, so the bridge nodes this request MERGEd are the very nodes the

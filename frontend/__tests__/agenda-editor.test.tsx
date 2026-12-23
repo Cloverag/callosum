@@ -162,3 +162,11 @@ it("a remove answered 404 drops the row: the item is already gone", async () => 
   await waitFor(() => expect(onChange).toHaveBeenCalledWith([{ ...B, position: 1 }]));
   expect(screen.queryByRole("alert")).toBeNull();
 });
+
+it("a restricted item shows its slot and offers no way to change it", () => {
+  const hidden = { ...A, title: "Restricted item", restricted: true };
+  render(<AgendaEditor meetingId="m-1" items={[hidden, B]} onChange={jest.fn()} />);
+  expect(screen.getByText("Restricted item")).toBeTruthy();
+  expect(screen.queryByLabelText('Edit "Restricted item"')).toBeNull();
+  expect(screen.queryByLabelText('Remove "Restricted item"')).toBeNull();
+});

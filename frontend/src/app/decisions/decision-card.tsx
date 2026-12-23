@@ -3,6 +3,7 @@
 import { ArrowRight, Quote } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
+import { SENSITIVITY_LABEL } from "@/lib/documents";
 import { cn, formatDate } from "@/lib/utils";
 import {
   DECISION_STATUS_LABEL,
@@ -10,6 +11,7 @@ import {
   STANCE_LABEL,
   STANCE_TONE,
   isTerminal,
+  stanceCount,
   supersededBy,
   type Decision,
 } from "@/lib/decisions";
@@ -55,9 +57,12 @@ export function DecisionCard({
             {meetingTitle ?? decision.meeting_id} · {formatDate(decision.created_at)}
           </p>
         </div>
-        <Badge tone={DECISION_STATUS_TONE[decision.status]}>
-          {DECISION_STATUS_LABEL[decision.status]}
-        </Badge>
+        <div className="flex items-center gap-2">
+          {decision.sensitivity > 0 && <Badge>{SENSITIVITY_LABEL[decision.sensitivity]}</Badge>}
+          <Badge tone={DECISION_STATUS_TONE[decision.status]}>
+            {DECISION_STATUS_LABEL[decision.status]}
+          </Badge>
+        </div>
       </div>
 
       {decision.rationale && (
@@ -77,6 +82,9 @@ export function DecisionCard({
       )}
 
       <StanceBar decision={decision} className="mt-4" />
+      {decision.stances.length > 0 && decision.withheld_stances > 0 && (
+        <p className="mt-2 text-xs text-subtle-foreground">{stanceCount(decision)}.</p>
+      )}
 
       {withComments.length > 0 && (
         <ul className="mt-4 space-y-3 border-t border-border pt-4">

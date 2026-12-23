@@ -12,6 +12,11 @@ const deck = document("d1", "Board deck");
 const memo = document("d2", "CFO memo");
 const packItem = { id: "i1", board_pack_id: "p1", document_id: "d1", agenda_item_id: null, position: 1, note: null, created_at: T, workspace_id: W };
 
+const suggestion = (id: string, kind: string, more: object) => ({
+  id, note_id: "k1", kind, person: null, stance: null, start_char: 0, end_char: 9, status: "pending", final_text: null,
+  reason: null, decided_by: null, decided_at: null, result_id: null, ...more,
+});
+
 const RECORDS: Record<string, unknown> = {
   "/api/meetings": [
     { ...base, id: "m1", title: "Q3 board", status: "scheduled", scheduled_start: soon(1), scheduled_end: soon(1), location: "Zoom", created_by: null },
@@ -20,7 +25,7 @@ const RECORDS: Record<string, unknown> = {
   "/api/meetings/m1/material": { documents: [deck, memo], withheld: 1 },
   "/api/meetings/m1/pack-review": {
     meeting_id: "m1", pack_id: "p1", pack_version_no: 1, pack_status: "draft", stale: [], stale_withheld: 0,
-    assigned_not_in_pack: [{ document_id: "d2", title: "CFO memo" }], assigned_withheld: 0, agenda_without_document: [], open_commitments: [],
+    assigned_not_in_pack: [{ document_id: "d2", title: "CFO memo" }], assigned_withheld: 0, agenda_without_document: [], open_commitments: [], open_commitments_withheld: 0,
   },
   "/api/agenda": [{ ...base, id: "a1", meeting_id: "m1", title: "Runway", description: null, position: 1, duration_minutes: 10, presenter: "Pat" }],
   "/api/documents": [deck, memo],
@@ -34,10 +39,10 @@ const RECORDS: Record<string, unknown> = {
   ],
   "/api/decisions": [
     {
-      ...base, id: "x1", meeting_id: "m1", agenda_item_id: null, title: "Adopt the plan", rationale: "It is cheaper.", status: "proposed", superseded_by_id: null,
+      ...base, id: "x1", meeting_id: "m1", agenda_item_id: null, title: "Adopt the plan", rationale: "It is cheaper.", status: "proposed", superseded_by_id: null, sensitivity: 0, withheld_stances: 0,
       stances: [{ id: "s1", decision_id: "x1", workspace_id: W, person_name: "Pat Lee", board_member_id: "b1", stance: "SUPPORTED", comment: "Yes.", created_at: T, updated_at: T }],
     },
-    { ...base, id: "x2", meeting_id: "m1", agenda_item_id: null, title: "Hire a CFO", rationale: null, status: "approved", superseded_by_id: null, stances: [] },
+    { ...base, id: "x2", meeting_id: "m1", agenda_item_id: null, title: "Hire a CFO", rationale: null, status: "approved", superseded_by_id: null, sensitivity: 3, withheld_stances: 1, stances: [] },
   ],
   "/api/resolutions": [
     {
@@ -50,10 +55,25 @@ const RECORDS: Record<string, unknown> = {
   "/api/commitments": [
     {
       ...base, id: "c1", decision_id: "x1", resolution_id: null, owner_board_member_id: "b1", accountable_team: "Finance", title: "Send the forecast", detail: null,
-      due_date: "2026-01-01", status: "open", completed_at: null, external_system: null, external_task_id: null, delivery_status: "not_dispatched", delivery_attempts: 0,
+      due_date: "2026-01-01", status: "open", completed_at: null, external_system: null, external_task_id: null, delivery_status: "not_dispatched", delivery_attempts: 0, sensitivity: 3,
       updates: [{ id: "u1", commitment_id: "c1", note: "Started.", new_status: null, author_board_member_id: "b1", created_at: T, workspace_id: W }],
     },
   ],
+  "/api/notes": {
+    withheld: 1,
+    notes: [
+      {
+        id: "k1", meeting_id: "m1", document_id: "d3", title: "Q3 notes", sensitivity: 1, consent_note: "Asked at the start.", consent_recorded_by: "Pat Lee",
+        created_at: T, status: "failed", unread_parts: 1,
+        suggestions: [
+          suggestion("g1", "decision", { suggested_text: "Launch in March", quote: "We agreed on March." }),
+          suggestion("g2", "action", { suggested_text: "Send the budget", quote: "Priya will send the budget.", person: "Priya" }),
+          suggestion("g3", "position", { suggested_text: "Against March", quote: "Marcus is against it.", person: "Marcus", stance: "OPPOSED" }),
+          suggestion("g4", "decision", { suggested_text: "Sell the van", quote: "Sell the van.", status: "rejected", decided_by: "Pat Lee", decided_at: T }),
+        ],
+      },
+    ],
+  },
   "/api/board-members": [{ ...base, id: "b1", principal_id: null, full_name: "Pat Lee", organization: null, role: "director", contact_email: null, voting: "voting", active: true }],
   "/api/conflicts": [
     { id: "e1", name_a: "Raj Patel", type_a: "PERSON", name_b: "Rajesh Patel", type_b: "PERSON", similarity: 0.9, quote_a: "a", quote_b: "b", sensitivity: 1, status: "pending", created_at: T },
@@ -109,6 +129,7 @@ export function serve({ fail = [], hang = [], empty = false, writes = {} }: Swit
     const record = pack ?? RECORDS[path];
     if (record === undefined) return refusal(404);
     if (empty && path === "/api/graph") return reply(200, EMPTY_GRAPH);
+    if (empty && path === "/api/notes") return reply(200, { notes: [], withheld: 0 });
     return reply(200, empty && Array.isArray(record) ? [] : record);
   });
   global.fetch = server as unknown as typeof fetch;

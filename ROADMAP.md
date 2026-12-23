@@ -514,6 +514,33 @@ candidate decisions/actions/positions, corrections, and review queues.
 **Exit:** answers are cited and permission-filtered; every candidate is editable/reviewable;
 confidential multi-hop graph content has regression coverage; no candidate auto-commits.
 
+### P6 checkpoints
+
+Started 2026-12-23. Cited, permission-filtered Q&A (`POST /api/ask`) and the live graph
+(`GET /api/graph`) were built before P6 opened and count toward it.
+
+| Checkpoint | Lane | Work | Done when | State |
+|---|---|---|---|---|
+| **P6-A** | Full | Notes intake with a consent record; suggested decisions, actions and positions; review; approved records keep the notes' sensitivity | Every suggestion shows its exact source words, can be edited, and reaches the record only through a named person's approval | 🔨 built on `feat/p6-notes-intake`, not merged |
+| **P6-B** | Fast | One meeting view: agenda, pack, open actions and notes together (FR-LIVE-01) | A presenter runs a meeting without leaving the page | not started |
+| **P6-C** | Full | Corrections: who, when and why on an edited decision or action, and adding one by hand (FR-LIVE-04) | Each correction keeps its author, time, reason and source | not started |
+| **P6-D** | Full | Evidence: suggestion quality measured with the normal model on made-up transcripts, and a check that `tests/test_graph_rbac_integration.py` (a restricted two-hop chain) covers the exit's multi-hop clause | Results recorded from a run at a named SHA | not started |
+| Gate | — | P6 packet per `docs/reviews/GATE_TEMPLATE.md` | A maintainer who did not build it signs | not started |
+
+**Decided by Devguru, 2026-12-23** (PRD §17 item 4):
+
+1. **Consent.** One person recording how people agreed is enough. A per-workspace setting
+   that asks for everyone's own consent is welcome later and is not built.
+2. **Retention.** Nothing is deleted, so an important document cannot be lost by accident. A
+   document that no longer holds is replaced by a revision, and the old one says so.
+3. **Transcripts filed through Documents.** That form keeps accepting them without a consent
+   record.
+4. **Confidential notes.** What is approved keeps the notes' sensitivity (migration `0034`).
+   Decisions, positions, commitments, resolutions and agenda items raised from them are
+   filtered by the reader's clearance.
+
+Records typed in by hand still start readable by the whole workspace, as before.
+
 ## P7 — Decisions, minutes, and memory review
 
 **Goal:** Make every completed meeting a trustworthy institutional record.

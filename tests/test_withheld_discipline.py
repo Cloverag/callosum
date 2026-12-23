@@ -63,8 +63,27 @@ ERASES = frozenset(
         "meridian.documents.list_documents",
         # A browse view over refused extractions. Nobody prepares for a meeting from it.
         "meridian.documents.list_quarantine",
+        # Browse views over the record, added with `0034`. A count would tell every investor
+        # how much the board has decided above them, on every page load.
+        "meridian.decisions.list_decisions",
+        "meridian.commitments.list_commitments",
+        "meridian.resolutions.list_resolutions",
+        # Ideas for an agenda. Claims nothing about what else is open.
+        "meridian.prep.get_agenda_suggestions",
     }
 )
+
+#: The agenda claims to be the whole meeting, and a hidden slot would show as a gap in its
+#: positions anyway, so a restricted item is marked in place instead of counted (ADR-018).
+MARKS = frozenset(
+    {
+        "meridian.agenda.list_agenda_items",
+        "meridian.agenda.reorder_agenda_items",
+    }
+)
+
+#: Records read whole or not at all: whoever may read one may read every update or vote on it.
+WHOLE = frozenset({"Commitment", "Resolution"})
 
 
 def _domain_modules():
@@ -141,10 +160,10 @@ def test_every_clearance_filtered_collection_declares_its_discipline(qualname, a
     to catch: material vanishes, the reader is not told, and nothing in the type says
     whether that was decided or overlooked.
     """
-    if qualname in ERASES:
+    if qualname in ERASES | MARKS:
         return
 
-    containers = [c for c in _dataclasses_in(annotation) if _is_container(c)]
+    containers = [c for c in _dataclasses_in(annotation) if _is_container(c) and c.__name__ not in WHOLE]
     if not containers:
         # Returns a single object, or a bare list of non-containers. A bare list cannot
         # carry a count, so anything that filters and returns one must be on ERASES.
@@ -173,4 +192,5 @@ def test_the_erase_list_has_no_stale_entries():
     the allowlist would keep passing while the surface it described went unchecked.
     """
     names = {name for name, _ in READERS}
-    assert ERASES <= names, f"ERASES names functions that do not exist: {sorted(ERASES - names)}"
+    listed = ERASES | MARKS
+    assert listed <= names, f"these name functions that do not exist: {sorted(listed - names)}"
