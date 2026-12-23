@@ -26,7 +26,8 @@ import { FAILURE_REASON_LABEL, type QuarantineItem } from "@/lib/documents";
 export function QuarantineList({ items }: { items: QuarantineItem[] | null }) {
   if (items === null) {
     return (
-      <div className="space-y-3">
+      <div role="status" className="space-y-3">
+        <span className="sr-only">Loading quarantine…</span>
         {Array.from({ length: 2 }).map((_, i) => (
           <div key={i} className="h-24 rounded-[16px] bg-surface-sunken" />
         ))}

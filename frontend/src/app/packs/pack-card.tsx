@@ -68,7 +68,7 @@ export function PackCard({
     <Card className="p-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <h3
+          <h2
             className={cn(
               "text-base font-semibold text-foreground",
               // A superseded pack is history, not the pre-read anyone should be
@@ -77,7 +77,7 @@ export function PackCard({
             )}
           >
             {pack.title}
-          </h3>
+          </h2>
           <p className="mt-1 text-xs text-subtle-foreground">
             {meetingTitle ?? pack.meeting_id} · Version {pack.version_no}
             {pack.published_at
@@ -92,7 +92,7 @@ export function PackCard({
           meeting. version_no is the published lineage, not the concurrency
           counter — see CONTRIBUTING.md on version vs version_no. */}
       {trail.length > 1 && (
-        <nav aria-label="Versions of this pack" className="mt-3 flex flex-wrap items-center gap-1.5 text-xs">
+        <nav aria-label={`Versions of ${pack.title}, from version ${pack.version_no}`} className="mt-3 flex flex-wrap items-center gap-1.5 text-xs">
           <span className="text-subtle-foreground">Versions</span>
           {trail.map((v) =>
             v.id === pack.id ? (

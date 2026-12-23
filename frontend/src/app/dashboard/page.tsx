@@ -29,23 +29,27 @@ import { MemoryGrowth } from "./memory-growth";
 import { RecentDecisions } from "./recent-decisions";
 import { ApprovedFacts } from "./approved-facts";
 
+type Source = "Meetings" | "Decisions" | "Entity conflicts" | "Institutional memory";
+
 export default function DashboardPage() {
   const [meetings, setMeetings] = useState<Meeting[] | null>(null);
-  const [error, setError] = useState<ApiError | null>(null);
+  const [errors, setErrors] = useState<Partial<Record<Source, ApiError>>>({});
   const [conflicts, setConflicts] = useState<EntityConflict[] | null>(null);
   const [insights, setInsights] = useState<DashboardInsights | null>(null);
   const [decisions, setDecisions] = useState<Decision[] | null>(null);
 
   useEffect(() => {
-    meetingsApi.list().then(setMeetings).catch((e) => setError(asApiError(e)));
-    decisionsApi.list().then(setDecisions).catch((e) => setError(asApiError(e)));
-    // Routed into the same `error` as the meetings load, not into an empty array.
+    const failed = (source: Source) => (e: unknown) =>
+      setErrors((prev) => ({ ...prev, [source]: asApiError(e) }));
+    meetingsApi.list().then(setMeetings).catch(failed("Meetings"));
+    decisionsApi.list().then(setDecisions).catch(failed("Decisions"));
+    // Routed into `errors` like the meetings load, not into an empty array.
     // This call returned 500 for four days while the page showed "2 name conflicts
     // awaiting your review" from a client-side fallback — the daily brief and the
     // Needs You count were both reading invented rows. A count the page cannot
     // stand behind must not appear at all.
-    apiClient.getPendingConflicts().then(setConflicts).catch((e) => setError(asApiError(e)));
-    insightsApi.get().then(setInsights).catch((e) => setError(asApiError(e)));
+    apiClient.getPendingConflicts().then(setConflicts).catch(failed("Entity conflicts"));
+    insightsApi.get().then(setInsights).catch(failed("Institutional memory"));
   }, []);
 
   const upcoming = useMemo(() => {
@@ -103,17 +107,20 @@ export default function DashboardPage() {
     }));
   }, [meetings]);
 
+  const firstError = Object.values(errors)[0];
+  const noCounts = errors.Meetings !== undefined || errors["Entity conflicts"] !== undefined;
+  const noMemory = errors["Institutional memory"] !== undefined;
+
   return (
     <div className="p-8">
       <PageHeader title="Dashboard" description="What needs you now, and whether the memory can be trusted." icon={<LayoutDashboard />} />
 
-      {/* A failed load is stated once, at the top. Every card below already renders
-          "—" for data it does not have, so the page degrades honestly underneath — but
-          without this the reader would see a page of em dashes and conclude the
-          workspace is empty rather than unreachable. */}
-      {error && (
+      {/* A failed load is stated once, at the top, by name. A card that needs the missing
+          data is left out below: its skeleton would pulse forever, which reads as "still
+          loading". */}
+      {firstError && (
         <div className="mt-6">
-          <LoadFailed what="Dashboard data" error={error} />
+          <LoadFailed what={Object.keys(errors).join(" and ")} error={firstError} />
         </div>
       )}
 
@@ -133,7 +140,7 @@ export default function DashboardPage() {
        * a list assembling rather than a second entrance.
        */}
       <div className="rise-in mt-6" style={{ "--rise-index": 0 } as CSSProperties}>
-        <DailyBrief brief={brief} />
+        {!noCounts && <DailyBrief brief={brief} />}
       </div>
 
       {/* Band A — operational: what needs me now.
@@ -143,9 +150,9 @@ export default function DashboardPage() {
           left the hero's own content cramped into two thirds. One focal surface,
           then its supports — hierarchy from size and position, not more colour. */}
       <div className="rise-in mt-8 flex flex-col gap-6" style={{ "--rise-index": 1 } as CSSProperties}>
-        <MeetingHero meeting={nextMeeting} loading={meetings === null} />
+        {!errors.Meetings && <MeetingHero meeting={nextMeeting} loading={meetings === null} />}
         <div className="grid gap-6 lg:grid-cols-2">
-          <NeedsYou counts={counts} />
+          {!noCounts && <NeedsYou counts={counts} />}
           <BoardReadiness readiness={insights?.readiness ?? null} />
         </div>
       </div>
@@ -159,17 +166,17 @@ export default function DashboardPage() {
           type in the system introducing half the page. It now opens on the
           second focal surface, which is what `--focal-memory` was declared for. */}
       <div className="rise-in mt-10" style={{ "--rise-index": 2 } as CSSProperties}>
-        <InstitutionalMemoryBand memory={insights?.memory ?? null} />
+        {!noMemory && <InstitutionalMemoryBand memory={insights?.memory ?? null} />}
         <div className="mt-6 flex flex-col gap-8">
           <div className="grid gap-8 lg:grid-cols-2">
             {/* Newest five; the card links to /decisions for the rest. */}
-            <RecentDecisions decisions={decisions?.slice(0, 5) ?? null} />
-            <ApprovedFacts facts={insights?.approvedFacts ?? null} />
+            {!errors.Decisions && <RecentDecisions decisions={decisions?.slice(0, 5) ?? null} />}
+            {!noMemory && <ApprovedFacts facts={insights?.approvedFacts ?? null} />}
           </div>
           {/* The analytics a founder checks occasionally, not daily: folded so the
               page answers "what needs me" without scrolling past three charts.
               Native <details> keeps it keyboard-operable with no extra state. */}
-          <details className="group">
+          {!noMemory && <details className="group">
             <summary className="w-fit cursor-pointer rounded-[12px] px-3 py-2 text-sm font-medium text-muted-foreground transition-colors duration-(--duration-hover) hover:bg-surface-sunken hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-surface">
               <span className="group-open:hidden">Show memory health, graph quality and growth</span>
               <span className="hidden group-open:inline">Hide memory analytics</span>
@@ -183,7 +190,7 @@ export default function DashboardPage() {
               <GraphQualityPanel quality={insights?.quality ?? null} />
               <MemoryGrowth growth={insights?.memoryGrowth ?? null} />
             </div>
-          </details>
+          </details>}
         </div>
       </div>
     </div>

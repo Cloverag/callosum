@@ -28,7 +28,7 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
           "disabled:pointer-events-none disabled:opacity-50",
           icon ? "pl-9 pr-3" : "px-3.5",
           error
-            ? "border-danger focus-visible:border-danger focus-visible:ring-danger/40"
+            ? "border-danger focus-visible:border-danger focus-visible:ring-danger"
             : "border-border focus-visible:border-accent",
           className
         )}

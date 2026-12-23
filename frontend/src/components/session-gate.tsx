@@ -336,7 +336,7 @@ function SignedOut({ onSelected }: { onSelected: () => void }) {
             ))}
           </div>
           {failed && (
-            <p className="mt-3 text-xs text-destructive-foreground">
+            <p role="alert" className="mt-3 text-xs text-danger-emphasis">
               That did not work. Try again, or reload the page.
             </p>
           )}

@@ -141,7 +141,9 @@ function Rail() {
         error:
           error.status === 429
             ? "Too many questions in a short time. Wait a minute, then ask again."
-            : serverMessage(error),
+            : error.code === "http_error" && error.status >= 500
+              ? "No answer arrived. The model may be slow or unavailable. Try again." // the proxy gave up, and said nothing useful
+              : serverMessage(error),
       });
     }
   }
@@ -292,7 +294,7 @@ function Rail() {
             onChange={(e) => setInput(e.target.value)}
             placeholder="Ask Meridian anything…"
             aria-label="Ask Meridian anything"
-            className="h-8 flex-1 bg-transparent text-sm text-foreground placeholder:text-muted-foreground focus:outline-none"
+            className="h-8 flex-1 rounded-[8px] bg-transparent px-1 text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
           />
           <button
             type="submit"
@@ -314,7 +316,7 @@ function Rail() {
 function RailSection({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <section>
-      <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-[0.08em] text-subtle-foreground">{label}</h3>
+      <h2 className="mb-2 text-[11px] font-semibold uppercase tracking-[0.08em] text-subtle-foreground">{label}</h2>
       {children}
     </section>
   );

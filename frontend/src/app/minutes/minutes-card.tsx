@@ -41,7 +41,7 @@ export function MinutesCard({
     <Card className="p-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <h3
+          <h2
             className={cn(
               "text-base font-semibold text-foreground",
               // A superseded record is history, not the standing minutes.
@@ -49,7 +49,7 @@ export function MinutesCard({
             )}
           >
             {meetingTitle ?? minutes.meeting_id}
-          </h3>
+          </h2>
           <p className="mt-1 text-xs text-subtle-foreground">
             Version {minutes.version_no}
             {minutes.finalised_at

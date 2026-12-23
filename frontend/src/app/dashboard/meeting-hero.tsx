@@ -32,11 +32,11 @@ function relativeDay(start: Date): string {
 function Stat({ icon, label, value }: { icon: ReactNode; label: string; value: string }) {
   return (
     <div className="rounded-lg bg-focal-foreground/10 px-3 py-2">
-      <div className="flex items-center gap-1.5 text-focal-foreground/70">
+      <dt className="flex items-center gap-1.5 text-focal-foreground/70">
         <span className="[&_svg]:size-3.5" aria-hidden>{icon}</span>
         <span className="text-[10px] font-medium uppercase tracking-[0.08em]">{label}</span>
-      </div>
-      <div className="mt-1 truncate text-sm font-medium tabular-nums text-focal-foreground">{value}</div>
+      </dt>
+      <dd className="mt-1 truncate text-sm font-medium tabular-nums text-focal-foreground">{value}</dd>
     </div>
   );
 }

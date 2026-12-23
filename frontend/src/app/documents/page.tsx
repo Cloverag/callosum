@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { Tabs } from "@base-ui/react/tabs";
 import { ChevronDown, FileText, History, Upload } from "lucide-react";
 import { PageHeader } from "@/components/ui/page-header";
 import { Card } from "@/components/ui/card";
@@ -44,6 +45,10 @@ const rowAction =
   "transition-colors duration-(--duration-hover) hover:bg-surface-sunken hover:text-foreground " +
   "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus";
 
+const panel =
+  "mt-6 rounded-[12px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus " +
+  "focus-visible:ring-offset-4 focus-visible:ring-offset-surface";
+
 function formatDate(iso: string): string {
   return new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
 }
@@ -53,18 +58,29 @@ export default function DocumentsPage() {
   const [documents, setDocuments] = useState<Document[] | null>(null);
   const [quarantine, setQuarantine] = useState<QuarantineItem[] | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
+  const [quarantineError, setQuarantineError] = useState<ApiError | null>(null);
   const [intakeOpen, setIntakeOpen] = useState(false);
-  const [tab, setTab] = useState<"documents" | "quarantine">("documents");
   // The document being revised, or null for an ordinary intake. One dialog serves both.
   const [revising, setRevising] = useState<Document | null>(null);
   const [expanded, setExpanded] = useState<string | null>(null);
 
+  // Quarantine failing must not blank the document list — they are separate reads and a
+  // reader can act on one without the other. It must not read as an empty quarantine
+  // either: that state claims every extracted fact was checked.
+  const loadQuarantine = useCallback(() => {
+    documentsApi
+      .quarantine()
+      .then((items) => {
+        setQuarantine(items);
+        setQuarantineError(null);
+      })
+      .catch((e) => setQuarantineError(asApiError(e)));
+  }, []);
+
   const load = useCallback(() => {
     documentsApi.list().then(setDocuments).catch((e) => setError(asApiError(e)));
-    // Quarantine failing must not blank the document list — they are separate
-    // reads and a reader can act on one without the other.
-    documentsApi.quarantine().then(setQuarantine).catch(() => setQuarantine([]));
-  }, []);
+    loadQuarantine();
+  }, [loadQuarantine]);
 
   useEffect(load, [load]);
 
@@ -80,8 +96,8 @@ export default function DocumentsPage() {
         : next;
     });
     // Extraction runs during intake, so a new document can add quarantine rows.
-    documentsApi.quarantine().then(setQuarantine).catch(() => undefined);
-  }, []);
+    loadQuarantine();
+  }, [loadQuarantine]);
 
   const closeDialog = useCallback(() => {
     setIntakeOpen(false);
@@ -114,49 +130,50 @@ export default function DocumentsPage() {
         )}
       </div>
 
-      {error && (
-        <div className="mt-6">
-          <LoadFailed what="Documents" error={error} />
-        </div>
-      )}
-
       {/* Quarantine is a peer of the document list, not a footnote below it. The
           rejected extractions are the evidence that the accepted ones were checked. */}
-      <div className="mt-6 flex gap-1 border-b border-border" role="tablist">
-        {(["documents", "quarantine"] as const).map((key) => (
-          <button
-            key={key}
-            role="tab"
-            aria-selected={tab === key}
-            onClick={() => setTab(key)}
-            className={
-              "-mb-px border-b-2 px-4 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus " +
-              (tab === key
-                ? "border-accent text-foreground"
-                : "border-transparent text-muted-foreground hover:text-foreground")
-            }
-          >
-            {key === "documents" ? "Documents" : "Quarantine"}
-            {counts[key] !== null && (
-              <span className="ml-2 tabular-nums text-subtle-foreground">{counts[key]}</span>
-            )}
-          </button>
-        ))}
-      </div>
+      <Tabs.Root defaultValue="documents" className="mt-6">
+        <Tabs.List aria-label="Documents and quarantine" className="flex gap-1 border-b border-border">
+          {(["documents", "quarantine"] as const).map((key) => (
+            <Tabs.Tab
+              key={key}
+              value={key}
+              className={({ active }) =>
+                "-mb-px border-b-2 px-4 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus " +
+                (active
+                  ? "border-accent text-foreground"
+                  : "border-transparent text-muted-foreground hover:text-foreground")
+              }
+            >
+              {key === "documents" ? "Documents" : "Quarantine"}
+              {counts[key] !== null && (
+                <span className="ml-2 tabular-nums text-subtle-foreground">{counts[key]}</span>
+              )}
+            </Tabs.Tab>
+          ))}
+        </Tabs.List>
 
-      <div className="mt-6">
-        {tab === "documents" ? (
-          <DocumentList
-            documents={documents}
-            onIngest={() => setIntakeOpen(true)}
-            onRevise={startRevision}
-            expanded={expanded}
-            onToggle={(id) => setExpanded((prev) => (prev === id ? null : id))}
-          />
-        ) : (
-          <QuarantineList items={quarantine} />
-        )}
-      </div>
+        <Tabs.Panel value="documents" className={panel}>
+          {error ? (
+            <LoadFailed what="Documents" error={error} />
+          ) : (
+            <DocumentList
+              documents={documents}
+              onIngest={() => setIntakeOpen(true)}
+              onRevise={startRevision}
+              expanded={expanded}
+              onToggle={(id) => setExpanded((prev) => (prev === id ? null : id))}
+            />
+          )}
+        </Tabs.Panel>
+        <Tabs.Panel value="quarantine" className={panel}>
+          {quarantineError ? (
+            <LoadFailed what="Quarantine" error={quarantineError} />
+          ) : (
+            <QuarantineList items={quarantine} />
+          )}
+        </Tabs.Panel>
+      </Tabs.Root>
 
       <IntakeDialog
         open={intakeOpen}
@@ -184,7 +201,8 @@ function DocumentList({
   const canEdit = useCanEdit();
   if (documents === null) {
     return (
-      <div className="space-y-3">
+      <div role="status" className="space-y-3">
+        <span className="sr-only">Loading documents…</span>
         {Array.from({ length: 3 }).map((_, i) => (
           <div key={i} className="h-16 rounded-[16px] bg-surface-sunken" />
         ))}

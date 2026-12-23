@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import { ShieldAlert, Check, X, User } from "lucide-react";
 import { PageHeader } from "@/components/ui/page-header";
@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/vendor/skeleton";
 import { LoadFailed, asApiError } from "@/components/ui/load-failed";
 import { cn } from "@/lib/utils";
+import { serverMessage } from "@/lib/error-text";
 import type { ApiError } from "@/lib/http";
 import { apiClient, type EntityConflict } from "@/lib/api";
 import { transition } from "@/lib/motion";
@@ -22,7 +23,7 @@ function EntityBlock({ name, quote }: { name: string; quote: string }) {
         <span className="flex size-8 shrink-0 items-center justify-center rounded-md border border-border bg-surface-elevated text-muted-foreground">
           <User className="size-4" />
         </span>
-        <h3 className="truncate text-lg font-light tracking-tight text-foreground">{name}</h3>
+        <h2 className="truncate text-lg font-light tracking-tight text-foreground">{name}</h2>
       </div>
       <div className="rounded-lg border border-border bg-surface-sunken px-4 py-3">
         <div className="mb-1 text-[10px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">
@@ -115,7 +116,8 @@ function ConflictCard({
 
 function ConflictSkeletons() {
   return (
-    <div className="flex flex-col gap-4">
+    <div role="status" className="flex flex-col gap-4">
+      <span className="sr-only">Loading entity conflicts…</span>
       {[0, 1].map((i) => (
         <Card key={i} className="overflow-hidden">
           <div className="border-b border-border px-5 py-3">
@@ -157,7 +159,10 @@ function EmptyState() {
 export default function EntityConflictsPage() {
   const [conflicts, setConflicts] = useState<EntityConflict[] | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
+  const [writeError, setWriteError] = useState<ApiError | null>(null);
   const [processingId, setProcessingId] = useState<string | null>(null);
+  const [announcement, setAnnouncement] = useState("");
+  const queueRef = useRef<HTMLDivElement>(null);
   const reduce = useReducedMotion() ?? false;
 
   useEffect(() => {
@@ -174,6 +179,7 @@ export default function EntityConflictsPage() {
 
   async function resolve(id: string, action: "approve" | "reject") {
     setProcessingId(id);
+    setWriteError(null);
     try {
       if (action === "approve") await apiClient.approveConflict(id);
       else await apiClient.rejectConflict(id);
@@ -181,8 +187,12 @@ export default function EntityConflictsPage() {
       // this promise into nothing — the card stayed, no message appeared, and the
       // one before it silently kept a fallback's word that the merge had landed.
       setConflicts((prev) => (prev ?? []).filter((c) => c.id !== id));
+      setAnnouncement(action === "approve" ? "Merge approved." : "Merge rejected.");
+      // The button that had focus has gone with its card.
+      queueRef.current?.focus();
     } catch (e) {
-      setError(asApiError(e));
+      // Not the load error: the queue is still here and still true.
+      setWriteError(asApiError(e));
     } finally {
       setProcessingId(null);
     }
@@ -203,7 +213,23 @@ export default function EntityConflictsPage() {
         description="Review potential duplicate entities detected across the workspace memory graph."
       />
 
-      <div className="mt-6">
+      {writeError && (
+        <p role="alert" className="mt-6 text-sm text-danger-emphasis">
+          That was not recorded, and the conflict is still waiting. {serverMessage(writeError)}
+        </p>
+      )}
+
+      <p aria-live="polite" className="sr-only">
+        {announcement}
+      </p>
+
+      <div
+        ref={queueRef}
+        tabIndex={-1}
+        role="region"
+        aria-label="Conflicts to review"
+        className="mt-6 focus-visible:outline-none"
+      >
         {error ? (
           <LoadFailed what="Entity conflicts" error={error} />
         ) : conflicts === null ? (
@@ -211,7 +237,7 @@ export default function EntityConflictsPage() {
         ) : conflicts.length === 0 ? (
           <EmptyState />
         ) : (
-          <motion.div layout className="space-y-4">
+          <motion.div layout={!reduce} className="space-y-4">
             <AnimatePresence mode="popLayout">
               {conflicts.map((c) => (
                 <ConflictCard

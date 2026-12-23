@@ -74,17 +74,19 @@ export function ProvenanceTimeline({
                 )}
               </div>
 
-              <button
-                type="button"
-                onClick={() => onSelectDocument(active ? null : entry.documentId)}
-                aria-pressed={active}
+              <div
                 className={cn(
-                  "mb-1 flex-1 rounded-[12px] border px-3.5 py-3 text-left transition-colors",
-                  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-surface",
+                  "mb-1 min-w-0 flex-1 rounded-[12px] border px-3.5 py-3 transition-colors",
                   active
                     ? "border-accent-border bg-accent-subtle"
                     : "border-transparent hover:border-border hover:bg-surface-alt"
                 )}
+              >
+              <button
+                type="button"
+                onClick={() => onSelectDocument(active ? null : entry.documentId)}
+                aria-pressed={active}
+                className="block w-full rounded-[8px] text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
               >
                 <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
                   <span className="text-sm font-medium text-foreground">{entry.label}</span>
@@ -126,35 +128,24 @@ export function ProvenanceTimeline({
                   ))}
                 </div>
 
+              </button>
+
+                {/* Beside the document's button, not inside it: a button cannot hold another. */}
                 {entry.decisions.length > 0 && (
                   <div className="mt-2 flex flex-wrap gap-1.5">
                     {entry.decisions.map((d) => (
-                      // Nested interactive content inside a button is invalid, so
-                      // these are spans with an explicit click handler and their
-                      // own keyboard affordance.
-                      <span
+                      <button
                         key={d.id}
-                        role="button"
-                        tabIndex={0}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onSelectNode(d.id);
-                        }}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter" || e.key === " ") {
-                            e.preventDefault();
-                            e.stopPropagation();
-                            onSelectNode(d.id);
-                          }
-                        }}
+                        type="button"
+                        onClick={() => onSelectNode(d.id)}
                         className="cursor-pointer rounded-full border border-memory-emphasis/35 bg-memory-subtle px-2 py-0.5 text-[11px] font-medium text-memory-emphasis hover:border-memory-emphasis/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-surface-raised"
                       >
                         {d.label}
-                      </span>
+                      </button>
                     ))}
                   </div>
                 )}
-              </button>
+              </div>
             </li>
           );
         })}

@@ -122,7 +122,7 @@ function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
  */
 export default function Sidebar() {
   return (
-    <aside className="hidden h-full w-[248px] shrink-0 flex-col border-r border-border bg-surface-elevated lg:flex">
+    <aside aria-label="Sidebar" className="hidden h-full w-[248px] shrink-0 flex-col border-r border-border bg-surface-elevated lg:flex">
       <SidebarNav />
     </aside>
   );

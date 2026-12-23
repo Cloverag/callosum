@@ -53,7 +53,7 @@ export function NeedsYou({ counts }: { counts: ActionCounts | null }) {
             </div>
           ))}
         </div>
-      ) : total === 0 ? (
+      ) : total === 0 && counts.decisions !== null ? (
         <div className="flex flex-1 flex-col items-center justify-center px-5 py-10 text-center">
           <span className="grid size-9 place-items-center rounded-full bg-success-subtle text-success-emphasis">
             <Check className="size-4" aria-hidden />

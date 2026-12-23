@@ -41,6 +41,7 @@ from meridian.api import resolutions as resolutions_api
 from meridian.api import workspaces as workspaces_api
 from meridian.api.config import api_settings
 from meridian.api.limits import RateLimitMiddleware
+from meridian.api.observability import RequestLogMiddleware, configure_logging
 
 
 def docs_enabled() -> bool:
@@ -153,6 +154,11 @@ async def require_csrf_header(request: Request, call_next):
             content={"error": {"code": "forbidden", "detail": "Missing X-Requested-With header."}},
         )
     return await call_next(request)
+
+
+# Added last, so it wraps every middleware above and logs what they refuse.
+configure_logging()
+app.add_middleware(RequestLogMiddleware)
 
 
 # --- OIDC (ADR-009) --------------------------------------------------------

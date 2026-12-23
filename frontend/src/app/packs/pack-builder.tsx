@@ -76,7 +76,7 @@ export function PackBuilder({
   onClose: () => void;
 }) {
   const [pack, setPack] = useState(initial);
-  const [material, setMaterial] = useState<Document[] | null>(null);
+  const [material, setMaterial] = useState<Document[] | null | "failed">(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ApiError | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -102,7 +102,7 @@ export function PackBuilder({
       .then((m) => !stale && setMaterial(m.documents))
       .catch((e) => {
         if (stale) return;
-        setMaterial([]);
+        setMaterial("failed");
         setError(asApiError(e));
       });
     return () => {
@@ -181,10 +181,11 @@ export function PackBuilder({
     [pack.id, onChanged, loadReview],
   );
 
-  const knownDocs = useMemo(() => [...documents, ...(material ?? [])], [documents, material]);
+  const assigned = useMemo(() => (Array.isArray(material) ? material : []), [material]);
+  const knownDocs = useMemo(() => [...documents, ...assigned], [documents, assigned]);
   const rows = resolveItems(pack.items, knownDocs);
   const inPack = new Set(pack.items.map((i) => i.document_id));
-  const addable = (material ?? []).filter((d) => !inPack.has(d.id));
+  const addable = assigned.filter((d) => !inPack.has(d.id));
   const hasWithheld = pack.withheld_items > 0;
   const nameOf = (docId: string) => knownDocs.find((d) => d.id === docId)?.title ?? "A document";
 
@@ -392,6 +393,10 @@ export function PackBuilder({
               </h3>
               {material === null ? (
                 <p className="mt-2 text-sm text-muted-foreground">Loading material…</p>
+              ) : material === "failed" ? (
+                <p className="mt-2 text-sm text-muted-foreground">
+                  This meeting’s material could not be loaded. Close and reopen the pack to try again.
+                </p>
               ) : addable.length === 0 ? (
                 <p className="mt-2 text-sm text-muted-foreground">
                   {material.length === 0

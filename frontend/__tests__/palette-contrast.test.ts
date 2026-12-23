@@ -112,10 +112,9 @@ const round2 = (n: number) => Math.round(n * 100) / 100;
 // --------------------------------------------------------------------------
 
 /**
- * `subtle-foreground` is deliberately absent: DESIGN.md scopes it to "large /
- * decorative only", so it answers to the 3:1 graphic floor, not the 4.5:1 body
- * floor. `memory-soft` is absent for the same reason (3.90:1, graphic only).
- * Adding either here would be testing a promise the design never made.
+ * `subtle-foreground` is absent because it is for the neutral surfaces only, and is held
+ * to 4.5:1 on those in its own test. `memory-soft` is absent because it is a graphic
+ * (3.90:1), never text. Adding either here would test a promise the design never made.
  */
 const INKS = [
   "foreground",
@@ -217,6 +216,11 @@ describe("palette — the dark theme's declared figures", () => {
    * DESIGN.md is corrected to match in the same commit.
    */
   const BASE_SURFACES = ["surface", "surface-elevated", "surface-raised", "surface-alt"] as const;
+
+  it.each([["light", LIGHT], ["dark", DARK_EXPLICIT]])("keeps small labels at 4.5:1 on every neutral surface (%s)", (_theme, t) => {
+    for (const surface of [...BASE_SURFACES, "surface-sunken"])
+      expect(contrast(t["subtle-foreground"], t[surface])).toBeGreaterThanOrEqual(4.5);
+  });
 
   it("declares nine unique surfaces", () => {
     expect(uniqueSurfaces(DARK_EXPLICIT)).toHaveLength(9);

@@ -1,0 +1,255 @@
+import type { ComponentType } from "react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+
+import { serve } from "../test-support/server";
+import CalendarPage from "../src/app/calendar/page";
+import CommitmentsPage from "../src/app/commitments/page";
+import DashboardPage from "../src/app/dashboard/page";
+import DecisionsPage from "../src/app/decisions/page";
+import DocumentsPage from "../src/app/documents/page";
+import EntityConflictsPage from "../src/app/entity-conflicts/page";
+import MeetingsPage from "../src/app/meetings/page";
+import MinutesPage from "../src/app/minutes/page";
+import PacksPage from "../src/app/packs/page";
+import PreparePage from "../src/app/prepare/page";
+import ResolutionsPage from "../src/app/resolutions/page";
+
+/** Loading, failed, empty and write-failed are four different facts, and none may look like another. */
+
+jest.mock("next/navigation", () => ({ useRouter: () => ({ push: jest.fn() }) }));
+
+const EMPTY = /no .* yet|no .* match|no upcoming|nothing quarantined|no conflicts pending|all clear|no material|no meetings/i;
+
+/** Page, the request it cannot do without, and what it says when that answers with nothing. */
+const LISTS: [string, ComponentType, string, string | null][] = [
+  ["commitments", CommitmentsPage, "/api/commitments", "No commitments yet."],
+  ["decisions", DecisionsPage, "/api/decisions", "No decisions yet."],
+  ["documents", DocumentsPage, "/api/documents", "No documents yet"],
+  ["entity conflicts", EntityConflictsPage, "/api/conflicts", "No conflicts pending review"],
+  ["meetings", MeetingsPage, "/api/meetings", "No upcoming meetings."],
+  ["minutes", MinutesPage, "/api/minutes", "No minutes yet."],
+  ["packs", PacksPage, "/api/packs", "No board packs yet."],
+  ["resolutions", ResolutionsPage, "/api/resolutions", "No resolutions yet."],
+  // An empty calendar is a grid of days that each say "no meetings", not a sentence.
+  ["calendar", CalendarPage, "/api/meetings", null],
+];
+
+describe.each(LISTS)("%s", (_name, Page, source, nothing) => {
+  it("says it is loading, and claims nothing", async () => {
+    serve({ hang: [source] });
+    render(<Page />);
+    expect(screen.getAllByRole("status")[0]).toHaveTextContent(/^Loading/);
+    expect(document.body.textContent).not.toMatch(EMPTY);
+  });
+
+  it("says it failed, stops loading, and does not look empty", async () => {
+    serve({ fail: [source] });
+    render(<Page />);
+    expect(await screen.findByRole("alert")).toHaveTextContent(/could not be loaded.*The server said no/);
+    expect(document.querySelectorAll(".animate-pulse")).toHaveLength(0);
+    expect(document.body.textContent).not.toMatch(EMPTY);
+    expect(screen.queryAllByRole("group", { name: /no meetings/ })).toHaveLength(0);
+  });
+
+  it("says it is empty, and does not blame a filter nobody set", async () => {
+    serve({ empty: true });
+    render(<Page />);
+    if (nothing === null) expect(await screen.findAllByRole("group", { name: /no meetings/ })).toHaveLength(42);
+    else expect(await screen.findByText(nothing)).toBeInTheDocument();
+    expect(screen.queryByText(/match these filters/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+});
+
+it("draft, approved, withheld and failed each look like themselves", async () => {
+  const card = (id: string) => within(document.getElementById(id)!);
+  serve();
+  const packs = render(<PacksPage />);
+  await screen.findByText("Draft pack");
+  expect(card("p1").getByText("Draft")).toBeInTheDocument();
+  expect(card("p2").getByText("Published")).toBeInTheDocument();
+  expect(card("p2").getByText("1 withheld")).toBeInTheDocument();
+  expect(card("p1").queryByText(/withheld/)).not.toBeInTheDocument();
+  packs.unmount();
+
+  const decisions = render(<DecisionsPage />);
+  await screen.findByText("Hire a CFO");
+  expect(card("x1").getByText("Proposed")).toBeInTheDocument();
+  expect(card("x2").getByText("Approved")).toBeInTheDocument();
+  decisions.unmount();
+
+  serve({ fail: ["/api/packs"] });
+  render(<PacksPage />);
+  expect(await screen.findByRole("alert")).toHaveTextContent("Board packs could not be loaded.");
+  expect(screen.queryByText(/withheld/)).not.toBeInTheDocument();
+});
+
+it("prepare: a failed load is said", async () => {
+  serve({ fail: ["/api/agenda"] });
+  render(<PreparePage />);
+  expect(await screen.findByText("Meeting preparation could not be loaded.")).toBeInTheDocument();
+});
+
+it("meetings: one with no date is listed, not dropped", async () => {
+  serve();
+  render(<MeetingsPage />);
+  expect(await screen.findByText("Undated draft")).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: /Not scheduled · 1/ })).toBeInTheDocument();
+});
+
+describe("a second request that fails is not passed off as an answer", () => {
+  it("documents: a failed quarantine does not claim everything was checked", async () => {
+    serve({ fail: ["/api/documents/quarantine"] });
+    render(<DocumentsPage />);
+    expect(await screen.findByText("CFO memo")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("tab", { name: "Quarantine" }));
+    expect(await screen.findByText("Quarantine could not be loaded.")).toBeInTheDocument();
+    expect(screen.queryByText("Nothing quarantined")).not.toBeInTheDocument();
+  });
+
+  it("calendar: a failed agenda does not say the meeting has none", async () => {
+    serve({ fail: ["/api/agenda"] });
+    render(<CalendarPage />);
+    fireEvent.click((await screen.findAllByRole("button", { name: /Q3 board/ }))[0]);
+    expect(await screen.findByText(/The agenda could not be loaded/)).toBeInTheDocument();
+    expect(screen.queryByText("No agenda items yet.")).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["commitments", CommitmentsPage, "Send the forecast", /Owner names could not be loaded/, "Owner name not loaded"],
+    ["resolutions", ResolutionsPage, "Resolved to adopt", /Director names could not be loaded/, "Director name not loaded"],
+  ])("%s: a failed directory does not say the person is hidden from you", async (_n, Page, loaded, said, name) => {
+    serve({ fail: ["/api/board-members"] });
+    render(<Page />);
+    expect(await screen.findByText(loaded)).toBeInTheDocument();
+    expect(await screen.findByText(said)).toBeInTheDocument();
+    expect(screen.getAllByText(name)).not.toHaveLength(0);
+    expect(screen.queryByText(/not in the visible directory/)).not.toBeInTheDocument();
+  });
+
+  it("packs: failed material does not say none was assigned", async () => {
+    serve({ fail: ["/api/meetings/m1/material"] });
+    render(<PacksPage />);
+    fireEvent.click((await screen.findAllByRole("button", { name: "Edit pack" }))[0]);
+    expect(await screen.findByText(/material could not be loaded/)).toBeInTheDocument();
+    expect(screen.queryByText(/No material has been assigned/)).not.toBeInTheDocument();
+  });
+});
+
+describe("dashboard", () => {
+  it.each([
+    ["/api/meetings", "Meetings could not be loaded.", ["Needs you", "No upcoming meetings", "Daily brief"], "Recent decisions"],
+    ["/api/conflicts", "Entity conflicts could not be loaded.", ["Needs you", "Daily brief"], "Recent decisions"],
+    ["/api/decisions", "Decisions could not be loaded.", ["Recent decisions"], "Needs you"],
+    ["/api/graph", "Institutional memory could not be loaded.", ["Recent approved facts", "Institutional memory"], "Needs you"],
+  ])("%s failing names it and leaves out only the cards that need it", async (path, said, gone, kept) => {
+    serve({ fail: [path] });
+    render(<DashboardPage />);
+    expect(await screen.findByText(said)).toBeInTheDocument();
+    for (const text of gone) expect(screen.queryByText(text)).not.toBeInTheDocument();
+    expect(screen.getByText(kept)).toBeInTheDocument();
+  });
+
+  it("does not say all clear while the decisions are unknown", async () => {
+    serve({ empty: true, fail: ["/api/decisions"] });
+    render(<DashboardPage />);
+    expect(await screen.findByText("Approve decisions", {}, { timeout: 3000 })).toBeInTheDocument();
+    expect(screen.queryByText("All clear")).not.toBeInTheDocument();
+  });
+
+  it("says there are no decisions rather than drawing an empty card", async () => {
+    serve({ empty: true });
+    render(<DashboardPage />);
+    expect(await screen.findByText("No decisions yet.")).toBeInTheDocument();
+  });
+});
+
+describe("a write that fails says so, and keeps what was there", () => {
+  it.each(["Approve merge", "Reject"])("entity conflicts: %s", async (action) => {
+    serve({ fail: ["POST /api/conflicts/e1/approve", "POST /api/conflicts/e1/reject"] });
+    render(<EntityConflictsPage />);
+    fireEvent.click((await screen.findAllByRole("button", { name: action }))[0]);
+    expect(await screen.findByRole("alert")).toHaveTextContent("That was not recorded");
+    expect(screen.getByText("Raj Patel")).toBeInTheDocument();
+  });
+
+  it("documents: filing one", async () => {
+    serve({ fail: ["POST /api/documents/intake"] });
+    render(<DocumentsPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Ingest document" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    fireEvent.change(dialog.getByLabelText("Title"), { target: { value: "Memo" } });
+    fireEvent.change(dialog.getByLabelText("Source text"), { target: { value: "Text" } });
+    fireEvent.change(dialog.getByLabelText(/Classification/), { target: { value: "1" } });
+    fireEvent.click(dialog.getByRole("button", { name: "Ingest" }));
+    expect(await dialog.findByRole("alert")).toHaveTextContent("The server said no.");
+    expect(dialog.getByLabelText("Title")).toHaveValue("Memo");
+  });
+
+  it("packs: creating one", async () => {
+    serve({ fail: ["POST /api/packs"] });
+    render(<PacksPage />);
+    await screen.findByText("Draft pack");
+    fireEvent.click(screen.getByRole("button", { name: "New pack" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    fireEvent.change(dialog.getByLabelText("Meeting"), { target: { value: "m1" } });
+    fireEvent.change(dialog.getByLabelText("Title"), { target: { value: "Pack" } });
+    fireEvent.click(dialog.getByRole("button", { name: "Create pack" }));
+    expect(await dialog.findByRole("alert")).toHaveTextContent("The server said no.");
+  });
+});
+
+describe("saving a meeting", () => {
+  const saved = { id: "m1", title: "Renamed", status: "scheduled", scheduled_start: null, scheduled_end: null, location: null, version: 2 };
+
+  async function edit() {
+    render(<CalendarPage />);
+    fireEvent.click((await screen.findAllByRole("button", { name: /Q3 board/ }))[0]);
+    fireEvent.click(await screen.findByRole("button", { name: "Edit" }));
+    const title = await screen.findByLabelText("Title");
+    fireEvent.change(title, { target: { value: "Renamed" } });
+    return title.closest("form")!;
+  }
+  const versions = (server: jest.Mock) =>
+    server.mock.calls.filter(([, init]) => init?.method === "PATCH").map(([, init]) => JSON.parse(String(init.body)).expected_version);
+
+  it("creating one: the refusal is shown and the form keeps what was typed", async () => {
+    serve({ fail: ["POST /api/meetings"] });
+    render(<CalendarPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "New meeting" }));
+    const title = await screen.findByLabelText("Title");
+    fireEvent.change(title, { target: { value: "Offsite" } });
+    fireEvent.submit(title.closest("form")!);
+    expect(await screen.findByRole("alert")).toHaveTextContent("The server said no.");
+    expect(title).toHaveValue("Offsite");
+  });
+
+  /** Answers the PATCH as stale, with or without a readable current copy. */
+  function stale(theirs: unknown) {
+    const server = serve();
+    const ordinary = server.getMockImplementation()!;
+    server.mockImplementation(async (input, init) => {
+      const answer = (status: number, body: unknown) => ({ ok: status < 400, status, json: async () => body }) as Response;
+      if (init?.method === "PATCH") return answer(409, { error: { code: "stale_resource", detail: "expected version 1, current 5" } });
+      if (String(input) === "/api/meetings/m1") return theirs ? answer(200, theirs) : answer(500, { error: { code: "internal", detail: "no" } });
+      return ordinary(input, init);
+    });
+    return server;
+  }
+
+  it("says the meeting changed even when the newer copy cannot be read", async () => {
+    stale(null);
+    fireEvent.submit(await edit());
+    expect(await screen.findByRole("alert")).toHaveTextContent("This meeting changed while you were editing it");
+  });
+
+  it("after loading their version, saves against it instead of being refused again", async () => {
+    const server = stale({ ...saved, title: "Theirs", version: 5 });
+    const form = await edit();
+    fireEvent.submit(form);
+    fireEvent.click(await screen.findByRole("button", { name: "Load their version" }));
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Merged" } });
+    fireEvent.submit(form);
+    await waitFor(() => expect(versions(server)).toEqual([1, 5]));
+  });
+});

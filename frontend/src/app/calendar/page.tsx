@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { CalendarDays, ChevronLeft, ChevronRight, Plus, Search } from "lucide-react";
 import { PageHeader } from "@/components/ui/page-header";
+import { Skeleton } from "@/components/vendor/skeleton";
 import { LoadFailed, asApiError } from "@/components/ui/load-failed";
 import type { ApiError } from "@/lib/http";
 import { useCanEdit } from "@/components/session-gate";
@@ -77,7 +78,10 @@ export default function CalendarPage() {
 
   const load = useCallback(() => {
     meetingsApi.list()
-      .then(setMeetings)
+      .then((ms) => {
+        setMeetings(ms);
+        setError(null);
+      })
       .catch((e) => setError(asApiError(e)));
   }, []);
 
@@ -119,6 +123,7 @@ export default function CalendarPage() {
       return next;
     });
 
+  const showGrid = meetings !== null && !error;
   const filtersActive = query.trim() !== "" || statuses.size > 0;
 
   const shift = (dir: number) =>
@@ -225,12 +230,17 @@ export default function CalendarPage() {
         }
       />
 
-      {/* Stated once, above the grid. Without it a failed load renders an empty
-          calendar — a confident claim that there are no meetings, when the truth is
-          that we could not find out. */}
+      {/* Shown instead of the grid, and so is loading. An empty grid says "no meetings" in
+          every cell, when the truth is that we do not know. */}
       {error && (
         <div className="mt-6">
           <LoadFailed what="Meetings" error={error} />
+        </div>
+      )}
+      {!error && meetings === null && (
+        <div role="status" className="mt-6">
+          <span className="sr-only">Loading meetings…</span>
+          <Skeleton className="h-96 w-full" />
         </div>
       )}
 
@@ -263,7 +273,7 @@ export default function CalendarPage() {
         )}
       </div>
 
-      {view === "month" && (
+      {showGrid && view === "month" && (
         <MonthView
           cursor={cursor}
           byDay={byDay}
@@ -273,7 +283,7 @@ export default function CalendarPage() {
           onActivate={newMeetingOn}
         />
       )}
-      {view === "week" && (
+      {showGrid && view === "week" && (
         <WeekView
           cursor={cursor}
           byDay={byDay}
@@ -283,7 +293,7 @@ export default function CalendarPage() {
           onActivate={newMeetingOn}
         />
       )}
-      {view === "day" && (
+      {showGrid && view === "day" && (
         <DayView cursor={cursor} byDay={byDay} onSelect={setSelected} onNavigate={goToDate} />
       )}
 

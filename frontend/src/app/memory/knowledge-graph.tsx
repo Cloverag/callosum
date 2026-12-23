@@ -16,6 +16,7 @@ import {
   type ReactFlowInstance,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
+import { useReducedMotion } from "framer-motion";
 import { X } from "lucide-react";
 import { useForceLayout } from "./force-layout";
 
@@ -188,14 +189,15 @@ export function KnowledgeGraph({
    */
   const [hovered, setHovered] = useState<string | null>(null);
 
+  const reduce = useReducedMotion();
   const refit = useCallback(() => {
     // The viewport glide is a state change, so it takes the `state` token like
     // every other one. React Flow counts in milliseconds and the token is in
     // seconds — the conversion belongs here rather than as a second literal, which
     // is exactly what `__tests__/motion-contract.test.ts` exists to prevent.
     // A string: since @xyflow/react 13 a bare number is pixels, not a fraction.
-    rf.current?.fitView({ padding: FIT_PADDING, duration: DURATION.state * 1000 });
-  }, []);
+    rf.current?.fitView({ padding: FIT_PADDING, duration: reduce ? 0 : DURATION.state * 1000 });
+  }, [reduce]);
 
   const layout = useForceLayout(view.nodes, view.edges, refit, mode === "force");
 

@@ -156,10 +156,13 @@ describe('EntityConflictsPage', () => {
 
     fireEvent.click(screen.getAllByRole('button', { name: 'Approve merge' })[0]);
 
-    await waitFor(() => {
-      expect(screen.getByText('Entity conflicts could not be loaded.')).toBeInTheDocument();
-    });
-    expect(screen.getByText('Could not reach the server.')).toBeInTheDocument();
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'That was not recorded, and the conflict is still waiting. Could not reach the server.',
+    );
+    // The queue loaded, and is still true: a refused write must not replace it.
+    expect(screen.getByText('Raj Patel')).toBeInTheDocument();
+    expect(screen.getByText('Sequoia')).toBeInTheDocument();
+    expect(screen.queryByText('Entity conflicts could not be loaded.')).not.toBeInTheDocument();
   });
 
   it('renders both entities of a conflict with their quotes and similarity', async () => {

@@ -5,7 +5,7 @@
  */
 export default function PrivacyPage() {
   return (
-    <main className="mx-auto max-w-2xl p-8">
+    <div className="mx-auto max-w-2xl p-8">
       <h1 className="text-2xl font-semibold">Privacy</h1>
       <p className="mt-3 text-sm text-muted-foreground">
         This is the public synthetic demo, not a product that processes a real
@@ -53,6 +53,6 @@ export default function PrivacyPage() {
           Back to the demo
         </a>
       </p>
-    </main>
+    </div>
   );
 }

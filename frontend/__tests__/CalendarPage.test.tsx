@@ -201,12 +201,13 @@ describe('month view', () => {
     );
   });
 
-  it('renders the grid before meetings arrive, without crashing', () => {
+  it('says it is loading before meetings arrive, and draws no day as empty', () => {
     listMock.mockReturnValue(new Promise(() => {}));
     const { container } = render(<CalendarPage />);
 
-    expect(container.querySelectorAll('[data-daykey]')).toHaveLength(42);
-    expect(screen.queryByText('Q3 Board Meeting')).not.toBeInTheDocument();
+    // Every cell of an empty grid is labelled "no meetings", which nobody knows yet.
+    expect(container.querySelectorAll('[data-daykey]')).toHaveLength(0);
+    expect(screen.getByRole('status')).toHaveTextContent('Loading meetings');
   });
 
   it('renders an empty grid when there are no meetings at all', async () => {
