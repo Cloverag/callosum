@@ -81,6 +81,13 @@ export function useSession(): Session | null {
   return useContext(SessionContext);
 }
 
+const RefreshSessionContext = createContext<() => Promise<void>>(async () => {});
+
+/** Asks the server again who is signed in, for a page that switches identity itself. */
+export function useRefreshSession(): () => Promise<void> {
+  return useContext(RefreshSessionContext);
+}
+
 /**
  * Whether to offer controls that change board records. A courtesy, not a check: the
  * server refuses regardless, so an unknown answer shows the control.
@@ -206,18 +213,18 @@ export function SessionGate({ children }: { children: ReactNode }) {
     );
   }
 
-  if (state.phase === "ready") {
+  // One branch for "signed in" and "ungated", so that signing in on /demo keeps the page
+  // mounted. Two different trees would remount it and drop the pack it just loaded.
+  if (state.phase === "ready" || UNGATED_ROUTES.has(pathname)) {
     return (
-      <SessionContext.Provider value={{ context: state.context, signOut }}>
-        {children}
-      </SessionContext.Provider>
+      <RefreshSessionContext.Provider value={check}>
+        <SessionContext.Provider
+          value={state.phase === "ready" ? { context: state.context, signOut } : null}
+        >
+          {children}
+        </SessionContext.Provider>
+      </RefreshSessionContext.Provider>
     );
-  }
-
-  // Checked after "ready" on purpose: a visitor who has already selected an identity
-  // gets the full shell on /demo like anywhere else. This only covers the way in.
-  if (UNGATED_ROUTES.has(pathname)) {
-    return <>{children}</>;
   }
 
   return (
