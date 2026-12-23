@@ -1,11 +1,11 @@
-# P5 exit gate — evidence packet — awaiting signature
+# P5 exit gate — evidence packet — criteria 1 and 3 signed, criterion 2 awaiting signature
 
 | | |
 |---|---|
 | **Phase** | P5 — Meeting, agenda, and board-pack lifecycle |
 | **Pinned master SHA** | `30d583f` — every figure below is measured at this commit |
 | **Assembled by** | Claude session (`docs-frontend-simplify-90cf90`) on 2026-12-22, at Devguru's request |
-| **Signed by** | _blank until signed — see §5_ |
+| **Signed by** | Devguru for criteria 1 and 3 (2026-12-22). Criterion 2: _not yet signed, see §5_ |
 
 ## 1. Criteria and evidence
 
@@ -83,7 +83,14 @@ Filled in by the signer only. The author of the work may not sign.
 #305 left this case open. **Proposal, not a rule:** each maintainer signs for the other's rows,
 and the gate is accepted when both have signed.
 
-- **Verdict:** ACCEPTED / REFUSED
+- **Verdict:** pending. P5 is accepted when criterion 2 is signed too.
 - **Gaps from §4 accepted as known:** …
-- **Signed for criterion 2 (P5-C, P5-E):** <name>, <date>
-- **Signed for criteria 1 and 3 (P5-A, P5-B, P5-D):** <name>, <date>
+- **Signed for criterion 2 (P5-C, P5-E):** <name>, <date>. Devguru also gave their signature for the
+  whole packet, but opened #289 and #292, and `rules.md` §4 bars signing for your own work.
+- **Signed for criteria 1 and 3 (P5-A, P5-B, P5-D):** Devguru, 2026-12-22, in chat: "I sign the gate
+  packet - i am co-maintainer now". Recorded by a Claude session.
+
+**Since the pin.** On 2026-12-22 the pack builder, the "Before you publish" section and the publish
+confirmation were run in real Chrome at `7c0e36e` while the README demo was recorded (#325). That was
+one scripted path as a founder, watched on video. It narrows the "Any browser" gap in §4 and does not
+close it.
