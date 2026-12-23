@@ -21,7 +21,7 @@ requirements.
 | Track | Completed | Active | Remaining |
 |---|---:|---|---:|
 | Research engine | **14 / 14** accepted (`R0`–`R13`) | — research track CLOSED 2026-07-18, baseline frozen at `6ed5ed5` | 0 |
-| Meridian product | **4 / 13** accepted (`P0`, `P1`, `P2`, `P4`) | **P3 FROZEN**, exit gate not claimed (CP-F/G/H deferred, #93) · **P4 ACCEPTED 2026-10-08** at `7f8a84b` — [packet](./docs/reviews/2026-10-08-p4-gate-packet.md) · **P5 IN FLIGHT**: all checkpoints merged, gate **awaiting signature** — [packet](./docs/reviews/2026-12-22-p5-gate-packet.md) · [checkpoints](#p5-checkpoints) | **9** (`P3`, `P5`–`P12`) |
+| Meridian product | **6 / 13** accepted (`P0` to `P5`) | **P3 ACCEPTED 2026-12-23** at `4beb403` — [packet](./docs/reviews/2026-12-23-p3-gate-packet.md) · **P4 ACCEPTED 2026-10-08** at `7f8a84b` — [packet](./docs/reviews/2026-10-08-p4-gate-packet.md) · **P5 ACCEPTED 2026-12-23** — [packet](./docs/reviews/2026-12-22-p5-gate-packet.md) · P6 is next | **7** (`P6`–`P12`) |
 
 The counts must not be combined into one percentage: the research track validates the
 memory engine; the product track makes it a deployable board operating system. P3 gave the
@@ -34,7 +34,7 @@ of CI.
 see the same pack on that demo because the corpus has no sensitivity-4 document on
 `master` — that is #203 / PR #204, not a product bug.
 
-**2026-12-22: every P5 checkpoint is merged; the gate waits for a signature.** The six
+**2026-12-23: P3 and P5 are accepted, and P6 is next.** The six
 decisions raised on 2026-12-11 (P5-C definitions, P5-E option, three frontend merges made without the maintainer's
 OK, #283, the pilot, backend ownership) are collected with recommendations in
 [`docs/reviews/2026-12-11-maintainer-decisions.md`](./docs/reviews/2026-12-11-maintainer-decisions.md)
@@ -349,13 +349,13 @@ publication/version semantics, ownership, and retries.
 **Exit:** migration/recovery plan is tested; invalid transitions and cross-workspace access
 are rejected; superseded/published records preserve immutable history.
 
-## P3 — Authenticated API and accessible application shell — 🧊 FROZEN (feature-complete, exit gate not claimed)
+## P3 — Authenticated API and accessible application shell — ✅ ACCEPTED 2026-12-23
 
 **Frozen 2026-08-01 at `caf650d`** — [freeze record](./docs/reviews/2026-08-01-p3-freeze.md).
-Feature-complete through CP-E. The phase is **not** marked accepted: of its three exit
-criteria, one is met, one is partial and one is not met, because CP-F/CP-G/CP-H were
-deferred by recorded exception (#93). Counting it as accepted would make this table say
-something the evidence does not support.
+At the freeze, one exit criterion was met, one was partial and one was not met, because
+CP-F/CP-G/CP-H were deferred (#93). They were built in #330 and #331, and the phase was
+**accepted 2026-12-23 at `4beb403`** — [packet](./docs/reviews/2026-12-23-p3-gate-packet.md).
+Accessibility is checked automatically, not audited by a person.
 
 ### Checkpoint status (2026-08-01)
 
@@ -370,9 +370,9 @@ decisions in ADR-009 – ADR-014.
 | CP-C | remaining mechanical reads | ✅ **7 / 7** — `board_members` `agenda` `meetings` `packs` `minutes` `decisions` `commitments`. *Corrected 2026-08-01: the API landed for all seven in P3, but the `decisions` and `commitments` **client** swaps were missed and only completed during the demo build-out. The checkpoint was reported complete when it was 5/7 on the frontend.* |
 | CP-D | writes + 409 concurrency | ✅ **complete** — D1/D2 all eight aggregates; D3 client write path with actionable 409 handling |
 | CP-E | the four orphan mocks | ✅ **complete** — `documents` live; `insights` audited tile by tile; `graph` + `assistant` deferred to P6 (recorded exception, issue #100) |
-| CP-F | states, rate limits, observability | ⬜ |
-| CP-G | accessibility | ⬜ |
-| CP-H | P3 exit gate | ⬜ |
+| CP-F | states, rate limits, observability | ✅ merged (#331, `4beb403`) |
+| CP-G | accessibility | ✅ merged (#331): automated checks only, no human tester |
+| CP-H | P3 exit gate | ✅ [packet](./docs/reviews/2026-12-23-p3-gate-packet.md) accepted 2026-12-23 at `4beb403` |
 
 **Six of the seven mock swaps found a contract defect**: nothing enforced the TS↔Python
 correspondence at all; `include_inactive` was invented *and* lossy; three phantom
@@ -460,7 +460,7 @@ duplicates, processing/quarantine state, and workspace/meeting assignment.
 **Exit:** membership is authorized/audited; document lifecycle is visible; restricted titles,
 text, quotes, graph facts, and hints cannot leak.
 
-## P5 — Meeting, agenda, and board-pack lifecycle
+## P5 — Meeting, agenda, and board-pack lifecycle — ✅ ACCEPTED 2026-12-23
 
 **Goal:** Enable a founder to prepare and publish a permissioned pre-read.
 
@@ -489,7 +489,7 @@ mapping is kept here.
 | **P5-C** | — | Full | Review: stale material, missing material, unresolved commitments | ✅ merged (#289, `30d583f`) to the definitions Devguru approved on 2026-12-22 (#226: A = count, B = workspace-wide): `GET /api/meetings/{id}/pack-review` plus a "Before you publish" section in the pack builder |
 | **P5-D** | `CP5D` | Fast | Agenda editing: edit, delete, reorder, timebox | ✅ merged (#228, `c495690`) |
 | **P5-E** | `CP5E` | — | Attendance / objectives | ✅ option A: readiness field `attendee_count` renamed `active_board_member_count` (it counted every active board member, not attendees); attendance and objectives are a **recorded exception outside the P5 exit criteria**, which do not mention them |
-| Gate | — | — | P5 packet per `docs/reviews/GATE_TEMPLATE.md` (#222) | 🟩 [packet](./docs/reviews/2026-12-22-p5-gate-packet.md) assembled at `30d583f`, **not signed** |
+| Gate | — | — | P5 packet per `docs/reviews/GATE_TEMPLATE.md` (#222) | ✅ [packet](./docs/reviews/2026-12-22-p5-gate-packet.md) assembled at `30d583f`, accepted 2026-12-23 |
 
 Also in scope but not a checkpoint: #230 (`5fe90cb`), `publish_preread` records nothing
 when the pack is already published.

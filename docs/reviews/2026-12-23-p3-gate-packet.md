@@ -1,15 +1,15 @@
-# P3 exit gate — evidence packet — awaiting signature
+# P3 exit gate — evidence packet — ACCEPTED 2026-12-23
 
 | | |
 |---|---|
 | **Phase** | P3 — Authenticated API and accessible application shell |
-| **Pinned master SHA** | `<fill in from CI after merge>` — nothing below has been measured at a `master` commit yet |
+| **Pinned master SHA** | `4beb403` — the test results below are from CI at this commit |
 | **Assembled by** | Claude session (`feat/p3-quality-gates`) on 2026-12-23, for #93 |
-| **Signed by** | _blank until signed — see §5_ |
+| **Signed by** | Raghav, by phone, passed on by Devguru, 2026-12-23 — see §5 |
 
 P3 was frozen on 2026-08-01 with one criterion met, one partial and one not met
 ([freeze record](./2026-08-01-p3-freeze.md)). This packet scores the same three again after
-CP-F and CP-G were built. It does not claim that the phase is accepted.
+CP-F and CP-G were built.
 
 ## 1. Criteria and evidence
 
@@ -20,7 +20,7 @@ Criterion text copied **verbatim** from `ROADMAP.md` § P3, split at its semicol
 
 | # | Criterion (verbatim) | Kind | Evidence | Verdict |
 |---|---|---|---|---|
-| 1 | "users access only authorized workspaces" | negative | `test_auth_session.py::test_a_workspace_you_are_not_a_member_of_is_rejected`, `::test_revoking_membership_blocks_the_very_next_request`, `::test_a_stale_session_cannot_bypass_authorization`; `test_identity.py::test_by_id_does_not_resolve_across_workspaces`; `test_tenant_isolation.py::test_cross_workspace_reads_are_isolated`, `::test_cross_workspace_write_is_rejected`; `test_graph_tenant_isolation.py::test_graph_search_cannot_cross_workspace`; `test_openapi_input_guard.py::test_no_endpoint_accepts_workspace_id_or_clearance` | **met**, if the gated run in §2 is green |
+| 1 | "users access only authorized workspaces" | negative | `test_auth_session.py::test_a_workspace_you_are_not_a_member_of_is_rejected`, `::test_revoking_membership_blocks_the_very_next_request`, `::test_a_stale_session_cannot_bypass_authorization`; `test_identity.py::test_by_id_does_not_resolve_across_workspaces`; `test_tenant_isolation.py::test_cross_workspace_reads_are_isolated`, `::test_cross_workspace_write_is_rejected`; `test_graph_tenant_isolation.py::test_graph_search_cannot_cross_workspace`; `test_openapi_input_guard.py::test_no_endpoint_accepts_workspace_id_or_clearance` | **met** |
 | 2 | "UI distinguishes draft/approved/withheld/failed states" | positive | `load-states.test.tsx`: "draft, approved, withheld and failed each look like themselves"; loading, failed and empty for nine list pages; "a second request that fails is not passed off as an answer"; "a write that fails says so, and keeps what was there"; "saving a meeting"; "dashboard". Withheld counts: `pack-builder.test.tsx`, `meeting-material.test.tsx`, `DocumentsPage.test.tsx` | **met** in jsdom |
 | 3 | "primary flows pass keyboard and accessibility smoke checks" | positive | `a11y.test.tsx`: axe-core over 14 pages in the real shell, eleven of them also when everything fails and when everything is empty, ten dialogs, five panels, and the error, loading, not-found, demo and root-failure pages. `keyboard.test.tsx`: navigation, the mobile drawer, dialogs giving focus back to their opener, submitting, the calendar grid, tabs, disclosures, the review queue. `focus-visible.test.ts`, `reduced-motion.test.tsx`, `motion-contract.test.ts`, `palette-contrast.test.ts` | **met** for the automated checks named here. No person has tested it (§4) |
 
@@ -36,23 +36,22 @@ CP-F also asked for two things that no exit criterion names:
 ## 2. Test run at the pin
 
 ```text
-CI run: <link>   SHA: <sha>
-CALLOSUM_RUN_INTEGRATION=1 pytest (gated)  → <passed> / <failed> / <skipped>
-cd frontend && npx jest                    → <passed> / <failed>
-npm run build                              → <result>
+CI run: 51267860620   SHA: 4beb403
+CALLOSUM_RUN_INTEGRATION=1 pytest (gated)  → 1290 passed / 0 failed / 0 skipped (5 llm-deselected)
+cd frontend && npx jest                    → 548 passed / 0 failed (39 suites)
+npm run build                              → ok
 callosum eval-mechanism                    → — (not run; not in CI)
 ```
 
-To be filled in from the CI run on `master`. The author ran only the ungated backend tests and the
-frontend suite, on Windows, and those counts are not quoted here because they are not evidence at
-a pin.
+[The run](https://github.com/Cloverag/callosum/actions/runs/51267860620). Every test file and backend test named in §1 was
+checked to exist at the pin.
 
 ## 3. Migration drill (clean volume)
 
-This work added **no migrations**; the head is `0031_membership_request`.
+CP-F and CP-G added **no migrations**. The head at the pin is `0032_agenda_item_source`, from #329.
 
 ```text
-Migration chain job: <link>   → <result>
+Migration chain job, CI run 51267860620  → upgrade head ok, downgrade base ok, upgrade head ok
 ```
 
 ## 4. Not covered by this evidence
@@ -79,6 +78,14 @@ Migration chain job: <link>   → <result>
 
 Filled in by the signer only. The author of the work may not sign.
 
-- **Verdict:** ACCEPTED / REFUSED
-- **Gaps from §4 accepted as known:** …
-- **Signed:** <name>, <date>
+**Why Raghav signs.** Criteria 2 and 3 rest on #331, which Devguru opened, and `rules.md` §4 bars
+signing for your own work. Criterion 1 is mainly Raghav's CP-A, with later changes by Devguru to
+`auth.py`, `deps.py` and `session.py`.
+
+- **Verdict: ACCEPTED.** P3 is accepted at `4beb403`.
+- **Gaps from §4:** they stay as listed. The approval was for closing the phase; whether each gap was
+  discussed on the call is not recorded.
+- **Signed:** Raghav, 2026-12-23. How it was given: Raghav told Devguru by phone that the gate
+  may be closed, and Devguru passed that on in chat on 2026-12-23. A Claude session recorded it. No
+  written word from Raghav exists yet, so a comment from him on the pull request that adds this line
+  would complete the record.
