@@ -1,28 +1,22 @@
 // Dashboard insights.
 //
-// Audited tile by tile across three rounds (2026-07-26, 07-27, and CP-E 08-01). The
-// rule this file now follows: a figure is either traceable to a file in this repo, or
-// it is `null`. Nothing here is estimated, and nothing is a placeholder that reads as
-// a measurement.
-//
-//   measured   — `memory` (gold graph), `quality` (eval/), `memoryGrowth` (GOLD_GROUPS)
-//   derived    — `approvedFacts` (graph.ts, verbatim quotes)
-//   not measured — `readiness`, `pending.*`, `reviewVelocity`, `pendingReview`,
-//                  `quarantined`; all `null`, each with the reason recorded inline
+// A figure here is counted from the live graph (`lib/graph.ts`), measured by the eval
+// harness on the sample corpus (`QUALITY`, labelled as such where it renders), or `null`
+// with the reason beside it. Nothing is estimated.
 
-import { GRAPH_EDGES } from "@/lib/graph";
+import { graphApi, type GraphView } from "@/lib/graph";
+import { provenanceOf } from "@/lib/provenance";
 
 export type MemoryHealth = {
-  /** Share of graph edges with a located verbatim evidence quote. The thesis metric. */
-  verifiedPct: number;
+  /** Share of graph edges with a located verbatim evidence quote; `null` with no edges. */
+  verifiedPct: number | null;
   /**
    * Facts awaiting human approval before they enter institutional memory.
    * Backed by `proposed_change WHERE status = 'pending'` (see `store.pending()`).
    *
    * `null` means NOT MEASURED, and the UI must say so rather than print a number.
-   * It is deliberately not `0`: the graph on this dashboard is the deterministic
-   * seeded gold graph, which never passed through extraction, so a `0` would
-   * assert "the queue is empty" when the truth is "no queue was ever populated".
+   * It is deliberately not `0`: no endpoint counts that queue yet, so a `0` would
+   * assert "the queue is empty" without anyone having looked.
    */
   pendingReview: number | null;
   /**
@@ -35,8 +29,10 @@ export type MemoryHealth = {
   edges: number;
   /** Distinct ontology relation types actually present in the graph. */
   relationTypes: number;
-  /** Source documents ingested into the corpus. */
+  /** Documents that at least one shown fact came from. */
   documents: number;
+  /** The graph was too large to read whole, so `relationTypes` and `documents` are minimums. */
+  partial: boolean;
 };
 
 /**
@@ -72,23 +68,11 @@ export type GraphQuality = {
   source: { run: string; files: string[] };
 };
 
-/** A graph fact that cleared verification + human approval — shown with its evidence. */
 /**
  * A board fact with the verbatim quote that evidences it.
  *
- * **Derived from `graph.ts`, never written by hand.** The five facts that used to sit
- * here as literals were checked against `data/demo/` during the CP-E audit and all
- * five quotes were fabricated — none appeared in any document — while two of the named
- * sources ("Investor Update — Sequoia", "Q3 Board Meeting") were not documents at all.
- *
- * That is the same defect found in the Ask Meridian citations and fixed there; this
- * surface was missed. It matters more than a wrong label: `rules.md` §2 says every
- * surfaced graph fact carries a machine-checked verbatim source quote, and a dashboard
- * printing invented quotes under the heading "Evidence, not summaries" breaks the one
- * claim the system exists to make.
- *
- * There is no `approvedAt`. The gold graph has no timestamps, so any date would be
- * invented — the same reason `memoryGrowth` is ordered by ingestion rather than time.
+ * **Derived from the graph, never written by hand** (`rules.md` §2). There is no
+ * `approvedAt`: the graph carries no approval dates, so any date would be invented.
  */
 export type ApprovedFact = {
   id: string;
@@ -97,7 +81,7 @@ export type ApprovedFact = {
   /** The verbatim source quote that grounds it (contiguous, single-speaker). */
   quote: string;
   /** Where the quote was located. */
-  source: string; // ISO
+  source: string;
 };
 
 /** Action counts that aren't derivable from the meetings/conflicts mocks. */
@@ -134,12 +118,10 @@ export type DashboardInsights = {
    * Weekly review throughput, oldest → newest. Feeds the sparkline.
    *
    * `null` = not measured. This is throughput of the *same* approval queue that
-   * backs `memory.pendingReview`, so it cannot be real while that one is not,
-   * and a weekly axis would additionally invent time the data does not have —
-   * the mistake already corrected in `memoryGrowth` below.
+   * backs `memory.pendingReview`, so it cannot be real while that one is not.
    */
   reviewVelocity: number[] | null;
-  /** Institutional memory accumulating, week by week. Feeds the growth chart. */
+  /** Institutional memory accumulating, document by document. Empty when it cannot be charted. */
   memoryGrowth: MemoryGrowthPoint[];
   pending: PendingActions;
 };
@@ -154,178 +136,127 @@ export type DashboardInsights = {
  * data actually has; inventing dates for it would be fabrication.
  */
 export type MemoryGrowthPoint = {
-  /** Source document, in ingestion order. */
-  document: string;
-  /** Short label for the axis. */
+  /** Source document, in ingestion order. Titles repeat across revisions, ids do not. */
+  documentId: string;
   label: string;
   edges: number;
   entities: number;
 };
 
-/**
- * Board facts, derived from the verified graph rather than authored.
- *
- * Takes the edges that record a board *action* — who approved what, what superseded
- * what, who owns what — and renders each with the quote `locate()` verified and the
- * document it came from. `graph.ts` is generated by `scripts/gen_graph_data.py` from
- * `GOLD_GROUPS`, so every quote here is text that exists in `data/demo/`.
- *
- * Restricted edges are excluded. This surface has no clearance context, and the safe
- * default when you cannot check is to show less.
- */
-function deriveApprovedFacts(): ApprovedFact[] {
+/** The five facts about who approved, reversed or owns something, newest source first. */
+function approvedFactsOf(view: GraphView): ApprovedFact[] {
   const ACTIONS: Record<string, string> = {
     APPROVED: "approved",
     SUPERSEDES: "supersedes",
     OWNS: "owns",
   };
 
-  return GRAPH_EDGES.filter((e) => !e.restricted && e.relation in ACTIONS)
-    .slice(0, 5)
+  return view.edges
+    .filter((e) => e.relation in ACTIONS)
+    .slice(-5)
+    .reverse()
     .map((e) => ({
       id: e.id,
-      statement: `${e.source} ${ACTIONS[e.relation]} ${e.target}.`,
+      statement: `${e.sourceLabel} ${ACTIONS[e.relation]} ${e.targetLabel}.`,
       quote: e.quote,
-      // The document the quote was located in, not a prettified meeting name. A
-      // display label that does not match a filename is how "Board Meeting #14" and
-      // "Q3 Board Meeting" ended up citing documents that do not exist.
       source: e.document,
     }));
 }
 
-const insights: DashboardInsights = {
-  // AUDITED 2026-08-01 (CP-E). Was `{agenda: 90, metrics: 55, documents: 70,
-  // approvals: 40}` — four percentages with no definition and no source, rendered
-  // as "Board readiness 64%". Nothing in the system computes readiness, and no
-  // definition of "Metrics 55%" exists to compute it from. There is no honest
-  // number to substitute, so there is no number.
-  //
-  // To derive it later: each track needs a stated denominator first — agenda items
-  // with a presenter, packs published against a scheduled meeting, decisions moved
-  // out of `proposed`. Percentages without a denominator are a mood.
-  readiness: null,
-  // CORRECTED 2026-07-26. These previously read 731 entities / 1277 edges / 53
-  // communities, which were the *graphify snapshot of this repository's source
-  // code* at tag p1.0.2 — not institutional memory at all. Presenting repo
-  // metadata as board memory is a correctness problem, not a cosmetic one.
-  // The figures below are the real seeded gold graph from `data/demo/`
-  // (counted from the GOLD_* tables in `src/callosum/evaluate.py`).
-  memory: {
-    verifiedPct: 100, // true by construction: verify() refuses an edge with no located quote
-    // CORRECTED 2026-07-27. These previously read `pendingReview: 5` and
-    // `quarantined: 4`, both labelled "demo value" in a comment nobody sees at
-    // runtime — the dashboard printed them as measurements. They were the last
-    // invented numbers on this page.
-    //
-    // There is no honest number to substitute. Both counts come from tables that
-    // only an extraction run populates (`proposed_change`, `extraction_failure`),
-    // and the graph shown here is the seeded gold graph, which bypasses
-    // extraction entirely. `0` would be a claim, not a fact. The one recorded
-    // live run (docs/findings.md, 2026-07-15) is prose, and self-inconsistent at
-    // that — "57 + 36 proposed edges, 4 quarantined" alongside "93 edges
-    // committed" — so it is not sound provenance either.
-    //
-    // Wire these at P3, from store.pending() and store.failure_stats().
+function memoryHealthOf(view: GraphView): MemoryHealth {
+  const quoted = view.edges.filter((e) => e.quote).length;
+  return {
+    verifiedPct: view.edges.length ? Math.floor((quoted / view.edges.length) * 100) : null,
+    // No endpoint counts `proposed_change` or `extraction_failure` yet.
     pendingReview: null,
     quarantined: null,
-    // Public portion of the gold graph: 38 / 40 / 14 / 10 minus the one restricted
-    // entity, edge, relation type and document, which this bundle must not carry
-    // (#213 C2). Counted from src/lib/graph.ts.
-    entities: 37,
-    edges: 39,
-    relationTypes: 13,
-    documents: 9, // public documents seeded into the graph; data/demo/ holds 16 files
-  },
-  // Every number here is measured, reproducible, and traceable to a file in the
-  // repo. Nothing in this block is invented — that is the whole point of it.
-  quality: {
-    verified: [
-      {
-        id: "candidate",
-        label: "Candidate recall",
-        value: 22,
-        total: 22,
-        hint: "Questions whose gold entity appeared in the retrieved candidate set. A hard ceiling on everything downstream — the planner may only ground to names this stage surfaced.",
-      },
-      {
-        id: "traversal",
-        label: "Traversal",
-        value: 21,
-        total: 21,
-        hint: "Given a correct starting entity, the graph returned every required edge. Measured on gold seeds, so it isolates the engine from the linking stage above it.",
-      },
-      {
-        id: "rbac",
-        label: "RBAC fail-closed",
-        value: 1,
-        total: 1,
-        hint: "A caller below the required clearance was refused the restricted content, in SQL and in Cypher, before it ever reached the model.",
-      },
-    ],
-    observed: [
-      {
-        id: "grounding",
-        label: "Entity grounding",
-        value: 17,
-        total: 21,
-        hint: "The planner mapped the question's wording to the right node — e.g. \"metered billing\" to \"Pricing Model B\". The Grounding Error Rate (19%) is simply the inverse of this number, not a separate measurement.",
-      },
-      {
-        id: "precision",
-        label: "Grounding precision",
-        value: 1,
-        total: 2,
-        hint: "Questions with no referent in the graph at all, where the correct behaviour is to abstain. The known open weakness: the linker does not always refuse.",
-      },
-    ],
-    ablation: { off: 38, on: 100 },
-    source: {
-      run: "2026-07-20",
-      files: ["eval/mechanism.csv", "eval/results.md"],
+    entities: view.totalNodes,
+    edges: view.totalEdges,
+    relationTypes: new Set(view.edges.map((e) => e.relation)).size,
+    documents: view.documents.length,
+    partial: view.truncated,
+  };
+}
+
+function memoryGrowthOf(view: GraphView): MemoryGrowthPoint[] {
+  // Part of a graph would chart as less growth than there was.
+  if (view.truncated) return [];
+  let edges = 0;
+  let entities = 0;
+  return provenanceOf(view).map((p) => ({
+    documentId: p.documentId,
+    label: p.label,
+    edges: (edges += p.relationships),
+    entities: (entities += p.entities),
+  }));
+}
+
+/**
+ * Measured by the eval harness on the sample corpus, not on the reader's workspace.
+ * Every number is reproducible from the files it names.
+ */
+const QUALITY: GraphQuality = {
+  verified: [
+    {
+      id: "candidate",
+      label: "Candidate recall",
+      value: 22,
+      total: 22,
+      hint: "Questions whose gold entity appeared in the retrieved candidate set. A hard ceiling on everything downstream — the planner may only ground to names this stage surfaced.",
     },
-  },
-  approvedFacts: deriveApprovedFacts(),
-  // CORRECTED 2026-07-27. Was [4, 6, 3, 7, 5, 8, 6, 9] rendered under a
-  // "last 8 weeks" caption: an invented series on an invented axis, measuring an
-  // approval queue that has never been populated. See the type note above.
-  reviewVelocity: null,
-  // Every row below was computed from the real gold graph, not estimated:
-  //   .venv/bin/python -c "from callosum.evaluate import GOLD_GROUPS; ..."
-  // accumulating unique entities and unique (source, relation, target) triples
-  // in GOLD_GROUPS order. Ends at 37 / 39, matching `memory` above. The confidential
-  // compensation review is omitted: this ships to every visitor (#213 C2).
-  memoryGrowth: [
-    { document: "board_meeting_12_transcript", label: "M12", entities: 7, edges: 6 },
-    { document: "board_meeting_13_transcript", label: "M13", entities: 15, edges: 16 },
-    { document: "board_meeting_14_transcript", label: "M14", entities: 25, edges: 28 },
-    { document: "finance_fy27_forecast", label: "Finance", entities: 27, edges: 29 },
-    { document: "sales_fy27_forecast", label: "Sales", entities: 29, edges: 30 },
-    { document: "board_meeting_15_transcript", label: "M15", entities: 31, edges: 34 },
-    { document: "board_meeting_16_transcript", label: "M16", entities: 34, edges: 37 },
-    { document: "messy_board_followup_email", label: "Board email", entities: 35, edges: 38 },
-    { document: "messy_audit_followup_email", label: "Audit email", entities: 37, edges: 39 },
+    {
+      id: "traversal",
+      label: "Traversal",
+      value: 21,
+      total: 21,
+      hint: "Given a correct starting entity, the graph returned every required edge. Measured on gold seeds, so it isolates the engine from the linking stage above it.",
+    },
+    {
+      id: "rbac",
+      label: "RBAC fail-closed",
+      value: 1,
+      total: 1,
+      hint: "A caller below the required clearance was refused the restricted content, in SQL and in Cypher, before it ever reached the model.",
+    },
   ],
-  // AUDITED 2026-08-01 (CP-E). Was `{decisionsToSign: 2, docsToIngest: 1}`, printed
-  // in the "Needs you" list as if counted.
-  //
-  // `decisionsToSign` is now genuinely derivable — `GET /api/decisions?meeting_id=`
-  // went live in CP-C and `proposed` is the status that needs signing — but it takes
-  // a meeting to scope it and the dashboard would have to fetch per meeting. Recorded
-  // as #NNN rather than guessed at.
-  //
-  // `docsToIngest` has no source at all: ingestion is a CLI operation with no queue,
-  // so nothing anywhere knows of a document waiting to be ingested.
-  pending: {
-    decisionsToSign: null,
-    docsToIngest: null,
+  observed: [
+    {
+      id: "grounding",
+      label: "Entity grounding",
+      value: 17,
+      total: 21,
+      hint: "The planner mapped the question's wording to the right node — e.g. \"metered billing\" to \"Pricing Model B\". The Grounding Error Rate (19%) is simply the inverse of this number, not a separate measurement.",
+    },
+    {
+      id: "precision",
+      label: "Grounding precision",
+      value: 1,
+      total: 2,
+      hint: "Questions with no referent in the graph at all, where the correct behaviour is to abstain. The known open weakness: the linker does not always refuse.",
+    },
+  ],
+  ablation: { off: 38, on: 100 },
+  source: {
+    run: "2026-07-20",
+    files: ["eval/mechanism.csv", "eval/results.md"],
   },
 };
 
-const delay = (ms = 500) => new Promise((r) => setTimeout(r, ms));
+export function insightsOf(view: GraphView): DashboardInsights {
+  return {
+    // Nothing computes readiness: each track first needs a stated denominator.
+    readiness: null,
+    memory: memoryHealthOf(view),
+    quality: QUALITY,
+    approvedFacts: approvedFactsOf(view),
+    reviewVelocity: null,
+    memoryGrowth: memoryGrowthOf(view),
+    // The page counts proposed decisions itself. Nothing knows of a document waiting to
+    // be ingested, so that count has no source at all.
+    pending: { decisionsToSign: null, docsToIngest: null },
+  };
+}
 
 export const insightsApi = {
-  async get(): Promise<DashboardInsights> {
-    await delay();
-    return structuredClone(insights);
-  },
+  get: async (): Promise<DashboardInsights> => insightsOf(await graphApi.get()),
 };

@@ -3,9 +3,7 @@ import { cn } from "@/lib/utils";
 
 /**
  * Marks a surface that shows the built-in sample corpus instead of the reader's own
- * workspace. Memory, the graph and the assistant are not connected yet (#100); without
- * this, a founder would take another company's facts for theirs. Remove it from each
- * surface as that surface goes live.
+ * workspace. Without this, a founder would take another company's figures for theirs.
  */
 export function SampleNote({ className }: { className?: string }) {
   return (
