@@ -25,14 +25,17 @@ export const control =
  */
 export function NotesDialog({
   meetings,
+  meetingId: initialMeetingId = "",
   onAdded,
   onClose,
 }: {
   meetings: Meeting[];
+  /** Set only where the reader has already chosen the meeting. */
+  meetingId?: string;
   onAdded: () => void;
   onClose: () => void;
 }) {
-  const [meetingId, setMeetingId] = useState("");
+  const [meetingId, setMeetingId] = useState(initialMeetingId);
   const [title, setTitle] = useState("");
   const [text, setText] = useState("");
   const [sensitivity, setSensitivity] = useState("");

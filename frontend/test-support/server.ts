@@ -126,7 +126,8 @@ export function serve({ fail = [], hang = [], empty = false, writes = {} }: Swit
     if (hang.includes(path)) return new Promise<Response>(() => {});
     if (fail.includes(path)) return refusal(500);
     const pack = (RECORDS["/api/packs"] as { id: string }[]).find((p) => path === `/api/packs/${p.id}`);
-    const record = pack ?? RECORDS[path];
+    const meeting = (RECORDS["/api/meetings"] as { id: string }[]).find((m) => path === `/api/meetings/${m.id}`);
+    const record = pack ?? meeting ?? RECORDS[path];
     if (record === undefined) return refusal(404);
     if (empty && path === "/api/graph") return reply(200, EMPTY_GRAPH);
     if (empty && path === "/api/notes") return reply(200, { notes: [], withheld: 0 });

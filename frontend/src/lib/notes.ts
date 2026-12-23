@@ -69,7 +69,8 @@ export type SuggestionApprove = {
 export const NOTES_CLOSED_MEETING_STATUSES: ReadonlySet<string> = new Set(["completed", "cancelled"]);
 
 export const notesApi = {
-  list: () => apiGet<NoteList>("/notes"),
+  /** Every meeting's notes, or one meeting's. `withheld` counts the same scope. */
+  list: (meetingId?: string) => apiGet<NoteList>("/notes", { meeting_id: meetingId }),
   create: (body: NotesCreate) => apiPost<{ id: string }>("/notes", body),
   retry: (id: string) => apiPost<void>(`/notes/${encodeURIComponent(id)}/retry`),
   approve: (id: string, body: SuggestionApprove) =>

@@ -4,7 +4,7 @@ import { AlertTriangle, CalendarClock, MessageSquare, Users } from "lucide-react
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { SENSITIVITY_LABEL } from "@/lib/documents";
-import { cn, formatDate } from "@/lib/utils";
+import { cn, formatDate, formatDay } from "@/lib/utils";
 import {
   COMMITMENT_STATUS_LABEL,
   COMMITMENT_STATUS_TONE,
@@ -13,20 +13,6 @@ import {
   type Commitment,
 } from "@/lib/commitments";
 import { initialsOf, nameOf, type BoardMember } from "@/lib/board-members";
-
-function formatDay(day: string): string {
-  // A bare YYYY-MM-DD parsed as a Date is UTC midnight, which renders as the previous
-  // day west of Greenwich. Splitting the parts avoids the shift entirely — the same
-  // class of bug `dayKey` in lib/calendar.ts exists to prevent.
-  const [y, m, d] = day.split("-").map(Number);
-  return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString("en-US", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-    timeZone: "UTC",
-  });
-}
-
 
 /**
  * One commitment, its owner, its deadline, and the trail of what happened to it.

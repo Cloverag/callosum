@@ -521,8 +521,8 @@ Started 2026-12-23. Cited, permission-filtered Q&A (`POST /api/ask`) and the liv
 
 | Checkpoint | Lane | Work | Done when | State |
 |---|---|---|---|---|
-| **P6-A** | Full | Notes intake with a consent record; suggested decisions, actions and positions; review; approved records keep the notes' sensitivity | Every suggestion shows its exact source words, can be edited, and reaches the record only through a named person's approval | 🔨 built on `feat/p6-notes-intake`, not merged |
-| **P6-B** | Fast | One meeting view: agenda, pack, open actions and notes together (FR-LIVE-01) | A presenter runs a meeting without leaving the page | not started |
+| **P6-A** | Full | Notes intake with a consent record; suggested decisions, actions and positions; review; approved records keep the notes' sensitivity | Every suggestion shows its exact source words, can be edited, and reaches the record only through a named person's approval | ✅ merged 2026-12-23 (PR #333, `ac99c65`) |
+| **P6-B** | Fast | One meeting view: agenda, pack, open actions and notes together (FR-LIVE-01) | A presenter runs a meeting without leaving the page | 🔨 built on `feat/p6-meeting-view`, not merged; document text is not readable in the app (below) |
 | **P6-C** | Full | Corrections: who, when and why on an edited decision or action, and adding one by hand (FR-LIVE-04) | Each correction keeps its author, time, reason and source | not started |
 | **P6-D** | Full | Evidence: suggestion quality measured with the normal model on made-up transcripts, and a check that `tests/test_graph_rbac_integration.py` (a restricted two-hop chain) covers the exit's multi-hop clause | Results recorded from a run at a named SHA | not started |
 | Gate | — | P6 packet per `docs/reviews/GATE_TEMPLATE.md` | A maintainer who did not build it signs | not started |
@@ -540,6 +540,11 @@ Started 2026-12-23. Cited, permission-filtered Q&A (`POST /api/ask`) and the liv
    filtered by the reader's clearance.
 
 Records typed in by hand still start readable by the whole workspace, as before.
+
+**Open for the maintainers, from P6-B.** The meeting view lists the pack's documents by title. It
+cannot open them, because `meridian/documents.py` holds as an invariant that raw document text
+never reaches the browser. FR-LIVE-01 asks that a presenter need no separate file tool, so either
+that rule is relaxed for readers cleared for the document, or the requirement is met by title only.
 
 ## P7 — Decisions, minutes, and memory review
 

@@ -17,6 +17,7 @@ import EntityConflictsPage from "../src/app/entity-conflicts/page";
 import RouteError from "../src/app/error";
 import GlobalError from "../src/app/global-error";
 import Loading from "../src/app/loading";
+import MeetingViewPage from "../src/app/meetings/[id]/page";
 import MeetingsPage from "../src/app/meetings/page";
 import MemoryPage from "../src/app/memory/page";
 import MinutesPage from "../src/app/minutes/page";
@@ -40,6 +41,7 @@ let mockPathname = "/dashboard";
 jest.mock("next/navigation", () => ({
   usePathname: () => mockPathname,
   useRouter: () => ({ push: jest.fn() }),
+  useParams: () => ({ id: "m1" }),
 }));
 
 // The graph canvas is an ES module jest cannot load, so the canvas and its evidence panel are
@@ -84,6 +86,7 @@ const PAGES: [string, ComponentType, RegExp][] = [
   ["/documents", DocumentsPage, /CFO memo/],
   ["/entity-conflicts", EntityConflictsPage, /Raj Patel/],
   ["/meetings", MeetingsPage, /Q3 board/],
+  ["/meetings/m1", MeetingViewPage, /Runway/],
   ["/memory", MemoryPage, /View the graph as a list/],
   ["/minutes", MinutesPage, /The board met/],
   ["/notes", NotesPage, /Launch in March/],
@@ -158,6 +161,7 @@ describe("every dialog", () => {
     ["ingest", "/documents", DocumentsPage, () => click("Ingest document")],
     ["revise", "/documents", DocumentsPage, () => click("Revise")],
     ["add notes", "/notes", NotesPage, () => click("Add notes")],
+    ["start meeting", "/meetings/m1", MeetingViewPage, () => click("Start meeting")],
     ["new pack", "/packs", PacksPage, async () => { await screen.findByText("Draft pack"); await click("New pack"); }],
     ["new pack version", "/packs", PacksPage, () => click("New version")],
     ["pack builder", "/packs", PacksPage, async () => { await click("Edit pack"); await screen.findByText("Before you publish"); }],

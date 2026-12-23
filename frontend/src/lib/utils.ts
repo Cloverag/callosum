@@ -20,3 +20,16 @@ export function formatDate(iso: string): string {
     year: "numeric",
   });
 }
+
+export function formatDay(day: string): string {
+  // A bare YYYY-MM-DD parsed as a Date is UTC midnight, which renders as the previous
+  // day west of Greenwich. Splitting the parts avoids the shift entirely — the same
+  // class of bug `dayKey` in lib/calendar.ts exists to prevent.
+  const [y, m, d] = day.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString("en-US", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+}
