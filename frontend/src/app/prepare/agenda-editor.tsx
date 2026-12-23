@@ -27,10 +27,13 @@ export function AgendaEditor({
   meetingId,
   items,
   onChange,
+  sourceNote,
 }: {
   meetingId: string;
   items: AgendaItem[];
   onChange: (items: AgendaItem[]) => void;
+  /** What an item was raised from. The page renders it: it holds the live records. */
+  sourceNote?: (item: AgendaItem) => React.ReactNode;
 }) {
   const [failed, setFailed] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -144,6 +147,7 @@ export function AgendaEditor({
                 onMove={(by) => move(index, by)}
                 onSave={(edit) => save(item, edit)}
                 onRemove={() => remove(item)}
+                note={sourceNote?.(item)}
               />
             ))}
           </ol>
@@ -198,6 +202,7 @@ function AgendaRow({
   onMove,
   onSave,
   onRemove,
+  note,
 }: {
   item: AgendaItem;
   first: boolean;
@@ -207,6 +212,7 @@ function AgendaRow({
   onMove: (by: -1 | 1) => void;
   onSave: (edit: AgendaEdit) => Promise<boolean>;
   onRemove: () => Promise<boolean>;
+  note?: React.ReactNode;
 }) {
   const canEdit = useCanEdit();
   const [mode, setMode] = useState<"view" | "edit" | "confirm-remove">("view");
@@ -260,6 +266,7 @@ function AgendaRow({
           {" · "}
           {item.presenter?.trim() ? item.presenter : "No presenter"}
         </p>
+        {note}
       </div>
       {mode === "confirm-remove" ? (
         <div className="flex shrink-0 items-center gap-2" role="group" aria-label={`Remove "${item.title}"?`}>

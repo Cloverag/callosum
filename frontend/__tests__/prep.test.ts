@@ -1,4 +1,5 @@
 import {
+  agendaItemSource,
   nextMeetingToPrepare,
   openDecisions,
   prepReadiness,
@@ -65,7 +66,7 @@ function decision(over: Partial<Decision> & { id: string; title: string }): Deci
   } as Decision;
 }
 
-function agendaItem(id: string, title: string): AgendaItem {
+function agendaItem(id: string, title: string, over: Partial<AgendaItem> = {}): AgendaItem {
   return {
     id,
     meeting_id: 'm-1',
@@ -78,7 +79,10 @@ function agendaItem(id: string, title: string): AgendaItem {
     version: 1,
     created_at: '2026-07-01T00:00:00Z',
     updated_at: '2026-07-01T00:00:00Z',
-  } as AgendaItem;
+    source_commitment_id: null,
+    source_decision_id: null,
+    ...over,
+  };
 }
 
 function pack(over: Partial<BoardPack> & { id: string }): BoardPack {
@@ -167,18 +171,33 @@ describe('every derived claim carries its source', () => {
 });
 
 describe('agenda suggestions', () => {
-  it('does not re-suggest what is already on the agenda', () => {
+  it('does not re-suggest what the agenda links to, even after a rename', () => {
     const commitments = [commitment({ id: 'c-1', title: 'Finalize pricing tiers' })];
-    const existing = [agendaItem('a-1', 'Finalize pricing tiers')];
+    const decisions = [decision({ id: 'd-1', title: 'Adopt usage pricing' })];
+    const existing = [
+      agendaItem('a-1', 'Renamed', { source_commitment_id: 'c-1' }),
+      agendaItem('a-2', 'Also renamed', { source_decision_id: 'd-1' }),
+    ];
 
-    expect(suggestAgenda(commitments, [], existing, TODAY)).toHaveLength(0);
+    expect(suggestAgenda(commitments, decisions, existing, TODAY)).toHaveLength(0);
   });
 
-  it('matches existing items ignoring case and whitespace', () => {
-    const commitments = [commitment({ id: 'c-1', title: 'Finalize   Pricing Tiers' })];
-    const existing = [agendaItem('a-1', 'finalize pricing tiers')];
+  it('suggests two same-titled commitments independently', () => {
+    const commitments = [
+      commitment({ id: 'c-1', title: 'Review Budget' }),
+      commitment({ id: 'c-2', title: 'Review Budget' }),
+    ];
+    const existing = [agendaItem('a-1', 'Review Budget', { source_commitment_id: 'c-1' })];
 
-    expect(suggestAgenda(commitments, [], existing, TODAY)).toHaveLength(0);
+    expect(suggestAgenda(commitments, [], [], TODAY).map((s) => s.source.id)).toEqual(['c-1', 'c-2']);
+    expect(suggestAgenda(commitments, [], existing, TODAY).map((s) => s.source.id)).toEqual(['c-2']);
+  });
+
+  it('does not let a matching title without a link hide unfinished business', () => {
+    // Items made before the link existed (#110): suggested once more, visibly.
+    const commitments = [commitment({ id: 'c-1', title: 'Review Budget' })];
+
+    expect(suggestAgenda(commitments, [], [agendaItem('a-1', 'Review Budget')], TODAY)).toHaveLength(1);
   });
 
   it('suggests unfinished business and explains each in terms of its row', () => {
@@ -191,6 +210,35 @@ describe('agenda suggestions', () => {
     expect(suggestions[0].reason).toContain('2026-07-02');
     expect(suggestions[0].source).toEqual({ kind: 'commitment', id: 'c-1', label: 'Commitment' });
     expect(suggestions[1].source.kind).toBe('decision');
+  });
+});
+
+describe('where an agenda item came from', () => {
+  const linked = agendaItem('a-1', 'Renamed', { source_commitment_id: 'c-1' });
+
+  it('is read from the record as it stands now', () => {
+    const late = commitment({ id: 'c-1', title: 'Ship pricing', due_date: '2026-07-02' });
+
+    expect(agendaItemSource(linked, [late], [], TODAY)).toEqual({
+      reason: 'Open commitment, past its due date of 2026-07-02.',
+      source: { kind: 'commitment', id: 'c-1', label: 'Ship pricing' },
+    });
+    // Finished since it was added: a stored reason would still say "open".
+    expect(agendaItemSource(linked, [{ ...late, status: 'completed' }], [], TODAY)?.reason).toBe(
+      'Commitment, now completed.',
+    );
+    const settled = decision({ id: 'd-1', title: 'Adopt', status: 'approved' });
+    expect(
+      agendaItemSource(agendaItem('a-2', 'X', { source_decision_id: 'd-1' }), [], [settled], TODAY),
+    ).toEqual({ reason: 'Decision, now approved.', source: { kind: 'decision', id: 'd-1', label: 'Adopt' } });
+  });
+
+  it('keeps the link when the record is not loaded, and is null when there is no source', () => {
+    expect(agendaItemSource(linked, [], [], TODAY)).toEqual({
+      reason: 'The linked commitment is not loaded.',
+      source: { kind: 'commitment', id: 'c-1', label: 'Commitment' },
+    });
+    expect(agendaItemSource(agendaItem('a-1', 'By hand'), [], [], TODAY)).toBeNull();
   });
 });
 

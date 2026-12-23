@@ -28,7 +28,7 @@ from starlette.middleware.sessions import SessionMiddleware
 
 from callosum import identity
 from callosum.config import settings
-from meridian import meetings
+from meridian import decisions, meetings
 from meridian.api import agenda as agenda_api
 from meridian.api import auth, errors
 
@@ -165,6 +165,38 @@ class TestCreate:
                 json={"meeting_id": f.meeting.id, "title": "X", "workspace_id": f.ws},
             )
             assert response.status_code == 422
+        finally:
+            f.close()
+
+
+class TestSource:
+    """What an item was raised from travels both ways on the wire (#110)."""
+
+    def test_accepted_and_returned(self, restore_client):
+        f = _Fixture("source")
+        try:
+            decision = decisions.create_decision(f.meeting.id, "Ship pricing", workspace_id=f.ws)
+            item = f.add("Pricing", source_decision_id=decision.id)
+            assert item["source_decision_id"] == decision.id
+            assert item["source_commitment_id"] is None
+            assert f.client.get(f"/api/agenda/{item['id']}").json() == item
+        finally:
+            f.close()
+
+    def test_a_bad_source_is_422(self, restore_client):
+        f = _Fixture("badsource")
+        try:
+            unknown = str(uuid.uuid4())
+            for source in (
+                {"source_commitment_id": unknown},
+                {"source_decision_id": unknown},
+                {"source_commitment_id": unknown, "source_decision_id": unknown},
+            ):
+                response = f.client.post(
+                    "/api/agenda", json={"meeting_id": f.meeting.id, "title": "X", **source}
+                )
+                assert response.status_code == 422
+                assert response.json()["error"]["code"] == "invalid"
         finally:
             f.close()
 

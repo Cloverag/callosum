@@ -153,5 +153,10 @@
     "downgrade": "adfe269cc059c20f547b8bc2a806008d91b11168fe7c754c81f6629cbbceabe7",
     "header": "67361ff62ec92d7daa5c7c6e3fd242dccefd7666c1654d50a68f56e3cbbd043e",
     "upgrade": "28c9c140c77a1f95b39a5895c85f480a0deb8de98241305b9fdf2d06053a8de4"
+  },
+  "0032_agenda_item_source": {
+    "downgrade": "796e1f20bb8a8ae307c67c32d0b233ff57047d696ae34148546c29ce4c2c0652",
+    "header": "ead21fe70850263a003ee88140a1cde5ced9410094f5c1b4a2d4328545f6ef36",
+    "upgrade": "fea322860a0346162e0efcb1260bdbee681905705d38c16d42cda6c9bd0d4484"
   }
 }

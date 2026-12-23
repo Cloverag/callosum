@@ -48,6 +48,10 @@ class AgendaItemCreate(BaseModel):
     duration_minutes: int | None = None
     presenter: str | None = None
     position: int | None = None
+    #: What the item was raised from; at most one. Absent from PATCH: a source is a fact
+    #: about how the item came to exist, not something to edit (#110).
+    source_commitment_id: uuid.UUID | None = None
+    source_decision_id: uuid.UUID | None = None
 
 
 class AgendaItemPatch(BaseModel):
@@ -100,6 +104,8 @@ def create_agenda_item(body: AgendaItemCreate, principal: CurrentPrincipal) -> d
         duration_minutes=body.duration_minutes,
         presenter=body.presenter,
         position=body.position,
+        source_commitment_id=str(body.source_commitment_id) if body.source_commitment_id else None,
+        source_decision_id=str(body.source_decision_id) if body.source_decision_id else None,
     )
 
 

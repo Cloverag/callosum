@@ -1,5 +1,5 @@
-import { isOpen, isOverdue, type Commitment } from "@/lib/commitments";
-import type { Decision } from "@/lib/decisions";
+import { COMMITMENT_STATUS_LABEL, isOpen, isOverdue, type Commitment } from "@/lib/commitments";
+import { DECISION_STATUS_LABEL, type Decision } from "@/lib/decisions";
 import type { AgendaItem } from "@/lib/agenda";
 import type { BoardPack } from "@/lib/packs";
 
@@ -193,15 +193,57 @@ export function prepSignals(
   return signals;
 }
 
+/** Why a commitment is on, or proposed for, the agenda, as the record stands now. */
+function commitmentReason(c: Commitment, today: string): string {
+  if (!isOpen(c)) return `Commitment, now ${COMMITMENT_STATUS_LABEL[c.status].toLowerCase()}.`;
+  return isOverdue(c, today)
+    ? `Open commitment, past its due date of ${c.due_date}.`
+    : "Open commitment, not yet complete.";
+}
+
+function decisionReason(d: Decision): string {
+  return d.status === "proposed"
+    ? "Proposed decision awaiting the board."
+    : `Decision, now ${DECISION_STATUS_LABEL[d.status].toLowerCase()}.`;
+}
+
+/**
+ * What an agenda item was raised from, or `null` when it has no source: added by hand,
+ * created before the link existed (#110), or its source was deleted.
+ *
+ * Derived on every read, so it cannot drift from the record the way a stored reason did.
+ * A source that is not in the loaded lists keeps its link and says so.
+ */
+export function agendaItemSource(
+  item: AgendaItem,
+  commitments: Commitment[],
+  decisions: Decision[],
+  today: string,
+): { reason: string; source: PrepSource } | null {
+  if (item.source_commitment_id) {
+    const c = commitments.find((x) => x.id === item.source_commitment_id);
+    return {
+      reason: c ? commitmentReason(c, today) : "The linked commitment is not loaded.",
+      source: { kind: "commitment", id: item.source_commitment_id, label: c?.title ?? "Commitment" },
+    };
+  }
+  if (item.source_decision_id) {
+    const d = decisions.find((x) => x.id === item.source_decision_id);
+    return {
+      reason: d ? decisionReason(d) : "The linked decision is not loaded.",
+      source: { kind: "decision", id: item.source_decision_id, label: d?.title ?? "Decision" },
+    };
+  }
+  return null;
+}
+
 /**
  * Agenda items proposed from unfinished business.
  *
- * Anything already on the agenda is excluded, matched on title, case- and
- * whitespace-insensitively. The domain has no link between an agenda item and the
- * commitment that produced it — `agenda_item` carries no foreign key to either
- * `commitment` or `decision` — so the title is the only join available. It is a weak
- * one, and stated as such here rather than presented as reliable: an item renamed after
- * being added will be suggested a second time.
+ * Anything the agenda already links to is excluded, by source id and never by title: two
+ * commitments can share a title, and an item can be renamed. An item with no source
+ * suppresses nothing, so work added before the link existed (#110) may be proposed once
+ * more. That is visible; hiding real unfinished business is not.
  */
 export function suggestAgenda(
   commitments: Commitment[],
@@ -209,28 +251,25 @@ export function suggestAgenda(
   existing: AgendaItem[],
   today: string,
 ): AgendaSuggestion[] {
-  const normalise = (s: string) => s.trim().toLowerCase().replace(/\s+/g, " ");
-  const already = new Set(existing.map((item) => normalise(item.title)));
+  const already = new Set(existing.map((i) => i.source_commitment_id ?? i.source_decision_id));
   const suggestions: AgendaSuggestion[] = [];
 
   for (const c of unresolvedCommitments(commitments, today)) {
-    if (already.has(normalise(c.title))) continue;
+    if (already.has(c.id)) continue;
     suggestions.push({
       id: `commitment:${c.id}`,
       title: c.title,
-      reason: isOverdue(c, today)
-        ? `Open commitment, past its due date of ${c.due_date}.`
-        : "Open commitment, not yet complete.",
+      reason: commitmentReason(c, today),
       source: { kind: "commitment", id: c.id, label: "Commitment" },
     });
   }
 
   for (const d of openDecisions(decisions)) {
-    if (already.has(normalise(d.title))) continue;
+    if (already.has(d.id)) continue;
     suggestions.push({
       id: `decision:${d.id}`,
       title: d.title,
-      reason: "Proposed decision awaiting the board.",
+      reason: decisionReason(d),
       source: { kind: "decision", id: d.id, label: "Decision" },
     });
   }

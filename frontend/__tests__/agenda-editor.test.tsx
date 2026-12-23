@@ -15,7 +15,8 @@ function item(over: Partial<AgendaItem>): AgendaItem {
   return {
     id: "a-1", meeting_id: "m-1", workspace_id: "w", title: "Pricing", description: null,
     duration_minutes: 15, presenter: "Raj", position: 1, version: 1,
-    created_at: "2026-10-01T00:00:00Z", updated_at: "2026-10-01T00:00:00Z", ...over,
+    created_at: "2026-10-01T00:00:00Z", updated_at: "2026-10-01T00:00:00Z",
+    source_commitment_id: null, source_decision_id: null, ...over,
   };
 }
 

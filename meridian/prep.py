@@ -96,7 +96,12 @@ def get_meeting_readiness(
 def get_agenda_suggestions(
     meeting_id: uuid.UUID | str, *, workspace_id: str = DEFAULT_WORKSPACE_ID
 ) -> list[dict[str, Any]]:
-    """Derives source-backed agenda item suggestions from unresolved state."""
+    """Derives source-backed agenda item suggestions from unresolved state.
+
+    Leaves out what this meeting's agenda already links to, by source id and never by
+    title: two commitments can share a title, and an item can be renamed (#110). Filtered
+    before the limit, so items already added do not use up the five places.
+    """
     m_uuid = uuid.UUID(str(meeting_id))
     # Ensure meeting exists in workspace
     _ = meetings.get_meeting(str(m_uuid), workspace_id=workspace_id)
@@ -107,7 +112,15 @@ def get_agenda_suggestions(
         # 1. Overdue Commitments, by the same definition readiness counts (#238). Owner
         # names come from `board_member` on this RLS-scoped connection, so an id cannot
         # resolve across a workspace boundary.
-        overdue = _overdue_commitments(workspace_id)[:5]
+        on_agenda = {
+            str(r["source_commitment_id"])
+            for r in conn.execute(
+                "SELECT source_commitment_id FROM agenda_item"
+                " WHERE meeting_id = %s AND source_commitment_id IS NOT NULL",
+                (m_uuid,),
+            ).fetchall()
+        }
+        overdue = [c for c in _overdue_commitments(workspace_id) if c.id not in on_agenda][:5]
         owner_names = {
             str(r["id"]): r["full_name"]
             for r in conn.execute(
@@ -138,12 +151,15 @@ def get_agenda_suggestions(
         decisions = conn.execute(
             """
             SELECT id, title, status
-              FROM decision
+              FROM decision d
              WHERE workspace_id = %s AND status IN ('proposed', 'open')
+               AND NOT EXISTS (
+                   SELECT 1 FROM agenda_item a
+                    WHERE a.meeting_id = %s AND a.source_decision_id = d.id)
              ORDER BY created_at ASC
              LIMIT 5
             """,
-            (workspace_id,),
+            (workspace_id, m_uuid),
         ).fetchall()
 
         for d in decisions:
