@@ -94,3 +94,8 @@ and the gate is accepted when both have signed.
 confirmation were run in real Chrome at `7c0e36e` while the README demo was recorded (#325). That was
 one scripted path as a founder, watched on video. It narrows the "Any browser" gap in §4 and does not
 close it.
+
+**Checked again on 2026-12-23 at `4beb403`:** every test named in §1 still exists, and
+[the CI run](https://github.com/Cloverag/callosum/actions/runs/51267860620) passed with 1290 backend
+tests, none skipped, and 548 frontend tests. Devguru again asked for the whole packet to be signed on
+their behalf. Criterion 2 stays open for Raghav, because #289 and #292 are Devguru's own work.

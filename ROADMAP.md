@@ -21,7 +21,7 @@ requirements.
 | Track | Completed | Active | Remaining |
 |---|---:|---|---:|
 | Research engine | **14 / 14** accepted (`R0`–`R13`) | — research track CLOSED 2026-07-18, baseline frozen at `6ed5ed5` | 0 |
-| Meridian product | **4 / 13** accepted (`P0`, `P1`, `P2`, `P4`) | **P3 FROZEN**, exit gate not claimed (CP-F/G/H deferred, #93) · **P4 ACCEPTED 2026-10-08** at `7f8a84b` — [packet](./docs/reviews/2026-10-08-p4-gate-packet.md) · **P5 IN FLIGHT**: all checkpoints merged, gate **awaiting signature** — [packet](./docs/reviews/2026-12-22-p5-gate-packet.md) · [checkpoints](#p5-checkpoints) | **9** (`P3`, `P5`–`P12`) |
+| Meridian product | **4 / 13** accepted (`P0`, `P1`, `P2`, `P4`) | **P3 FROZEN**, exit gate not claimed (CP-F/G merged in #331, packet awaiting signature, #93) · **P4 ACCEPTED 2026-10-08** at `7f8a84b` — [packet](./docs/reviews/2026-10-08-p4-gate-packet.md) · **P5 IN FLIGHT**: all checkpoints merged, gate **awaiting signature** — [packet](./docs/reviews/2026-12-22-p5-gate-packet.md) · [checkpoints](#p5-checkpoints) | **9** (`P3`, `P5`–`P12`) |
 
 The counts must not be combined into one percentage: the research track validates the
 memory engine; the product track makes it a deployable board operating system. P3 gave the
@@ -370,9 +370,9 @@ decisions in ADR-009 – ADR-014.
 | CP-C | remaining mechanical reads | ✅ **7 / 7** — `board_members` `agenda` `meetings` `packs` `minutes` `decisions` `commitments`. *Corrected 2026-08-01: the API landed for all seven in P3, but the `decisions` and `commitments` **client** swaps were missed and only completed during the demo build-out. The checkpoint was reported complete when it was 5/7 on the frontend.* |
 | CP-D | writes + 409 concurrency | ✅ **complete** — D1/D2 all eight aggregates; D3 client write path with actionable 409 handling |
 | CP-E | the four orphan mocks | ✅ **complete** — `documents` live; `insights` audited tile by tile; `graph` + `assistant` deferred to P6 (recorded exception, issue #100) |
-| CP-F | states, rate limits, observability | ⬜ |
-| CP-G | accessibility | ⬜ |
-| CP-H | P3 exit gate | ⬜ |
+| CP-F | states, rate limits, observability | ✅ merged (#331, `4beb403`) |
+| CP-G | accessibility | ✅ merged (#331): automated checks only, no human tester |
+| CP-H | P3 exit gate | 🟩 [packet](./docs/reviews/2026-12-23-p3-gate-packet.md) assembled at `4beb403`, **not signed** |
 
 **Six of the seven mock swaps found a contract defect**: nothing enforced the TS↔Python
 correspondence at all; `include_inactive` was invented *and* lossy; three phantom
