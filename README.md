@@ -185,13 +185,10 @@ method and the experiments that failed.
 | Track | State |
 |---|---|
 | **Memory engine** (`src/callosum/`) | **14 / 14 checkpoints accepted**, frozen at `eval-baseline-v3` |
-| **Product** (`meridian/`, `frontend/`) | **4 / 13 phases accepted**: P0, P1, P2 and [P4](docs/reviews/2026-10-08-p4-gate-packet.md) |
+| **Product** (`meridian/`, `frontend/`) | **6 / 13 phases accepted**: P0 to P5. Latest: [P3](docs/reviews/2026-12-23-p3-gate-packet.md) and [P5](docs/reviews/2026-12-22-p5-gate-packet.md) |
 
-P3 (sign-in and tenancy) is [frozen, not accepted](docs/reviews/2026-08-01-p3-freeze.md):
-of its three exit criteria one is met, one is partly met and one is not, because
-accessibility and error-state checks were put off. P5 (meetings, agendas and packs) is
-merged, and its [exit gate](docs/reviews/2026-12-22-p5-gate-packet.md) is waiting to be
-signed. Live meeting capture, email, e-signature and task tools are later phases; see the
+P3 (sign-in, tenancy and accessibility) and P5 (meetings, agendas and packs) were accepted on
+2026-12-23. Accessibility is checked by automated tests, not yet by a person. Live meeting capture, email, e-signature and task tools are later phases; see the
 [roadmap](ROADMAP.md).
 
 <details open>

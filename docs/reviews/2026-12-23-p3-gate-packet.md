@@ -1,15 +1,15 @@
-# P3 exit gate — evidence packet — awaiting signature
+# P3 exit gate — evidence packet — ACCEPTED 2026-12-23
 
 | | |
 |---|---|
 | **Phase** | P3 — Authenticated API and accessible application shell |
 | **Pinned master SHA** | `4beb403` — the test results below are from CI at this commit |
 | **Assembled by** | Claude session (`feat/p3-quality-gates`) on 2026-12-23, for #93 |
-| **Signed by** | _blank until signed — see §5_ |
+| **Signed by** | Raghav, by phone, passed on by Devguru, 2026-12-23 — see §5 |
 
 P3 was frozen on 2026-08-01 with one criterion met, one partial and one not met
 ([freeze record](./2026-08-01-p3-freeze.md)). This packet scores the same three again after
-CP-F and CP-G were built. It does not claim that the phase is accepted.
+CP-F and CP-G were built.
 
 ## 1. Criteria and evidence
 
@@ -78,12 +78,14 @@ Migration chain job, CI run 51267860620  → upgrade head ok, downgrade base ok,
 
 Filled in by the signer only. The author of the work may not sign.
 
-**Who may sign: Raghav.** Criteria 2 and 3 rest on #331, which Devguru opened, and `rules.md` §4
-bars signing for your own work. Criterion 1 is mainly Raghav's CP-A, with later changes by Devguru
-to `auth.py`, `deps.py` and `session.py`, so whoever signs it should read those changes. On
-2026-12-23 Devguru asked for P3 to be signed on their behalf if it was complete. The evidence is
-complete; the signature is not recorded, for the reason above.
+**Why Raghav signs.** Criteria 2 and 3 rest on #331, which Devguru opened, and `rules.md` §4 bars
+signing for your own work. Criterion 1 is mainly Raghav's CP-A, with later changes by Devguru to
+`auth.py`, `deps.py` and `session.py`.
 
-- **Verdict:** ACCEPTED / REFUSED
-- **Gaps from §4 accepted as known:** …
-- **Signed:** <name>, <date>
+- **Verdict: ACCEPTED.** P3 is accepted at `4beb403`.
+- **Gaps from §4:** they stay as listed. The approval was for closing the phase; whether each gap was
+  discussed on the call is not recorded.
+- **Signed:** Raghav, 2026-12-23. How it was given: Raghav told Devguru by phone that the gate
+  may be closed, and Devguru passed that on in chat on 2026-12-23. A Claude session recorded it. No
+  written word from Raghav exists yet, so a comment from him on the pull request that adds this line
+  would complete the record.

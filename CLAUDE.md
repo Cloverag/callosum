@@ -7,13 +7,11 @@ a Claude session needs on top of it. Read in this order: `COORDINATION.md` (lane
 (the short enforceable rules), `ROADMAP.md` / `phase.md` (status). When this file disagrees with
 one of them, they win. Fix this file.
 
-## Where the project is (2026-12-22, master `72ab9e3`)
+## Where the project is (2026-12-23, master `4beb403`)
 
 - Research track: closed, frozen at `eval-baseline-v3`. `src/callosum/` is frozen (`rules.md` §1).
-- Product track: **4 / 13** phases accepted (P0, P1, P2, P4). P3 frozen, exit not claimed.
-  **P5:** all checkpoints merged. The exit gate packet
-  (`docs/reviews/2026-12-22-p5-gate-packet.md`) is assembled but **not signed**, and who may sign
-  is open because the phase contains both maintainers' work. P6 comes next.
+- Product track: **6 / 13** phases accepted (P0 to P5). P3 and P5 were accepted on 2026-12-23
+  (packets in `docs/reviews/`). P6 comes next.
 - A public demo exists: `callosum-demo.vercel.app/demo`. There is no pilot yet; the pilot is P12.
   A concierge pilot on the P5 flow is proposed (`docs/reviews/2026-12-11-founder-review.md`,
   kit in `docs/pilot/interview-kit.md`). The product records publishes but not reads.

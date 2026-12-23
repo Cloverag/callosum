@@ -1,7 +1,7 @@
 # Callosum / Meridian — Technical Overview
 
-**Status:** research track closed and frozen (`eval-baseline-v3`); product track **3 of 13
-accepted**, P3 frozen with exit unclaimed, P4 work items shipped with exit unclaimed.
+**Status:** research track closed and frozen (`eval-baseline-v3`); product track **6 of 13
+accepted** (P0 to P5, as of 2026-12-23).
 GitHub `master` as of 2026-09-12 is `7c260cd` (public demo live). Live counts live in
 the root `README.md`. Figures in later sections of *this* file are records of the date
 they were written (P3 freeze at `f0f1504`, 2026-08-01) and must not be mixed with the
@@ -509,16 +509,15 @@ Stated in full, because a limitation an evaluator finds is worse than one they a
    gate because **no file in `data/demo/` uses CRLF.** The corpus cannot exercise the
    bug.
 
-2. **P3 is frozen, not accepted.** Of its three exit criteria, one is met, one is
-   partial, one is not met. The product track stands at **3 of 13 phases accepted**.
+2. **P3 took until 2026-12-23 to be accepted.** It was frozen on 2026-08-01 with one of its
+   three exit criteria met. The product track stands at **6 of 13 phases accepted**.
 
-3. **Accessibility is designed, not audited.** The design system was built to WCAG 2.2
-   AA and `rules.md` §6 holds it as a hard floor, but CP-G (keyboard and a11y smoke
-   checks) was deferred. Deferring CP-G defers the *verification*, not the standard —
-   and no accessibility claim in this project should be made without that qualifier.
+3. **Accessibility is checked automatically, not audited.** The design system was built to
+   WCAG 2.2 AA and `rules.md` §6 holds it as a hard floor. Automated keyboard and axe checks
+   run in CI since #331, but no person or screen reader has tested it, and no accessibility claim in this project should be made without that qualifier.
 
-4. **CP-F and CP-G were intentionally deferred** (#93), with CP-H, to P9. Failed and
-   loading states are handled on five surfaces but have no systematic treatment.
+4. **CP-F and CP-G came late** (#93): systematic failed and loading states, the question limit
+   and the request log only landed in #331.
 
 5. **The assistant answers one question at a time.** It has no conversation memory and no
    streaming. The dashboard's graph-quality panel is still sample data, and says so.
@@ -548,8 +547,7 @@ In the order the evidence argues for, not the order that is most interesting.
 2. **Grounding precision.** The one clearly weak measurement. Abstention on
    no-referent questions is a linker problem with a measured 50% failure rate.
 3. **Multi-run stability.** Report variance, not a single run, for the observed tier.
-4. **CP-F/G/H** — loading and error states, an accessibility audit, the P3 exit gate.
-   These are the difference between P3 frozen and P3 accepted.
+4. **An accessibility audit by a person.** The checks so far are automated.
 5. **Composite FKs across all tenant-scoped relationships** (#41), replacing convention
    with construction.
 6. **P6** — live graph and assistant reads, which need the withheld-count contract

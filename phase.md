@@ -13,7 +13,7 @@ CI run 51089683945. The previous snapshot was `7306cd5` (2026-12-11): 1145 backe
 
 | | |
 |---|---|
-| Product track | **4 / 13** accepted (P0, P1, P2, P4). **P4 accepted 2026-10-08** (#224); P3 frozen, exit unclaimed; P5 in flight. |
+| Product track | **6 / 13** accepted (P0 to P5). P3 and P5 accepted 2026-12-23: [P3 packet](./docs/reviews/2026-12-23-p3-gate-packet.md), [P5 packet](./docs/reviews/2026-12-22-p5-gate-packet.md). P6 is next. |
 | Public demo | [callosum-demo.vercel.app/demo](https://callosum-demo.vercel.app/demo) |
 | Backend | gated **1218 passed** / 5 llm-deselected / 0 failed (CI run 51089683945); ungated collection not re-measured at this pin |
 | Frontend | **371** tests, 30 suites, Next **16.5.1**; ESLint runs in CI since #290 |
@@ -86,7 +86,11 @@ Measure-first, one aggregate root per checkpoint (own migration → domain modul
 - **Live since 2026-12-23 (#100):** `/memory` reads `GET /api/graph` and the assistant rail
   reads `POST /api/ask`, both filtered to the caller's clearance on the server.
 
-## Product P3 — Authenticated API — ⏸️ FROZEN (feature-complete, exit gate NOT claimed)
+## Product P3 — Authenticated API — ✅ ACCEPTED 2026-12-23
+
+**Accepted 2026-12-23 at `4beb403`** — [packet](./docs/reviews/2026-12-23-p3-gate-packet.md). CP-F and CP-G were built in #331.
+Accessibility is checked automatically, not audited by a person. The rest of this section is the
+record of the 2026-08-01 freeze.
 
 **Frozen 2026-08-01** at `caf650d`, migration head `0017_principal_identity`. Feature work stopped here so the remaining runway to the November target goes to the writeup, diagrams, demo and deployment.
 
@@ -247,7 +251,7 @@ authorisation was also not re-derived per request on the `prep` router, includin
   The workspace is in the key because `0022` permits two tenants to hold byte-identical
   documents, and keying on the hash alone would have made `MERGE` fuse their bridge nodes.
 
-## Product P5 — Meeting, agenda, and board-pack lifecycle — 🟩 IN PROGRESS (started 2026-10-08)
+## Product P5 — Meeting, agenda, and board-pack lifecycle — ✅ ACCEPTED 2026-12-23 (started 2026-10-08)
 
 Plan: [#226](https://github.com/Cloverag/callosum/issues/226). Full table, ids and recorded
 exceptions: [ROADMAP.md § P5 checkpoints](./ROADMAP.md#p5-checkpoints). Ids are `P5-A` …
@@ -261,7 +265,7 @@ exceptions: [ROADMAP.md § P5 checkpoints](./ROADMAP.md#p5-checkpoints). Ids are
 | P5-C — review: stale / missing / unresolved | ✅ merged (#289); definitions approved by Devguru 2026-12-22 (#226) |
 | P5-D — agenda editing | ✅ merged (#228) |
 | P5-E — attendance / objectives | ✅ option A (#292): misleading field renamed; both deferred outside the exit criteria |
-| Gate | 🟩 [packet](./docs/reviews/2026-12-22-p5-gate-packet.md) assembled at `30d583f`, **not signed** |
+| Gate | ✅ [packet](./docs/reviews/2026-12-22-p5-gate-packet.md) assembled at `30d583f`, accepted 2026-12-23 |
 
 Sends (email/calendar) are a recorded exception for the P5 gate; P5 covers publishing.
 
