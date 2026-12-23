@@ -90,6 +90,7 @@ def list_resolutions(
     """
     return domain.list_resolutions(
         workspace_id=principal.workspace_id,
+        clearance=principal.clearance,
         decision_id=str(decision_id) if decision_id else None,
         status=status,
     )
@@ -103,7 +104,7 @@ def get_resolution(resolution_id: uuid.UUID, principal: CurrentPrincipal) -> dom
     function checks, but because the RLS predicate means the row is not there to find.
     404 and "exists but not yours" are the same answer, which is the intent.
     """
-    return domain.get_resolution(str(resolution_id), workspace_id=principal.workspace_id)
+    return domain.get_resolution(str(resolution_id), workspace_id=principal.workspace_id, clearance=principal.clearance)
 
 
 @router.post("", status_code=status.HTTP_201_CREATED)
@@ -114,6 +115,7 @@ def create_resolution(payload: ResolutionCreate, principal: CurrentPrincipal) ->
         payload.title,
         payload.body,
         workspace_id=principal.workspace_id,
+        clearance=principal.clearance,
         actor_principal_id=str(principal.id) if principal.id else None,
     )
 
@@ -132,6 +134,7 @@ def update_resolution(
         str(resolution_id),
         expected_version=payload.expected_version,
         workspace_id=principal.workspace_id,
+        clearance=principal.clearance,
         actor_principal_id=str(principal.id) if principal.id else None,
         **changes,
     )
@@ -158,6 +161,7 @@ def record_vote(
         str(payload.board_member_id),
         payload.vote,
         workspace_id=principal.workspace_id,
+        clearance=principal.clearance,
         actor_principal_id=str(principal.id),
     )
 
@@ -172,6 +176,7 @@ def transition_resolution(
         payload.new_status,
         expected_version=payload.expected_version,
         workspace_id=principal.workspace_id,
+        clearance=principal.clearance,
         actor_principal_id=str(principal.id) if principal.id else None,
     )
 
@@ -191,6 +196,7 @@ def supersede_resolution(
         payload.new_body,
         expected_version=payload.expected_version,
         workspace_id=principal.workspace_id,
+        clearance=principal.clearance,
         actor_principal_id=str(principal.id) if principal.id else None,
     )
     return ResolutionSupersession(superseded=old, replacement=new)
@@ -236,6 +242,7 @@ def bridge_resolution_to_commitment(
         owner_board_member_id=str(payload.owner_board_member_id),
         due_date=payload.due_date,
         workspace_id=principal.workspace_id,
+        clearance=principal.clearance,
         actor_principal_id=str(principal.id),
     )
     return {"status": "ok", "commitment_id": c.id}

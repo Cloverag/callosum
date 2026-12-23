@@ -75,6 +75,11 @@ it("does not preselect the side a person took, and offers only open decisions", 
   ]));
 });
 
+it("says who will be able to read what is approved", async () => {
+  await review("Launch in March");
+  expect(screen.getByText(/^Marked Investor, like the notes/)).toBeInTheDocument();
+});
+
 it("says so when an approval was not recorded", async () => {
   const { item } = await review("Launch in March", {}, ["POST /api/notes/suggestions/g1/approve"]);
   fireEvent.click(button("Approve"));

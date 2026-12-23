@@ -278,7 +278,7 @@ function AgendaRow({
             Keep
           </Button>
         </div>
-      ) : canEdit && (
+      ) : canEdit && !item.restricted && (
         <div className="flex shrink-0 items-center gap-1">
           <Button ref={upRef} variant="ghost" size="sm" disabled={disabled || first} onClick={() => onMove(-1)} aria-label={`Move "${item.title}" up`}>
             <ChevronUp />

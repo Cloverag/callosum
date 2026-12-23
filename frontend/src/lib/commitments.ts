@@ -1,3 +1,4 @@
+import type { Sensitivity } from "@/lib/documents";
 import type { BadgeTone } from "@/components/ui/badge";
 
 /**
@@ -139,6 +140,8 @@ export type Commitment = {
   created_at: string; // ISO
   updated_at: string; // ISO
   workspace_id: string;
+  /** Who may read this record. 0 is everyone. */
+  sensitivity: Sensitivity;
   updates: CommitmentUpdate[];
 };
 

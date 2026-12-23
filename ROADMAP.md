@@ -521,23 +521,25 @@ Started 2026-12-23. Cited, permission-filtered Q&A (`POST /api/ask`) and the liv
 
 | Checkpoint | Lane | Work | Done when | State |
 |---|---|---|---|---|
-| **P6-A** | Full | Notes intake with a consent record; suggested decisions, actions and positions; review | Every suggestion shows its exact source words, can be edited, and reaches the record only through a named person's approval | 🔨 built on `feat/p6-notes-intake`, not merged |
+| **P6-A** | Full | Notes intake with a consent record; suggested decisions, actions and positions; review; approved records keep the notes' sensitivity | Every suggestion shows its exact source words, can be edited, and reaches the record only through a named person's approval | 🔨 built on `feat/p6-notes-intake`, not merged |
 | **P6-B** | Fast | One meeting view: agenda, pack, open actions and notes together (FR-LIVE-01) | A presenter runs a meeting without leaving the page | not started |
 | **P6-C** | Full | Corrections: who, when and why on an edited decision or action, and adding one by hand (FR-LIVE-04) | Each correction keeps its author, time, reason and source | not started |
 | **P6-D** | Full | Evidence: suggestion quality measured with the normal model on made-up transcripts, and a check that `tests/test_graph_rbac_integration.py` (a restricted two-hop chain) covers the exit's multi-hop clause | Results recorded from a run at a named SHA | not started |
 | Gate | — | P6 packet per `docs/reviews/GATE_TEMPLATE.md` | A maintainer who did not build it signs | not started |
 
-**Open decisions for a maintainer** (PRD §17 item 4). P6-A does the least that works and does
-not settle any of these:
+**Decided by Devguru, 2026-12-23** (PRD §17 item 4):
 
-1. **What counts as consent.** P6-A requires a yes and a sentence saying how people agreed,
-   and records who said so and when. It does not ask each person.
-2. **Retention, deletion and withdrawn consent.** Notes are kept like every other document,
-   and the product has no way to delete one.
-3. **Transcripts filed through Documents.** That form still accepts a transcript with no
-   consent record.
-4. **Confidential notes.** Decisions and commitments have no sensitivity, so text approved
-   from confidential notes is readable by everyone in the workspace. The review form says so.
+1. **Consent.** One person recording how people agreed is enough. A per-workspace setting
+   that asks for everyone's own consent is welcome later and is not built.
+2. **Retention.** Nothing is deleted, so an important document cannot be lost by accident. A
+   document that no longer holds is replaced by a revision, and the old one says so.
+3. **Transcripts filed through Documents.** That form keeps accepting them without a consent
+   record.
+4. **Confidential notes.** What is approved keeps the notes' sensitivity (migration `0034`).
+   Decisions, positions, commitments, resolutions and agenda items raised from them are
+   filtered by the reader's clearance.
+
+Records typed in by hand still start readable by the whole workspace, as before.
 
 ## P7 — Decisions, minutes, and memory review
 

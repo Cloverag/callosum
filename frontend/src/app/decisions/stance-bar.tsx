@@ -5,6 +5,7 @@ import {
   type Decision,
   type Stance,
   stanceBreakdown,
+  stanceCount,
 } from "@/lib/decisions";
 
 /**
@@ -39,7 +40,7 @@ export function StanceBar({ decision, className }: { decision: Decision; classNa
   if (total === 0) {
     return (
       <p className={cn("text-xs text-subtle-foreground", className)}>
-        No stances recorded.
+        {stanceCount(decision)}.
       </p>
     );
   }

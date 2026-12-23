@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { BoardMember } from "@/lib/board-members";
 import { STANCE_LABEL, type Decision } from "@/lib/decisions";
+import { SENSITIVITY_LABEL, type Sensitivity } from "@/lib/documents";
 import { serverMessage } from "@/lib/error-text";
 import type { ApiError } from "@/lib/http";
 import { KIND_LABEL, notesApi, type Suggestion, type SuggestionApprove } from "@/lib/notes";
@@ -28,11 +29,14 @@ const RECORDED: Record<Suggestion["kind"], string> = {
  */
 export function SuggestionItem({
   suggestion: s,
+  sensitivity,
   decisions,
   members,
   onDecided,
 }: {
   suggestion: Suggestion;
+  /** The notes' level, which what is approved keeps. */
+  sensitivity: Sensitivity;
   /** Decisions of the same meeting. */
   decisions: Decision[];
   members: BoardMember[];
@@ -208,7 +212,9 @@ export function SuggestionItem({
           )}
 
           <p className="text-xs text-subtle-foreground">
-            Everyone in this workspace can read what you approve, even when they cannot read the notes.
+            {sensitivity === 0
+              ? "Everyone in this workspace can read what you approve."
+              : `Marked ${SENSITIVITY_LABEL[sensitivity]}, like the notes. Only people who may read the notes can read what you approve.`}
           </p>
           <div className="flex gap-2">
             <Button size="sm" onClick={() => send("approve")} disabled={!ready || busy !== null} loading={busy === "approve"}>

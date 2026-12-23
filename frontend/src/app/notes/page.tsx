@@ -197,7 +197,7 @@ function NoteCard({
       {note.suggestions.length > 0 && (
         <ul>
           {note.suggestions.map((s) => (
-            <SuggestionItem key={s.id} suggestion={s} decisions={decisions} members={members} onDecided={onDecided} />
+            <SuggestionItem key={s.id} suggestion={s} sensitivity={note.sensitivity} decisions={decisions} members={members} onDecided={onDecided} />
           ))}
         </ul>
       )}

@@ -37,6 +37,8 @@ export type AgendaItem = {
   /** What the item was raised from: at most one is set. Null once the source is deleted. */
   source_commitment_id: string | null;
   source_decision_id: string | null;
+  /** Raised from something above the reader's clearance: only the slot is shown, and it cannot be edited. */
+  restricted?: boolean;
 };
 
 /** Total timebox in minutes, ignoring untimed items. */

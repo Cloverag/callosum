@@ -464,6 +464,8 @@ def approve_suggestion(
     A decision becomes a `proposed` decision. An action becomes a commitment and a position a
     recorded stance, each on a decision of the same meeting. Everything a reader could act on
     is a required argument here rather than a default taken from the model (FR-LIVE-05).
+
+    What is recorded keeps the notes' sensitivity, so nobody reads it who could not read them.
     """
     final = (text or "").strip()
     if not final:
@@ -472,14 +474,18 @@ def approve_suggestion(
 
     with store.pg(workspace_id) as conn:
         s = _lock_pending(conn, suggestion_id, clearance)
+        level = {"clearance": clearance, "sensitivity": s["sensitivity"]}
         if s["kind"] == DECISION:
-            result = decisions.create_decision(str(s["meeting_id"]), final, conn=conn, **who).id
+            result = decisions.create_decision(
+                str(s["meeting_id"]), final, sensitivity=s["sensitivity"], conn=conn, **who
+            ).id
         else:
             if decision_id is None:
                 raise NoteValidationError("Choose the decision this belongs to.")
             # FOR UPDATE, so two positions for one person cannot both pass the check below.
             on = conn.execute(
-                "SELECT meeting_id FROM decision WHERE id = %s FOR UPDATE", (uuid.UUID(str(decision_id)),)
+                "SELECT meeting_id FROM decision WHERE id = %s AND sensitivity <= %s FOR UPDATE",
+                (uuid.UUID(str(decision_id)), clearance),
             ).fetchone()
             if on is None:
                 raise DecisionNotFound(str(decision_id))
@@ -491,12 +497,14 @@ def approve_suggestion(
                 if due_date is _UNSET:
                     raise NoteValidationError("Give a due date, or say that there is none.")
                 result = commitments.insert_commitment(
-                    conn, decision_id, final, board_member_id, due_date=due_date, **who
+                    conn, decision_id, final, board_member_id, due_date=due_date, **level, **who
                 ).id
             else:
                 if stance not in STANCES:
                     raise NoteValidationError("Choose whether they supported or opposed it.")
-                result = _record_position(conn, decision_id, board_member_id, stance, final, who)
+                result = _record_position(
+                    conn, decision_id, board_member_id, stance, final, level | who
+                )
 
         return _decide(conn, s, APPROVED, reason, who, final=final, result=result)
 
@@ -529,7 +537,7 @@ def _assert_meeting_open(conn: psycopg.Connection, meeting_id: uuid.UUID) -> Non
 def _lock_pending(conn: psycopg.Connection, suggestion_id: str, clearance: int) -> dict[str, Any]:
     row = conn.execute(
         """
-        SELECT s.id, s.kind, s.status, s.suggested_text, n.meeting_id
+        SELECT s.id, s.kind, s.status, s.suggested_text, n.meeting_id, d.sensitivity
           FROM note_suggestion s
           JOIN meeting_note n ON n.id = s.note_id AND n.workspace_id = s.workspace_id
           JOIN document d ON d.id = n.document_id AND d.workspace_id = n.workspace_id

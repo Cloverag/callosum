@@ -19,11 +19,9 @@ which publishes a board pack. `deps.py` states the rule this file was not follow
     Rebuilds a `Principal` — including clearance — from the database on every
     request... a revoked or deactivated membership stops resolving immediately.
 
-Readiness, suggestions and publish read `decision`, `commitment`, `board_member` and the
-`board_pack` header, none of which carry a `sensitivity` column, so they take no
-clearance. `pack-review` (P5-C) is the exception: it reads pack items and meeting
-material, so it passes `principal.clearance` alongside the membership check, not
-instead of it.
+Suggestions and the pack review name decisions and commitments, which carry a sensitivity
+(`0034`), so both pass `principal.clearance` alongside the membership check. Readiness and
+publish return only counts and the pack header.
 """
 
 import uuid
@@ -87,7 +85,9 @@ def get_agenda_suggestions(
     principal: deps.CurrentPrincipal,
 ) -> list[dict[str, Any]]:
     """Get derived agenda item suggestions for the meeting."""
-    return prep.get_agenda_suggestions(meeting_id, workspace_id=principal.workspace_id)
+    return prep.get_agenda_suggestions(
+        meeting_id, workspace_id=principal.workspace_id, clearance=principal.clearance
+    )
 
 
 @router.get("/pack-review")

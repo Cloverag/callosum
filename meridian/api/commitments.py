@@ -86,6 +86,7 @@ def list_commitments(
     """
     return domain.list_commitments(
         workspace_id=principal.workspace_id,
+        clearance=principal.clearance,
         decision_id=str(decision_id) if decision_id else None,
         owner_board_member_id=str(owner_board_member_id) if owner_board_member_id else None,
         status=status,
@@ -101,7 +102,7 @@ def get_commitment(commitment_id: uuid.UUID, principal: CurrentPrincipal) -> dom
     the row is not there to find. "Missing" and "exists but not yours" are deliberately
     the same answer.
     """
-    return domain.get_commitment(str(commitment_id), workspace_id=principal.workspace_id)
+    return domain.get_commitment(str(commitment_id), workspace_id=principal.workspace_id, clearance=principal.clearance)
 
 
 @router.post("", status_code=status.HTTP_201_CREATED)
@@ -117,6 +118,7 @@ def create_commitment(payload: CommitmentCreate, principal: CurrentPrincipal) ->
         payload.title,
         str(payload.owner_board_member_id),
         workspace_id=principal.workspace_id,
+        clearance=principal.clearance,
         resolution_id=str(payload.resolution_id) if payload.resolution_id else None,
         accountable_team=payload.accountable_team,
         detail=payload.detail,
@@ -142,6 +144,7 @@ def update_commitment(
         str(commitment_id),
         expected_version=payload.expected_version,
         workspace_id=principal.workspace_id,
+        clearance=principal.clearance,
         actor_principal_id=str(principal.id) if principal.id else None,
         **changes,
     )
@@ -165,6 +168,7 @@ def record_update(
         payload.note,
         expected_version=payload.expected_version,
         workspace_id=principal.workspace_id,
+        clearance=principal.clearance,
         new_status=payload.new_status,
         author_board_member_id=str(payload.author_board_member_id)
         if payload.author_board_member_id

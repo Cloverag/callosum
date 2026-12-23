@@ -498,6 +498,7 @@ function ReviewSection({
     );
   }
   const open = review.open_commitments.length;
+  const hiddenOpen = review.open_commitments_withheld;
   const overdue = review.open_commitments.filter((c) => c.overdue).length;
 
   return (
@@ -530,6 +531,11 @@ function ReviewSection({
           >
             Review commitments
           </Link>
+        </p>
+      )}
+      {hiddenOpen > 0 && (
+        <p className="mt-2 text-sm text-muted-foreground">
+          {plural(hiddenOpen, "open commitment is", "open commitments are")} above your clearance.
         </p>
       )}
     </section>

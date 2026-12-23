@@ -54,6 +54,7 @@ const COMMITMENT = (over: Partial<Commitment> = {}): Commitment => ({
   created_at: "2026-06-10T10:00:00Z",
   updated_at: "2026-06-10T10:00:00Z",
   workspace_id: "ws-1",
+  sensitivity: 0,
   updates: [],
   ...over,
 });

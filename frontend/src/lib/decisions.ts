@@ -1,3 +1,4 @@
+import type { Sensitivity } from "@/lib/documents";
 import type { BadgeTone } from "@/components/ui/badge";
 
 /**
@@ -151,10 +152,21 @@ export type Decision = {
   version: number;
   created_at: string; // ISO
   updated_at: string; // ISO
+  /** Who may read this record: the level of the notes it came from. 0 is everyone. */
+  sensitivity: Sensitivity;
   stances: DecisionStance[];
+  /** Positions above the reader's clearance. "No stances" is only true when this is 0. */
+  withheld_stances: number;
 };
 
 // --- Derived helpers -------------------------------------------------------
+
+/** How many positions are on record, including those the reader may not see. */
+export function stanceCount(d: Decision): string {
+  const hidden = d.withheld_stances > 0 ? `${d.withheld_stances} above your clearance` : "";
+  if (d.stances.length === 0) return hidden ? `Stances: ${hidden}` : "No stances recorded";
+  return `${d.stances.length} ${d.stances.length === 1 ? "stance" : "stances"} recorded${hidden && `, ${hidden}`}`;
+}
 
 /** Counts by stance, in `STANCE_ORDER`, omitting stances nobody took. */
 export function stanceBreakdown(d: Decision): { stance: Stance; count: number }[] {

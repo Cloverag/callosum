@@ -25,7 +25,7 @@ const RECORDS: Record<string, unknown> = {
   "/api/meetings/m1/material": { documents: [deck, memo], withheld: 1 },
   "/api/meetings/m1/pack-review": {
     meeting_id: "m1", pack_id: "p1", pack_version_no: 1, pack_status: "draft", stale: [], stale_withheld: 0,
-    assigned_not_in_pack: [{ document_id: "d2", title: "CFO memo" }], assigned_withheld: 0, agenda_without_document: [], open_commitments: [],
+    assigned_not_in_pack: [{ document_id: "d2", title: "CFO memo" }], assigned_withheld: 0, agenda_without_document: [], open_commitments: [], open_commitments_withheld: 0,
   },
   "/api/agenda": [{ ...base, id: "a1", meeting_id: "m1", title: "Runway", description: null, position: 1, duration_minutes: 10, presenter: "Pat" }],
   "/api/documents": [deck, memo],
@@ -39,10 +39,10 @@ const RECORDS: Record<string, unknown> = {
   ],
   "/api/decisions": [
     {
-      ...base, id: "x1", meeting_id: "m1", agenda_item_id: null, title: "Adopt the plan", rationale: "It is cheaper.", status: "proposed", superseded_by_id: null,
+      ...base, id: "x1", meeting_id: "m1", agenda_item_id: null, title: "Adopt the plan", rationale: "It is cheaper.", status: "proposed", superseded_by_id: null, sensitivity: 0, withheld_stances: 0,
       stances: [{ id: "s1", decision_id: "x1", workspace_id: W, person_name: "Pat Lee", board_member_id: "b1", stance: "SUPPORTED", comment: "Yes.", created_at: T, updated_at: T }],
     },
-    { ...base, id: "x2", meeting_id: "m1", agenda_item_id: null, title: "Hire a CFO", rationale: null, status: "approved", superseded_by_id: null, stances: [] },
+    { ...base, id: "x2", meeting_id: "m1", agenda_item_id: null, title: "Hire a CFO", rationale: null, status: "approved", superseded_by_id: null, sensitivity: 3, withheld_stances: 1, stances: [] },
   ],
   "/api/resolutions": [
     {
@@ -55,7 +55,7 @@ const RECORDS: Record<string, unknown> = {
   "/api/commitments": [
     {
       ...base, id: "c1", decision_id: "x1", resolution_id: null, owner_board_member_id: "b1", accountable_team: "Finance", title: "Send the forecast", detail: null,
-      due_date: "2026-01-01", status: "open", completed_at: null, external_system: null, external_task_id: null, delivery_status: "not_dispatched", delivery_attempts: 0,
+      due_date: "2026-01-01", status: "open", completed_at: null, external_system: null, external_task_id: null, delivery_status: "not_dispatched", delivery_attempts: 0, sensitivity: 3,
       updates: [{ id: "u1", commitment_id: "c1", note: "Started.", new_status: null, author_board_member_id: "b1", created_at: T, workspace_id: W }],
     },
   ],

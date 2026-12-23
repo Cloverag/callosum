@@ -211,7 +211,7 @@ def test_each_kind_needs_a_person_to_settle_what_the_notes_only_hint_at(b):
         return b.api.post(f"/api/notes/suggestions/{found[kind]['id']}/approve", json={"text": "Edited"} | body)
 
     done = approve("decision").json()
-    decision = decisions.get_decision(done["result_id"], workspace_id=b.ws)
+    decision = decisions.get_decision(done["result_id"], workspace_id=b.ws, clearance=4)
     assert (decision.title, decision.status) == ("Edited", "proposed"), "never approved on the notes' word"
     assert (done["suggested_text"], done["final_text"], done["decided_by"]) == ("Move the launch to March", "Edited", "Raj")
 
@@ -219,12 +219,12 @@ def test_each_kind_needs_a_person_to_settle_what_the_notes_only_hint_at(b):
     for missing in ({}, {"decision_id": decision.id}, on):
         assert approve("action", **missing).status_code == 422
     action = approve("action", **on, due_date=None).json()
-    made = commitments.get_commitment(action["result_id"], workspace_id=b.ws)
+    made = commitments.get_commitment(action["result_id"], workspace_id=b.ws, clearance=4)
     assert (made.title, made.owner_board_member_id, made.due_date) == ("Edited", b.member, None)
 
     assert approve("position", **on).status_code == 422
     assert approve("position", **on, stance="OPPOSED").status_code == 200
-    [stance] = decisions.get_decision(decision.id, workspace_id=b.ws).stances
+    [stance] = decisions.get_decision(decision.id, workspace_id=b.ws, clearance=4).stances
     assert (stance.person_name, stance.stance, stance.comment) == ("Marcus Webb", "OPPOSED", "Edited")
 
     assert approve("decision").status_code == 409, "already decided"
@@ -246,7 +246,7 @@ def test_a_refused_approval_leaves_no_half_written_record(b):
             found["position"]["id"], "Against", decision_id=decision.id, board_member_id=b.member,
             stance="OPPOSED", **b.who,
         )
-    [stance] = decisions.get_decision(decision.id, workspace_id=b.ws).stances
+    [stance] = decisions.get_decision(decision.id, workspace_id=b.ws, clearance=4).stances
     assert stance.stance == "SUPPORTED"
 
     other = meetings.create_meeting("Q1", workspace_id=b.ws)
@@ -304,6 +304,25 @@ def test_confidential_notes_are_counted_and_nothing_else(b):
         missing = _client(low).post(f"/api/notes/suggestions/{uuid.uuid4()}/{verb}", json=body)
         assert (answer.status_code, missing.status_code) == (404, 404)
     assert _client(low).post("/api/notes", json=_body(b.meeting, raw_text="Other", sensitivity=3)).status_code == 403
+
+
+@pytest.mark.integration
+def test_what_is_approved_keeps_the_level_of_the_notes(b):
+    found = _file(b, sensitivity=3)
+    on = decisions.create_decision(b.meeting, "Launch in March", workspace_id=b.ws)
+    made = notes.approve_suggestion(found["decision"]["id"], "March", **b.who)
+    act = notes.approve_suggestion(
+        found["action"]["id"], "Send it", decision_id=on.id, board_member_id=b.member, due_date=None, **b.who,
+    )
+    notes.approve_suggestion(
+        found["position"]["id"], "Against", decision_id=on.id, board_member_id=b.member, stance="OPPOSED", **b.who,
+    )
+    top = {"workspace_id": b.ws, "clearance": 3}
+    assert decisions.get_decision(made.result_id, **top).sensitivity == 3
+    assert commitments.get_commitment(act.result_id, **top).sensitivity == 3
+    for clearance, seen in ((3, (1, 0)), (2, (0, 1))):
+        d = decisions.get_decision(on.id, workspace_id=b.ws, clearance=clearance)
+        assert (len(d.stances), d.withheld_stances) == seen
 
 
 @pytest.mark.integration

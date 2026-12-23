@@ -176,6 +176,10 @@ class VoteTally:
         return self.for_ > self.against
 
 
+#: A resolution is readable exactly when its decision is (`0034`).
+_READABLE = "decision_id IN (SELECT id FROM decision WHERE sensitivity <= %s)"
+
+
 def _row_to_vote(row: dict) -> ResolutionVote:
     return ResolutionVote(
         id=str(row["id"]),
@@ -301,6 +305,7 @@ def create_resolution(
     body: str,
     *,
     workspace_id: str = DEFAULT_WORKSPACE_ID,
+    clearance: int = 0,
     actor_principal_id: str | None = None,
 ) -> Resolution:
     """Creates a draft resolution recording `decision_id`.
@@ -322,7 +327,7 @@ def create_resolution(
         # cross-workspace decision_id, but it would surface as a ForeignKeyViolation
         # rather than a domain error, and callers should not have to catch psycopg
         # exceptions to handle a missing parent.
-        dec = conn.execute("SELECT id FROM decision WHERE id = %s", (dec_uuid,)).fetchone()
+        dec = conn.execute("SELECT id FROM decision WHERE id = %s AND sensitivity <= %s", (dec_uuid, clearance)).fetchone()
         if dec is None:
             raise DecisionNotFound(str(decision_id))
 
@@ -344,12 +349,14 @@ def create_resolution(
 
 
 def get_resolution(
-    resolution_id: str, *, workspace_id: str = DEFAULT_WORKSPACE_ID
+    resolution_id: str, *, workspace_id: str = DEFAULT_WORKSPACE_ID, clearance: int = 0
 ) -> Resolution:
     """Fetches a single resolution with its votes. Raises ResolutionNotFound if invisible."""
     res_uuid = uuid.UUID(str(resolution_id))
     with store.pg(workspace_id) as conn:
-        row = conn.execute("SELECT * FROM resolution WHERE id = %s", (res_uuid,)).fetchone()
+        row = conn.execute(
+            f"SELECT * FROM resolution WHERE id = %s AND {_READABLE}", (res_uuid, clearance)
+        ).fetchone()
         if row is None:
             raise ResolutionNotFound(str(resolution_id))
         votes = _fetch_votes(conn, [res_uuid]).get(str(res_uuid), [])
@@ -359,12 +366,13 @@ def get_resolution(
 def list_resolutions(
     *,
     workspace_id: str = DEFAULT_WORKSPACE_ID,
+    clearance: int = 0,
     decision_id: str | None = None,
     status: str | None = None,
 ) -> list[Resolution]:
     """Returns resolutions, newest first, optionally filtered by decision or status."""
-    query = "SELECT * FROM resolution WHERE true"
-    params: list = []
+    query = f"SELECT * FROM resolution WHERE {_READABLE}"
+    params: list = [clearance]
 
     if decision_id is not None:
         query += " AND decision_id = %s"
@@ -390,6 +398,7 @@ def update_resolution(
     *,
     expected_version: int,
     workspace_id: str = DEFAULT_WORKSPACE_ID,
+    clearance: int = 0,
     title=_UNSET,
     body=_UNSET,
     actor_principal_id: str | None = None,
@@ -406,8 +415,8 @@ def update_resolution(
 
     with store.pg(workspace_id) as conn:
         current = conn.execute(
-            "SELECT decision_id, status, version FROM resolution WHERE id = %s FOR UPDATE",
-            (res_uuid,),
+            f"SELECT decision_id, status, version FROM resolution WHERE id = %s AND {_READABLE} FOR UPDATE",
+            (res_uuid, clearance),
         ).fetchone()
         if current is None:
             raise ResolutionNotFound(str(resolution_id))
@@ -470,6 +479,7 @@ def record_vote(
     vote: str,
     *,
     workspace_id: str = DEFAULT_WORKSPACE_ID,
+    clearance: int = 0,
     actor_principal_id: str | None = None,
 ) -> ResolutionVote:
     """Records or changes a board member's vote on a `draft` resolution.
@@ -487,10 +497,10 @@ def record_vote(
 
     with store.pg(workspace_id) as conn:
         res = conn.execute(
-            "SELECT decision_id, status FROM resolution WHERE id = %s FOR UPDATE",
+            f"SELECT decision_id, status FROM resolution WHERE id = %s AND {_READABLE} FOR UPDATE",
             # FOR UPDATE, not FOR SHARE: this transaction bumps `resolution.version` below,
             # and two voters each holding a share lock deadlock on that upgrade (#249).
-            (res_uuid,),
+            (res_uuid, clearance),
         ).fetchone()
         if res is None:
             raise ResolutionNotFound(str(resolution_id))
@@ -597,6 +607,7 @@ def transition_resolution(
     *,
     expected_version: int,
     workspace_id: str = DEFAULT_WORKSPACE_ID,
+    clearance: int = 0,
     actor_principal_id: str | None = None,
 ) -> Resolution:
     """Moves a `draft` resolution to `adopted` or `rejected`.
@@ -613,8 +624,8 @@ def transition_resolution(
 
     with store.pg(workspace_id) as conn:
         current = conn.execute(
-            "SELECT decision_id, status, version FROM resolution WHERE id = %s FOR UPDATE",
-            (res_uuid,),
+            f"SELECT decision_id, status, version FROM resolution WHERE id = %s AND {_READABLE} FOR UPDATE",
+            (res_uuid, clearance),
         ).fetchone()
         if current is None:
             raise ResolutionNotFound(str(resolution_id))
@@ -671,6 +682,7 @@ def supersede_resolution(
     *,
     expected_version: int,
     workspace_id: str = DEFAULT_WORKSPACE_ID,
+    clearance: int = 0,
     actor_principal_id: str | None = None,
 ) -> tuple[Resolution, Resolution]:
     """Amends an adopted resolution by creating a new draft version.
@@ -688,11 +700,11 @@ def supersede_resolution(
 
     with store.pg(workspace_id) as conn:
         old = conn.execute(
-            """
+            f"""
             SELECT decision_id, status, version, version_no
-              FROM resolution WHERE id = %s FOR UPDATE
+              FROM resolution WHERE id = %s AND {_READABLE} FOR UPDATE
             """,
-            (old_uuid,),
+            (old_uuid, clearance),
         ).fetchone()
         if old is None:
             raise ResolutionNotFound(str(old_resolution_id))
@@ -775,6 +787,7 @@ def bridge_resolution_to_commitment(
     *,
     due_date: date | None = None,
     workspace_id: str = DEFAULT_WORKSPACE_ID,
+    clearance: int = 0,
     actor_principal_id: str | None = None,
 ) -> Any:
     """Converts an ADOPTED resolution into an actionable Commitment linked to it.
@@ -788,8 +801,8 @@ def bridge_resolution_to_commitment(
     res_uuid = uuid.UUID(str(resolution_id))
     with store.pg(workspace_id) as conn:
         res = conn.execute(
-            "SELECT decision_id, title, status FROM resolution WHERE id = %s FOR UPDATE",
-            (res_uuid,),
+            f"SELECT decision_id, title, status FROM resolution WHERE id = %s AND {_READABLE} FOR UPDATE",
+            (res_uuid, clearance),
         ).fetchone()
         if res is None:
             raise ResolutionNotFound(str(resolution_id))
@@ -810,6 +823,7 @@ def bridge_resolution_to_commitment(
             res["title"],
             owner_board_member_id,
             workspace_id=workspace_id,
+            clearance=clearance,
             resolution_id=str(res_uuid),
             due_date=due_date,
             # One `created` event for the commitment, in this transaction, naming the

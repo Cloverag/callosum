@@ -369,7 +369,7 @@ The repository currently provides a Python CLI proof-of-foundation: document ing
 1. Identity provider, tenancy isolation model, and production authorization service.
 2. Supported jurisdictions and corporate-record policy for resolutions, voting, and e-signature.
 3. Initial integration set and source-of-truth precedence for calendar, tasks, finance, CRM, HR, and conferencing data.
-4. Transcript/recording consent, retention, deletion, and redaction policy.
+4. Transcript/recording consent, retention, deletion, and redaction policy. *Consent, retention and deletion decided 2026-12-23 (ROADMAP § P6); redaction is open.*
 5. Data processor/model hosting policy, customer key management requirements, and regional residency requirements.
 6. Pilot cohort definition, pricing hypothesis, support model, and success baseline collection.
 7. Exact API and web-application technology choices; these are implementation choices to be made only at the corresponding foundation checkpoint, not assumed by the current CLI prototype.

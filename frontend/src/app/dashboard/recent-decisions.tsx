@@ -4,6 +4,7 @@ import { Badge } from "@/components/ui/badge";
 import {
   DECISION_STATUS_LABEL,
   DECISION_STATUS_TONE,
+  stanceCount,
   type Decision,
 } from "@/lib/decisions";
 
@@ -54,9 +55,7 @@ export function RecentDecisions({ decisions }: { decisions: Decision[] | null })
                     {/* Stance count is the honest one-line summary: it says how much
                         of the board is on record, without pretending to summarise
                         their positions in a space this small. */}
-                    {d.stances.length === 0
-                      ? "No stances recorded"
-                      : `${d.stances.length} ${d.stances.length === 1 ? "stance" : "stances"} recorded`}
+                    {stanceCount(d)}
                   </p>
                 </div>
                 <Badge tone={DECISION_STATUS_TONE[d.status]}>

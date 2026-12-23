@@ -230,6 +230,7 @@ export type PackReview = {
   /** Every hidden assigned document, in the pack or not; it never says which. */
   assigned_withheld: number;
   agenda_without_document: { agenda_item_id: string; title: string; position: number }[];
+  open_commitments_withheld: number;
   open_commitments: {
     id: string;
     title: string;
