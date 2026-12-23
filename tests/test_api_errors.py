@@ -11,6 +11,7 @@ stale taxonomy is a 500 where a 409 belonged.
 import inspect
 
 import pytest
+from fastapi import FastAPI
 
 from callosum.identity import IdentityNotProvisioned, PrincipalNotFound
 from meridian import (
@@ -36,6 +37,7 @@ from meridian.api.errors import (
     STALE,
     ApiError,
     classify,
+    install_exception_handlers,
     status_for,
 )
 from meridian.tenancy import WorkspaceRequired
@@ -71,6 +73,17 @@ class TestCompleteness:
                 "add it to _EXPLICIT or give it a conventional name"
             )
             assert 400 <= mapped.status < 500
+
+    @pytest.mark.parametrize("module", COVERED_MODULES, ids=lambda m: m.__name__)
+    def test_every_domain_exception_reaches_the_handler(self, module):
+        """A mapping is no use unregistered: the exception escapes and the client gets a 500."""
+        app = FastAPI()
+        install_exception_handlers(app)
+        for exc_type in _domain_exceptions(module):
+            assert any(base in app.exception_handlers for base in exc_type.__mro__), (
+                f"{module.__name__}.{exc_type.__name__} has no handler; add its base class to "
+                "install_exception_handlers"
+            )
 
     def test_the_base_error_classes_map_too(self):
         """`DecisionError` and friends are raised by nothing directly, but a handler
