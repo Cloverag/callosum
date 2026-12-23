@@ -172,7 +172,7 @@ class TestCreateAndPatch:
             d = f.decide(rationale="Because the board said so")
             patched = f.client.patch(
                 f"/api/decisions/{d['id']}",
-                json={"expected_version": d["version"], "rationale": None},
+                json={"expected_version": d["version"], "reason": "Typo", "rationale": None},
             )
             assert patched.status_code == 200
             assert patched.json()["rationale"] is None
@@ -185,7 +185,7 @@ class TestCreateAndPatch:
             d = f.decide(rationale="Kept")
             patched = f.client.patch(
                 f"/api/decisions/{d['id']}",
-                json={"expected_version": d["version"], "title": "Renamed"},
+                json={"expected_version": d["version"], "reason": "Typo", "title": "Renamed"},
             )
             assert patched.json()["title"] == "Renamed"
             assert patched.json()["rationale"] == "Kept"
@@ -198,11 +198,11 @@ class TestCreateAndPatch:
             d = f.decide()
             f.client.patch(
                 f"/api/decisions/{d['id']}",
-                json={"expected_version": d["version"], "title": "First"},
+                json={"expected_version": d["version"], "reason": "Typo", "title": "First"},
             )
             conflict = f.client.patch(
                 f"/api/decisions/{d['id']}",
-                json={"expected_version": d["version"], "title": "Second"},
+                json={"expected_version": d["version"], "reason": "Typo", "title": "Second"},
             )
             assert conflict.status_code == 409
             assert conflict.json()["error"]["code"] == "stale_resource"

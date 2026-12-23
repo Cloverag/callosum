@@ -162,6 +162,10 @@ describe("every dialog", () => {
     ["revise", "/documents", DocumentsPage, () => click("Revise")],
     ["add notes", "/notes", NotesPage, () => click("Add notes")],
     ["start meeting", "/meetings/m1", MeetingViewPage, () => click("Start meeting")],
+    ["add decision", "/decisions", DecisionsPage, () => click("Add decision")],
+    ["correct decision", "/decisions", DecisionsPage, () => click("Correct")],
+    ["add commitment", "/commitments", CommitmentsPage, () => click("Add commitment")],
+    ["correct commitment", "/commitments", CommitmentsPage, () => click("Correct")],
     ["new pack", "/packs", PacksPage, async () => { await screen.findByText("Draft pack"); await click("New pack"); }],
     ["new pack version", "/packs", PacksPage, () => click("New version")],
     ["pack builder", "/packs", PacksPage, async () => { await click("Edit pack"); await screen.findByText("Before you publish"); }],
@@ -185,6 +189,14 @@ describe("every dialog", () => {
     await act(async () => {});
     expect(await violations()).toEqual([]);
   });
+});
+
+it("a record's history", async () => {
+  serve();
+  await open(DecisionsPage, "/decisions");
+  fireEvent.click((await screen.findAllByRole("button", { name: "History" }))[1]);
+  expect(await screen.findByText(/No corrections on record|changed from/)).toBeInTheDocument();
+  expect(await violations()).toEqual([]);
 });
 
 it("the review form for each kind of suggestion", async () => {

@@ -20,7 +20,8 @@ import type { BadgeTone } from "@/components/ui/badge";
 // --- Status ----------------------------------------------------------------
 
 /** `meridian/decisions.py:25-29`. There is no "pending"; a new decision is `proposed`. */
-import { apiGet, apiGetOrNull } from "@/lib/http";
+import { apiGet, apiGetOrNull, apiPatch, apiPost } from "@/lib/http";
+import type { RecordHistory } from "@/lib/corrections";
 
 export type DecisionStatus =
   | "proposed"
@@ -188,6 +189,12 @@ export function supersededBy(d: Decision, all: Decision[]): Decision | null {
   return all.find((x) => x.id === d.superseded_by_id) ?? null;
 }
 
+/** Meetings whose decisions can no longer be added or changed (`meridian/decisions.py`). */
+export const DECISION_LOCKED_MEETING_STATUSES: ReadonlySet<string> = new Set(["completed", "cancelled"]);
+
+export type DecisionCreate = { meeting_id: string; title: string; rationale: string | null };
+export type DecisionCorrection = { expected_version: number; reason: string; title?: string; rationale?: string | null };
+
 // --- API client ------------------------------------------------------------
 
 /** Meridian decisions API. Without `meeting_id`, `list` covers the whole workspace. */
@@ -200,5 +207,19 @@ export const decisionsApi = {
 
   async get(id: string): Promise<Decision | null> {
     return apiGetOrNull<Decision>(`/decisions/${encodeURIComponent(id)}`);
+  },
+
+  /** Adds a `proposed` decision by hand. */
+  async create(body: DecisionCreate): Promise<Decision> {
+    return apiPost<Decision>("/decisions", body);
+  },
+
+  /** Changes a proposed decision. Send only what moved; the server keeps the old words and the reason. */
+  async correct(id: string, body: DecisionCorrection): Promise<Decision> {
+    return apiPatch<Decision>(`/decisions/${encodeURIComponent(id)}`, body);
+  },
+
+  async history(id: string): Promise<RecordHistory> {
+    return apiGet<RecordHistory>(`/decisions/${encodeURIComponent(id)}/history`);
   },
 };

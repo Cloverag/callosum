@@ -32,7 +32,8 @@ import type { BadgeTone } from "@/components/ui/badge";
 // --- Status ----------------------------------------------------------------
 
 /** `meridian/commitments.py:38-42`. */
-import { apiGet, apiGetOrNull } from "@/lib/http";
+import { apiGet, apiGetOrNull, apiPatch, apiPost } from "@/lib/http";
+import type { RecordHistory } from "@/lib/corrections";
 
 export type CommitmentStatus =
   | "open"
@@ -183,6 +184,16 @@ export function latestUpdate(c: Commitment): CommitmentUpdate | null {
   return c.updates.length > 0 ? c.updates[c.updates.length - 1] : null;
 }
 
+type CommitmentDetails = {
+  title: string;
+  owner_board_member_id: string;
+  due_date: string | null;
+  accountable_team: string | null;
+  detail: string | null;
+};
+export type CommitmentCreate = CommitmentDetails & { decision_id: string };
+export type CommitmentCorrection = Partial<CommitmentDetails> & { expected_version: number; reason: string };
+
 // --- API client ------------------------------------------------------------
 
 /**
@@ -213,5 +224,19 @@ export const commitmentsApi = {
 
   async get(id: string): Promise<Commitment | null> {
     return apiGetOrNull<Commitment>(`/commitments/${encodeURIComponent(id)}`);
+  },
+
+  /** Adds an `open` commitment by hand, on the decision it came from. */
+  async create(body: CommitmentCreate): Promise<Commitment> {
+    return apiPost<Commitment>("/commitments", body);
+  },
+
+  /** Changes an open commitment. Send only what moved; the server keeps the old values and the reason. */
+  async correct(id: string, body: CommitmentCorrection): Promise<Commitment> {
+    return apiPatch<Commitment>(`/commitments/${encodeURIComponent(id)}`, body);
+  },
+
+  async history(id: string): Promise<RecordHistory> {
+    return apiGet<RecordHistory>(`/commitments/${encodeURIComponent(id)}/history`);
   },
 };

@@ -23,7 +23,7 @@ import psycopg
 
 from callosum import store
 from callosum.store import DEFAULT_WORKSPACE_ID
-from meridian import audit, board_members
+from meridian import audit, board_members, corrections
 from meridian.meetings import MeetingNotFound
 
 PROPOSED = "proposed"
@@ -347,15 +347,19 @@ def update_decision(
     expected_version: int,
     workspace_id: str = DEFAULT_WORKSPACE_ID,
     clearance: int = 0,
+    reason: str,
     title=_UNSET,
     rationale=_UNSET,
     actor_principal_id: str | None = None,
 ) -> Decision:
-    """Updates title/rationale of a `proposed` decision under version concurrency.
+    """Corrects title/rationale of a `proposed` decision under version concurrency.
 
-    Only decisions in `proposed` status can be edited directly. Raises DecisionLockedError
+    `reason` and the words being replaced are kept (`corrections.record`). Only decisions in `proposed` status can be edited directly. Raises DecisionLockedError
     if the decision is already approved/rejected/superseded.
     """
+    if not reason or not reason.strip():
+        raise DecisionValidationError("reason must not be empty")
+
     sets: list[str] = []
     params: list = []
 
@@ -367,7 +371,7 @@ def update_decision(
 
     if rationale is not _UNSET:
         sets.append("rationale = %s")
-        params.append(rationale.strip() if rationale else None)
+        params.append(rationale.strip() if rationale and rationale.strip() else None)
 
     if not sets:
         raise DecisionValidationError("no fields to update")
@@ -376,7 +380,7 @@ def update_decision(
 
     with store.pg(workspace_id) as conn:
         current = conn.execute(
-            "SELECT meeting_id, status, version FROM decision WHERE id = %s AND sensitivity <= %s FOR UPDATE",
+            "SELECT meeting_id, status, version, title, rationale FROM decision WHERE id = %s AND sensitivity <= %s FOR UPDATE",
             (dec_uuid, clearance),
         ).fetchone()
 
@@ -408,11 +412,31 @@ def update_decision(
             raise StaleDecisionError(f"decision {decision_id}: concurrent modification")
 
         changed = [n for n, v in (("title", title), ("rationale", rationale)) if v is not _UNSET]
+        moved = corrections.differences(current, row, changed)
+        if not moved:
+            raise DecisionValidationError("nothing was changed")
+        corrections.record(
+            conn, "decision", dec_uuid, moved, reason,
+            actor_principal_id=actor_principal_id, workspace_id=workspace_id,
+        )
         _audit_decision(conn, row, "updated", actor_principal_id, workspace_id, changed_fields=changed)
 
         stances = _fetch_stances_for_decisions(conn, [dec_uuid], clearance).get(str(dec_uuid), ([], 0))
 
     return _row_to_decision(row, stances=stances)
+
+
+def decision_history(
+    decision_id: str, *, workspace_id: str = DEFAULT_WORKSPACE_ID, clearance: int = 0
+) -> corrections.History:
+    """Where a decision came from and how it was corrected, for whoever may read it."""
+    dec_uuid = uuid.UUID(str(decision_id))
+    with store.pg(workspace_id) as conn:
+        if conn.execute(
+            "SELECT 1 FROM decision WHERE id = %s AND sensitivity <= %s", (dec_uuid, clearance)
+        ).fetchone() is None:
+            raise DecisionNotFound(str(decision_id))
+        return corrections.history(conn, "decision", dec_uuid, clearance)
 
 
 def record_stance(

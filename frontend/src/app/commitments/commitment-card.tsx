@@ -2,12 +2,15 @@
 
 import { AlertTriangle, CalendarClock, MessageSquare, Users } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { RecordHistory } from "@/components/record-history";
 import { SENSITIVITY_LABEL } from "@/lib/documents";
 import { cn, formatDate, formatDay } from "@/lib/utils";
 import {
   COMMITMENT_STATUS_LABEL,
   COMMITMENT_STATUS_TONE,
+  commitmentsApi,
   isOverdue,
   isTerminal,
   type Commitment,
@@ -31,12 +34,15 @@ export function CommitmentCard({
   commitment,
   members,
   today,
+  onCorrect,
 }: {
   commitment: Commitment;
   /** `null` until the directory has loaded, or if it could not be. */
   members: BoardMember[] | null;
   /** The page decides what "today" is, once — see `isOverdue`. */
   today: string;
+  /** Absent when the reader may not change it, or the work is closed. */
+  onCorrect?: () => void;
 }) {
   const overdue = isOverdue(commitment, today);
   const ownerName = nameOf(commitment.owner_board_member_id, members ?? []);
@@ -163,6 +169,24 @@ export function CommitmentCard({
           Closed — this record is history and no longer editable.
         </p>
       )}
+
+      <div className="mt-4 flex flex-wrap gap-2">
+        {onCorrect && (
+          <Button size="sm" variant="secondary" onClick={onCorrect}>
+            Correct
+          </Button>
+        )}
+        <RecordHistory
+          key={commitment.version}
+          load={() => commitmentsApi.history(commitment.id)}
+          labels={{ title: "Title", owner_board_member_id: "Owner", due_date: "Due date", accountable_team: "Team", detail: "Detail" }}
+          show={(name, value) =>
+            name === "due_date" ? formatDay(value)
+            : name === "owner_board_member_id" ? nameOf(value, members ?? []) ?? "Owner not in the visible directory"
+            : value
+          }
+        />
+      </div>
     </Card>
   );
 }

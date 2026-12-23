@@ -2,7 +2,9 @@
 
 import { ArrowRight, Quote } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { RecordHistory } from "@/components/record-history";
 import { SENSITIVITY_LABEL } from "@/lib/documents";
 import { cn, formatDate } from "@/lib/utils";
 import {
@@ -10,6 +12,7 @@ import {
   DECISION_STATUS_TONE,
   STANCE_LABEL,
   STANCE_TONE,
+  decisionsApi,
   isTerminal,
   stanceCount,
   supersededBy,
@@ -30,10 +33,13 @@ export function DecisionCard({
   decision,
   all,
   meetingTitle,
+  onCorrect,
 }: {
   decision: Decision;
   all: Decision[];
   meetingTitle?: string;
+  /** Absent when the reader may not change it, or nobody may any more. */
+  onCorrect?: () => void;
 }) {
   const replacement = supersededBy(decision, all);
   const withComments = decision.stances.filter((s) => s.comment);
@@ -112,6 +118,19 @@ export function DecisionCard({
           Open — can still be approved, rejected, or deferred.
         </p>
       )}
+
+      <div className="mt-4 flex flex-wrap gap-2">
+        {onCorrect && (
+          <Button size="sm" variant="secondary" onClick={onCorrect}>
+            Correct
+          </Button>
+        )}
+        <RecordHistory
+          key={decision.version}
+          load={() => decisionsApi.history(decision.id)}
+          labels={{ title: "Title", rationale: "Rationale" }}
+        />
+      </div>
     </Card>
   );
 }

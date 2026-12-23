@@ -31,10 +31,11 @@ and picking one to return would make the other something to go and look up.
 import uuid
 
 from fastapi import APIRouter, status
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from meridian import decisions as domain
 from meridian.api.deps import CurrentPrincipal, CurrentVoter
+from meridian.corrections import History
 
 router = APIRouter(prefix="/api/decisions", tags=["decisions"])
 
@@ -52,6 +53,8 @@ class DecisionPatch(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     expected_version: int
+    #: Kept with the old and new values (FR-LIVE-04), so an edit always says why.
+    reason: str = Field(min_length=1, max_length=1000)
     title: str | None = None
     rationale: str | None = None
 
@@ -115,6 +118,12 @@ def get_decision(decision_id: uuid.UUID, principal: CurrentPrincipal) -> domain.
     but not yours" are deliberately the same answer.
     """
     return domain.get_decision(str(decision_id), workspace_id=principal.workspace_id, clearance=principal.clearance)
+
+
+@router.get("/{decision_id}/history")
+def get_history(decision_id: uuid.UUID, principal: CurrentPrincipal) -> History:
+    """The meeting notes it came from, if any, and who corrected it, when and why."""
+    return domain.decision_history(str(decision_id), workspace_id=principal.workspace_id, clearance=principal.clearance)
 
 
 @router.post("", status_code=status.HTTP_201_CREATED)
