@@ -8,8 +8,9 @@ should set:
 
 1. **Settings → Code security → Private vulnerability reporting** — on.
    `SECURITY.md` points reporters here.
-2. **Dependabot alerts** and **Dependabot security updates** — on
-   (`.github/dependabot.yml` already describes the ecosystems).
+2. **Dependabot alerts** and **Dependabot security updates** — on.
+   These cover known vulnerabilities and do not need a config file. The weekly version-update
+   PRs were stopped on 2026-12-22 by removing `.github/dependabot.yml`.
 3. **Code scanning** — CodeQL workflow is `.github/workflows/codeql.yml`.
    Confirm the first run appears under Security → Code scanning.
 

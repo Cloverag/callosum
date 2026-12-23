@@ -102,7 +102,7 @@ deployment**.
 | Session GUC not `SET LOCAL` | `#10` | `set_config(..., false)` is session-scoped |
 | Demo selector is an auth bypass | `DEMO_AUTH_SPEC.md` | Fabricated data only |
 | `query_log` stores full Q&A, no TTL | this matrix | Synthetic; still a log of whatever a visitor typed |
-| Supply-chain CI | Dependabot, CodeQL, `pip-audit`, frontend `npm audit` | met as files; GitHub must enable scanning alerts |
+| Supply-chain CI | CodeQL, `pip-audit`, frontend `npm audit` | met as files; GitHub must enable scanning alerts. Weekly Dependabot version updates were stopped on 2026-12-22 at a maintainer's request, so routine upgrades are now manual |
 | No `LICENSE` historically | `LICENSE` | MIT as of this stack |
 | Branch protection | `docs/compliance/GITHUB.md` | Not encoded in git |
 
