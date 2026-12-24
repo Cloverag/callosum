@@ -36,6 +36,7 @@ function doc(over: Partial<Document> = {}): Document {
     ingested_at: "2026-08-01T09:00:00Z",
     revision: 1,
     superseded_by_id: null,
+    extraction: "done",
     ...over,
   };
 }

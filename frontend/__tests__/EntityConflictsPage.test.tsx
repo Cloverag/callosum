@@ -104,7 +104,7 @@ describe('EntityConflictsPage', () => {
       expect(screen.getByText('No conflicts pending review')).toBeInTheDocument();
     });
     expect(
-      screen.getByText('New potential duplicate entities appear here as documents are ingested.'),
+      screen.getByText('Names that look alike appear here as you approve facts.'),
     ).toBeInTheDocument();
     // The empty state is not a skeleton that finished loading.
     expect(document.querySelectorAll('.animate-pulse')).toHaveLength(0);

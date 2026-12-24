@@ -35,6 +35,7 @@ export function CommitmentCard({
   members,
   today,
   onCorrect,
+  onUpdate,
 }: {
   commitment: Commitment;
   /** `null` until the directory has loaded, or if it could not be. */
@@ -43,6 +44,7 @@ export function CommitmentCard({
   today: string;
   /** Absent when the reader may not change it, or the work is closed. */
   onCorrect?: () => void;
+  onUpdate?: () => void;
 }) {
   const overdue = isOverdue(commitment, today);
   const ownerName = nameOf(commitment.owner_board_member_id, members ?? []);
@@ -171,6 +173,11 @@ export function CommitmentCard({
       )}
 
       <div className="mt-4 flex flex-wrap gap-2">
+        {onUpdate && (
+          <Button size="sm" onClick={onUpdate}>
+            Record update
+          </Button>
+        )}
         {onCorrect && (
           <Button size="sm" variant="secondary" onClick={onCorrect}>
             Correct

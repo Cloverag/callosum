@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Menu } from "lucide-react";
+import { Menu, Sparkles } from "lucide-react";
 import { Button } from "./ui/button";
 import { useSession } from "./session-gate";
 import { ThemeToggle } from "./theme";
@@ -52,7 +52,7 @@ import { ThemeToggle } from "./theme";
  * The id is shown instead, because it is the only workspace identity the session
  * genuinely holds. When the API grows a name, this is the one place to change.
  */
-export default function Header({ onMenuClick }: { onMenuClick?: () => void }) {
+export default function Header({ onMenuClick, onAskClick }: { onMenuClick?: () => void; onAskClick?: () => void }) {
   const session = useSession();
   const [signingOut, setSigningOut] = useState(false);
 
@@ -97,6 +97,11 @@ export default function Header({ onMenuClick }: { onMenuClick?: () => void }) {
 
       {session && (
         <div className="flex shrink-0 items-center gap-2 lg:gap-4">
+          {/* The assistant is a column from `xl` up, and a drawer below it. */}
+          <Button variant="secondary" size="sm" onClick={onAskClick} aria-label="Ask Meridian AI" className="xl:hidden">
+            <Sparkles />
+            <span className="hidden sm:inline">Ask AI</span>
+          </Button>
           <ThemeToggle />
           {/*
             The name/role/clearance block is the first thing to fold away on a

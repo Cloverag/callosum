@@ -6,10 +6,10 @@ import { ApiError } from "../src/lib/http";
 
 jest.mock("../src/lib/agenda", () => {
   const actual = jest.requireActual("../src/lib/agenda");
-  return { ...actual, agendaApi: { list: jest.fn(), update: jest.fn(), remove: jest.fn(), reorder: jest.fn() } };
+  return { ...actual, agendaApi: { list: jest.fn(), update: jest.fn(), remove: jest.fn(), reorder: jest.fn(), create: jest.fn() } };
 });
 
-const api = agendaApi as unknown as Record<"list" | "update" | "remove" | "reorder", jest.Mock>;
+const api = agendaApi as unknown as Record<"list" | "update" | "remove" | "reorder" | "create", jest.Mock>;
 
 function item(over: Partial<AgendaItem>): AgendaItem {
   return {
@@ -169,4 +169,24 @@ it("a restricted item shows its slot and offers no way to change it", () => {
   expect(screen.getByText("Restricted item")).toBeTruthy();
   expect(screen.queryByLabelText('Edit "Restricted item"')).toBeNull();
   expect(screen.queryByLabelText('Remove "Restricted item"')).toBeNull();
+});
+
+it("adds an item of the reader's own, and keeps the words when it is refused", async () => {
+  const onChange = jest.fn();
+  const C = item({ id: "a-3", title: "Budget", position: 3 });
+  api.create.mockRejectedValueOnce(new ApiError(409, "conflict", "x")).mockResolvedValueOnce(C);
+  render(<AgendaEditor meetingId="m-1" items={[A, B]} onChange={onChange} />);
+  const box = screen.getByLabelText("New agenda item") as HTMLInputElement;
+  const add = screen.getByRole("button", { name: "Add item" });
+  expect(add).toBeDisabled();
+
+  fireEvent.change(box, { target: { value: " Budget " } });
+  fireEvent.click(add);
+  expect(await screen.findByRole("alert")).toHaveTextContent(/can no longer change/);
+  expect(box.value).toBe(" Budget ");
+
+  fireEvent.click(add);
+  await waitFor(() => expect(onChange).toHaveBeenCalledWith([A, B, C]));
+  expect(api.create).toHaveBeenLastCalledWith({ meeting_id: "m-1", title: "Budget" });
+  expect(box.value).toBe("");
 });

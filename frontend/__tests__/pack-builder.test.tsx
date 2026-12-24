@@ -49,7 +49,7 @@ function doc(id: string, title: string): Document {
     authored_at: null,
     ingested_at: "2026-08-01T09:00:00Z",
     revision: 1,
-    superseded_by_id: null,
+    superseded_by_id: null, extraction: "done",
   };
 }
 

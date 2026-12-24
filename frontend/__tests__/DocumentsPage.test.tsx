@@ -40,6 +40,7 @@ const DOC: Document = {
   ingested_at: "2026-08-01T09:00:00Z",
   revision: 1,
   superseded_by_id: null,
+  extraction: "done",
 };
 
 const QUARANTINED: QuarantineItem = {
@@ -127,7 +128,7 @@ describe("when the server refuses the filing", () => {
 
   it("reports a duplicate as recognition, not as an error", async () => {
     api.intake.mockRejectedValue(
-      new ApiError(409, "conflict", "Document with content hash 'abc' already exists in this workspace"),
+      new ApiError(409, "duplicate_document", "Document with content hash 'abc' already exists in this workspace"),
     );
 
     const select = await openIntake();
@@ -138,6 +139,18 @@ describe("when the server refuses the filing", () => {
 
     await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent(/matches an existing document/i));
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("says what happened when a refusal is not a duplicate", async () => {
+    api.intake.mockRejectedValue(new ApiError(409, "conflict", "It was superseded by someone else."));
+    const select = await openIntake();
+    fireEvent.change(screen.getByLabelText(/^title$/i), { target: { value: "Memo" } });
+    fireEvent.change(screen.getByLabelText(/source text/i), { target: { value: "Body." } });
+    fireEvent.change(select, { target: { value: "1" } });
+    fireEvent.click(screen.getByRole("button", { name: /^ingest$/i }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("It was superseded by someone else.");
+    expect(document.body.textContent).not.toMatch(/matches an existing document/i);
   });
 
   it("discloses nothing about the document it matched", async () => {
@@ -156,7 +169,7 @@ describe("when the server refuses the filing", () => {
     api.intake.mockRejectedValue(
       new ApiError(
         409,
-        "conflict",
+        "duplicate_document",
         "Duplicate of 'Project Halberd — Termination Terms' filed by r.malhotra at sensitivity 3",
       ),
     );

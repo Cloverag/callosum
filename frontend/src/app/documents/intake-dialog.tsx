@@ -141,7 +141,8 @@ export function IntakeDialog({
       // this workspace, which means the document is already in memory — the honest
       // report is recognition, not an error the user must fix.
       // The message is deliberately dropped rather than shown. See the state above.
-      if (api.isConflict) setIsDuplicate(true);
+      // Other 409s, such as a document somebody else just revised, are shown in full.
+      if (api.code === "duplicate_document") setIsDuplicate(true);
       else setError(api);
     } finally {
       setSubmitting(false);

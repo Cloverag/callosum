@@ -35,6 +35,8 @@ export function AgendaEditor({
   /** What an item was raised from. The page renders it: it holds the live records. */
   sourceNote?: (item: AgendaItem) => React.ReactNode;
 }) {
+  const canEdit = useCanEdit();
+  const [newTitle, setNewTitle] = useState("");
   const [failed, setFailed] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [announcement, setAnnouncement] = useState("");
@@ -116,6 +118,17 @@ export function AgendaEditor({
       },
     );
 
+  async function add(e: React.FormEvent) {
+    e.preventDefault();
+    const title = newTitle.trim();
+    if (!title) return;
+    const added = await run(
+      async () => [...items, await agendaApi.create({ meeting_id: meetingId, title })],
+      () => setAnnouncement(`"${title}" added to the agenda.`),
+    );
+    if (added) setNewTitle("");
+  }
+
   const timed = items.filter((i) => i.duration_minutes !== null).length;
 
   return (
@@ -158,6 +171,17 @@ export function AgendaEditor({
             {timed < items.length && " — untimed items are not counted"}
           </p>
         </>
+      )}
+      {canEdit && (
+        <form onSubmit={add} className="mt-3 flex items-end gap-2">
+          <label className="min-w-0 flex-1 text-xs text-muted-foreground">
+            New agenda item
+            <Input value={newTitle} onChange={(e) => setNewTitle(e.target.value)} placeholder="Budget for next year" className="mt-1" />
+          </label>
+          <Button type="submit" variant="secondary" disabled={busy || newTitle.trim() === ""}>
+            Add item
+          </Button>
+        </form>
       )}
       {failed && (
         <p role="alert" className="mt-2 text-xs text-danger-emphasis">

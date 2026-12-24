@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Gavel, Plus } from "lucide-react";
-import { RecordDialog } from "@/components/record-dialog";
+import { RecordDialog, type RecordField } from "@/components/record-dialog";
 import { useCanEdit } from "@/components/session-gate";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page-header";
@@ -16,15 +16,40 @@ import {
   DECISION_STATUSES,
   DECISION_STATUS_DOT,
   DECISION_STATUS_LABEL,
+  DECISION_TRANSITIONS,
   decisionsApi,
   type Decision,
   type DecisionCorrection,
   type DecisionCreate,
+  type DecisionOutcome,
+  type DecisionReplacement,
   type DecisionStatus,
 } from "@/lib/decisions";
 import { meetingsApi, type Meeting } from "@/lib/meetings";
 import { DecisionCard } from "./decision-card";
 import { StanceLegend } from "./stance-bar";
+
+/** What the open form is for, and the decision it is about. */
+type Editing = { to: "add" } | { to: "correct" | "settle" | "replace"; was: Decision };
+
+const FORM = {
+  add: { title: "Add a decision", description: "It is recorded as proposed. Everyone in this workspace can read it.", done: "Decision added." },
+  correct: {
+    title: "Correct this decision",
+    description: "Only a proposed decision can be corrected. An approved one is replaced instead.",
+    done: "Correction saved.",
+  },
+  settle: {
+    title: "Record the outcome",
+    description: "This cannot be undone. An approved decision can only be replaced by a new one.",
+    done: "Outcome recorded.",
+  },
+  replace: {
+    title: "Replace this decision",
+    description: "The new decision is recorded as proposed. This one stays in force until the new one is approved.",
+    done: "Replacement proposed.",
+  },
+};
 
 export default function DecisionsPage() {
   const [decisions, setDecisions] = useState<Decision[] | null>(null);
@@ -34,7 +59,7 @@ export default function DecisionsPage() {
   const canEdit = useCanEdit();
   // The decision as it was when "Correct" was pressed, so a reload behind the form cannot
   // quietly hand it a newer version to overwrite.
-  const [editing, setEditing] = useState<Decision | "new" | null>(null);
+  const [editing, setEditing] = useState<Editing | null>(null);
   const [announcement, setAnnouncement] = useState("");
 
   const load = useCallback(
@@ -54,11 +79,16 @@ export default function DecisionsPage() {
     canEdit && d.status === "proposed" && openMeetings.some((m) => m.id === d.meeting_id);
 
   async function save(values: Record<string, string | null>, reason: string) {
-    if (editing === "new") await decisionsApi.create(values as DecisionCreate);
-    else if (editing)
-      await decisionsApi.correct(editing.id, { expected_version: editing.version, reason, ...values } as DecisionCorrection);
+    if (!editing) return;
+    if (editing.to === "add") await decisionsApi.create(values as DecisionCreate);
+    else {
+      const { id, version: expected_version } = editing.was;
+      if (editing.to === "correct") await decisionsApi.correct(id, { expected_version, reason, ...values } as DecisionCorrection);
+      else if (editing.to === "settle") await decisionsApi.settle(id, values.new_status as DecisionOutcome, expected_version);
+      else await decisionsApi.replace(id, { expected_version, ...values } as DecisionReplacement);
+    }
     setEditing(null);
-    setAnnouncement(editing === "new" ? "Decision added." : "Correction saved.");
+    setAnnouncement(FORM[editing.to].done);
     await load();
   }
 
@@ -96,7 +126,7 @@ export default function DecisionsPage() {
         description="What the board decided, who stood where, and what they said."
         icon={<Gavel />}
         actions={canEdit && meetings && (
-          <Button onClick={() => setEditing("new")}>
+          <Button onClick={() => setEditing({ to: "add" })}>
             <Plus />
             Add decision
           </Button>
@@ -166,7 +196,13 @@ export default function DecisionsPage() {
                 decision={d}
                 all={decisions ?? []}
                 meetingTitle={meetingTitle(d.meeting_id)}
-                onCorrect={mayCorrect(d) ? () => setEditing(d) : undefined}
+                onCorrect={mayCorrect(d) ? () => setEditing({ to: "correct", was: d }) : undefined}
+                onSettle={canEdit && d.status === "proposed" ? () => setEditing({ to: "settle", was: d }) : undefined}
+                onReplace={
+                  canEdit && d.status === "approved" && !d.superseded_by_id && openMeetings.length > 0
+                    ? () => setEditing({ to: "replace", was: d })
+                    : undefined
+                }
               />
             </div>
           ))
@@ -175,20 +211,10 @@ export default function DecisionsPage() {
 
       {editing && (
         <RecordDialog
-          title={editing === "new" ? "Add a decision" : "Correct this decision"}
-          description={
-            editing === "new"
-              ? "It is recorded as proposed. Everyone in this workspace can read it."
-              : "Only a proposed decision can be corrected. An approved one is replaced instead."
-          }
-          correcting={editing !== "new"}
-          fields={[
-            ...(editing === "new"
-              ? [{ name: "meeting_id", label: "Meeting", kind: "select" as const, required: true, options: openMeetings.map((m) => ({ id: m.id, label: m.title })) }]
-              : []),
-            { name: "title", label: "Decision", required: true, value: editing === "new" ? "" : editing.title },
-            { name: "rationale", label: "Rationale", kind: "long", value: editing === "new" ? "" : editing.rationale },
-          ]}
+          title={FORM[editing.to].title}
+          description={FORM[editing.to].description}
+          correcting={editing.to === "correct"}
+          fields={fieldsFor(editing, openMeetings)}
           onSave={save}
           onStale={load}
           onClose={() => setEditing(null)}
@@ -196,4 +222,23 @@ export default function DecisionsPage() {
       )}
     </div>
   );
+}
+
+function fieldsFor(editing: Editing, openMeetings: Meeting[]): RecordField[] {
+  if (editing.to === "settle") {
+    return [{
+      name: "new_status", label: "What did the board decide?", kind: "select", required: true,
+      options: DECISION_TRANSITIONS.proposed.map((s) => ({ id: s, label: DECISION_STATUS_LABEL[s] })),
+    }];
+  }
+  const meeting: RecordField = {
+    name: "meeting_id", label: "Meeting", kind: "select", required: true,
+    options: openMeetings.map((m) => ({ id: m.id, label: m.title })),
+  };
+  const was = editing.to === "correct" ? editing.was : null;
+  return [
+    ...(was ? [] : [meeting]),
+    { name: editing.to === "replace" ? "new_title" : "title", label: editing.to === "replace" ? "New decision" : "Decision", required: true, value: was?.title },
+    { name: "rationale", label: "Rationale", kind: "long", value: was?.rationale },
+  ];
 }

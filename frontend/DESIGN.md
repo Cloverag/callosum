@@ -298,7 +298,7 @@ Hairline borders, `control` (12px) / `card` (16px) radii, pill badges, quiet def
 - **Cards** — 16px radius, white surface, 1px hairline, `shadow-card`. 20–24px padding on primary cards; tighter on dense rows. Never a colored side-stripe. **Nested cards are prohibited.**
 - **Inputs** — 12px radius, white fill, hairline border; focus shifts the border to blue plus a soft blue ring.
 - **Sidebar** — 248px, white surface. Nav items are body-size, muted at rest; **active shows a soft-blue wash (`accent-subtle`) with blue label and icon** — no side-stripe.
-- **AI rail** — persistent 368px right column (collapsible to a 56px strip via ⌘/Ctrl+J), white surface. Proactive greeting, quick shortcuts, recent decisions, supporting documents, and evidence-cited answers. Every answer shows a source quote and a Verified marker; withheld sources appear as a count only.
+- **AI rail** — persistent 368px right column (collapsible to a 56px strip via ⌘/Ctrl+J), white surface. Below 1280px it is a drawer the header's **Ask AI** button opens, solid like every floating panel. Proactive greeting, quick shortcuts, recent decisions, supporting documents, and evidence-cited answers. Every answer shows a source quote and a Verified marker; withheld sources appear as a count only.
 
 ### Signature surfaces
 - **Institutional Memory (violet zone).** The graph-health gauge and review-throughput sparkline render in `memory-emphasis` violet — the only place violet appears. Quality rows keep status dots (green/amber/red).

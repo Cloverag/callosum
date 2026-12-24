@@ -147,7 +147,7 @@ export type Decision = {
   title: string;
   rationale: string | null;
   status: DecisionStatus;
-  /** Set when this decision was replaced; points at its replacement. */
+  /** The decision that replaces this one, or is proposed to while this one is still `approved`. */
   superseded_by_id: string | null;
   /** Optimistic-concurrency counter, not a published-version number. */
   version: number;
@@ -193,6 +193,9 @@ export function supersededBy(d: Decision, all: Decision[]): Decision | null {
 export const DECISION_LOCKED_MEETING_STATUSES: ReadonlySet<string> = new Set(["completed", "cancelled"]);
 
 export type DecisionCreate = { meeting_id: string; title: string; rationale: string | null };
+/** What the board settled on. A proposed decision can still be settled after its meeting has finished. */
+export type DecisionOutcome = Exclude<DecisionStatus, "proposed" | "superseded">;
+export type DecisionReplacement = { expected_version: number; new_title: string; meeting_id: string; rationale: string | null };
 export type DecisionCorrection = { expected_version: number; reason: string; title?: string; rationale?: string | null };
 
 // --- API client ------------------------------------------------------------
@@ -217,6 +220,15 @@ export const decisionsApi = {
   /** Changes a proposed decision. Send only what moved; the server keeps the old words and the reason. */
   async correct(id: string, body: DecisionCorrection): Promise<Decision> {
     return apiPatch<Decision>(`/decisions/${encodeURIComponent(id)}`, body);
+  },
+
+  async settle(id: string, new_status: DecisionOutcome, expected_version: number): Promise<Decision> {
+    return apiPost<Decision>(`/decisions/${encodeURIComponent(id)}/transition`, { new_status, expected_version });
+  },
+
+  /** Proposes a new decision in place of an approved one, which stays in force until the new one is approved. */
+  async replace(id: string, body: DecisionReplacement): Promise<void> {
+    await apiPost(`/decisions/${encodeURIComponent(id)}/supersede`, body);
   },
 
   async history(id: string): Promise<RecordHistory> {

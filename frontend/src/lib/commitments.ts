@@ -192,6 +192,7 @@ type CommitmentDetails = {
   detail: string | null;
 };
 export type CommitmentCreate = CommitmentDetails & { decision_id: string };
+export type CommitmentProgress = { expected_version: number; note: string; new_status: CommitmentStatus | null };
 export type CommitmentCorrection = Partial<CommitmentDetails> & { expected_version: number; reason: string };
 
 // --- API client ------------------------------------------------------------
@@ -234,6 +235,11 @@ export const commitmentsApi = {
   /** Changes an open commitment. Send only what moved; the server keeps the old values and the reason. */
   async correct(id: string, body: CommitmentCorrection): Promise<Commitment> {
     return apiPatch<Commitment>(`/commitments/${encodeURIComponent(id)}`, body);
+  },
+
+  /** Adds to the trail. This is the only way the status moves, so a move always has its reason. */
+  async update(id: string, body: CommitmentProgress): Promise<Commitment> {
+    return apiPost<Commitment>(`/commitments/${encodeURIComponent(id)}/updates`, body);
   },
 
   async history(id: string): Promise<RecordHistory> {

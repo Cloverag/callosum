@@ -82,7 +82,7 @@ export function ResolutionCard({
           href={`#${replacement.id}`}
           className="mt-3 inline-flex items-center gap-1.5 rounded-[6px] text-xs text-accent-emphasis hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-surface-raised"
         >
-          Amended by version {replacement.version_no}
+          {resolution.status === "superseded" ? "Amended by" : "Amendment proposed:"} version {replacement.version_no}
           <ArrowRight className="size-3" aria-hidden />
         </a>
       )}

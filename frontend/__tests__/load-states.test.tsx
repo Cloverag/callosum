@@ -8,6 +8,7 @@ import DashboardPage from "../src/app/dashboard/page";
 import DecisionsPage from "../src/app/decisions/page";
 import DocumentsPage from "../src/app/documents/page";
 import EntityConflictsPage from "../src/app/entity-conflicts/page";
+import FactsPage from "../src/app/facts/page";
 import MeetingsPage from "../src/app/meetings/page";
 import MinutesPage from "../src/app/minutes/page";
 import NotesPage from "../src/app/notes/page";
@@ -19,7 +20,7 @@ import ResolutionsPage from "../src/app/resolutions/page";
 
 jest.mock("next/navigation", () => ({ useRouter: () => ({ push: jest.fn() }) }));
 
-const EMPTY = /no .* yet|no .* match|no upcoming|nothing quarantined|no conflicts pending|all clear|no material|no meetings/i;
+const EMPTY = /no .* yet|no facts are|no .* match|no upcoming|nothing quarantined|no conflicts pending|all clear|no material|no meetings/i;
 
 /** Page, the request it cannot do without, and what it says when that answers with nothing. */
 const LISTS: [string, ComponentType, string, string | null][] = [
@@ -27,6 +28,7 @@ const LISTS: [string, ComponentType, string, string | null][] = [
   ["decisions", DecisionsPage, "/api/decisions", "No decisions yet."],
   ["documents", DocumentsPage, "/api/documents", "No documents yet"],
   ["entity conflicts", EntityConflictsPage, "/api/conflicts", "No conflicts pending review"],
+  ["facts", FactsPage, "/api/facts", "No facts are waiting yet. They appear here after a document is filed."],
   ["meetings", MeetingsPage, "/api/meetings", "No upcoming meetings."],
   ["minutes", MinutesPage, "/api/minutes", "No minutes yet."],
   ["meeting notes", NotesPage, "/api/notes", "No meeting notes yet."],

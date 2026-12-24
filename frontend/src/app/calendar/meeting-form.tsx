@@ -88,6 +88,8 @@ export function MeetingForm({
   // version after a conflict. Saving against `editing` again would be refused as stale.
   const [newer, setNewer] = React.useState<Meeting | null>(null);
   const base = newer ?? editing;
+  // The only two a new meeting can be: the rest describe one that has happened.
+  const statuses = editing ? MEETING_STATUSES : (["draft", "scheduled"] as const);
 
   React.useEffect(() => {
     if (!open) return;
@@ -130,13 +132,16 @@ export function MeetingForm({
     setSaving(true);
     setSaveError(null);
     try {
+      let current: Meeting;
       if (!base || againstVersion === null) {
-        await meetingsApi.create({
+        current = await meetingsApi.create({
           title,
           scheduled_start: isoAt(start),
           scheduled_end: isoAt(end),
           location: location.trim() === "" ? null : location,
         });
+        // From here on it exists: pressing Save again must not make a second one.
+        setNewer(current);
       } else {
         // Only what changed. Sending the whole form would clear every field the user
         // left empty, because the API reads `null` as "clear this".
@@ -146,21 +151,21 @@ export function MeetingForm({
           scheduled_end: isoAt(end),
           location: location.trim() === "" ? null : location,
         });
-        let current = base;
+        current = base;
         if (Object.keys(changes).length > 0) {
           current = await meetingsApi.update(base.id, againstVersion, changes);
           setNewer(current);
         }
-        // Status is deliberately not patchable — it moves through the state machine,
-        // so it is a second call and only when it actually changed.
-        if (status !== base.status) {
-          try {
-            await meetingsApi.transition(base.id, status, current.version);
-          } catch (error) {
-            // The calendar behind this form must show the half that did save.
-            if (current !== base) onSaved?.();
-            throw error;
-          }
+      }
+      // Status is not a field of either request: it moves through the state machine, so it
+      // is a second call and only when it differs. A new meeting always starts as a draft.
+      if (status !== current.status) {
+        try {
+          await meetingsApi.transition(current.id, status, current.version);
+        } catch (error) {
+          // The calendar behind this form must show the half that did save.
+          if (current !== base) onSaved?.();
+          throw error;
         }
       }
       setConflict(null);
@@ -358,7 +363,7 @@ export function MeetingForm({
                 `items` is what lets the closed trigger show the LABEL while the
                 form state stays the status code. */}
             <Select
-              items={MEETING_STATUSES.map((s) => ({ label: MEETING_STATUS_LABEL[s], value: s }))}
+              items={statuses.map((s) => ({ label: MEETING_STATUS_LABEL[s], value: s }))}
               value={status}
               onValueChange={(next) => setStatus(next as MeetingStatus)}
             >
@@ -370,7 +375,7 @@ export function MeetingForm({
               </SelectTrigger>
               <SelectContent>
                 <SelectGroup>
-                  {MEETING_STATUSES.map((s) => (
+                  {statuses.map((s) => (
                     <SelectItem key={s} value={s}>
                       {MEETING_STATUS_LABEL[s]}
                     </SelectItem>

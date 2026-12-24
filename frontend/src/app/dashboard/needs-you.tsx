@@ -21,7 +21,7 @@ export type ActionCounts = {
 
 // Ordered by urgency — actionability decreases as you move down.
 const ROWS: { key: keyof ActionCounts; label: string; href: string; icon: ReactNode }[] = [
-  { key: "decisions", label: "Approve decisions", href: "/meetings", icon: <FileSignature /> },
+  { key: "decisions", label: "Approve decisions", href: "/decisions", icon: <FileSignature /> },
   { key: "conflicts", label: "Review conflicts", href: "/entity-conflicts", icon: <GitMerge /> },
   { key: "meetings", label: "Prepare meetings", href: "/calendar", icon: <CalendarClock /> },
   { key: "docs", label: "Ingest documents", href: "/documents", icon: <FileUp /> },

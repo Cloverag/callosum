@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { Sparkles, PanelRightClose, ArrowUp, BadgeCheck, Lock, FileText } from "lucide-react";
+import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
+import { Sparkles, PanelRightClose, ArrowUp, BadgeCheck, Lock, FileText, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { asApiError } from "@/components/ui/load-failed";
 import { serverMessage } from "@/lib/error-text";
@@ -55,23 +56,22 @@ const STORAGE_KEY = "meridian.rail.collapsed";
  * Keyed by who is asking and where, so a change of either starts an empty rail. An answer
  * still on its way for the previous reader then has nowhere to land.
  */
-export function AssistantRail() {
+export function AssistantRail(drawer: Drawer) {
   const context = useSession()?.context;
-  return <Rail key={`${context?.principal_id}:${context?.workspace_id}`} />;
+  return <Rail key={`${context?.principal_id}:${context?.workspace_id}`} {...drawer} />;
 }
 
-function Rail() {
+/** Below `xl` there is no room for the column, so the header opens the same panel over the page. */
+type Drawer = { open?: boolean; onOpenChange?: (open: boolean) => void };
+
+function Rail({ open = false, onOpenChange }: Drawer) {
   const [collapsed, setCollapsed] = useState(false);
   const [turns, setTurns] = useState<AssistantTurn[]>([]);
   const [decisions, setDecisions] = useState<Decision[] | null>(null);
   const [documents, setDocuments] = useState<Document[] | null>(null);
-  const session = useSession();
   const [input, setInput] = useState("");
   // One question at a time. Each answer is stored on its own turn, never on "the latest".
   const busy = turns.some((t) => t.answer === null && t.error === null);
-  const inputRef = useRef<HTMLInputElement>(null);
-  const scrollRef = useRef<HTMLDivElement>(null);
-  const reduce = useReducedMotion();
 
   // Persist collapse across navigations/sessions.
   useEffect(() => {
@@ -91,12 +91,13 @@ function Rail() {
       // The type says this cannot happen; the browser disagrees.
       if (e.key?.toLowerCase() === "j" && (e.metaKey || e.ctrlKey)) {
         e.preventDefault();
-        setCollapsed((c) => !c);
+        if (window.matchMedia?.("(max-width: 1279px)").matches) onOpenChange?.(!open);
+        else setCollapsed((c) => !c);
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [open, onOpenChange]);
 
   useEffect(() => {
     // Approved only: the rail surfaces settled positions, not live motions. The
@@ -121,10 +122,6 @@ function Rail() {
       .catch(() => setDocuments([]));
   }, []);
 
-  useEffect(() => {
-    scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: reduce ? "auto" : "smooth" });
-  }, [turns, reduce]);
-
   async function ask(q: string) {
     const question = q.trim();
     if (!question || busy) return;
@@ -148,9 +145,12 @@ function Rail() {
     }
   }
 
-  // Collapsed: a slim rail with a single affordance to reopen.
-  if (collapsed) {
-    return (
+  const panel = { turns, decisions, documents, input, setInput, busy, ask };
+
+  return (
+    <>
+      {collapsed ? (
+      // A slim rail with a single affordance to reopen.
       <div className="surface-glass-chrome hidden shrink-0 border-l border-border xl:flex xl:w-14 xl:flex-col xl:items-center xl:py-4">
         <button
           type="button"
@@ -161,14 +161,79 @@ function Rail() {
           <Sparkles className="size-4" aria-hidden />
         </button>
       </div>
-    );
-  }
+      ) : (
+      <aside
+        aria-label="Meridian AI"
+        className="surface-glass-chrome hidden shrink-0 flex-col border-l border-border xl:flex xl:w-[368px]"
+      >
+        <Panel
+          {...panel}
+          close={
+            <button type="button" onClick={() => setCollapsed(true)} aria-label="Collapse Meridian AI (Ctrl+J)" className={closeButton}>
+              <PanelRightClose className="size-4" aria-hidden />
+            </button>
+          }
+        />
+      </aside>
+      )}
+
+      <DialogPrimitive.Root open={open} onOpenChange={(next) => onOpenChange?.(next)}>
+        <DialogPrimitive.Portal>
+          <DialogPrimitive.Backdrop
+            className={cn(
+              "fixed inset-0 z-50 bg-black/40 backdrop-blur-sm xl:hidden",
+              "transition-opacity duration-(--duration-state) ease-(--ease-out-quart)",
+              "data-starting-style:opacity-0 data-ending-style:opacity-0",
+            )}
+          />
+          <DialogPrimitive.Popup
+            aria-modal="true"
+            className={cn(
+              "fixed inset-y-0 right-0 z-50 flex w-[368px] max-w-full flex-col border-l border-border bg-surface-elevated outline-none xl:hidden",
+              "transition-transform duration-(--duration-state) ease-(--ease-out-quart)",
+              "data-starting-style:translate-x-full data-ending-style:translate-x-full",
+            )}
+          >
+            <DialogPrimitive.Title className="sr-only">Meridian AI</DialogPrimitive.Title>
+            <Panel
+              {...panel}
+              close={
+                <DialogPrimitive.Close aria-label="Close Meridian AI" className={closeButton}>
+                  <X className="size-4" aria-hidden />
+                </DialogPrimitive.Close>
+              }
+            />
+          </DialogPrimitive.Popup>
+        </DialogPrimitive.Portal>
+      </DialogPrimitive.Root>
+    </>
+  );
+}
+
+const closeButton =
+  "grid size-8 place-items-center rounded-[10px] text-muted-foreground transition-colors hover:bg-surface-sunken hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus";
+
+/** The conversation and its composer. The column and the drawer show the same one. */
+function Panel({ turns, decisions, documents, input, setInput, busy, ask, close }: {
+  turns: AssistantTurn[];
+  decisions: Decision[] | null;
+  documents: Document[] | null;
+  input: string;
+  setInput: (value: string) => void;
+  busy: boolean;
+  ask: (question: string) => void;
+  close: React.ReactNode;
+}) {
+  const session = useSession();
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const reduce = useReducedMotion();
+
+  useEffect(() => {
+    scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: reduce ? "auto" : "smooth" });
+  }, [turns, reduce]);
 
   return (
-    <aside
-      aria-label="Meridian AI"
-      className="surface-glass-chrome hidden shrink-0 flex-col border-l border-border xl:flex xl:w-[368px]"
-    >
+    <>
       {/* Header */}
       <div className="flex h-16 items-center justify-between gap-2 border-b border-border px-4">
         <div className="flex items-center gap-2.5">
@@ -182,14 +247,7 @@ function Rail() {
             </div>
           </div>
         </div>
-        <button
-          type="button"
-          onClick={() => setCollapsed(true)}
-          aria-label="Collapse Meridian AI (Ctrl+J)"
-          className="grid size-8 place-items-center rounded-[10px] text-muted-foreground transition-colors hover:bg-surface-sunken hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
-        >
-          <PanelRightClose className="size-4" aria-hidden />
-        </button>
+        {close}
       </div>
 
       {/* Body */}
@@ -286,7 +344,6 @@ function Rail() {
       >
         <div className="flex items-center gap-2 rounded-[12px] border border-border bg-surface-raised px-3 py-1.5 shadow-card transition-colors focus-within:border-accent">
           <input
-            ref={inputRef}
             value={input}
             maxLength={4000}
             onChange={(e) => setInput(e.target.value)}
@@ -307,7 +364,7 @@ function Rail() {
           Written by AI from the sources listed. Withheld sources are shown as a count.
         </p>
       </form>
-    </aside>
+    </>
   );
 }
 

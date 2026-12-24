@@ -21,6 +21,7 @@ import { AssistantRail } from "@/components/AssistantRail";
  */
 export function AppShell({ children }: { children: ReactNode }) {
   const [navOpen, setNavOpen] = useState(false);
+  const [askOpen, setAskOpen] = useState(false);
   const pathname = usePathname();
 
   // Close the drawer when the route changes. Tapping a link inside it should not
@@ -46,15 +47,25 @@ export function AppShell({ children }: { children: ReactNode }) {
     return () => mq.removeEventListener("change", onChange);
   }, []);
 
+  // The same for the assistant's drawer, which gives way to the column at 1280px (`xl`).
+  useEffect(() => {
+    const mq = window.matchMedia("(min-width: 1280px)");
+    const onChange = () => {
+      if (mq.matches) setAskOpen(false);
+    };
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, []);
+
   return (
     <div className="flex h-screen overflow-hidden bg-surface text-foreground">
       <Sidebar />
       <MobileNav open={navOpen} onOpenChange={setNavOpen} />
       <div className="flex min-w-0 flex-1 flex-col">
-        <Header onMenuClick={() => setNavOpen(true)} />
+        <Header onMenuClick={() => setNavOpen(true)} onAskClick={() => setAskOpen(true)} />
         <main className="flex-1 overflow-y-auto">{children}</main>
       </div>
-      <AssistantRail />
+      <AssistantRail open={askOpen} onOpenChange={setAskOpen} />
     </div>
   );
 }
