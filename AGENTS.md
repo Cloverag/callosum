@@ -34,7 +34,8 @@ CI is `.github/workflows/ci.yml`: a backend job running pytest with
 a migration-chain job (every migration up, down to base, and up again), and a frontend job
 on **Node 22** running ESLint (since #290; ESLint resolves `typescript` to a TypeScript 6
 alias because typescript-eslint does not support TS 7), Jest,
-`npm audit --omit=dev --audit-level=critical`, and a Next build. CodeQL is `.github/workflows/codeql.yml`. The `llm`-marked tests stay
+`npm audit --omit=dev --audit-level=critical`, and a Next build. A fourth job, `browser`, drives
+the built app in Chrome against the API and both databases (`frontend/e2e/`). CodeQL is `.github/workflows/codeql.yml`. The `llm`-marked tests stay
 excluded through `addopts` in `pyproject.toml`, so their exclusion is not visible in the
 workflow file. The mechanism gate is not in CI and remains a local run.
 
@@ -144,7 +145,7 @@ readable chunk; a vector result can follow `Chunk -[:MENTIONS]-> Entity` into th
 | `.env.example` | Copy to `.env` for provider and database settings. Contains no secrets; `.env` is ignored. |
 | `.gitignore` | Excludes local environment/build artifacts, `reference/`, generated graph outputs, and generated `eval/results.md`. |
 | `docker-compose.yml` | Local Postgres 16 + pgvector on host `5433`, Neo4j 5 on `7474`/`7687`, and Keycloak 26 on `8080` for the P3 OIDC path; mounts the schema only on fresh Postgres volume initialization. All three bind to `127.0.0.1` only. Keycloak runs `start-dev` — in-memory H2, no TLS, nothing survives a restart. |
-| `.github/workflows/ci.yml` | Backend job (pytest, gated suite, Postgres + Neo4j services), migration-chain job, and frontend job (ESLint + Jest + audit + Next build). |
+| `.github/workflows/ci.yml` | Backend job (pytest, gated suite, Postgres + Neo4j services), migration-chain job, browser job (Playwright), and frontend job (ESLint + Jest + audit + Next build). |
 
 ### Application package: `src/callosum/`
 
@@ -169,6 +170,7 @@ readable chunk; a vector result can follow `Chunk -[:MENTIONS]-> Entity` into th
 | Path | Responsibility |
 |---|---|
 | `meridian/*.py` | Domain modules, one per aggregate: `workspaces`, `tenancy`, `meetings`, `agenda`, `packs`, `prep`, `minutes`, `decisions`, `resolutions`, `commitments`, `board_members`, `documents`, `notes`, `audit`, `corrections`. Mutations record audit events via `audit.record_audit_event()` inside the caller's transaction; remaining coverage gaps are tracked in #166. In `notes`, a model only suggests: `approve_suggestion` is the sole path from meeting notes to a decision, commitment or stance. `decision`, `commitment` and `decision_stance` carry a `sensitivity` (`0034`); every read and write takes the caller's `clearance`, and it defaults to 0. `corrections` keeps the old values, author and reason of every edit to a decision or commitment, in the transaction that makes it (`0035`). |
+| `meridian/facts.py` | The product path to `store.approve()`: lists what extraction proposed, clearance-filtered with a withheld count, and approves or rejects one fact at a time. There is no bulk approval. |
 | `meridian/api/` | FastAPI app (`main.py`) with one router per domain plus `auth`/`session` (OIDC + demo sessions), `ask` (`POST /api/ask` over `retrieve.ask`), `limits` and `errors`. `workspace_id` and clearance come from the session, never the client. |
 | `meridian/migrations/` | Alembic chain (`alembic upgrade head`). Derive the head with `ls meridian/migrations/versions/`; files are checksummed in `CHECKSUMS.json` and immutable once merged. |
 

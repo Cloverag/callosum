@@ -56,7 +56,7 @@ clearance — the answer may be incomplete"*. Never silent, never titled.
 9. Minutes
 10. Documents
 11. Institutional Memory
-12. Review queue
+12. Facts to approve, Duplicate names
 13. Settings
 
 > Chain to preserve in the design: **Decision → Resolution → Commitment** = what was
@@ -219,7 +219,7 @@ extraction result. **[F]** upload, PDF/DOCX/PPTX, connectors, OCR, re-ingest.
 - Provenance timeline
 - Withheld banner with count
 
-**`/entity-conflicts` — Review queue [B]** · candidate duplicate/alias pairs ("Raj" =
+**`/entity-conflicts` — Duplicate names [B]** · candidate duplicate/alias pairs ("Raj" =
 "Rajesh Kumar") with evidence, **approve / reject**. **[F]** the full approval queue for
 proposed edges, confidence-sorted, bulk review, audit trail.
 
