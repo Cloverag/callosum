@@ -31,6 +31,9 @@ import { ApprovedFacts } from "./approved-facts";
 
 type Source = "Meetings" | "Decisions" | "Entity conflicts" | "Institutional memory";
 
+/** A cancelled or finished meeting is not one to get ready for. */
+const isAhead = (m: Meeting) => m.status !== "cancelled" && m.status !== "completed";
+
 export default function DashboardPage() {
   const [meetings, setMeetings] = useState<Meeting[] | null>(null);
   const [errors, setErrors] = useState<Partial<Record<Source, ApiError>>>({});
@@ -55,7 +58,7 @@ export default function DashboardPage() {
   const upcoming = useMemo(() => {
     const now = startOfDay(new Date());
     // Unscheduled meetings have no date to compare, so they are not 'upcoming'.
-    return scheduledOnly(meetings ?? []).filter((m) => new Date(m.scheduled_start) >= now);
+    return scheduledOnly(meetings ?? []).filter((m) => new Date(m.scheduled_start) >= now && isAhead(m));
   }, [meetings]);
 
   const nextMeeting = upcoming[0] ?? null;
@@ -83,7 +86,7 @@ export default function DashboardPage() {
     const weekEnd = addDays(weekStart, 7);
     const thisWeek = scheduledOnly(meetings).filter((m) => {
       const start = new Date(m.scheduled_start);
-      return start >= weekStart && start < weekEnd;
+      return start >= weekStart && start < weekEnd && isAhead(m);
     }).length;
 
     const clauses: string[] = [];

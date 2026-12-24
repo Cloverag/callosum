@@ -64,6 +64,8 @@ class ResolutionSupersede(BaseModel):
     new_title: str
     new_body: str
     expected_version: int
+    #: The decision the amendment gives effect to; by default the old resolution's.
+    decision_id: uuid.UUID | None = None
 
 
 class ResolutionSupersession(BaseModel):
@@ -194,6 +196,7 @@ def supersede_resolution(
         str(resolution_id),
         payload.new_title,
         payload.new_body,
+        decision_id=str(payload.decision_id) if payload.decision_id else None,
         expected_version=payload.expected_version,
         workspace_id=principal.workspace_id,
         clearance=principal.clearance,

@@ -14,6 +14,7 @@ import DecisionsPage from "../src/app/decisions/page";
 import DemoPage from "../src/app/demo/page";
 import DocumentsPage from "../src/app/documents/page";
 import EntityConflictsPage from "../src/app/entity-conflicts/page";
+import FactsPage from "../src/app/facts/page";
 import RouteError from "../src/app/error";
 import GlobalError from "../src/app/global-error";
 import Loading from "../src/app/loading";
@@ -85,6 +86,7 @@ const PAGES: [string, ComponentType, RegExp][] = [
   ["/decisions", DecisionsPage, /Adopt the plan/],
   ["/documents", DocumentsPage, /CFO memo/],
   ["/entity-conflicts", EntityConflictsPage, /Raj Patel/],
+  ["/facts", FactsPage, /Pat takes Plan B/],
   ["/meetings", MeetingsPage, /Q3 board/],
   ["/meetings/m1", MeetingViewPage, /Runway/],
   ["/memory", MemoryPage, /View the graph as a list/],

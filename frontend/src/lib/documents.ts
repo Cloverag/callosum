@@ -105,6 +105,8 @@ export type Document = {
    * `withheld` count is where a caller learns later revisions exist.
    */
   superseded_by_id: string | null;
+  /** Whether the AI has read it for facts. `failed`: some part could not be read. */
+  extraction: "pending" | "done" | "failed";
 };
 
 /**
@@ -306,5 +308,10 @@ export const documentsApi = {
    */
   async supersede(id: string, req: IntakeRequest): Promise<Document> {
     return apiPost<Document>(`/documents/${encodeURIComponent(id)}/supersede`, req);
+  },
+
+  /** Has the AI read again the parts it could not. */
+  async retry(id: string): Promise<void> {
+    await apiPost(`/documents/${encodeURIComponent(id)}/retry`);
   },
 };

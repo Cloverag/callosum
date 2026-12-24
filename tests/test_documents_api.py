@@ -272,6 +272,7 @@ class TestReads:
                 # redacted per caller when the successor is above their clearance — see
                 # `tests/test_document_versions.py`.
                 "revision",
+                "extraction",
                 "superseded_by_id",
             }
             assert "must never reach a browser" not in client.get("/api/documents").text
@@ -383,7 +384,7 @@ class TestIntakeLifecycle:
             dup = client.post("/api/documents/intake", json=payload)
             assert dup.status_code == 409
             err = dup.json()
-            assert err["error"]["code"] == "conflict"
+            assert err["error"]["code"] == "duplicate_document"
             assert "already exists in this workspace" in err["error"]["detail"]
         finally:
             _cleanup([pid], [ws])
@@ -1028,6 +1029,6 @@ class TestDedupRefusalIsAudited:
                 )
 
             assert again.status_code == 409
-            assert again.json()["error"]["code"] == "conflict"
+            assert again.json()["error"]["code"] == "duplicate_document"
         finally:
             _cleanup([pid], [ws])

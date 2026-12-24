@@ -180,8 +180,8 @@ def test_transition_is_audited_and_names_the_status_it_left(w):
     assert str(events[0].actor_principal_id) == w.actor
 
 
-def test_supersede_is_one_event_on_the_old_resolution(w):
-    """One event, on the OLD id — as `documents` and `minutes` both do.
+def test_amending_a_resolution_is_recorded_on_the_old_one(w):
+    """Recorded on the OLD id — as `documents` and `minutes` both do.
 
     The assertion that matters is the absence of a second event on the replacement: a
     `created` there would make an auditor filtering `action = 'created'` read amendments
@@ -197,10 +197,15 @@ def test_supersede_is_one_event_on_the_old_resolution(w):
         expected_version=adopted.version, workspace_id=w.ws, actor_principal_id=w.actor,
     )
 
-    assert _newest_first(w.events(r.id)) == ["superseded", "status_changed", "created"]
+    assert _newest_first(w.events(r.id)) == ["updated", "status_changed", "created"]
+    assert w.events(r.id)[0].payload["proposed_resolution_id"] == new.id
     assert w.events(new.id) == [], "the replacement must not get its own created event"
 
+    resolutions.transition_resolution(
+        new.id, resolutions.ADOPTED, expected_version=new.version, workspace_id=w.ws, actor_principal_id=w.actor,
+    )
     superseded = w.events(r.id)[0]
+    assert superseded.action == "superseded"
     assert superseded.payload["new_resolution_id"] == new.id
     assert superseded.payload["version_no"] == 1
     assert superseded.payload["new_version_no"] == 2

@@ -379,3 +379,29 @@ def test_a_closed_meeting_takes_no_notes(b, status):
     _admin("UPDATE meeting SET status = %s WHERE id = %s", (status, b.meeting))
     assert b.api.post("/api/notes", json=_body(b.meeting)).status_code == 409
     assert _admin("SELECT count(*) FROM document WHERE workspace_id = %s", (b.ws,)) == [(0,)]
+
+
+def test_an_empty_model_answer_counts_as_not_read(monkeypatch):
+    monkeypatch.setattr(llm, "structured", lambda *_a, **_k: None)
+    found, refused, unread = notes.suggest(TEXT, [{"id": 1, "text": TEXT, "start_char": 0}])
+    assert (found, refused, len(unread)) == ([], [], 1)
+
+
+@pytest.mark.integration
+def test_notes_that_break_the_reader_can_be_retried_and_do_not_block_the_next(b, monkeypatch):
+    real = notes.suggest
+
+    def breaks_on_the_first(raw_text, chunks):
+        if "first" in raw_text:
+            raise ValueError("unexpected")
+        return real(raw_text, chunks)
+
+    monkeypatch.setattr(notes, "suggest", breaks_on_the_first)
+    for title in ("first", "second"):
+        notes.add_notes(
+            b.meeting, title, f"{TEXT}\n{title}", sensitivity=1, consent_note="Agreed", author_clearance=4,
+            workspace_id=b.ws, actor_principal_id=b.actor, schedule=lambda *_a: None,
+        )
+    notes.resume_notes()
+    status = {n.title: n.status for n in notes.list_notes(clearance=4, workspace_id=b.ws).notes}
+    assert status == {"first": "failed", "second": "done"}

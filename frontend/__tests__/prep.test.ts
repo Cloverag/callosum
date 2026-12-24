@@ -327,7 +327,7 @@ describe('nextMeetingToPrepare', () => {
     const chosen = nextMeetingToPrepare([
       m('Unscheduled draft', 'draft', null),
       m('Q3 Board Meeting', 'draft', '2026-08-08T03:30:00Z'),
-    ]);
+    ], new Date('2026-08-04T12:00:00Z'));
 
     expect(chosen?.title).toBe('Q3 Board Meeting');
   });
@@ -339,6 +339,18 @@ describe('nextMeetingToPrepare', () => {
     ]);
 
     expect(chosen?.title).toBe('Sooner');
+  });
+
+  it('does not let an old draft win over the real next meeting, and counts today as ahead', () => {
+    const now = new Date(2026, 11, 24, 18);
+    const today = m('Today', 'scheduled', new Date(2026, 11, 24, 9).toISOString());
+    const old = m('Never closed', 'draft', '2026-08-08T03:30:00Z');
+    const next = m('Next', 'scheduled', '2027-01-20T10:00:00Z');
+
+    expect(nextMeetingToPrepare([old, next], now)?.title).toBe('Next');
+    expect(nextMeetingToPrepare([old, next, today], now)?.title).toBe('Today');
+    expect(nextMeetingToPrepare([old, m('Undated', 'draft', null)], now)?.title).toBe('Undated');
+    expect(nextMeetingToPrepare([old], now)?.title).toBe('Never closed');
   });
 
   it('ignores meetings that have already happened', () => {

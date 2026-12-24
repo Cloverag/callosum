@@ -85,7 +85,7 @@ export default function MemoryPage() {
               </p>
               <p className="mt-1 text-sm text-muted-foreground">
                 {withheldBadge ||
-                  "File a document. What is found in it appears here once someone approves it."}
+                  "File a document. What is found in it appears here once someone approves it under Facts to approve."}
               </p>
             </Card>
           )}

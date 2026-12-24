@@ -12,8 +12,8 @@ Design contract:
     role, so Row-Level Security automatically enforces tenant isolation.
   - Allowed status set: ('draft', 'adopted', 'rejected', 'superseded').
   - State machine: `draft` -> `adopted` | `rejected`. An adopted resolution is immutable;
-    its only exit is `supersede_resolution`, which creates a new version and marks the old
-    one `superseded`.
+    its only exit is `supersede_resolution`, which drafts a new version; the old one becomes
+    `superseded` when that version is adopted.
   - Votes may only be cast or changed while the resolution is `draft`. Once adopted or
     rejected, the voting record is frozen — a board's voting record is the evidence for the
     outcome, so it cannot be editable after the outcome is recorded.
@@ -42,7 +42,7 @@ RESOLUTION_STATUSES = frozenset({DRAFT, ADOPTED, REJECTED, SUPERSEDED})
 
 _ALLOWED_TRANSITIONS: dict[str, frozenset[str]] = {
     DRAFT: frozenset({ADOPTED, REJECTED}),
-    ADOPTED: frozenset(),  # Only exit is supersede_resolution -> SUPERSEDED
+    ADOPTED: frozenset(),  # Only exit is an adopted amendment (supersede_resolution) -> SUPERSEDED
     REJECTED: frozenset(),
     SUPERSEDED: frozenset(),
 }
@@ -75,7 +75,7 @@ _CANNOT_CAST = board_members.ALLOWED_VOTING - {board_members.VOTING}
 #
 # Matches decisions.py rather than agenda.py, and for the same reason: a resolution
 # is drafted and voted on *during* a live meeting, so `in_progress` must stay open.
-# It is the completed/cancelled meeting that freezes the instrument.
+# A finished meeting takes no new drafts, edits or votes; a draft it left can still be settled.
 _LOCKED_MEETING_STATUSES = frozenset({"completed", "cancelled"})
 
 _UNSET = object()
@@ -601,6 +601,31 @@ def tally(resolution: Resolution) -> VoteTally:
     )
 
 
+def _settle_amended(conn, amendment: dict, actor_principal_id, workspace_id) -> None:
+    """The resolution `amendment` was drafted for is replaced, or stays in force.
+
+    Same rule as `decisions._settle_replaced`: the adopted text stands until the amended
+    text is adopted, and a rejected amendment frees it for another.
+    """
+    if amendment["status"] == ADOPTED:
+        change, action, key = "status = 'superseded'", "superseded", "new_resolution_id"
+    else:
+        change, action, key = "superseded_by_id = NULL", "updated", "refused_resolution_id"
+    old = conn.execute(
+        f"""
+        UPDATE resolution SET {change}, version = version + 1, updated_at = now()
+         WHERE superseded_by_id = %s AND status = 'adopted'
+        RETURNING *
+        """,
+        (amendment["id"],),
+    ).fetchone()
+    if old is not None:
+        _audit_resolution(
+            conn, old, action, actor_principal_id, workspace_id,
+            **{key: str(amendment["id"])}, new_version_no=amendment["version_no"],
+        )
+
+
 def transition_resolution(
     resolution_id: str,
     new_status: str,
@@ -616,6 +641,9 @@ def transition_resolution(
     advisory: quorum and supermajority rules vary per board and this system has nowhere
     to record them, so inferring the outcome from a simple majority would be asserting a
     governance rule the product was never told.
+
+    Allowed after the meeting has ended, like `decisions.transition_decision_status`, or a
+    draft it left behind could never be settled.
     """
     if new_status not in RESOLUTION_STATUSES:
         raise ResolutionValidationError(f"unknown resolution status: {new_status!r}")
@@ -642,8 +670,6 @@ def transition_resolution(
                 f"cannot move a resolution from {current['status']!r} to {new_status!r}"
             )
 
-        _assert_meeting_mutable(conn, current["decision_id"])
-
         row = conn.execute(
             """
             UPDATE resolution
@@ -669,6 +695,7 @@ def transition_resolution(
             conn, row, "status_changed", actor_principal_id, workspace_id,
             from_status=current["status"],
         )
+        _settle_amended(conn, row, actor_principal_id, workspace_id)
 
         votes = _fetch_votes(conn, [res_uuid]).get(str(res_uuid), [])
 
@@ -683,9 +710,14 @@ def supersede_resolution(
     expected_version: int,
     workspace_id: str = DEFAULT_WORKSPACE_ID,
     clearance: int = 0,
+    decision_id: str | None = None,
     actor_principal_id: str | None = None,
 ) -> tuple[Resolution, Resolution]:
-    """Amends an adopted resolution by creating a new draft version.
+    """Amends an adopted resolution by drafting a new version.
+
+    The adopted text stays in force until the draft is adopted (`_settle_amended`).
+    `decision_id` is the decision the draft gives effect to, by default the old one's; its
+    meeting must still be open, so the draft can be voted on.
 
     Returns `(new, old)`. Votes are NOT copied: they were cast on the old text, and
     carrying them forward would attribute to a director a vote on wording they never
@@ -701,7 +733,7 @@ def supersede_resolution(
     with store.pg(workspace_id) as conn:
         old = conn.execute(
             f"""
-            SELECT decision_id, status, version, version_no
+            SELECT decision_id, status, version, version_no, superseded_by_id
               FROM resolution WHERE id = %s AND {_READABLE} FOR UPDATE
             """,
             (old_uuid, clearance),
@@ -720,7 +752,26 @@ def supersede_resolution(
                 f"only ADOPTED resolutions can be superseded; current status is {old['status']!r}"
             )
 
-        _assert_meeting_mutable(conn, old["decision_id"])
+        if old["superseded_by_id"] is not None:
+            raise ResolutionLockedError(
+                "an amendment of this resolution is already drafted; settle that one first"
+            )
+
+        decision_uuid = uuid.UUID(str(decision_id)) if decision_id else old["decision_id"]
+        if decision_uuid != old["decision_id"]:
+            # A resolution is read at its decision's level. Moving it to another level would
+            # show it, or its id on the old one, to people who may not read it.
+            levels = conn.execute(
+                "SELECT id, sensitivity FROM decision WHERE id = ANY(%s) AND sensitivity <= %s",
+                ([decision_uuid, old["decision_id"]], clearance),
+            ).fetchall()
+            if decision_uuid not in {d["id"] for d in levels}:
+                raise DecisionNotFound(str(decision_id))
+            if len({d["sensitivity"] for d in levels}) != 1:
+                raise ResolutionValidationError(
+                    "the new decision must have the same sensitivity as the old one"
+                )
+        _assert_meeting_mutable(conn, decision_uuid)
 
         new_row = conn.execute(
             """
@@ -730,7 +781,7 @@ def supersede_resolution(
             RETURNING *
             """,
             (
-                old["decision_id"],
+                decision_uuid,
                 new_title.strip(),
                 new_body.strip(),
                 old["version_no"] + 1,
@@ -741,8 +792,7 @@ def supersede_resolution(
         updated_old = conn.execute(
             """
             UPDATE resolution
-               SET status = 'superseded',
-                   superseded_by_id = %s,
+               SET superseded_by_id = %s,
                    version = version + 1,
                    updated_at = now()
              WHERE id = %s AND version = %s
@@ -763,8 +813,8 @@ def supersede_resolution(
         # filtering `action = 'created'` read corrections and original motions as the
         # same kind of act.
         _audit_resolution(
-            conn, updated_old, "superseded", actor_principal_id, workspace_id,
-            new_resolution_id=str(new_row["id"]),
+            conn, updated_old, "updated", actor_principal_id, workspace_id,
+            proposed_resolution_id=str(new_row["id"]),
             new_version_no=new_row["version_no"],
             new_body_chars=len(new_row["body"]),
         )

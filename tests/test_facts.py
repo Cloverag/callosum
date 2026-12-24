@@ -1,0 +1,160 @@
+"""Facts read from documents reach the graph only when a cleared person approves each one.
+
+The first test needs no database. The rest run deliberately:
+``CALLOSUM_RUN_INTEGRATION=1 pytest tests/test_facts.py``.
+"""
+
+import json
+import uuid
+from types import SimpleNamespace
+
+import psycopg
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from neo4j.exceptions import ServiceUnavailable
+
+from callosum import identity, store
+from callosum.config import settings
+from callosum.retrieve import Principal
+from meridian import facts, graph
+from meridian.api import deps, errors
+from meridian.api import facts as facts_api
+
+#: In every restricted name, quote and title.
+SECRET = "ZZQX"
+
+
+def _client(ws: str, actor: str, role: str) -> TestClient:
+    app = FastAPI()
+    app.include_router(facts_api.router)
+    errors.install_exception_handlers(app)
+    # The session member, so `current_principal` still applies the editor rule.
+    app.dependency_overrides[deps.current_member] = lambda: Principal(
+        id=uuid.UUID(actor), name=role, role=role, clearance=identity.ROLE_TO_CLEARANCE[role], workspace_id=ws)
+    return TestClient(app, raise_server_exceptions=False)
+
+
+def test_a_graph_outage_is_a_503_and_approves_nothing(monkeypatch):
+    def down(wait):
+        assert wait <= 2.0
+        raise ServiceUnavailable("bolt://secret-host:7687")
+
+    monkeypatch.setattr(store, "neo", down)
+    monkeypatch.setattr(store, "pg", lambda *_: pytest.fail("reached Postgres"))
+    response = _client(str(uuid.uuid4()), str(uuid.uuid4()), "founder").post(f"/api/facts/{uuid.uuid4()}/approve")
+    assert response.status_code == 503 and "secret-host" not in response.text
+
+
+# --- Against the real stores -------------------------------------------------
+
+
+def _admin(sql: str, params: tuple = ()) -> list:
+    with psycopg.connect(settings().postgres_dsn) as conn:
+        cur = conn.execute(sql, params)
+        return cur.fetchall() if cur.description else []
+
+
+@pytest.fixture
+def b():
+    """An open memo with two names and a relationship, and a restricted one with a name."""
+    ws, actor = str(uuid.uuid4()), str(uuid.uuid4())
+    _admin("INSERT INTO workspace (id, name, external_id) VALUES (%s, %s, %s)", (ws, f"facts-{ws[:8]}", ws))
+    _admin("INSERT INTO principal (id, name, role, clearance) VALUES (%s, 'Raj', 'founder', 4)", (actor,))
+    _admin(
+        "INSERT INTO membership (principal_id, workspace_id, role, clearance, active) VALUES (%s, %s, 'founder', 4, true)",
+        (actor, ws),
+    )
+    driver = store.neo(wait=5)
+    store.ensure_constraints(driver)
+
+    def document(title: str, sensitivity: int, *queued: dict) -> list[str]:
+        doc, chunk = str(uuid.uuid4()), str(uuid.uuid4())
+        _admin(
+            "INSERT INTO document (id, workspace_id, title, doc_type, raw_text, content_hash, sensitivity)"
+            " VALUES (%s, %s, %s, 'memo', %s, %s, %s)", (doc, ws, title, title, f"{ws}-{title}", sensitivity),
+        )
+        _admin(
+            "INSERT INTO chunk (id, workspace_id, document_id, ordinal, text, start_char, end_char, sensitivity)"
+            " VALUES (%s, %s, %s, 0, %s, 0, %s, %s)", (chunk, ws, doc, title, len(title), sensitivity),
+        )
+        store.upsert_chunk_node(driver, chunk_id=chunk, document_id=doc, ordinal=0, sensitivity=sensitivity, workspace_id=ws)
+        return [
+            str(_admin(
+                "INSERT INTO proposed_change (workspace_id, document_id, chunk_id, kind, payload, quote)"
+                " VALUES (%s, %s, %s, %s, %s, %s) RETURNING id",
+                (ws, doc, chunk, "add_relationship" if "target" in payload else "add_entity",
+                 json.dumps(payload | {"chunk_id": chunk}), payload.get("quote")),
+            )[0][0])
+            for payload in queued
+        ]
+
+    edge, raj, rajesh = document(
+        "Open memo", 1,
+        {"source": "Raj Malhotra", "type": "ATTENDED", "target": "Raj Malhotraa", "quote": "Raj was there"},
+        {"name": "Raj Malhotra", "type": "Person", "attributes": {"role": "CEO"}},
+        {"name": "Raj Malhotraa", "type": "Person"},
+    )
+    [secret] = document(f"{SECRET} memo", 4, {"name": f"{SECRET} deal", "type": "Topic"})
+    try:
+        yield SimpleNamespace(
+            ws=ws, actor=actor, edge=edge, raj=raj, rajesh=rajesh, secret=secret,
+            founder=_client(ws, actor, "founder"), exec=_client(ws, actor, "exec"), director=_client(ws, actor, "director"),
+        )
+    finally:
+        with driver.session() as session:
+            session.run("MATCH (n {workspace_id: $ws}) DETACH DELETE n", ws=ws)
+        driver.close()
+        for table in ("audit_event", "entity_conflict", "node_version", "proposed_change", "chunk", "document", "membership"):
+            _admin(f"DELETE FROM {table} WHERE workspace_id = %s", (ws,))
+        _admin("DELETE FROM workspace WHERE id = %s", (ws,))
+        _admin("DELETE FROM principal WHERE id = %s", (actor,))
+
+
+@pytest.mark.integration
+def test_the_queue_lists_names_first_and_counts_what_it_withholds(b):
+    response = b.exec.get("/api/facts")
+    body = response.json()
+    assert [f["id"] for f in body["facts"]] == [b.raj, b.rajesh, b.edge]
+    assert (body["total"], body["withheld"]) == (3, 1)
+    assert SECRET not in response.text and b.secret not in response.text
+    assert body["facts"][0]["attributes"] == {"role": "CEO"} and body["facts"][2]["quote"] == "Raj was there"
+    assert (b.founder.get("/api/facts").json()["total"], b.founder.get("/api/facts").json()["withheld"]) == (4, 0)
+
+
+@pytest.mark.integration
+def test_an_approved_fact_is_in_the_graph_under_the_reviewers_name(b):
+    early = b.exec.post(f"/api/facts/{b.edge}/approve")
+    assert early.status_code == 409 and "both names" in early.json()["error"]["detail"]
+    for fact in (b.raj, b.rajesh, b.edge):
+        assert b.exec.post(f"/api/facts/{fact}/approve").status_code == 204
+
+    memory = graph.read_graph(workspace_id=b.ws, clearance=3)
+    assert ({e.name for e in memory.entities}, len(memory.relationships)) == ({"Raj Malhotra", "Raj Malhotraa"}, 1)
+    assert b.exec.get("/api/facts").json()["facts"] == []
+    assert b.exec.post(f"/api/facts/{b.raj}/approve").status_code == 409
+    assert {str(r[0]) for r in _admin(
+        "SELECT reviewed_by FROM proposed_change WHERE workspace_id = %s AND status = 'approved'", (b.ws,))} == {b.actor}
+    assert [r[0] for r in _admin("SELECT action FROM audit_event WHERE workspace_id = %s", (b.ws,))] == ["approved"] * 3
+    # The look-alike names wait on the duplicates page without anybody running a command.
+    assert _admin("SELECT count(*) FROM entity_conflict WHERE workspace_id = %s", (b.ws,))[0][0] == 1
+
+
+@pytest.mark.integration
+def test_a_rejected_fact_stays_on_file_and_out_of_the_graph(b):
+    assert b.exec.post(f"/api/facts/{b.raj}/reject").status_code == 204
+    assert b.exec.post(f"/api/facts/{b.raj}/approve").status_code == 409
+    assert graph.read_graph(workspace_id=b.ws, clearance=4).entities == []
+    [(status, by)] = _admin("SELECT status, reviewed_by FROM proposed_change WHERE id = %s", (b.raj,))
+    assert (status, str(by)) == ("rejected", b.actor)
+
+
+@pytest.mark.integration
+def test_only_a_cleared_editor_of_this_workspace_decides(b):
+    for action in ("approve", "reject"):
+        assert b.director.post(f"/api/facts/{b.raj}/{action}").status_code == 403
+        assert b.exec.post(f"/api/facts/{b.secret}/{action}").status_code == 404
+        with pytest.raises(facts.FactNotFound):
+            getattr(facts, f"{action}_fact")(
+                b.raj, clearance=4, workspace_id=str(uuid.uuid4()), actor_principal_id=b.actor)
+    assert _admin("SELECT count(*) FROM proposed_change WHERE workspace_id = %s AND status = 'pending'", (b.ws,))[0][0] == 4

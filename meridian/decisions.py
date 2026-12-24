@@ -10,7 +10,10 @@ Design contract:
   - Allowed status set: ('proposed', 'approved', 'rejected', 'superseded', 'deferred').
   - Allowed director stances: ('SUPPORTED', 'OPPOSED', 'APPROVED', 'REQUESTED').
   - State machine: `proposed` -> `approved` | `rejected` | `deferred`. Direct status changes on
-    `approved` are disallowed; an `approved` decision can only transition to `superseded` via `supersede_decision`.
+    `approved` are disallowed; an `approved` decision becomes `superseded` only when the
+    replacement proposed through `supersede_decision` is itself approved.
+  - A finished meeting takes no new decisions, edits or stances, but what it left open can
+    still be settled, and what it approved can be replaced by a later meeting.
   - Every update/transition/supersession is version-guarded by optimistic concurrency.
 """
 
@@ -36,7 +39,7 @@ DECISION_STATUSES = frozenset({PROPOSED, APPROVED, REJECTED, SUPERSEDED, DEFERRE
 
 _ALLOWED_TRANSITIONS: dict[str, frozenset[str]] = {
     PROPOSED: frozenset({APPROVED, REJECTED, DEFERRED}),
-    APPROVED: frozenset(),  # Only exit from APPROVED is via supersede_decision -> SUPERSEDED
+    APPROVED: frozenset(),  # Only exit is an approved replacement (supersede_decision) -> SUPERSEDED
     REJECTED: frozenset(),
     SUPERSEDED: frozenset(),
     DEFERRED: frozenset(),
@@ -547,6 +550,30 @@ def record_stance(
     return _row_to_stance(row)
 
 
+def _settle_replaced(conn, replacement: dict, actor_principal_id, workspace_id) -> None:
+    """The decision `replacement` was proposed for stops being in force, or stays in force.
+
+    Until the board approves the replacement the old decision stands; if the replacement is
+    refused, its link is cleared so another can be proposed. The trail keeps both.
+    """
+    if replacement["status"] == APPROVED:
+        change, action, key = "status = 'superseded'", "superseded", "new_decision_id"
+    else:
+        change, action, key = "superseded_by_id = NULL", "updated", "refused_replacement_id"
+    old = conn.execute(
+        f"""
+        UPDATE decision SET {change}, version = version + 1, updated_at = now()
+         WHERE superseded_by_id = %s AND status = 'approved'
+        RETURNING *
+        """,
+        (replacement["id"],),
+    ).fetchone()
+    if old is not None:
+        _audit_decision(
+            conn, old, action, actor_principal_id, workspace_id, **{key: str(replacement["id"])}
+        )
+
+
 def transition_decision_status(
     decision_id: str,
     new_status: str,
@@ -556,7 +583,11 @@ def transition_decision_status(
     clearance: int = 0,
     actor_principal_id: str | None = None,
 ) -> Decision:
-    """Transitions decision status (e.g. proposed -> approved/rejected/deferred)."""
+    """Transitions decision status (e.g. proposed -> approved/rejected/deferred).
+
+    Allowed after the meeting has ended: a decision left open would otherwise stay open for
+    good. The audit event says when and by whom.
+    """
     if new_status not in DECISION_STATUSES:
         raise DecisionValidationError(f"unknown decision status: {new_status!r}")
 
@@ -585,8 +616,6 @@ def transition_decision_status(
                 f"cannot transition decision from {current['status']!r} to {new_status!r}"
             )
 
-        _assert_meeting_active(conn, current["meeting_id"])
-
         row = conn.execute(
             """
             UPDATE decision
@@ -606,6 +635,7 @@ def transition_decision_status(
             conn, row, "status_changed", actor_principal_id, workspace_id,
             from_status=current["status"],
         )
+        _settle_replaced(conn, row, actor_principal_id, workspace_id)
 
         stances = _fetch_stances_for_decisions(conn, [dec_uuid], clearance).get(str(dec_uuid), ([], 0))
 
@@ -619,14 +649,17 @@ def supersede_decision(
     expected_version: int,
     workspace_id: str = DEFAULT_WORKSPACE_ID,
     clearance: int = 0,
+    meeting_id: str | None = None,
     agenda_item_id: str | None = None,
     rationale: str | None = None,
     actor_principal_id: str | None = None,
 ) -> tuple[Decision, Decision]:
-    """Supersedes an approved decision with a new decision.
+    """Proposes a replacement for an approved decision. Returns `(new_decision, old_decision)`.
 
-    Marks `old_decision` as `superseded` (with `superseded_by_id = new_decision.id`) and
-    creates a new decision in `proposed` status linking back to it. Returns `(new_decision, old_decision)`.
+    The old decision points at the new one but stays `approved` until the new one is
+    approved (`_settle_replaced`), so there is always a decision in force. `meeting_id` is
+    the meeting that is replacing it, by default the one that made it; that meeting must
+    still be open.
     """
     if not new_title or not new_title.strip():
         raise DecisionValidationError("new_title must not be empty")
@@ -636,7 +669,7 @@ def supersede_decision(
 
     with store.pg(workspace_id) as conn:
         old_row = conn.execute(
-            "SELECT meeting_id, status, version, sensitivity FROM decision"
+            "SELECT meeting_id, status, version, sensitivity, superseded_by_id FROM decision"
             " WHERE id = %s AND sensitivity <= %s FOR UPDATE",
             (old_uuid, clearance),
         ).fetchone()
@@ -654,7 +687,13 @@ def supersede_decision(
                 f"only APPROVED decisions can be superseded; current status is {old_row['status']!r}"
             )
 
-        _assert_meeting_active(conn, old_row["meeting_id"])
+        if old_row["superseded_by_id"] is not None:
+            raise DecisionLockedError(
+                "a replacement for this decision is already proposed; settle that one first"
+            )
+
+        meeting_uuid = uuid.UUID(str(meeting_id)) if meeting_id else old_row["meeting_id"]
+        _assert_meeting_active(conn, meeting_uuid)
 
         if agenda_uuid:
             ag_row = conn.execute(
@@ -662,9 +701,9 @@ def supersede_decision(
             ).fetchone()
             if ag_row is None:
                 raise DecisionValidationError(f"agenda_item {agenda_item_id} not found")
-            if ag_row["meeting_id"] != old_row["meeting_id"]:
+            if ag_row["meeting_id"] != meeting_uuid:
                 raise DecisionValidationError(
-                    f"agenda_item {agenda_item_id} does not belong to meeting {old_row['meeting_id']}"
+                    f"agenda_item {agenda_item_id} does not belong to meeting {meeting_uuid}"
                 )
 
         # 1. Create the new decision first to get its UUID
@@ -676,7 +715,7 @@ def supersede_decision(
             RETURNING *
             """,
             (
-                old_row["meeting_id"],
+                meeting_uuid,
                 agenda_uuid,
                 new_title.strip(),
                 rationale.strip() if rationale else None,
@@ -686,11 +725,11 @@ def supersede_decision(
         ).fetchone()
         new_id = new_row["id"]
 
-        # 2. Update old decision to superseded and link superseded_by_id
+        # 2. Link the old decision to it. It stays in force until the new one is approved.
         updated_old = conn.execute(
             """
             UPDATE decision
-               SET status = 'superseded', superseded_by_id = %s, version = version + 1, updated_at = now()
+               SET superseded_by_id = %s, version = version + 1, updated_at = now()
              WHERE id = %s AND version = %s
             RETURNING *
             """,
@@ -702,8 +741,8 @@ def supersede_decision(
 
         # One event, on the OLD id, as `documents`, `minutes` and `resolutions` do.
         _audit_decision(
-            conn, updated_old, "superseded", actor_principal_id, workspace_id,
-            new_decision_id=str(new_id),
+            conn, updated_old, "updated", actor_principal_id, workspace_id,
+            proposed_replacement_id=str(new_id),
         )
 
         old_stances = _fetch_stances_for_decisions(conn, [old_uuid], clearance).get(str(old_uuid), ([], 0))

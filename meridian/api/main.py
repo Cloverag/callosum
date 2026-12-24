@@ -32,6 +32,7 @@ from meridian.api import conflicts as conflicts_api
 from meridian.api import demo as demo_api
 from meridian.api import decisions as decisions_api
 from meridian.api import documents as documents_api
+from meridian.api import facts as facts_api
 from meridian.api import graph as graph_api
 from meridian.api import meetings as meetings_api
 from meridian.api import minutes as minutes_api
@@ -189,6 +190,7 @@ app.include_router(prep_api.router)
 app.include_router(workspaces_api.router)
 app.include_router(ask_api.router)
 app.include_router(graph_api.router)
+app.include_router(facts_api.router)
 # Mounted unconditionally; the route itself answers 404 unless MERIDIAN_DEMO_SELECTOR
 # is explicitly set, so a disabled impersonation endpoint does not announce itself and
 # the guard stays testable at request time rather than at import. `include_in_schema`

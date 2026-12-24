@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { LoadFailed, asApiError } from "@/components/ui/load-failed";
 import type { ApiError } from "@/lib/http";
+import { serverMessage } from "@/lib/error-text";
 import { cn } from "@/lib/utils";
 import {
   documentsApi,
@@ -59,6 +60,7 @@ export default function DocumentsPage() {
   const [quarantine, setQuarantine] = useState<QuarantineItem[] | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
   const [quarantineError, setQuarantineError] = useState<ApiError | null>(null);
+  const [retryError, setRetryError] = useState<ApiError | null>(null);
   const [intakeOpen, setIntakeOpen] = useState(false);
   // The document being revised, or null for an ordinary intake. One dialog serves both.
   const [revising, setRevising] = useState<Document | null>(null);
@@ -109,6 +111,16 @@ export default function DocumentsPage() {
     setIntakeOpen(true);
   }, []);
 
+  async function retry(doc: Document) {
+    setRetryError(null);
+    try {
+      await documentsApi.retry(doc.id);
+      setDocuments((prev) => prev && prev.map((d) => (d.id === doc.id ? { ...d, extraction: "pending" } : d)));
+    } catch (e) {
+      setRetryError(asApiError(e));
+    }
+  }
+
   const counts = useMemo(
     () => ({ documents: documents?.length ?? null, quarantine: quarantine?.length ?? null }),
     [documents, quarantine],
@@ -154,6 +166,11 @@ export default function DocumentsPage() {
         </Tabs.List>
 
         <Tabs.Panel value="documents" className={panel}>
+          {retryError && (
+            <p role="alert" className="mb-3 text-sm text-danger-emphasis">
+              The document was not read again. {serverMessage(retryError)}
+            </p>
+          )}
           {error ? (
             <LoadFailed what="Documents" error={error} />
           ) : (
@@ -161,6 +178,7 @@ export default function DocumentsPage() {
               documents={documents}
               onIngest={() => setIntakeOpen(true)}
               onRevise={startRevision}
+              onRetry={retry}
               expanded={expanded}
               onToggle={(id) => setExpanded((prev) => (prev === id ? null : id))}
             />
@@ -189,12 +207,14 @@ function DocumentList({
   documents,
   onIngest,
   onRevise,
+  onRetry,
   expanded,
   onToggle,
 }: {
   documents: Document[] | null;
   onIngest: () => void;
   onRevise: (doc: Document) => void;
+  onRetry: (doc: Document) => void;
   expanded: string | null;
   onToggle: (id: string) => void;
 }) {
@@ -275,6 +295,8 @@ function DocumentList({
                   </span>
                 )}
                 {superseded && <Badge tone="neutral">Superseded</Badge>}
+                {doc.extraction === "failed" && <Badge tone="warning">Not fully read by AI</Badge>}
+                {doc.extraction === "pending" && <Badge tone="info">Being read by AI</Badge>}
 
                 <span className="text-xs text-muted-foreground">
                   {DOC_TYPE_LABEL[doc.doc_type as DocType] ?? doc.doc_type}
@@ -297,6 +319,11 @@ function DocumentList({
                       aria-hidden="true"
                     />
                   </button>
+                  {canEdit && doc.extraction === "failed" && (
+                    <button type="button" onClick={() => onRetry(doc)} className={rowAction}>
+                      Read again
+                    </button>
+                  )}
                   {/* Offered on every row, superseded ones included. The server refuses a
                       second supersession with a 409 naming what to do instead, and hiding
                       the action would leave a reader guessing why it is missing. */}

@@ -597,6 +597,16 @@ class TestGrantAndRevoke:
         finally:
             _cleanup(workspace_ids=[ws], principal_ids=[founder, member])
 
+    def test_two_workspaces_cannot_share_an_external_id(self):
+        founder = _principal()
+        external_id = f"org-{uuid.uuid4()}"
+        ws = workspaces.create_workspace("First", external_id, founder)
+        try:
+            with pytest.raises(workspaces.ExternalIdInUseError):
+                workspaces.create_workspace("Second", external_id, founder)
+        finally:
+            _cleanup(workspace_ids=[ws], principal_ids=[founder])
+
     def test_the_guard_and_the_audit_reorder_are_one_change_not_two(self):
         """The two fixes in this same commit are COUPLED, not independent, and
         this test is what pins that rather than leaving it as a claim in a

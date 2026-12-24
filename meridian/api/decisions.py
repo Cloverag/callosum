@@ -24,8 +24,9 @@ is the guard added in review of #22. A stance on an approved decision is 409, be
 the decision's state refused it.
 
 **`supersede` returns two decisions, so it returns an object rather than one of them.**
-The old decision becomes `superseded` and a new one is created; a caller needs both,
-and picking one to return would make the other something to go and look up.
+A new decision is proposed and the old one points at it, still in force until the new one
+is approved; a caller needs both, and picking one to return would make the other something
+to go and look up.
 """
 
 import uuid
@@ -79,6 +80,8 @@ class DecisionSupersede(BaseModel):
 
     new_title: str
     expected_version: int
+    #: The meeting replacing it; by default the one that made it, which must then be open.
+    meeting_id: uuid.UUID | None = None
     agenda_item_id: uuid.UUID | None = None
     rationale: str | None = None
 
@@ -211,9 +214,9 @@ def supersede_decision(
 ) -> Supersession:
     """Replaces an approved decision with a new one, keeping both.
 
-    Only an `approved` decision may be superseded, and the old one is not edited — it
-    gains a `superseded_by_id` and its status changes. That is what makes the record an
-    audit trail rather than a current-state table.
+    Only an `approved` decision may be superseded, and its text is not edited — it gains a
+    `superseded_by_id`, and becomes `superseded` when the replacement is approved. That is
+    what makes the record an audit trail rather than a current-state table.
     """
     # NOTE the order: the domain returns `(new_decision, old_decision)`, which reads
     # backwards next to the endpoint name. Named here rather than passed straight
@@ -225,6 +228,7 @@ def supersede_decision(
         expected_version=body.expected_version,
         workspace_id=principal.workspace_id,
         clearance=principal.clearance,
+        meeting_id=str(body.meeting_id) if body.meeting_id else None,
         agenda_item_id=str(body.agenda_item_id) if body.agenda_item_id else None,
         rationale=body.rationale,
         actor_principal_id=str(principal.id) if principal.id else None,

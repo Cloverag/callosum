@@ -148,7 +148,7 @@ function EmptyState() {
           {/* h2: with no conflicts there is no other heading, so h3 skipped a level. */}
           <h2 className="text-sm font-medium text-foreground">No conflicts pending review</h2>
           <p className="mt-1 text-sm text-muted-foreground">
-            New potential duplicate entities appear here as documents are ingested.
+            Names that look alike appear here as you approve facts.
           </p>
         </div>
       </div>

@@ -33,7 +33,7 @@ EXEMPT = {
     ("POST", "/api/membership"): "membership has its own approval rules",
     ("POST", "/api/membership/requests/{request_id}/approve"): "founders and admins only, in the domain",
     ("POST", "/api/membership/requests/{request_id}/reject"): "founders and admins only, in the domain",
-    ("POST", "/api/membership/{principal_id}/revoke"): "clearance rule, in the domain",
+    ("POST", "/api/membership/{principal_id}/revoke"): "founders and admins, or yourself, in the domain",
     ("POST", "/api/resolutions/{resolution_id}/vote"): "current_voter",
     ("POST", "/api/decisions/{decision_id}/stance"): "current_voter",
 }

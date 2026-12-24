@@ -6,7 +6,7 @@ const base = { workspace_id: W, version: 1, created_at: T, updated_at: T };
 const soon = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString();
 
 const document = (id: string, title: string) => ({
-  id, title, doc_type: "memo", source_uri: null, sensitivity: 1, authored_at: null, ingested_at: T, revision: 1, superseded_by_id: null,
+  id, title, doc_type: "memo", source_uri: null, sensitivity: 1, authored_at: null, ingested_at: T, revision: 1, superseded_by_id: null, extraction: "done",
 });
 const deck = document("d1", "Board deck");
 const memo = document("d2", "CFO memo");
@@ -92,6 +92,13 @@ const RECORDS: Record<string, unknown> = {
     { id: "e1", name_a: "Raj Patel", type_a: "PERSON", name_b: "Rajesh Patel", type_b: "PERSON", similarity: 0.9, quote_a: "a", quote_b: "b", sensitivity: 1, status: "pending", created_at: T },
     { id: "e2", name_a: "Sequoia", type_a: "ORG", name_b: "Sequoia Capital", type_b: "ORG", similarity: 0.8, quote_a: "c", quote_b: "d", sensitivity: 1, status: "pending", created_at: T },
   ],
+  "/api/facts": {
+    total: 3, withheld: 1,
+    facts: [
+      { id: "f1", kind: "add_entity", source: "Pat Lee", type: "Person", target: null, attributes: { role: "CFO" }, quote: null, document_id: "d1", document_title: "Board deck", created_at: T },
+      { id: "f2", kind: "add_relationship", source: "Pat Lee", type: "ASSIGNED_TO", target: "Plan B", attributes: {}, quote: "Pat takes Plan B.", document_id: "d1", document_title: "Board deck", created_at: T },
+    ],
+  },
   "/api/graph": {
     documents: [{ id: "d1", title: "Board deck" }],
     entities: [
@@ -143,6 +150,7 @@ export function serve({ fail = [], hang = [], empty = false, writes = {} }: Swit
     const record = pack ?? meeting ?? RECORDS[path];
     if (record === undefined) return refusal(404);
     if (empty && path === "/api/graph") return reply(200, EMPTY_GRAPH);
+    if (empty && path === "/api/facts") return reply(200, { facts: [], total: 0, withheld: 0 });
     if (empty && path === "/api/notes") return reply(200, { notes: [], withheld: 0 });
     return reply(200, empty && Array.isArray(record) ? [] : record);
   });

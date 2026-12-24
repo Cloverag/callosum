@@ -2,6 +2,7 @@ import { COMMITMENT_STATUS_LABEL, isOpen, isOverdue, type Commitment } from "@/l
 import { DECISION_STATUS_LABEL, type Decision } from "@/lib/decisions";
 import type { AgendaItem } from "@/lib/agenda";
 import type { BoardPack } from "@/lib/packs";
+import { startOfDay } from "@/lib/calendar";
 
 /**
  * Meeting preparation, derived.
@@ -55,12 +56,15 @@ export type PrepSource =
  * date. The comment beside it asserted the opposite, which is how it passed review.
  *
  * Undated meetings sort last, explicitly: a meeting with no scheduled start cannot be
- * "next". Falls back to the first meeting of any status so a workspace whose meetings
- * are all completed still has something to show rather than an empty page.
+ * "next". A dated one that has passed without being closed sorts after them: an old draft
+ * used to win over the real next meeting. Falls back to the first meeting of any status so
+ * a workspace whose meetings are all completed still has something to show.
  */
 export function nextMeetingToPrepare<T extends { status: string; scheduled_start: string | null }>(
   meetings: T[],
+  now: Date = new Date(),
 ): T | null {
+  const today = startOfDay(now);
   const upcoming = meetings
     .filter((m) => m.status === "draft" || m.status === "scheduled")
     .slice()
@@ -70,7 +74,11 @@ export function nextMeetingToPrepare<T extends { status: string; scheduled_start
       return a.scheduled_start.localeCompare(b.scheduled_start);
     });
 
-  return upcoming[0] ?? meetings[0] ?? null;
+  return (
+    upcoming.find((m) => m.scheduled_start && new Date(m.scheduled_start) >= today) ??
+    upcoming.find((m) => !m.scheduled_start) ??
+    upcoming[0] ?? meetings[0] ?? null
+  );
 }
 
 /**

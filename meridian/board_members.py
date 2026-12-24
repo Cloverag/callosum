@@ -313,6 +313,8 @@ def update_member(
     `active` is not settable here — use `deactivate_member` / `reactivate_member`,
     so a departure is an explicit act rather than a field edit.
     """
+    if full_name is None or role is None or voting is None:
+        raise BoardMemberValidationError("full_name, role and voting cannot be cleared")
     _validate(
         full_name if full_name is not _UNSET else None,
         role if role is not _UNSET else None,

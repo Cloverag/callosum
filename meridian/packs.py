@@ -560,26 +560,33 @@ def remove_pack_item(
     item_uuid = uuid.UUID(str(pack_item_id))
 
     with store.pg(workspace_id) as conn:
+        # The pack first, then its item, the order every other pack edit takes. The other way
+        # round, removing and reordering at the same moment each waited for the other. The
+        # position is read under the lock, so a reorder just before cannot make it stale.
+        pack = conn.execute(
+            """
+            SELECT id, meeting_id, status FROM board_pack
+             WHERE id = (SELECT board_pack_id FROM board_pack_item WHERE id = %s)
+               FOR UPDATE
+            """,
+            (item_uuid,),
+        ).fetchone()
         item = conn.execute(
             """
-            SELECT i.board_pack_id, i.document_id, i.position
+            SELECT i.document_id, i.position
               FROM board_pack_item i JOIN document d ON d.id = i.document_id
              WHERE i.id = %s AND (%s::int IS NULL OR d.sensitivity <= %s)
                FOR UPDATE OF i
             """,
             (item_uuid, clearance, clearance),
         ).fetchone()
-        if item is None:
+        if pack is None or item is None:
             raise BoardPackValidationError(f"board_pack_item {pack_item_id} not found")
 
-        pack_uuid = item["board_pack_id"]
+        pack_uuid = pack["id"]
         deleted_pos = item["position"]
 
-        pack = conn.execute(
-            "SELECT meeting_id, status FROM board_pack WHERE id = %s FOR UPDATE",
-            (pack_uuid,),
-        ).fetchone()
-        if pack is None or pack["status"] != DRAFT:
+        if pack["status"] != DRAFT:
             raise BoardPackLockedError("cannot remove items from non-draft board pack")
 
         _assert_meeting_pre_meeting(conn, pack["meeting_id"])

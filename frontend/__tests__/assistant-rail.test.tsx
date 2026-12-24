@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { AssistantRail } from "../src/components/AssistantRail";
 import { ApiError, apiPost } from "../src/lib/http";
 
@@ -113,4 +113,21 @@ describe("the assistant rail asks the live engine", () => {
     expect(screen.queryByText("Who approved the lease?")).not.toBeInTheDocument();
     expect(screen.queryByText("Ana approved it [1].")).not.toBeInTheDocument();
   });
+});
+
+it("opens as a drawer on a small screen, and keeps the conversation when it closes", async () => {
+  post.mockResolvedValue(answer());
+  const onOpenChange = jest.fn();
+  const { rerender } = render(<AssistantRail open onOpenChange={onOpenChange} />);
+  const drawer = within(await screen.findByRole("dialog", { name: "Meridian AI" }));
+  fireEvent.change(drawer.getByLabelText("Ask Meridian anything"), { target: { value: "Who approved it?" } });
+  await act(async () => fireEvent.click(drawer.getByRole("button", { name: "Send" })));
+  expect(drawer.getByText("Ana approved it [1].")).toBeInTheDocument();
+  fireEvent.click(drawer.getByRole("button", { name: "Close Meridian AI" }));
+  expect(onOpenChange).toHaveBeenCalledWith(false);
+
+  rerender(<AssistantRail open={false} onOpenChange={onOpenChange} />);
+  rerender(<AssistantRail open onOpenChange={onOpenChange} />);
+  const again = within(await screen.findByRole("dialog", { name: "Meridian AI" }));
+  expect(again.getByText("Who approved it?")).toBeInTheDocument();
 });

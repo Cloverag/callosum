@@ -28,6 +28,8 @@ string. Domain errors keep their detail, because "title must not be empty" and
 from dataclasses import dataclass
 from http import HTTPStatus
 
+import psycopg
+
 from callosum import graph, llm
 from callosum.identity import PrincipalNotFound
 from meridian import (
@@ -37,11 +39,11 @@ from meridian import (
     commitments,
     decisions,
     documents,
+    facts,
     meetings,
     minutes,
     notes,
     packs,
-    prep,
     resolutions,
     workspaces,
 )
@@ -72,6 +74,8 @@ class ApiError:
 #: frontend switches on these.
 BAD_WORKSPACE = "bad_workspace"
 CONFLICT = "conflict"
+#: The same text is already filed. Its own code, so a client need not guess from a 409.
+DUPLICATE = "duplicate_document"
 FORBIDDEN = "forbidden"
 INVALID = "invalid"
 NOT_FOUND = "not_found"
@@ -104,7 +108,7 @@ _EXPLICIT: tuple[tuple[type[BaseException], int, str, str | None], ...] = (
     # clearance, and it has to look identical in both cases. A distinguishable 403 would
     # make the endpoint an existence oracle — see `meetings.assign_material`.
     (meetings.MaterialNotAssignedError, HTTPStatus.NOT_FOUND, NOT_FOUND, None),
-    (documents.DuplicateDocumentError, HTTPStatus.CONFLICT, CONFLICT, None),
+    (documents.DuplicateDocumentError, HTTPStatus.CONFLICT, DUPLICATE, None),
     (documents.InvalidSensitivityError, HTTPStatus.UNPROCESSABLE_ENTITY, INVALID, None),
     # 403, not 422: the request is well-formed and the value is in range — the caller
     # simply may not create at that level (#143). The detail is NOT suppressed to
@@ -155,9 +159,7 @@ _EXPLICIT: tuple[tuple[type[BaseException], int, str, str | None], ...] = (
     # class docstring, which says that is deliberate rather than incidental.)
     (workspaces.MembershipRequestAlreadyDecidedError, HTTPStatus.CONFLICT, CONFLICT, None),
     (workspaces.MembershipRequestAlreadyPendingError, HTTPStatus.CONFLICT, CONFLICT, None),
-    # 409: no pack to publish is the meeting's state refusing a correct request. Without
-    # this entry pass 3 would answer 422 and tell the client to fix its input (#239, #249).
-    (prep.MeetingPrepError, HTTPStatus.CONFLICT, CONFLICT, None),
+    (workspaces.ExternalIdInUseError, HTTPStatus.CONFLICT, CONFLICT, None),
     # 403: recording a vote or update in another board member's name (#249).
     (board_members.ActingForMemberDenied, HTTPStatus.FORBIDDEN, FORBIDDEN, None),
     # Infrastructure, not domain. A provider being down or a graph write failing is not
@@ -191,11 +193,11 @@ COVERED_MODULES = (
     commitments,
     decisions,
     documents,
+    facts,
     meetings,
     minutes,
     notes,
     packs,
-    prep,
     resolutions,
     workspaces,
 )
@@ -211,6 +213,11 @@ def classify(exc: BaseException) -> ApiError:
     for exc_type, status, code, fixed_detail in _EXPLICIT:
         if isinstance(exc, exc_type):
             return ApiError(int(status), code, fixed_detail or str(exc))
+
+    # Postgres text cannot hold a NUL, so psycopg refuses the value before it is sent. That is
+    # the caller's text; every other `DataError` is still ours, and stays a 500.
+    if isinstance(exc, psycopg.DataError) and "NUL" in str(exc):
+        return ApiError(int(HTTPStatus.UNPROCESSABLE_ENTITY), INVALID, "The text contains a NUL character. Remove it and try again.")
 
     name = type(exc).__name__
     for needles, status, code in _BY_NAME:
@@ -301,18 +308,18 @@ def install_exception_handlers(app) -> None:
         commitments.CommitmentError,
         decisions.DecisionError,
         documents.DocumentError,
+        facts.FactError,
         meetings.MeetingError,
         minutes.MinutesError,
         notes.NoteError,
         packs.BoardPackError,
-        # A `ValueError`, not a `MeetingError`, so it needs its own registration (#239).
-        prep.MeetingPrepError,
         resolutions.ResolutionError,
         workspaces.WorkspaceError,
         PrincipalNotFound,
         WorkspaceRequired,
         llm.EmbeddingProviderError,
         graph.GraphStoreError,
+        psycopg.DataError,
     ]
     for base in bases:
         app.add_exception_handler(base, handle)

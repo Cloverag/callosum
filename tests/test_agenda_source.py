@@ -3,8 +3,8 @@
 The first two tests need no database. The rest run deliberately:
 ``CALLOSUM_RUN_INTEGRATION=1 pytest tests/test_agenda_source.py``.
 
-Suppression used to compare titles, so renaming an item brought its suggestion back and
-two commitments with one title hid each other. These pin suppression by source id.
+The link is what stops `/prepare` suggesting it again (`frontend/src/lib/prep.ts`): titles can
+be edited, and two commitments can share one.
 """
 
 import datetime as dt
@@ -19,7 +19,7 @@ from pydantic import ValidationError
 
 from callosum import identity
 from callosum.config import settings
-from meridian import agenda, audit, board_members, commitments, decisions, meetings, prep
+from meridian import agenda, audit, board_members, commitments, decisions, meetings
 from meridian.agenda import AgendaItemValidationError
 from meridian.api.agenda import AgendaItemPatch
 
@@ -90,24 +90,8 @@ def b():
         _drop(board)
 
 
-def _suggested(b: SimpleNamespace, meeting_id: str | None = None) -> set[str]:
-    return {
-        s["source"]["id"]
-        for s in prep.get_agenda_suggestions(meeting_id or b.meeting, workspace_id=b.ws)
-    }
-
-
 @pytest.mark.integration
-def test_same_titled_commitments_are_suggested_independently(b):
-    assert _suggested(b) == {b.first, b.second, b.decision}
-
-    agenda.create_agenda_item(b.meeting, "Review Budget", source_commitment_id=b.first, workspace_id=b.ws)
-
-    assert _suggested(b) == {b.second, b.decision}
-
-
-@pytest.mark.integration
-def test_renaming_an_item_does_not_bring_its_suggestion_back(b):
+def test_renaming_an_item_keeps_its_source(b):
     for title, source in (("Review Budget", {"source_commitment_id": b.first}),
                           ("Ship pricing B", {"source_decision_id": b.decision})):
         item = agenda.create_agenda_item(b.meeting, title, workspace_id=b.ws, **source)
@@ -116,30 +100,6 @@ def test_renaming_an_item_does_not_bring_its_suggestion_back(b):
         )
         assert (renamed.source_commitment_id, renamed.source_decision_id) == (
             item.source_commitment_id, item.source_decision_id)
-
-    assert _suggested(b) == {b.second}
-
-
-@pytest.mark.integration
-def test_only_a_link_on_this_meetings_agenda_suppresses(b):
-    # A matching title with no link does not (an item made before the link existed) ...
-    agenda.create_agenda_item(b.meeting, "Review Budget", workspace_id=b.ws)
-    # ... and neither does a link on another meeting's agenda.
-    other = meetings.create_meeting("Q1 Board Meeting", workspace_id=b.ws)
-    agenda.create_agenda_item(other.id, "Review Budget", source_commitment_id=b.first, workspace_id=b.ws)
-
-    assert _suggested(b) == {b.first, b.second, b.decision}
-    assert _suggested(b, other.id) == {b.second, b.decision}
-
-
-@pytest.mark.integration
-def test_linked_items_do_not_use_up_the_suggestion_limit(b):
-    """Six open decisions, five already added: the sixth must still be suggested."""
-    extra = [decisions.create_decision(b.meeting, f"D{i}", workspace_id=b.ws).id for i in range(5)]
-    for d in [b.decision, *extra[:4]]:
-        agenda.create_agenda_item(b.meeting, "Added", source_decision_id=d, workspace_id=b.ws)
-
-    assert _suggested(b) == {b.first, b.second, extra[4]}
 
 
 @pytest.mark.integration

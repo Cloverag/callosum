@@ -127,6 +127,14 @@ class MembershipNotFoundError(WorkspaceError):
     """No membership row for that principal in this workspace."""
 
 
+class InviteeNotFoundError(WorkspaceError):
+    """A grant named a principal id that nobody has."""
+
+
+class ExternalIdInUseError(WorkspaceError):
+    """Another workspace already uses this `external_id`."""
+
+
 class LastActiveMembershipError(WorkspaceError):
     """Refusing to revoke the last active membership in a workspace (#185).
 
@@ -327,16 +335,19 @@ def _upsert_membership(conn, principal_id: str, role: str, workspace_id: str) ->
     column is legacy and no longer read for authorization (#166 step 3), but it is still
     written on every mutation here, mirroring `cli.py:125`'s convention.
     """
-    return conn.execute(
-        """
-        INSERT INTO membership (principal_id, workspace_id, role, clearance, active)
-        VALUES (%s, %s, %s, %s, true)
-        ON CONFLICT (principal_id, workspace_id) DO UPDATE
-            SET role = EXCLUDED.role, clearance = EXCLUDED.clearance, active = true
-        RETURNING *, (xmax = 0) AS inserted
-        """,
-        (principal_id, workspace_id, role, _clearance_for(role)),
-    ).fetchone()
+    try:
+        return conn.execute(
+            """
+            INSERT INTO membership (principal_id, workspace_id, role, clearance, active)
+            VALUES (%s, %s, %s, %s, true)
+            ON CONFLICT (principal_id, workspace_id) DO UPDATE
+                SET role = EXCLUDED.role, clearance = EXCLUDED.clearance, active = true
+            RETURNING *, (xmax = 0) AS inserted
+            """,
+            (principal_id, workspace_id, role, _clearance_for(role)),
+        ).fetchone()
+    except psycopg.errors.ForeignKeyViolation as exc:
+        raise InviteeNotFoundError(f"no person with id {principal_id}") from exc
 
 
 #: The clearance only which `founder`/`admin` can be granted. A workspace with no active
@@ -412,10 +423,13 @@ def create_workspace(name: str, external_id: str | None, creator_principal_id: s
         raise WorkspaceError("name must not be empty")
 
     with store.pg(DEFAULT_WORKSPACE_ID) as conn:
-        row = conn.execute(
-            "SELECT create_workspace_with_founder(%s, %s, %s) AS id",
-            (name.strip(), external_id, str(creator_principal_id)),
-        ).fetchone()
+        try:
+            row = conn.execute(
+                "SELECT create_workspace_with_founder(%s, %s, %s) AS id",
+                (name.strip(), external_id, str(creator_principal_id)),
+            ).fetchone()
+        except psycopg.errors.UniqueViolation as exc:
+            raise ExternalIdInUseError("this external_id is already in use") from exc
         new_workspace_id = str(row["id"])
 
         conn.execute("SELECT set_config('app.workspace_id', %s, false)", (new_workspace_id,))
@@ -522,6 +536,8 @@ def grant_membership(
                 raise MembershipRequestAlreadyPendingError(
                     f"a membership request for {principal_id} is already awaiting approval"
                 ) from exc
+            except psycopg.errors.ForeignKeyViolation as exc:
+                raise InviteeNotFoundError(f"no person with id {principal_id}") from exc
 
             # Audited at FILING, not only at decision. A request is an attempt to change
             # who can read this workspace's material, and the trail has to show the
@@ -565,6 +581,10 @@ def revoke_membership(
     actor_principal_id: str,
 ) -> Membership:
     """Revokes a membership: `active = false`. Never a delete — see module docstring.
+
+    A founder or admin may remove anyone; everybody else may remove only themselves
+    (PRD FR-WS-02). The clearance check below came first and stays: it alone let any member
+    remove another of the same or a lower level.
 
     Symmetric anti-escalation with `grant_membership()`: the actor's own clearance
     must cover the TARGET's current clearance, not the other way around. Without
@@ -677,6 +697,8 @@ def revoke_membership(
             raise EscalationDeniedError(
                 "cannot revoke a membership whose clearance exceeds the acting principal's own"
             )
+        if actor.role not in _APPROVER_ROLES and str(principal_id) != str(actor_principal_id):
+            raise ApprovalNotAuthorizedError("only a founder or an admin may remove another member")
         _assert_clearance_floor(active, principal_id, None)
 
         # Before the UPDATE — see the docstring above for why self-revocation

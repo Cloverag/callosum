@@ -2,7 +2,7 @@
 
 import { usePathname } from "next/navigation";
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
-import { LayoutDashboard, CalendarDays, Users, FileText, Gavel, Scale, ClipboardCheck, ClipboardList, Briefcase, ScrollText, Network, NotebookPen, GitMerge, Settings } from "lucide-react";
+import { LayoutDashboard, CalendarDays, Users, FileText, Gavel, Scale, ClipboardCheck, ClipboardList, Briefcase, ScrollText, Network, NotebookPen, GitMerge, ListChecks, Settings } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { NavItem } from "./ui/nav-item";
 
@@ -35,7 +35,8 @@ const groups = [
     items: [
       { href: "/documents", label: "Documents", icon: <FileText /> },
       { href: "/memory", label: "Institutional Memory", icon: <Network /> },
-      { href: "/entity-conflicts", label: "Review queue", icon: <GitMerge /> },
+      { href: "/facts", label: "Facts to approve", icon: <ListChecks /> },
+      { href: "/entity-conflicts", label: "Duplicate names", icon: <GitMerge /> },
     ],
   },
 ];

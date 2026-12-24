@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
 
 import psycopg
 import pytest
@@ -13,7 +15,7 @@ from pydantic import ValidationError
 
 from callosum import extract, llm, retrieve, store
 from callosum.retrieve import Principal
-from meridian import agenda, documents, meetings
+from meridian import agenda, documents, meetings, packs
 from meridian.api import ask
 
 
@@ -91,7 +93,7 @@ def ws():
     try:
         yield wid
     finally:
-        for table in ("audit_event", "extraction_failure", "proposed_change", "chunk", "document",
+        for table in ("audit_event", "board_pack_item", "board_pack", "extraction_failure", "proposed_change", "chunk", "document",
                       "agenda_item", "meeting"):
             _admin(f"DELETE FROM {table} WHERE workspace_id = %s", (wid,))
         _admin("DELETE FROM workspace WHERE id = %s", (wid,))
@@ -138,6 +140,77 @@ def test_an_extraction_lost_to_a_restart_is_finished_once(ws, monkeypatch):
 
     assert state() == ("pending", 0) and calls == []
     documents.resume_extractions()
-    assert state() == ("done", 1) and calls == [text]
+    assert state() == ("failed", 1) and calls == [text]
     documents.resume_extractions()
-    assert state() == ("done", 1) and calls == [text], "a finished document must not be read again"
+    assert state() == ("failed", 1) and calls == [text], "a finished document must not be read again"
+
+    [doc] = documents.list_documents(workspace_id=ws, clearance=4)
+    assert doc.extraction == "failed"
+
+    def retry(clearance=4):
+        documents.retry_extraction(doc.id, clearance=clearance, workspace_id=ws, actor_principal_id=None)
+
+    with pytest.raises(documents.DocumentNotFound):
+        retry(clearance=0)
+    retry()
+    assert state() == ("failed", 2) and calls == [text, text]
+    monkeypatch.setattr(
+        extract, "extract",
+        lambda t: calls.append(t) or extract.VerifiedExtraction(entities=[], relationships=[], spans={}, failures=[]),
+    )
+    retry()
+    assert state() == ("done", 2) and len(calls) == 3
+    with pytest.raises(documents.DocumentLockedError):
+        retry()
+
+
+@pytest.mark.integration
+def test_two_revisions_at_the_same_moment_file_one_and_can_refile_the_other(ws, monkeypatch):
+    monkeypatch.setattr(llm, "embed", lambda texts, input_type="document": [[0.01] * 1024 for _ in texts])
+    given = {"doc_type": "memo", "sensitivity": 1, "author_clearance": 4, "workspace_id": ws,
+             "schedule": lambda *_a: None}
+    first = documents.intake_document(title="v1", raw_text=f"one {ws}", **given)
+    both_checked = Barrier(2)
+    monkeypatch.setattr(llm, "embed", lambda texts, input_type="document": (
+        both_checked.wait(10), [[0.01] * 1024 for _ in texts])[1])
+
+    def revise(text):
+        try:
+            return documents.supersede_document(first.id, title="v2", raw_text=f"{text} {ws}", **given)[0]
+        except documents.DocumentAlreadySupersededError:
+            return text
+
+    with ThreadPoolExecutor(2) as pool:
+        results = list(pool.map(revise, ["two", "three"]))
+    [winner] = [r for r in results if not isinstance(r, str)]
+    [loser] = [r for r in results if isinstance(r, str)]
+    assert len(documents.list_documents(workspace_id=ws, clearance=4)) == 2
+
+    monkeypatch.setattr(llm, "embed", lambda texts, input_type="document": [[0.01] * 1024 for _ in texts])
+    third, _ = documents.supersede_document(winner.id, title="v3", raw_text=f"{loser} {ws}", **given)
+    assert third.revision == 3
+
+
+@pytest.mark.integration
+def test_removing_a_pack_item_waits_for_the_pack_without_holding_the_item(ws, monkeypatch):
+    """Every pack edit locks the pack, then its items. Removing did it the other way round, so
+    it and a reorder at the same moment each waited for the other."""
+    monkeypatch.setattr(llm, "embed", lambda texts, input_type="document": [[0.01] * 1024 for _ in texts])
+    doc = documents.intake_document(
+        title="Memo", doc_type="memo", raw_text=f"budget {ws}", sensitivity=1, author_clearance=4,
+        workspace_id=ws, schedule=lambda *_a: None,
+    )
+    pack = packs.create_pack(meetings.create_meeting("Q4", workspace_id=ws).id, "Pack", workspace_id=ws)
+    item = packs.add_pack_item(pack.id, doc.id, workspace_id=ws, clearance=4)
+
+    from callosum.config import settings
+
+    with ThreadPoolExecutor(1) as pool, psycopg.connect(settings().postgres_dsn) as other_edit:
+        other_edit.execute("SET lock_timeout = '3s'")
+        other_edit.execute("SELECT 1 FROM board_pack WHERE id = %s FOR UPDATE", (pack.id,))
+        removing = pool.submit(packs.remove_pack_item, item.id, workspace_id=ws)
+        time.sleep(0.5)  # long enough for the removal to reach its first lock
+        other_edit.execute("UPDATE board_pack_item SET note = 'x' WHERE id = %s", (item.id,))
+        other_edit.commit()
+        removing.result(10)
+    assert packs.get_pack(pack.id, workspace_id=ws, clearance=4).items == []

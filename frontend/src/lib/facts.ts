@@ -1,0 +1,29 @@
+import { apiGet, apiPost } from "@/lib/http";
+
+/** Facts the AI read in documents, waiting for a person. Mirrors `meridian/facts.py`. */
+export type Fact = {
+  id: string;
+  /** A name (`source` is a `type`) or a relationship (`source` `type` `target`). */
+  kind: "add_entity" | "add_relationship";
+  source: string;
+  type: string;
+  target: string | null;
+  attributes: Record<string, unknown>;
+  /** The exact words that support a relationship. A name has none. */
+  quote: string | null;
+  document_id: string;
+  document_title: string;
+  created_at: string;
+};
+
+/** The first page of the queue, everything waiting, and a count of what the reader may not see. */
+export type FactQueue = { facts: Fact[]; total: number; withheld: number };
+
+export const factsApi = {
+  async list(): Promise<FactQueue> {
+    return apiGet<FactQueue>("/facts");
+  },
+  async decide(id: string, action: "approve" | "reject"): Promise<void> {
+    await apiPost(`/facts/${encodeURIComponent(id)}/${action}`);
+  },
+};

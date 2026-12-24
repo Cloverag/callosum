@@ -252,10 +252,11 @@ def test_supersede_approved_decision():
         assert new_dec.version == 1
 
         assert updated_old.id == old_dec.id
-        assert updated_old.status == SUPERSEDED
+        assert updated_old.status == APPROVED, "it stands until the replacement is approved"
         assert updated_old.superseded_by_id == new_dec.id
         assert updated_old.version == 3
 
+        decisions.transition_decision_status(new_dec.id, APPROVED, expected_version=1, workspace_id=ws)
         # Verify old decision in store retains link to new decision
         fetched_old = decisions.get_decision(old_dec.id, workspace_id=ws)
         assert fetched_old.status == SUPERSEDED
@@ -303,11 +304,65 @@ def test_decisions_locked_when_meeting_inactive():
     ws = _new_workspace()
     try:
         m = meetings.create_meeting("Completed Meeting", workspace_id=ws)
+        dec = decisions.create_decision(m.id, "Made in time", workspace_id=ws)
         m = meetings.transition_status(m.id, meetings.CANCELLED, expected_version=1, workspace_id=ws)
 
-        # Creating or modifying decisions on a cancelled/completed meeting raises DecisionLockedError
         with pytest.raises(DecisionLockedError):
             decisions.create_decision(m.id, "Late Decision", workspace_id=ws)
+        with pytest.raises(DecisionLockedError):
+            decisions.update_decision(dec.id, expected_version=1, reason="Typo", title="x", workspace_id=ws)
+        with pytest.raises(DecisionLockedError):
+            decisions.record_stance(dec.id, "Director A", STANCE_SUPPORTED, workspace_id=ws)
+    finally:
+        _cleanup(ws)
+
+
+def _finish(meeting_id: str) -> None:
+    _admin("UPDATE meeting SET status = 'completed' WHERE id = %s", (meeting_id,))
+
+
+def test_a_decision_left_open_by_a_finished_meeting_can_still_be_settled():
+    ws = _new_workspace()
+    try:
+        m = meetings.create_meeting("Meeting 12", workspace_id=ws)
+        dec = decisions.create_decision(m.id, "Left open", workspace_id=ws)
+        _finish(m.id)
+        settled = decisions.transition_decision_status(dec.id, APPROVED, expected_version=1, workspace_id=ws)
+        assert settled.status == APPROVED
+    finally:
+        _cleanup(ws)
+
+
+@pytest.mark.parametrize("outcome", [APPROVED, REJECTED, DEFERRED])
+def test_a_later_meeting_replaces_a_decision_only_by_approving_the_new_one(outcome):
+    ws = _new_workspace()
+    try:
+        first = meetings.create_meeting("Meeting 12", workspace_id=ws)
+        old = decisions.create_decision(first.id, "Reject pricing model B", workspace_id=ws)
+        old = decisions.transition_decision_status(old.id, APPROVED, expected_version=1, workspace_id=ws)
+        _finish(first.id)
+        later = meetings.create_meeting("Meeting 13", workspace_id=ws)
+
+        def propose(**where):
+            current = decisions.get_decision(old.id, workspace_id=ws)
+            return decisions.supersede_decision(
+                old.id, "Adopt pricing model B", expected_version=current.version, workspace_id=ws, **where
+            )
+
+        with pytest.raises(DecisionLockedError):
+            propose()  # the meeting that made it has finished
+        new, _ = propose(meeting_id=later.id)
+        assert new.meeting_id == later.id
+        with pytest.raises(DecisionLockedError):
+            propose(meeting_id=later.id)  # one replacement at a time
+
+        decisions.transition_decision_status(new.id, outcome, expected_version=1, workspace_id=ws)
+        after = decisions.get_decision(old.id, workspace_id=ws)
+        if outcome == APPROVED:
+            assert (after.status, after.superseded_by_id) == (SUPERSEDED, new.id)
+        else:
+            assert (after.status, after.superseded_by_id) == (APPROVED, None)
+            propose(meeting_id=later.id)
     finally:
         _cleanup(ws)
 
@@ -518,10 +573,10 @@ def test_chained_supersession_history():
             v2.id, "Pricing v3 (Usage Based)", expected_version=2, workspace_id=ws
         )
 
-        assert v1_updated.status == SUPERSEDED
+        assert decisions.get_decision(v1.id, workspace_id=ws).status == SUPERSEDED
         assert v1_updated.superseded_by_id == v2.id
 
-        assert v2_updated.status == SUPERSEDED
+        assert v2_updated.status == APPROVED
         assert v2_updated.superseded_by_id == v3.id
 
         assert v3.status == PROPOSED

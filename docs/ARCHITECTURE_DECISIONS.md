@@ -317,10 +317,10 @@ The discriminator is whether a reader will *act on what is shown as if it were t
 | `meridian.meetings.meeting_material` | "this is the material for this meeting" | **count** |
 | `meridian.graph.read_graph` | "this is what the record says", so a missing OPPOSED edge would read as "nobody opposed" (added 2026-12-23, #100) | **count** |
 | `meridian.notes.list_notes` | "this is what was captured from the meeting" (added 2026-12-23, P6-A) | **count** |
+| `meridian.facts.list_facts` | "this is what is waiting for approval", so an empty list would read as "everything is reviewed" (added 2026-12-24) | **count** |
 | Positions on a decision (`withheld_stances`) | "this is where the board stood", so a hidden objection would read as nobody objecting (added 2026-12-23, `0034`) | **count** |
 | Open commitments in `meridian.prep.pack_review` | "this is what is still open before you publish" (added 2026-12-23, `0034`) | **count** |
 | `list_decisions`, `list_commitments`, `list_resolutions` | browse views over the record (added 2026-12-23, `0034`) | erase |
-| `meridian.prep.get_agenda_suggestions` | ideas for an agenda (added 2026-12-23, `0034`) | erase |
 | `meridian.agenda` lists | "this is the whole meeting". A hidden item would show anyway, as a gap in the positions and the total time, so it reads "Restricted item" in its place (added 2026-12-23, `0034`) | **marked in place** |
 
 **Alternatives:** (a) count everywhere, reading `rules.md` §2 literally; (b) erase everywhere, following `packs`' argument that a count is "the same disclosure, just quieter"; (c) leave it per-author, which is the status quo; (d) let the caller ask for the count via a query parameter.

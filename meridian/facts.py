@@ -1,0 +1,218 @@
+"""The review of what the model read in documents, before any of it becomes memory (P4).
+
+Intake queues each name and relationship the engine could verify. A person approves or
+rejects every one here, and `store.approve` stays the only way into the graph (`rules.md`
+§2). Until this module, only the command line could approve, for one fixed workspace and
+without recording who did it.
+
+**This counts what it withholds (ADR-018).** The queue claims to be what is waiting, so an
+empty list over a hidden one would read as "everything is reviewed".
+"""
+
+from __future__ import annotations
+
+import logging
+import uuid
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Any
+
+from neo4j.exceptions import DriverError, Neo4jError
+from psycopg.types.string import TextLoader
+
+from callosum import conflicts, graph, store
+from meridian import audit
+
+log = logging.getLogger(__name__)
+
+#: One page of the queue. `total` says how many there are.
+PAGE = 50
+
+#: A fact is read under the clearance of both its document and its chunk, like `graph.py`.
+_SOURCE = """
+      FROM proposed_change p
+      JOIN document d ON d.id = p.document_id AND d.workspace_id = p.workspace_id
+      JOIN chunk c ON c.id = p.chunk_id AND c.workspace_id = p.workspace_id
+"""
+
+
+class FactError(ValueError):
+    """Base class for fact-review errors."""
+
+
+class FactNotFound(FactError):
+    """No such fact, or its source is above the caller's clearance."""
+
+
+class FactLockedError(FactError):
+    """The state refuses it: already decided, or a name it needs is not approved yet."""
+
+
+@dataclass(frozen=True)
+class Fact:
+    """A name (`source` and `type`) or a relationship (`source`, `type`, `target`)."""
+
+    id: str
+    kind: str
+    source: str
+    type: str
+    target: str | None
+    #: What else the model recorded about a name. It goes into the graph, so it is shown.
+    attributes: dict[str, Any]
+    #: The exact words that support a relationship. A name has none.
+    quote: str | None
+    document_id: str
+    document_title: str
+    created_at: datetime
+
+
+@dataclass(frozen=True)
+class FactQueue:
+    #: The first `PAGE` facts the caller may read. A document's names come before its
+    #: relationships, which need them.
+    facts: list[Fact]
+    total: int
+    withheld: int
+
+
+def list_facts(*, clearance: int, workspace_id: str) -> FactQueue:
+    """The facts waiting for a person, oldest document first."""
+    with store.pg(workspace_id) as conn:
+        # One statement, so the list and the counts describe the same moment (#240).
+        rows = conn.execute(
+            f"""
+            WITH waiting AS (
+                SELECT p.id, p.kind, p.payload, p.quote, p.created_at,
+                       d.id AS document_id, d.title, d.ingested_at, c.ordinal,
+                       greatest(d.sensitivity, c.sensitivity) <= %(c)s AS readable
+                {_SOURCE}
+                 WHERE p.status = 'pending'
+            ), counts AS (
+                SELECT count(*) FILTER (WHERE readable) AS total,
+                       count(*) FILTER (WHERE NOT readable) AS withheld
+                  FROM waiting
+            )
+            SELECT counts.total, counts.withheld, w.*
+              FROM counts
+              LEFT JOIN (SELECT * FROM waiting WHERE readable
+                          ORDER BY ingested_at, document_id, kind, ordinal, created_at, id
+                          LIMIT %(page)s) w ON true
+             ORDER BY w.ingested_at, w.document_id, w.kind, w.ordinal, w.created_at, w.id
+            """,
+            {"c": clearance, "page": PAGE},
+        ).fetchall()
+    return FactQueue(
+        facts=[_fact(r) for r in rows if r["id"] is not None],
+        total=rows[0]["total"],
+        withheld=rows[0]["withheld"],
+    )
+
+
+def _fact(row: dict) -> Fact:
+    payload = row["payload"]
+    return Fact(
+        id=str(row["id"]),
+        kind=row["kind"],
+        source=payload.get("name") or payload.get("source") or "",
+        type=payload.get("type") or "",
+        target=payload.get("target"),
+        attributes=payload.get("attributes") or {},
+        quote=row["quote"],
+        document_id=str(row["document_id"]),
+        document_title=row["title"],
+        created_at=row["created_at"],
+    )
+
+
+def _waiting(conn, fact_id: str, clearance: int) -> dict:
+    """Lock one fact for a decision, or say why there is nothing to decide."""
+    row = conn.execute(
+        f"""
+        SELECT p.id, p.kind, p.status, p.document_id {_SOURCE}
+         WHERE p.id = %s AND d.sensitivity <= %s AND c.sensitivity <= %s
+           FOR UPDATE OF p
+        """,
+        (uuid.UUID(str(fact_id)), clearance, clearance),
+    ).fetchone()
+    if row is None:
+        raise FactNotFound(str(fact_id))
+    if row["status"] != "pending":
+        raise FactLockedError(f"Somebody already decided this one: it was {row['status']}.")
+    return row
+
+
+def _audit_fact(conn, fact: dict, action: str, actor_principal_id: str, workspace_id: str) -> None:
+    # `audit` is the aggregate type the duplicate-name review uses too. Ids only: the fact
+    # may be more sensitive than a reader of the trail.
+    audit.record_audit_event(
+        conn,
+        aggregate_type="audit",
+        aggregate_id=fact["id"],
+        action=action,
+        actor_principal_id=actor_principal_id,
+        payload={"queue": "proposed_change", "kind": fact["kind"], "document_id": str(fact["document_id"])},
+        workspace_id=workspace_id,
+    )
+
+
+def approve_fact(
+    fact_id: str,
+    *,
+    clearance: int,
+    workspace_id: str,
+    actor_principal_id: str,
+    schedule: Callable[..., Any] | None = None,
+) -> None:
+    """Put one fact into the graph, in the name of the person who approved it.
+
+    Raises `GraphStoreError` (503) when Neo4j is unavailable; the fact stays waiting.
+    """
+    try:
+        # Not the 60 s default, which suits a CLI run: an outage must not hold a worker.
+        with store.neo(wait=2.0) as driver, store.pg(workspace_id) as conn:
+            fact = _waiting(conn, fact_id, clearance)
+            # `store.approve` hands the row's workspace id straight to Neo4j, which takes text
+            # and refuses a UUID object. The engine is frozen, so read ids as text from here.
+            conn.adapters.register_loader("uuid", TextLoader)
+            try:
+                store.approve(conn, driver, fact["id"], uuid.UUID(str(actor_principal_id)))
+            except ValueError as exc:
+                if fact["kind"] != "add_relationship":
+                    raise
+                # The row is locked and waiting, so what is left is a missing endpoint.
+                raise FactLockedError(
+                    "Approve both names first. One of them is not in the memory yet."
+                ) from exc
+            _audit_fact(conn, fact, "approved", actor_principal_id, workspace_id)
+    except (DriverError, Neo4jError, OSError) as exc:
+        log.exception("could not write an approved fact to the graph")
+        raise graph.GraphStoreError(
+            "Institutional memory is not available right now. Nothing was approved. Try again later."
+        ) from exc
+    if fact["kind"] == "add_entity":
+        (schedule or (lambda fn, *args: fn(*args)))(scan_for_duplicates, workspace_id)
+
+
+def reject_fact(fact_id: str, *, clearance: int, workspace_id: str, actor_principal_id: str) -> None:
+    """Turn one fact down. It stays on file as rejected and never reaches the graph."""
+    with store.pg(workspace_id) as conn:
+        fact = _waiting(conn, fact_id, clearance)
+        conn.execute(
+            "UPDATE proposed_change SET status = 'rejected', reviewed_by = %s, reviewed_at = now() WHERE id = %s",
+            (uuid.UUID(str(actor_principal_id)), fact["id"]),
+        )
+        _audit_fact(conn, fact, "rejected", actor_principal_id, workspace_id)
+
+
+def scan_for_duplicates(workspace_id: str) -> None:
+    """Queue look-alike names for `/entity-conflicts`. A failure is logged, never raised.
+
+    shortcut: compares every pair of names after each approved one; past a few thousand
+    names, compare only the new one.
+    """
+    try:
+        with store.neo(wait=2.0) as driver, store.pg(workspace_id) as conn:
+            conflicts.detect_conflicts(conn, driver, workspace_id=workspace_id)
+    except Exception:  # noqa: BLE001 - the approval stands; the next one scans again
+        log.exception("could not look for duplicate names in workspace %s", workspace_id)

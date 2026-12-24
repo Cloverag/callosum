@@ -15,6 +15,7 @@ import {
   COMMITMENT_STATUSES,
   COMMITMENT_STATUS_DOT,
   COMMITMENT_STATUS_LABEL,
+  COMMITMENT_TRANSITIONS,
   commitmentsApi,
   isOpen,
   isOverdue,
@@ -23,6 +24,7 @@ import {
   type Commitment,
   type CommitmentCorrection,
   type CommitmentCreate,
+  type CommitmentProgress,
   type CommitmentStatus,
 } from "@/lib/commitments";
 import { boardMembersApi, type BoardMember } from "@/lib/board-members";
@@ -56,6 +58,7 @@ export default function CommitmentsPage() {
   const canEdit = useCanEdit();
   // The commitment as it was when "Correct" was pressed, or the decisions a new one can hang on.
   const [editing, setEditing] = useState<{ was: Commitment } | { decisions: Decision[] } | null>(null);
+  const [updating, setUpdating] = useState<Commitment | null>(null);
   const [decisionsError, setDecisionsError] = useState<ApiError | null>(null);
   const [announcement, setAnnouncement] = useState("");
   const was = editing && "was" in editing ? editing.was : null;
@@ -75,6 +78,14 @@ export default function CommitmentsPage() {
     else await commitmentsApi.create(values as CommitmentCreate);
     setEditing(null);
     setAnnouncement(was ? "Correction saved." : "Commitment added.");
+    await load();
+  }
+
+  async function saveUpdate(values: Record<string, string | null>) {
+    if (!updating) return;
+    await commitmentsApi.update(updating.id, { expected_version: updating.version, ...values } as CommitmentProgress);
+    setUpdating(null);
+    setAnnouncement("Update recorded.");
     await load();
   }
 
@@ -226,11 +237,29 @@ export default function CommitmentsPage() {
                 members={members}
                 today={today}
                 onCorrect={canEdit && members && !isTerminal(c.status) ? () => setEditing({ was: c }) : undefined}
+                onUpdate={canEdit && !isTerminal(c.status) ? () => setUpdating(c) : undefined}
               />
             </div>
           ))
         )}
       </div>
+
+      {updating && (
+        <RecordDialog
+          title="Record an update"
+          description="It is added to the trail and cannot be edited afterwards."
+          fields={[
+            { name: "note", label: "What happened", kind: "long", required: true },
+            {
+              name: "new_status", label: "New status", kind: "select",
+              options: COMMITMENT_TRANSITIONS[updating.status].map((s) => ({ id: s, label: COMMITMENT_STATUS_LABEL[s] })),
+            },
+          ]}
+          onSave={saveUpdate}
+          onStale={load}
+          onClose={() => setUpdating(null)}
+        />
+      )}
 
       {editing && (
         <RecordDialog
