@@ -464,7 +464,7 @@ def test_recording_a_vote_bumps_the_resolution_version():
 # Supersession
 # ---------------------------------------------------------------------------
 
-def test_supersede_creates_a_new_version_and_freezes_the_old():
+def test_an_amendment_replaces_the_old_version_only_when_adopted():
     ws = _new_workspace()
     try:
         _, res = _resolution(ws)
@@ -479,9 +479,60 @@ def test_supersede_creates_a_new_version_and_freezes_the_old():
 
         assert new.version_no == 2
         assert new.status == DRAFT
-        assert old.status == SUPERSEDED
+        assert old.status == ADOPTED, "the adopted text stands until the amendment is adopted"
         assert old.superseded_by_id == new.id
         assert new.decision_id == old.decision_id
+        with pytest.raises(ResolutionLockedError):  # one amendment at a time
+            resolutions.supersede_resolution(res.id, "t", "b", expected_version=old.version, workspace_id=ws)
+
+        resolutions.transition_resolution(new.id, REJECTED, expected_version=1, workspace_id=ws)
+        stands = resolutions.get_resolution(res.id, workspace_id=ws)
+        assert (stands.status, stands.superseded_by_id) == (ADOPTED, None)
+
+        again, _ = resolutions.supersede_resolution(
+            res.id, "Amended again", "b", expected_version=stands.version, workspace_id=ws
+        )
+        resolutions.transition_resolution(again.id, ADOPTED, expected_version=1, workspace_id=ws)
+        replaced = resolutions.get_resolution(res.id, workspace_id=ws)
+        assert (replaced.status, replaced.superseded_by_id) == (SUPERSEDED, again.id)
+    finally:
+        _cleanup(ws)
+
+
+def test_a_finished_meetings_resolution_is_settled_or_amended_by_a_later_one():
+    ws = _new_workspace()
+    try:
+        first, dec = _decision(ws)
+        res = resolutions.create_resolution(dec.id, "Option pool", "RESOLVED THAT ...", workspace_id=ws)
+        _admin("UPDATE meeting SET status = 'completed' WHERE id = %s", (first.id,))
+        res = resolutions.transition_resolution(res.id, ADOPTED, expected_version=1, workspace_id=ws)
+
+        with pytest.raises(ResolutionLockedError):
+            resolutions.supersede_resolution(res.id, "t", "b", expected_version=res.version, workspace_id=ws)
+        _, later = _decision(ws)
+        new, _ = resolutions.supersede_resolution(
+            res.id, "t", "b", expected_version=res.version, decision_id=later.id, workspace_id=ws
+        )
+        assert new.decision_id == later.id
+        member = board_members.create_member("A", DIRECTOR, workspace_id=ws)
+        resolutions.record_vote(new.id, member.id, VOTE_FOR, workspace_id=ws)
+    finally:
+        _cleanup(ws)
+
+
+def test_an_amendment_cannot_move_to_a_decision_with_another_sensitivity():
+    ws = _new_workspace()
+    try:
+        _, res = _resolution(ws)
+        res = resolutions.transition_resolution(res.id, ADOPTED, expected_version=res.version, workspace_id=ws)
+        _, other = _decision(ws)
+        _admin("UPDATE decision SET sensitivity = 3 WHERE id = %s", (other.id,))
+        for clearance, refusal in ((0, DecisionNotFound), (4, ResolutionValidationError)):
+            with pytest.raises(refusal):
+                resolutions.supersede_resolution(
+                    res.id, "t", "b", expected_version=res.version, decision_id=other.id,
+                    workspace_id=ws, clearance=clearance,
+                )
     finally:
         _cleanup(ws)
 

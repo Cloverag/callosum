@@ -321,13 +321,24 @@ class TestTransitionAndSupersede:
             assert body["replacement"]["title"] == "Revised decision"
             assert body["replacement"]["status"] == "proposed"
             assert body["superseded"]["id"] == approved["id"]
-            assert body["superseded"]["status"] == "superseded"
+            assert body["superseded"]["status"] == "approved"  # until the new one is approved
             assert body["superseded"]["superseded_by_id"] == body["replacement"]["id"]
 
             # The original is still readable. Supersession is a trail, not a deletion.
             still_there = f.client.get(f"/api/decisions/{approved['id']}")
             assert still_there.status_code == 200
             assert still_there.json()["title"] == "Original decision"
+
+            f.approve(body["replacement"])
+            assert f.client.get(f"/api/decisions/{approved['id']}").json()["status"] == "superseded"
+
+            later = f.client.post("/api/meetings", json={"title": "The next meeting"}).json()
+            again = f.client.get(f"/api/decisions/{body['replacement']['id']}").json()
+            moved = f.client.post(
+                f"/api/decisions/{again['id']}/supersede",
+                json={"new_title": "Third", "expected_version": again["version"], "meeting_id": later["id"]},
+            )
+            assert moved.json()["replacement"]["meeting_id"] == later["id"]
         finally:
             f.close()
 

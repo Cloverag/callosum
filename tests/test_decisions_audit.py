@@ -137,17 +137,35 @@ def test_approval_is_audited_and_names_the_status_it_left(w):
     assert event.payload["from_status"] == "proposed"
 
 
-def test_supersede_is_one_event_on_the_old_decision(w):
+def test_replacing_a_decision_is_recorded_on_the_old_one(w):
     approved = w.approve(w.decision())
     new, old = decisions.supersede_decision(
         approved.id, "Adopt pricing C", expected_version=approved.version,
         workspace_id=w.ws, actor_principal_id=w.actor,
     )
-    old_events = w.events(old.id)
-    assert _newest_first(old_events) == ["superseded", "status_changed", "created"]
-    assert old_events[0].payload["new_decision_id"] == new.id
-    assert str(old_events[0].actor_principal_id) == w.actor
+    proposed = w.events(old.id)
+    assert _newest_first(proposed) == ["updated", "status_changed", "created"]
+    assert proposed[0].payload["proposed_replacement_id"] == new.id
     assert w.events(new.id) == []
+
+    w.approve(new)
+    replaced = w.events(old.id)
+    assert _newest_first(replaced) == ["superseded", "updated", "status_changed", "created"]
+    assert replaced[0].payload["new_decision_id"] == new.id
+    assert {str(e.actor_principal_id) for e in replaced[:2]} == {w.actor}
+
+
+def test_a_refused_replacement_is_recorded_on_the_decision_that_stands(w):
+    approved = w.approve(w.decision())
+    new, old = decisions.supersede_decision(
+        approved.id, "Adopt pricing C", expected_version=approved.version,
+        workspace_id=w.ws, actor_principal_id=w.actor,
+    )
+    decisions.transition_decision_status(
+        new.id, decisions.REJECTED, expected_version=new.version, workspace_id=w.ws, actor_principal_id=w.actor,
+    )
+    event = w.events(old.id)[0]
+    assert (event.action, event.payload["refused_replacement_id"]) == ("updated", new.id)
 
 
 def test_a_stance_now_names_the_caller_as_well_as_the_person(w):
