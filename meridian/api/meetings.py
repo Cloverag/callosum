@@ -30,11 +30,10 @@ simply not appear in the call. Collapsing the two — the obvious shortcut, wher
 means "no change" — would make it impossible to clear a location once set.
 """
 
-import datetime as dt
 import uuid
 
 from fastapi import APIRouter, status
-from pydantic import BaseModel, ConfigDict
+from pydantic import AwareDatetime, BaseModel, ConfigDict
 
 from meridian import meetings as domain
 from meridian.api.deps import CurrentPrincipal
@@ -52,8 +51,8 @@ class MeetingCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     title: str
-    scheduled_start: dt.datetime | None = None
-    scheduled_end: dt.datetime | None = None
+    scheduled_start: AwareDatetime | None = None
+    scheduled_end: AwareDatetime | None = None
     location: str | None = None
     importance: str = domain.ROUTINE_IMPORTANCE
 
@@ -75,8 +74,8 @@ class MeetingPatch(BaseModel):
 
     expected_version: int
     title: str | None = None
-    scheduled_start: dt.datetime | None = None
-    scheduled_end: dt.datetime | None = None
+    scheduled_start: AwareDatetime | None = None
+    scheduled_end: AwareDatetime | None = None
     location: str | None = None
     importance: str | None = None
 
@@ -120,6 +119,7 @@ def create_meeting(body: MeetingCreate, principal: CurrentPrincipal) -> domain.M
         scheduled_start=body.scheduled_start,
         scheduled_end=body.scheduled_end,
         location=body.location,
+        importance=body.importance,
         created_by=str(principal.id) if principal.id else None,
         actor_principal_id=str(principal.id) if principal.id else None,
     )

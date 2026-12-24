@@ -300,6 +300,32 @@ class TestRevokeRouteWiring:
         finally:
             _cleanup([founder, target], [ws])
 
+    @pytest.mark.parametrize("role", ["exec", "director", "advisor", "investor", "observer"])
+    def test_only_a_founder_or_admin_removes_somebody_else(self, restore_client, role):
+        """A peer is the case the clearance rule alone let through. Leaving is always allowed."""
+        client, actor, ws = _signed_in("api_revoke_peer", role=role)
+        founder, _ = _principal_with_identity(role="founder")
+        peer, _ = _principal_with_identity(role=role)
+        _member(founder, ws, role="founder")
+        _member(peer, ws, role=role)
+        try:
+            assert client.post(f"/api/membership/{peer}/revoke").status_code == 403
+            assert _admin_fetch(
+                "SELECT active FROM membership WHERE principal_id = %s AND workspace_id = %s", (peer, ws)
+            )[0]["active"] is True
+            assert client.post(f"/api/membership/{actor}/revoke").status_code == 200
+        finally:
+            _cleanup([actor, founder, peer], [ws])
+
+    @pytest.mark.parametrize("role", ["founder", "advisor"])
+    def test_adding_an_unknown_person_is_a_404(self, restore_client, role):
+        client, actor, ws = _signed_in("api_grant_unknown", role=role)
+        try:
+            body = {"principal_id": str(uuid.uuid4()), "role": "observer"}
+            assert client.post("/api/membership", json=body).status_code == 404
+        finally:
+            _cleanup([actor], [ws])
+
     def test_the_last_active_member_refusal_survives_the_route_as_409(self, restore_client):
         """6C: the #185 guard must not regress, checked here at the layer that
         was never checked before — the route, not the domain function.

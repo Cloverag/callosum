@@ -28,6 +28,8 @@ string. Domain errors keep their detail, because "title must not be empty" and
 from dataclasses import dataclass
 from http import HTTPStatus
 
+import psycopg
+
 from callosum import graph, llm
 from callosum.identity import PrincipalNotFound
 from meridian import (
@@ -155,6 +157,7 @@ _EXPLICIT: tuple[tuple[type[BaseException], int, str, str | None], ...] = (
     # class docstring, which says that is deliberate rather than incidental.)
     (workspaces.MembershipRequestAlreadyDecidedError, HTTPStatus.CONFLICT, CONFLICT, None),
     (workspaces.MembershipRequestAlreadyPendingError, HTTPStatus.CONFLICT, CONFLICT, None),
+    (workspaces.ExternalIdInUseError, HTTPStatus.CONFLICT, CONFLICT, None),
     # 409: no pack to publish is the meeting's state refusing a correct request. Without
     # this entry pass 3 would answer 422 and tell the client to fix its input (#239, #249).
     (prep.MeetingPrepError, HTTPStatus.CONFLICT, CONFLICT, None),
@@ -211,6 +214,11 @@ def classify(exc: BaseException) -> ApiError:
     for exc_type, status, code, fixed_detail in _EXPLICIT:
         if isinstance(exc, exc_type):
             return ApiError(int(status), code, fixed_detail or str(exc))
+
+    # Postgres text cannot hold a NUL, so psycopg refuses the value before it is sent. That is
+    # the caller's text; every other `DataError` is still ours, and stays a 500.
+    if isinstance(exc, psycopg.DataError) and "NUL" in str(exc):
+        return ApiError(int(HTTPStatus.UNPROCESSABLE_ENTITY), INVALID, "The text contains a NUL character. Remove it and try again.")
 
     name = type(exc).__name__
     for needles, status, code in _BY_NAME:
@@ -313,6 +321,7 @@ def install_exception_handlers(app) -> None:
         WorkspaceRequired,
         llm.EmbeddingProviderError,
         graph.GraphStoreError,
+        psycopg.DataError,
     ]
     for base in bases:
         app.add_exception_handler(base, handle)
