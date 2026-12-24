@@ -522,10 +522,10 @@ Started 2026-12-23. Cited, permission-filtered Q&A (`POST /api/ask`) and the liv
 | Checkpoint | Lane | Work | Done when | State |
 |---|---|---|---|---|
 | **P6-A** | Full | Notes intake with a consent record; suggested decisions, actions and positions; review; approved records keep the notes' sensitivity | Every suggestion shows its exact source words, can be edited, and reaches the record only through a named person's approval | ✅ merged 2026-12-23 (PR #333, `ac99c65`) |
-| **P6-B** | Fast | One meeting view: agenda, pack, open actions and notes together (FR-LIVE-01) | A presenter runs a meeting without leaving the page | 🔨 built on `feat/p6-meeting-view`, not merged; document text is not readable in the app (below) |
-| **P6-C** | Full | Corrections: who, when and why on an edited decision or action, and adding one by hand (FR-LIVE-04) | Each correction keeps its author, time, reason and source | 🔨 built on `feat/p6-corrections` (on top of P6-B), not merged; database tests not yet run |
-| **P6-D** | Full | Evidence: suggestion quality measured with the normal model on made-up transcripts, and a check that `tests/test_graph_rbac_integration.py` (a restricted two-hop chain) covers the exit's multi-hop clause | Results recorded from a run at a named SHA | not started |
-| Gate | — | P6 packet per `docs/reviews/GATE_TEMPLATE.md` | A maintainer who did not build it signs | not started |
+| **P6-B** | Fast | One meeting view: agenda, pack, open actions and notes together (FR-LIVE-01) | A presenter runs a meeting without leaving the page | 🔨 PR #334, not merged; document text is not readable in the app (below) |
+| **P6-C** | Full | Corrections: who, when and why on an edited decision or action, and adding one by hand (FR-LIVE-04) | Each correction keeps its author, time, reason and source | 🔨 PR #334, not merged; database tests pass in CI at `2978b99` |
+| **P6-D** | Full | Evidence: suggestion quality measured with the normal model on made-up transcripts, and a check that the exit's multi-hop clause is covered | Results recorded from a run at a named SHA | 🔨 built on `feat/p6-evidence`: `tests/test_ask_rbac_integration.py` (the existing test covered the graph page, not answers) and `scripts/eval_notes.py`; the model has **not been measured** yet |
+| Gate | — | P6 packet per `docs/reviews/GATE_TEMPLATE.md` | A maintainer who did not build it signs | [draft](./docs/reviews/2026-12-24-p6-gate-packet.md), not ready to sign |
 
 **Decided by Devguru, 2026-12-23** (PRD §17 item 4):
 

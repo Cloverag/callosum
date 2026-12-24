@@ -1,0 +1,64 @@
+Fernleaf Ltd, board meeting, 10 September 2026
+Present: Dana Whitlock (CEO), Omar Haddad (CFO), Lucia Ferro (board), Ben Achterberg (board), Ines Okafor (Head of Product)
+
+DANA: We have a long agenda today, so I will keep the introductions short. The minutes of the August meeting went out last week and I have had no comments on them. Ines joins us for the product items and will leave before we get to finance.
+
+INES: Thank you. The summary of the quarter is that we shipped the new ordering screen in the second week of July. Use of it has grown every week since then, mostly among customers who place more than twenty orders a month. Smaller customers still prefer the old screen, and we think that is because the new one hides the repeat-order button behind a menu.
+
+BEN: Is that expensive to put right?
+
+INES: No, it is a small change. The bigger question is what we do with the old screen. Keeping both of them alive costs us roughly one engineer for the whole year, and every new feature has to be built twice.
+
+LUCIA: How many customers would notice if it went away?
+
+INES: About four hundred use it every week. Most of them would move across if the repeat-order button were easier to find. We asked thirty of them and twenty-six said so.
+
+OMAR: Thirty is not many, but the direction is clear enough for me.
+
+BEN: I support retiring the old ordering screen. Paying one engineer to stand still makes no sense.
+
+LUCIA: I oppose retiring it this year. Our largest customer trained two hundred people on the old screen in March, and they will not thank us.
+
+DANA: Would a longer notice period help with that, Lucia?
+
+LUCIA: It would help, but it does not change my view.
+
+DANA: Then let us settle it. The board decides to retire the old ordering screen on 31 March next year, with six months of notice to customers.
+
+INES: I will write to the four hundred customers this month and tell them about the change.
+
+DANA: Thank you, Ines. Anything else on product before you go?
+
+INES: Only that the mobile app is on schedule for November. There is nothing for the board to do on that one.
+
+DANA: Good. We move on to finance. Omar, the floor is yours.
+
+OMAR: Cash at the end of August was two point one million, which is close to the plan. Collections were slower than usual because two of the larger customers changed their payment systems over the summer. Both have paid since. Costs were on plan, apart from the legal fees for the lease, which came in eleven thousand over.
+
+BEN: Are the legal fees finished now?
+
+OMAR: They are. The lease is signed and there is nothing further to pay.
+
+LUCIA: And the runway?
+
+OMAR: Nineteen months at the current rate. I would like us to look at the bank facility again before that number falls below eighteen, because banks are easier to talk to when you do not need them.
+
+DANA: What are you asking the board for today?
+
+OMAR: I am asking the board to approve opening talks with two banks for a facility of up to one million.
+
+BEN: Talks only, no commitment?
+
+OMAR: Talks only. Any actual agreement comes back here.
+
+DANA: I am comfortable with that. Any objections? Then it is agreed that Omar may open talks with two banks for a facility of up to one million.
+
+OMAR: I will bring the first terms to the November meeting.
+
+LUCIA: Before we close, I would like a proper look at how we handle customer complaints. We hear about the big ones by accident.
+
+DANA: Fair point. Ben, could you take that on?
+
+BEN: Yes, I will put together a short paper on complaints for the next meeting.
+
+DANA: Then we are done. Thank you all, and safe travels home.

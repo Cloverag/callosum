@@ -282,36 +282,8 @@ def read_notes(note_id: str, workspace_id: str) -> None:
     if not chunks or raw_text is None:
         return
 
+    found, refused, unread = suggest(raw_text["raw_text"], chunks)
     stamp = extract.stamp() | {"prompt_version": PROMPT_VERSION}
-    found: list[dict[str, Any]] = []
-    refused: list[tuple[dict[str, Any], _Candidate, str]] = []
-    unread: list[tuple[dict[str, Any], Exception]] = []
-    for chunk in chunks:
-        try:
-            reply = llm.structured(
-                SYSTEM_PROMPT, extract.fence_document(chunk["text"]), _Reply, temperature=0
-            )
-        except Exception as exc:  # noqa: BLE001 - recorded below, not swallowed
-            log.exception("could not read part of meeting notes %s", note_id)
-            unread.append((chunk, exc))
-            continue
-        for candidate in reply.suggestions:
-            checked = _check(candidate, chunk["text"])
-            if isinstance(checked, str):
-                refused.append((chunk, candidate, checked))
-                continue
-            start, end = (chunk["start_char"] + offset for offset in checked["span"])
-            # Neighbouring parts overlap, so the same sentence can be read twice.
-            if any(
-                f["chunk"] != chunk["id"] and f["kind"] == checked["kind"]
-                and f["start"] < end and start < f["end"]
-                for f in found
-            ):
-                continue
-            found.append(checked | {
-                "chunk": chunk["id"], "start": start, "end": end,
-                "quote": raw_text["raw_text"][start:end],
-            })
 
     with store.pg(workspace_id) as conn:
         if conn.execute(
@@ -352,6 +324,48 @@ def read_notes(note_id: str, workspace_id: str) -> None:
                 chunk_text=chunk["text"], exc=exc, stamp=stamp,
                 workspace_id=uuid.UUID(workspace_id),
             )
+
+
+def suggest(
+    raw_text: str, chunks: list[dict[str, Any]]
+) -> tuple[
+    list[dict[str, Any]],
+    list[tuple[dict[str, Any], _Candidate, str]],
+    list[tuple[dict[str, Any], Exception]],
+]:
+    """What the model suggests: (supported by a real quote, refused with why, parts not read).
+
+    Stores nothing. `scripts/eval_notes.py` measures this same function.
+    """
+    found: list[dict[str, Any]] = []
+    refused: list[tuple[dict[str, Any], _Candidate, str]] = []
+    unread: list[tuple[dict[str, Any], Exception]] = []
+    for chunk in chunks:
+        try:
+            reply = llm.structured(
+                SYSTEM_PROMPT, extract.fence_document(chunk["text"]), _Reply, temperature=0
+            )
+        except Exception as exc:  # noqa: BLE001 - handed to the caller, not swallowed
+            log.exception("could not read part %s of meeting notes", chunk["id"])
+            unread.append((chunk, exc))
+            continue
+        for candidate in reply.suggestions:
+            checked = _check(candidate, chunk["text"])
+            if isinstance(checked, str):
+                refused.append((chunk, candidate, checked))
+                continue
+            start, end = (chunk["start_char"] + offset for offset in checked["span"])
+            # Neighbouring parts overlap, so the same sentence can be read twice.
+            if any(
+                f["chunk"] != chunk["id"] and f["kind"] == checked["kind"]
+                and f["start"] < end and start < f["end"]
+                for f in found
+            ):
+                continue
+            found.append(checked | {
+                "chunk": chunk["id"], "start": start, "end": end, "quote": raw_text[start:end],
+            })
+    return found, refused, unread
 
 
 def _check(candidate: _Candidate, chunk_text: str) -> dict[str, Any] | str:
