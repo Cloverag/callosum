@@ -27,6 +27,29 @@ hr "Resetting Postgres + Neo4j (fresh volumes)"
 docker compose down -v
 docker compose up -d
 
+hr "Migrations — the schema Alembic owns"
+# Without this the script cannot run on a fresh volume at all, and has not been
+# able to since 2026-07-18. `docker compose down -v` drops the database, Postgres
+# re-initialises it from `schema/postgres.sql`, and that file has never contained
+# the `membership` table — it moved to Alembic 0001 on 2026-07-18 and the initdb
+# script was not updated (#183, filed against demo.sh; this script has the same
+# defect). `callosum init` then dies on:
+#
+#     UndefinedTable: relation "membership" does not exist
+#
+# The last recorded run in eval/results-v2.csv is 2026-07-20, two days after the
+# table moved. The published eval numbers are frozen at that date because this is
+# where every clean run since has stopped.
+#
+# Waiting on pg_isready rather than assuming: `docker compose up -d` returns as
+# soon as the container starts, not when Postgres accepts connections.
+for i in $(seq 1 60); do
+    docker compose exec -T postgres pg_isready -U callosum -d callosum >/dev/null 2>&1 && break
+    [ "$i" -eq 60 ] && { echo "FATAL: postgres not ready in 60s"; exit 1; }
+    sleep 1
+done
+.venv/bin/alembic upgrade head
+
 hr "Init (waits for Neo4j)"
 $CLI init
 
