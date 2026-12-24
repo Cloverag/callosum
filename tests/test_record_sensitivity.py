@@ -21,7 +21,7 @@ from fastapi.testclient import TestClient
 from callosum import identity
 from callosum.config import settings
 from callosum.retrieve import Principal
-from meridian import agenda, board_members, commitments, decisions, meetings, packs, prep, resolutions
+from meridian import agenda, board_members, commitments, decisions, meetings, packs, resolutions
 from meridian.api import deps, errors
 
 #: Public functions that reach these records without asking who is reading, and why.
@@ -121,7 +121,7 @@ def _reads(b) -> list[str]:
         f"/api/decisions/{b.dec}/history", f"/api/commitments/{b.action}/history",
         "/api/resolutions", f"/api/resolutions?decision_id={b.dec}", f"/api/resolutions/{b.resolution}",
         f"/api/agenda?meeting_id={m}", f"/api/agenda/{b.item}",
-        f"/api/meetings/{m}/readiness", f"/api/meetings/{m}/agenda-suggestions", f"/api/meetings/{m}/pack-review",
+        f"/api/meetings/{m}/pack-review",
     ]
 
 
@@ -192,10 +192,3 @@ def test_what_grows_out_of_a_restricted_decision_is_restricted_too(b):
     resolutions.transition_resolution(b.resolution, "adopted", expected_version=1, **b.top)
     bridged = resolutions.bridge_resolution_to_commitment(b.resolution, b.marcus, **b.top)
     assert bridged.sensitivity == HIDDEN
-
-
-@pytest.mark.integration
-def test_readiness_counts_the_whole_board_and_suggestions_do_not(b):
-    assert prep.get_meeting_readiness(b.meeting, workspace_id=b.ws)["overdue_commitments_count"] == 2
-    sources = {s["source"]["id"] for s in prep.get_agenda_suggestions(b.meeting, workspace_id=b.ws)}
-    assert sources == {b.plain, b.open_dec}

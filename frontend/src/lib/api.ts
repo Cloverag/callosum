@@ -30,8 +30,8 @@
  * them: `/prepare` computes readiness through `lib/prep.ts`, which counts real
  * rows. `publishPreread` returned `{ status: "published" }` unconditionally on
  * failure, so the one thing it was reachable for was reporting that a pre-read
- * had gone to the board when it had not. The backend endpoints from #114 stay;
- * they have no frontend consumer yet, and a wrong one is worse than none.
+ * had gone to the board when it had not. The unused server routes from
+ * #114 are gone too.
  *
  * What replaces all of it is `lib/http.ts`, which every other module already
  * uses: same-origin `/api`, the session cookie, and the server's error envelope

@@ -24,7 +24,7 @@ import psycopg
 
 from callosum import identity
 from callosum.config import settings
-from meridian import agenda, audit, meetings, packs, prep
+from meridian import agenda, audit, meetings, packs
 from meridian.agenda import AgendaItemNotFound, StaleAgendaItemError
 from meridian.packs import RESTRICTED_CLEARANCE, BoardPackLockedError, StaleBoardPackError
 
@@ -231,21 +231,13 @@ def test_an_actor_outside_the_workspace_rolls_the_whole_mutation_back(w):
         _admin("DELETE FROM principal WHERE id = %s", (stranger,))
 
 
-def test_prep_publish_records_exactly_one_event_and_packs_publish_exactly_one(w):
-    """Two publish paths, one event each — never two for a single publish."""
-    a, ws = w.actor, w.ws
-
-    via_packs = packs.create_pack(w.meeting(), "A", workspace_id=ws, actor_principal_id=a)
+def test_publishing_records_exactly_one_event(w):
+    pack = packs.create_pack(w.meeting(), "A", workspace_id=w.ws, actor_principal_id=w.actor)
     packs.publish_pack(
-        via_packs.id, expected_version=via_packs.version, workspace_id=ws,
-        clearance=RESTRICTED_CLEARANCE, actor_principal_id=a,
+        pack.id, expected_version=pack.version, workspace_id=w.ws,
+        clearance=RESTRICTED_CLEARANCE, actor_principal_id=w.actor,
     )
-    assert _actions(w.events("board_pack", via_packs.id)).count("published") == 1
-
-    m2 = w.meeting()
-    via_prep = packs.create_pack(m2, "B", workspace_id=ws, actor_principal_id=a)
-    prep.publish_preread(m2, workspace_id=ws, actor_id=a)
-    assert _actions(w.events("board_pack", via_prep.id)).count("published") == 1
+    assert _actions(w.events("board_pack", pack.id)).count("published") == 1
 
 
 # --------------------------------------------------------------------- agenda

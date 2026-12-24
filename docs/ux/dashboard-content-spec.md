@@ -177,7 +177,7 @@ breakdown by failure reason · saved questions & scheduled digests.
 **`/prepare` — Prepare meeting [B]** · 5-stage wizard:
 `Gathering → Analysis → Agenda → Board pack → Readiness`
 Pulls prior decisions, unresolved commitments, current metrics into an **editable draft**.
-Endpoints: readiness, agenda-suggestions, publish-preread.
+Computed in `frontend/src/lib/prep.ts` from the lists the app already loads.
 
 **`/calendar` [B]** · month / week / day views · meeting chips by status · create + edit
 meeting form · meeting detail drawer.

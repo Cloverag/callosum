@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier
@@ -14,7 +15,7 @@ from pydantic import ValidationError
 
 from callosum import extract, llm, retrieve, store
 from callosum.retrieve import Principal
-from meridian import agenda, documents, meetings
+from meridian import agenda, documents, meetings, packs
 from meridian.api import ask
 
 
@@ -92,7 +93,7 @@ def ws():
     try:
         yield wid
     finally:
-        for table in ("audit_event", "extraction_failure", "proposed_change", "chunk", "document",
+        for table in ("audit_event", "board_pack_item", "board_pack", "extraction_failure", "proposed_change", "chunk", "document",
                       "agenda_item", "meeting"):
             _admin(f"DELETE FROM {table} WHERE workspace_id = %s", (wid,))
         _admin("DELETE FROM workspace WHERE id = %s", (wid,))
@@ -188,3 +189,28 @@ def test_two_revisions_at_the_same_moment_file_one_and_can_refile_the_other(ws, 
     monkeypatch.setattr(llm, "embed", lambda texts, input_type="document": [[0.01] * 1024 for _ in texts])
     third, _ = documents.supersede_document(winner.id, title="v3", raw_text=f"{loser} {ws}", **given)
     assert third.revision == 3
+
+
+@pytest.mark.integration
+def test_removing_a_pack_item_waits_for_the_pack_without_holding_the_item(ws, monkeypatch):
+    """Every pack edit locks the pack, then its items. Removing did it the other way round, so
+    it and a reorder at the same moment each waited for the other."""
+    monkeypatch.setattr(llm, "embed", lambda texts, input_type="document": [[0.01] * 1024 for _ in texts])
+    doc = documents.intake_document(
+        title="Memo", doc_type="memo", raw_text=f"budget {ws}", sensitivity=1, author_clearance=4,
+        workspace_id=ws, schedule=lambda *_a: None,
+    )
+    pack = packs.create_pack(meetings.create_meeting("Q4", workspace_id=ws).id, "Pack", workspace_id=ws)
+    item = packs.add_pack_item(pack.id, doc.id, workspace_id=ws, clearance=4)
+
+    from callosum.config import settings
+
+    with ThreadPoolExecutor(1) as pool, psycopg.connect(settings().postgres_dsn) as other_edit:
+        other_edit.execute("SET lock_timeout = '3s'")
+        other_edit.execute("SELECT 1 FROM board_pack WHERE id = %s FOR UPDATE", (pack.id,))
+        removing = pool.submit(packs.remove_pack_item, item.id, workspace_id=ws)
+        time.sleep(0.5)  # long enough for the removal to reach its first lock
+        other_edit.execute("UPDATE board_pack_item SET note = 'x' WHERE id = %s", (item.id,))
+        other_edit.commit()
+        removing.result(10)
+    assert packs.get_pack(pack.id, workspace_id=ws, clearance=4).items == []

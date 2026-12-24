@@ -68,8 +68,6 @@ ERASES = frozenset(
         "meridian.decisions.list_decisions",
         "meridian.commitments.list_commitments",
         "meridian.resolutions.list_resolutions",
-        # Ideas for an agenda. Claims nothing about what else is open.
-        "meridian.prep.get_agenda_suggestions",
     }
 )
 

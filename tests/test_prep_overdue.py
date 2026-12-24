@@ -1,12 +1,9 @@
-"""Readiness and agenda suggestions use the domain's one definition of "overdue" (#238).
+"""The pack review uses the domain's one definition of "overdue" (#238).
 
 Run deliberately: ``CALLOSUM_RUN_INTEGRATION=1 pytest tests/test_prep_overdue.py``.
 
-Both used `status = 'open' AND due_date < NOW()`, where `Commitment.is_overdue` says
-open **or in_progress or blocked**, and `due_date < today`. So a blocked, overdue
-commitment, the one a board most needs to see, was never counted or suggested, and
-work due today was overdue from midnight because `DATE < NOW()` casts the date to
-the start of its day.
+Open, in progress or blocked, and due before today. A query of its own once left out blocked
+work, the one a board most needs to see, and counted work due today.
 """
 
 import datetime as dt
@@ -85,23 +82,7 @@ def board():
 EXPECTED = {"open_past", "in_progress_past", "blocked_past"}
 
 
-def test_readiness_counts_what_is_overdue_agrees_with(board):
+def test_the_review_marks_exactly_what_is_overdue(board):
     ws, meeting_id, ids = board
-    readiness = prep.get_meeting_readiness(meeting_id, workspace_id=ws)
-    assert readiness["overdue_commitments_count"] == len(EXPECTED)
-
-
-def test_agenda_suggestions_name_exactly_the_overdue_commitments(board):
-    ws, meeting_id, ids = board
-    suggested = {
-        s["source"]["id"] for s in prep.get_agenda_suggestions(meeting_id, workspace_id=ws)
-        if s["source"]["kind"] == "commitment"
-    }
-    assert suggested == {ids[k] for k in EXPECTED}
-
-
-def test_both_agree_with_the_domain_definition(board):
-    """The point of #238: one definition. Pinned against `is_overdue` itself."""
-    ws, meeting_id, _ = board
-    domain = [c for c in commitments.list_commitments(workspace_id=ws) if c.is_overdue(today=TODAY)]
-    assert prep.get_meeting_readiness(meeting_id, workspace_id=ws)["overdue_commitments_count"] == len(domain)
+    review = prep.pack_review(meeting_id, workspace_id=ws, clearance=4)
+    assert {c.id for c in review.open_commitments if c.overdue} == {ids[k] for k in EXPECTED}

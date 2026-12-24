@@ -5,25 +5,12 @@ Run deliberately: ``CALLOSUM_RUN_INTEGRATION=1 pytest -m integration``.
 ---------------------------------------------------------------------------
 THE DEFECT THESE TESTS EXIST FOR
 ---------------------------------------------------------------------------
-All three handlers took ``current_session`` + ``current_workspace``. Neither checks
-membership — ``current_session`` says who the caller claims to be, and
-``current_workspace`` only validates that the id in the cookie is a well-formed UUID.
-Only ``current_principal`` reaches ``resolve_principal_by_id()``, which JOINs to an
-**active** membership.
+Every handler here took ``current_session`` + ``current_workspace``. Neither checks
+membership; only ``current_principal`` JOINs to an **active** one. So a revoked member kept
+access until their session expired, up to 24 hours.
 
-So a principal whose membership was revoked kept working here until their session
-expired, up to ``MAX_SESSION_LIFETIME_SECONDS`` (24 hours) — including on
-``publish-preread``, which publishes a board pack and attributes it to them.
-
-**The shape of the test matters more than its existence.** Asserting that a member
-gets 200 would have passed before the fix. The load-bearing case is *revoke after
-selection*: sign in, select the workspace legitimately, have membership revoked, and
-then call. That is the sequence ADR-012 exists for, and the only one that fails
-against the old code.
-
-The router's entire previous coverage was ``test_prep_api_router_registered``, which
-asserts a decorator ran at import time and never calls a handler — the same shape of
-non-coverage that let ``conflicts.py`` return 500 for three days (#130).
+The case that matters is *revoke after selection*: sign in, select the workspace, have the
+membership revoked, then call. Asserting that a member gets 200 would have passed before.
 """
 
 from __future__ import annotations
@@ -171,10 +158,7 @@ def _signed_in(label: str) -> tuple[TestClient, str, str, str]:
 def _endpoints(meeting_id: str) -> list[tuple[str, str]]:
     """Every route on this router, so a new one cannot quietly skip these tests."""
     return [
-        ("GET", f"/api/meetings/{meeting_id}/readiness"),
-        ("GET", f"/api/meetings/{meeting_id}/agenda-suggestions"),
         ("GET", f"/api/meetings/{meeting_id}/pack-review"),
-        ("POST", f"/api/meetings/{meeting_id}/publish-preread"),
     ]
 
 
@@ -192,25 +176,7 @@ class TestAnActiveMemberIsServed:
     def test_reads_succeed(self, restore_client):
         client, pid, ws, meeting_id = _signed_in("active_reads")
         try:
-            assert client.get(f"/api/meetings/{meeting_id}/readiness").status_code == 200
-            assert (
-                client.get(f"/api/meetings/{meeting_id}/agenda-suggestions").status_code == 200
-            )
             assert client.get(f"/api/meetings/{meeting_id}/pack-review").status_code == 200
-        finally:
-            _cleanup([pid], [ws])
-
-    def test_the_write_is_reachable(self, restore_client):
-        """`publish-preread` 409s without a pack to publish — not 401, 403 or 500.
-
-        A 409 proves the request reached the domain, which is what distinguishes
-        "authorized and there is nothing to publish" from "refused at the door". It was
-        a 400 from a catch-all `except Exception` until #239/#249.
-        """
-        client, pid, ws, meeting_id = _signed_in("active_write")
-        try:
-            res = client.post(f"/api/meetings/{meeting_id}/publish-preread")
-            assert res.status_code == 409
         finally:
             _cleanup([pid], [ws])
 
@@ -219,8 +185,7 @@ class TestRevocationTakesEffectOnTheNextRequest:
     """The regression this PR exists for. Every case here fails against the old code."""
 
     @pytest.mark.parametrize("method,path_tmpl", [
-        ("GET", "readiness"), ("GET", "agenda-suggestions"), ("GET", "pack-review"),
-        ("POST", "publish-preread"),
+        ("GET", "pack-review"),
     ])
     def test_a_deactivated_membership_is_refused(self, restore_client, method, path_tmpl):
         client, pid, ws, meeting_id = _signed_in("deactivated")
@@ -235,8 +200,7 @@ class TestRevocationTakesEffectOnTheNextRequest:
             _cleanup([pid], [ws])
 
     @pytest.mark.parametrize("method,path_tmpl", [
-        ("GET", "readiness"), ("GET", "agenda-suggestions"), ("GET", "pack-review"),
-        ("POST", "publish-preread"),
+        ("GET", "pack-review"),
     ])
     def test_a_deleted_membership_is_refused(self, restore_client, method, path_tmpl):
         """Deletion rather than deactivation — `active = false` is not the only revocation."""
@@ -245,27 +209,6 @@ class TestRevocationTakesEffectOnTheNextRequest:
             _delete_membership(pid, ws)
             res = _call(client, method, f"/api/meetings/{meeting_id}/{path_tmpl}")
             assert res.status_code == 403
-        finally:
-            _cleanup([pid], [ws])
-
-    def test_the_write_does_not_publish_after_revocation(self, restore_client):
-        """403 is the response; *not having published* is the property that matters.
-
-        A refusal that still performed the write would satisfy a status-code assertion
-        and be worthless.
-        """
-        client, pid, ws, meeting_id = _signed_in("no_publish")
-        try:
-            _deactivate_membership(pid, ws)
-            client.post(f"/api/meetings/{meeting_id}/publish-preread")
-
-            with psycopg.connect(settings().postgres_dsn) as conn:
-                published = conn.execute(
-                    "SELECT count(*) AS n FROM board_pack"
-                    " WHERE meeting_id = %s AND status = 'published'",
-                    (uuid.UUID(meeting_id),),
-                ).fetchone()[0]
-            assert published == 0
         finally:
             _cleanup([pid], [ws])
 
@@ -281,7 +224,7 @@ class TestTheRefusalLeaksNothing:
         client, pid, ws, meeting_id = _signed_in("uniform_403")
         try:
             _deactivate_membership(pid, ws)
-            res = client.get(f"/api/meetings/{meeting_id}/readiness")
+            res = client.get(f"/api/meetings/{meeting_id}/pack-review")
 
             assert res.status_code == 403
             body = res.json()
@@ -336,10 +279,7 @@ def test_every_route_on_this_router_depends_on_current_principal():
     from meridian.api import deps
 
     handlers = [
-        prep_api.get_readiness,
-        prep_api.get_agenda_suggestions,
         prep_api.get_pack_review,
-        prep_api.publish_preread,
     ]
     routes = {r.endpoint for r in prep_api.router.routes}
     assert routes == set(handlers), (
@@ -386,18 +326,6 @@ class TestErrorsUseTheSharedEnvelope:
         finally:
             _cleanup([pid], [ws])
 
-    def test_publishing_with_no_pack_is_a_409_envelope(self, restore_client):
-        """409, not 422: the request is right and the meeting's state refuses it — the
-        caller's move is to build a pack, not to change their input (`errors.py`)."""
-        client, pid, ws, meeting_id = _signed_in("no_pack")
-        try:
-            res = client.post(f"/api/meetings/{meeting_id}/publish-preread")
-            assert res.status_code == 409
-            assert res.json()["error"]["code"] == "conflict"
-            assert "No board pack" in res.json()["error"]["detail"]
-        finally:
-            _cleanup([pid], [ws])
-
     def test_an_unexpected_failure_is_a_500_that_says_nothing(self, restore_client, monkeypatch):
         """The leak, end to end: a driver error's text must not reach the client."""
         from meridian import prep
@@ -407,10 +335,10 @@ class TestErrorsUseTheSharedEnvelope:
 
         client, pid, ws, meeting_id = _signed_in("unexpected")
         try:
-            monkeypatch.setattr(prep, "get_meeting_readiness", _broken)
+            monkeypatch.setattr(prep, "pack_review", _broken)
             quiet = TestClient(client.app, raise_server_exceptions=False, follow_redirects=False)
             quiet.cookies = client.cookies
-            res = quiet.get(f"/api/meetings/{meeting_id}/readiness")
+            res = quiet.get(f"/api/meetings/{meeting_id}/pack-review")
             assert res.status_code == 500
             assert "board_pack_internal_secret" not in res.text
         finally:
