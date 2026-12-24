@@ -17,7 +17,7 @@ doc, chunk, text = str(uuid.uuid4()), str(uuid.uuid4()), "Ana Ito leads Project 
 with psycopg.connect(settings().postgres_dsn) as conn, store.neo(wait=5) as driver:
     # The development sign-in is the first person in the workspace; `init` creates all three at once.
     conn.execute("UPDATE principal SET created_at = created_at - interval '1 day' WHERE role = 'founder'")
-    conn.execute("INSERT INTO board_member (workspace_id, full_name, role) VALUES (%s, 'Ana Ito', 'founder')", (WS,))
+    conn.execute("INSERT INTO board_member (workspace_id, full_name, role) VALUES (%s, 'Ana Ito', 'director')", (WS,))
     conn.execute(
         "INSERT INTO document (id, workspace_id, title, doc_type, raw_text, content_hash, sensitivity)"
         " VALUES (%s, %s, 'Harbor memo', 'memo', %s, 'e2e', 1)", (doc, WS, text),

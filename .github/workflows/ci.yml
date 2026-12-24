@@ -277,4 +277,4 @@ jobs:
 
       - name: API log
         if: failure()
-        run: cat api.log
+        run: cat api.log || true
