@@ -118,7 +118,7 @@ def test_create_is_audited_with_the_actor(w):
 def test_update_names_only_the_fields_the_caller_supplied(w):
     d = w.decision()
     decisions.update_decision(
-        d.id, expected_version=d.version, title="Adopt pricing B (revised)",
+        d.id, expected_version=d.version, reason="Typo", title="Adopt pricing B (revised)",
         workspace_id=w.ws, actor_principal_id=w.actor,
     )
     events = w.events(d.id)
@@ -169,7 +169,7 @@ def test_a_refused_decision_write_records_nothing(w):
 
     with pytest.raises(DecisionNotFound):
         decisions.update_decision(
-            str(uuid.uuid4()), expected_version=1, title="x",
+            str(uuid.uuid4()), expected_version=1, reason="Typo", title="x",
             workspace_id=w.ws, actor_principal_id=w.actor,
         )
     with pytest.raises(StaleDecisionError):
@@ -188,7 +188,7 @@ def test_a_refused_decision_write_records_nothing(w):
     approved = w.approve(d)
     with pytest.raises(DecisionLockedError):
         decisions.update_decision(
-            approved.id, expected_version=approved.version, title="too late",
+            approved.id, expected_version=approved.version, reason="Typo", title="too late",
             workspace_id=w.ws, actor_principal_id=w.actor,
         )
     with pytest.raises(DecisionLockedError):
@@ -221,7 +221,7 @@ def test_the_payload_never_carries_the_rationale(w):
     secret = "Because the CFO's 185K retention package depends on it."
     d = w.decision(rationale=secret)
     decisions.update_decision(
-        d.id, expected_version=d.version, rationale=secret + " Revised.",
+        d.id, expected_version=d.version, reason="Typo", rationale=secret + " Revised.",
         workspace_id=w.ws, actor_principal_id=w.actor,
     )
     for event in w.events(d.id):

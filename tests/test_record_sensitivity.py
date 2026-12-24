@@ -118,6 +118,7 @@ def _reads(b) -> list[str]:
     return [
         "/api/decisions", f"/api/decisions?meeting_id={m}", f"/api/decisions/{b.open_dec}", f"/api/decisions/{b.dec}",
         "/api/commitments", f"/api/commitments?decision_id={b.dec}", f"/api/commitments/{b.action}",
+        f"/api/decisions/{b.dec}/history", f"/api/commitments/{b.action}/history",
         "/api/resolutions", f"/api/resolutions?decision_id={b.dec}", f"/api/resolutions/{b.resolution}",
         f"/api/agenda?meeting_id={m}", f"/api/agenda/{b.item}",
         f"/api/meetings/{m}/readiness", f"/api/meetings/{m}/agenda-suggestions", f"/api/meetings/{m}/pack-review",
@@ -155,12 +156,12 @@ def test_what_a_low_reader_is_told_instead(b):
 def test_a_low_reader_cannot_change_or_build_on_a_restricted_record(b):
     on, to = {"expected_version": 1}, {"new_status": "approved", "expected_version": 1}
     missing = [
-        ("PATCH", f"/api/decisions/{b.dec}", on | {"title": "x"}),
+        ("PATCH", f"/api/decisions/{b.dec}", on | {"title": "x", "reason": "x"}),
         ("POST", f"/api/decisions/{b.dec}/stance", {"person_name": "Priya Nair", "stance": "SUPPORTED"}),
         ("POST", f"/api/decisions/{b.dec}/transition", to),
         ("POST", f"/api/decisions/{b.dec}/supersede", on | {"new_title": "x"}),
         ("POST", "/api/commitments", {"decision_id": b.dec, "title": "x", "owner_board_member_id": b.marcus}),
-        ("PATCH", f"/api/commitments/{b.action}", on | {"title": "x"}),
+        ("PATCH", f"/api/commitments/{b.action}", on | {"title": "x", "reason": "x"}),
         ("POST", f"/api/commitments/{b.action}/updates", on | {"note": "x"}),
         ("POST", "/api/resolutions", {"decision_id": b.dec, "title": "x", "body": "x"}),
         ("PATCH", f"/api/resolutions/{b.resolution}", on | {"title": "x"}),

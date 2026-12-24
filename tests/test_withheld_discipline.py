@@ -83,7 +83,7 @@ MARKS = frozenset(
 )
 
 #: Records read whole or not at all: whoever may read one may read every update or vote on it.
-WHOLE = frozenset({"Commitment", "Resolution"})
+WHOLE = frozenset({"Commitment", "History", "Resolution"})
 
 
 def _domain_modules():

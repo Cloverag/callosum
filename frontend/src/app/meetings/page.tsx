@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { ChevronDown, Users } from "lucide-react";
 import { PageHeader } from "@/components/ui/page-header";
 import { ListLoading } from "@/components/ui/list-loading";
@@ -37,7 +38,12 @@ function Row({ m }: { m: Meeting }) {
           </div>
         </div>
         <div className="min-w-0 flex-1">
-          <div className="truncate text-sm text-foreground">{m.title}</div>
+          <Link
+            href={`/meetings/${m.id}`}
+            className="block truncate rounded-[6px] text-sm font-medium text-accent-emphasis hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+          >
+            {m.title}
+          </Link>
           {m.location && <div className="truncate text-xs text-muted-foreground">{m.location}</div>}
         </div>
         <button

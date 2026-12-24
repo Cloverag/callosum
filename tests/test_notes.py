@@ -320,6 +320,10 @@ def test_what_is_approved_keeps_the_level_of_the_notes(b):
     top = {"workspace_id": b.ws, "clearance": 3}
     assert decisions.get_decision(made.result_id, **top).sensitivity == 3
     assert commitments.get_commitment(act.result_id, **top).sensitivity == 3
+    # Each leads back to the words it came from, for those who may read the notes (FR-LIVE-04).
+    source = decisions.decision_history(made.result_id, **top).source
+    assert (source.quote, source.notes_title, source.suggested_text) == (LINE_DECISION, "Notes", "Move the launch to March")
+    assert commitments.commitment_history(act.result_id, **top).source.quote == LINE_ACTION
     for clearance, seen in ((3, (1, 0)), (2, (0, 1))):
         d = decisions.get_decision(on.id, workspace_id=b.ws, clearance=clearance)
         assert (len(d.stances), d.withheld_stances) == seen

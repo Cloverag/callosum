@@ -285,13 +285,13 @@ def test_optimistic_concurrency_conflict():
 
         # Writer 1 updates -> version 2
         updated = decisions.update_decision(
-            dec.id, expected_version=1, workspace_id=ws, title="Renamed Title"
+            dec.id, expected_version=1, reason="Typo", workspace_id=ws, title="Renamed Title"
         )
         assert updated.version == 2
 
         # Writer 2 holding version 1 is refused
         with pytest.raises(StaleDecisionError):
-            decisions.update_decision(dec.id, expected_version=1, workspace_id=ws, title="Stale Title")
+            decisions.update_decision(dec.id, expected_version=1, reason="Typo", workspace_id=ws, title="Stale Title")
 
         with pytest.raises(StaleDecisionError):
             decisions.transition_decision_status(dec.id, APPROVED, expected_version=1, workspace_id=ws)
@@ -330,7 +330,7 @@ def test_cross_workspace_isolation():
             decisions.record_stance(dec_a.id, "Hacker", STANCE_OPPOSED, workspace_id=ws_b)
 
         with pytest.raises(DecisionNotFound):
-            decisions.update_decision(dec_a.id, expected_version=1, workspace_id=ws_b, title="Hacked")
+            decisions.update_decision(dec_a.id, expected_version=1, reason="Typo", workspace_id=ws_b, title="Hacked")
     finally:
         _cleanup(ws_a, ws_b)
 
@@ -377,7 +377,7 @@ def test_decision_validation_errors():
 
         # No fields to update
         with pytest.raises(DecisionValidationError):
-            decisions.update_decision(dec.id, expected_version=1, workspace_id=ws)
+            decisions.update_decision(dec.id, expected_version=1, reason="Typo", workspace_id=ws)
     finally:
         _cleanup(ws)
 
@@ -455,13 +455,13 @@ def test_update_rationale_clearing_and_modification():
 
         # Update rationale
         updated = decisions.update_decision(
-            dec.id, expected_version=1, workspace_id=ws, rationale="New Rationale"
+            dec.id, expected_version=1, reason="Typo", workspace_id=ws, rationale="New Rationale"
         )
         assert updated.rationale == "New Rationale"
 
         # Clear rationale (setting to None)
         cleared = decisions.update_decision(
-            dec.id, expected_version=2, workspace_id=ws, rationale=None
+            dec.id, expected_version=2, reason="Typo", workspace_id=ws, rationale=None
         )
         assert cleared.rationale is None
     finally:

@@ -34,7 +34,7 @@ from datetime import date, datetime
 
 from callosum import store
 from callosum.store import DEFAULT_WORKSPACE_ID
-from meridian import audit
+from meridian import audit, corrections
 
 OPEN = "open"
 IN_PROGRESS = "in_progress"
@@ -447,6 +447,7 @@ def update_commitment(
     expected_version: int,
     workspace_id: str = DEFAULT_WORKSPACE_ID,
     clearance: int = 0,
+    reason: str,
     title=_UNSET,
     detail=_UNSET,
     due_date=_UNSET,
@@ -454,7 +455,9 @@ def update_commitment(
     owner_board_member_id=_UNSET,
     actor_principal_id: str | None = None,
 ) -> Commitment:
-    """Edits an open commitment's details under optimistic concurrency.
+    """Corrects an open commitment's details under optimistic concurrency.
+
+    `reason` and the values being replaced are kept (`corrections.record`).
 
     Terminal commitments are immutable: a completed or cancelled record is history,
     and rewriting its owner or deadline after the fact would falsify what was agreed.
@@ -469,17 +472,19 @@ def update_commitment(
     if all(v is _UNSET for v in fields.values()):
         raise CommitmentValidationError("no fields to update")
 
+    if not reason or not reason.strip():
+        raise CommitmentValidationError("reason must not be empty")
+
     if title is not _UNSET and (not title or not title.strip()):
         raise CommitmentValidationError("title must not be empty")
 
     c_uuid = uuid.UUID(str(commitment_id))
 
     with store.pg(workspace_id) as conn:
-        # `owner_board_member_id` and `due_date` are read here only for the audit
-        # payload below: the row after the UPDATE says who owns it and by when, but not
-        # who owned it or by when it was due *before*.
+        # The old values are read for the correction and the audit payload below: the row
+        # after the UPDATE does not say who owned it or by when it was due *before*.
         current = conn.execute(
-            "SELECT status, version, owner_board_member_id, due_date"
+            "SELECT status, version, title, detail, accountable_team, owner_board_member_id, due_date"
             " FROM commitment WHERE id = %s AND sensitivity <= %s FOR UPDATE",
             (c_uuid, clearance),
         ).fetchone()
@@ -543,6 +548,13 @@ def update_commitment(
         # object exists to make visible. The other fields are descriptive and carry
         # their name only.
         changed = [name for name, value in fields.items() if value is not _UNSET]
+        moved = corrections.differences(current, row, changed)
+        if not moved:
+            raise CommitmentValidationError("nothing was changed")
+        corrections.record(
+            conn, "commitment", c_uuid, moved, reason,
+            actor_principal_id=actor_principal_id, workspace_id=workspace_id,
+        )
         prior = {}
         if owner_board_member_id is not _UNSET:
             prior["from_owner_board_member_id"] = str(current["owner_board_member_id"])
@@ -556,6 +568,19 @@ def update_commitment(
         updates = _fetch_updates(conn, [c_uuid]).get(str(c_uuid), [])
 
     return _row_to_commitment(row, updates=updates)
+
+
+def commitment_history(
+    commitment_id: str, *, workspace_id: str = DEFAULT_WORKSPACE_ID, clearance: int = 0
+) -> corrections.History:
+    """Where a commitment came from and how it was corrected, for whoever may read it."""
+    c_uuid = uuid.UUID(str(commitment_id))
+    with store.pg(workspace_id) as conn:
+        if conn.execute(
+            "SELECT 1 FROM commitment WHERE id = %s AND sensitivity <= %s", (c_uuid, clearance)
+        ).fetchone() is None:
+            raise CommitmentNotFound(str(commitment_id))
+        return corrections.history(conn, "commitment", c_uuid, clearance)
 
 
 def record_update(

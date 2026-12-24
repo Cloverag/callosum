@@ -321,7 +321,7 @@ class TestCommitments:
             c = f.commitment(f.director(), detail="Original detail")
             patched = f.client.patch(
                 f"/api/commitments/{c['id']}",
-                json={"expected_version": c["version"], "title": "Renamed"},
+                json={"expected_version": c["version"], "reason": "Typo", "title": "Renamed"},
             )
             assert patched.status_code == 200
             assert patched.json()["detail"] == "Original detail"
@@ -334,7 +334,7 @@ class TestCommitments:
             c = f.commitment(f.director(), due_date="2026-09-01")
             patched = f.client.patch(
                 f"/api/commitments/{c['id']}",
-                json={"expected_version": c["version"], "due_date": None},
+                json={"expected_version": c["version"], "reason": "Typo", "due_date": None},
             )
             assert patched.status_code == 200
             assert patched.json()["due_date"] is None

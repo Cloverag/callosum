@@ -1,7 +1,10 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import { Gavel } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Gavel, Plus } from "lucide-react";
+import { RecordDialog } from "@/components/record-dialog";
+import { useCanEdit } from "@/components/session-gate";
+import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page-header";
 import { ListLoading } from "@/components/ui/list-loading";
 import { LoadFailed, asApiError } from "@/components/ui/load-failed";
@@ -9,11 +12,14 @@ import type { ApiError } from "@/lib/http";
 import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 import {
+  DECISION_LOCKED_MEETING_STATUSES,
   DECISION_STATUSES,
   DECISION_STATUS_DOT,
   DECISION_STATUS_LABEL,
   decisionsApi,
   type Decision,
+  type DecisionCorrection,
+  type DecisionCreate,
   type DecisionStatus,
 } from "@/lib/decisions";
 import { meetingsApi, type Meeting } from "@/lib/meetings";
@@ -25,15 +31,36 @@ export default function DecisionsPage() {
   const [error, setError] = useState<ApiError | null>(null);
   const [meetings, setMeetings] = useState<Meeting[] | null>(null);
   const [active, setActive] = useState<Set<DecisionStatus>>(new Set());
+  const canEdit = useCanEdit();
+  // The decision as it was when "Correct" was pressed, so a reload behind the form cannot
+  // quietly hand it a newer version to overwrite.
+  const [editing, setEditing] = useState<Decision | "new" | null>(null);
+  const [announcement, setAnnouncement] = useState("");
 
-  useEffect(() => {
-    Promise.all([meetingsApi.list(), decisionsApi.list()])
-      .then(([ms, all]) => {
-        setMeetings(ms);
-        setDecisions(all);
-      })
-      .catch((e) => setError(asApiError(e)));
-  }, []);
+  const load = useCallback(
+    () =>
+      Promise.all([meetingsApi.list(), decisionsApi.list()])
+        .then(([ms, all]) => {
+          setMeetings(ms);
+          setDecisions(all);
+        })
+        .catch((e) => setError(asApiError(e))),
+    [],
+  );
+  useEffect(() => void load(), [load]);
+
+  const openMeetings = (meetings ?? []).filter((m) => !DECISION_LOCKED_MEETING_STATUSES.has(m.status));
+  const mayCorrect = (d: Decision) =>
+    canEdit && d.status === "proposed" && openMeetings.some((m) => m.id === d.meeting_id);
+
+  async function save(values: Record<string, string | null>, reason: string) {
+    if (editing === "new") await decisionsApi.create(values as DecisionCreate);
+    else if (editing)
+      await decisionsApi.correct(editing.id, { expected_version: editing.version, reason, ...values } as DecisionCorrection);
+    setEditing(null);
+    setAnnouncement(editing === "new" ? "Decision added." : "Correction saved.");
+    await load();
+  }
 
   const meetingTitle = useMemo(() => {
     const byId = new Map((meetings ?? []).map((m) => [m.id, m.title]));
@@ -68,7 +95,14 @@ export default function DecisionsPage() {
         title="Decisions"
         description="What the board decided, who stood where, and what they said."
         icon={<Gavel />}
+        actions={canEdit && meetings && (
+          <Button onClick={() => setEditing("new")}>
+            <Plus />
+            Add decision
+          </Button>
+        )}
       />
+      <p aria-live="polite" className="sr-only">{announcement}</p>
 
       {/* Filters. Empty selection means "everything" rather than "nothing" — the
           more useful default, and it makes the cleared state a single click. */}
@@ -128,11 +162,38 @@ export default function DecisionsPage() {
           visible.map((d) => (
             // id anchors the supersession links between cards.
             <div key={d.id} id={d.id} className="scroll-mt-8">
-              <DecisionCard decision={d} all={decisions ?? []} meetingTitle={meetingTitle(d.meeting_id)} />
+              <DecisionCard
+                decision={d}
+                all={decisions ?? []}
+                meetingTitle={meetingTitle(d.meeting_id)}
+                onCorrect={mayCorrect(d) ? () => setEditing(d) : undefined}
+              />
             </div>
           ))
         )}
       </div>
+
+      {editing && (
+        <RecordDialog
+          title={editing === "new" ? "Add a decision" : "Correct this decision"}
+          description={
+            editing === "new"
+              ? "It is recorded as proposed. Everyone in this workspace can read it."
+              : "Only a proposed decision can be corrected. An approved one is replaced instead."
+          }
+          correcting={editing !== "new"}
+          fields={[
+            ...(editing === "new"
+              ? [{ name: "meeting_id", label: "Meeting", kind: "select" as const, required: true, options: openMeetings.map((m) => ({ id: m.id, label: m.title })) }]
+              : []),
+            { name: "title", label: "Decision", required: true, value: editing === "new" ? "" : editing.title },
+            { name: "rationale", label: "Rationale", kind: "long", value: editing === "new" ? "" : editing.rationale },
+          ]}
+          onSave={save}
+          onStale={load}
+          onClose={() => setEditing(null)}
+        />
+      )}
     </div>
   );
 }

@@ -1,7 +1,10 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import { ClipboardCheck } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { ClipboardCheck, Plus } from "lucide-react";
+import { RecordDialog } from "@/components/record-dialog";
+import { useCanEdit } from "@/components/session-gate";
+import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page-header";
 import { ListLoading } from "@/components/ui/list-loading";
 import { LoadFailed, asApiError } from "@/components/ui/load-failed";
@@ -15,11 +18,15 @@ import {
   commitmentsApi,
   isOpen,
   isOverdue,
+  isTerminal,
   todayLocal,
   type Commitment,
+  type CommitmentCorrection,
+  type CommitmentCreate,
   type CommitmentStatus,
 } from "@/lib/commitments";
 import { boardMembersApi, type BoardMember } from "@/lib/board-members";
+import { decisionsApi, type Decision } from "@/lib/decisions";
 import { loadFailedText } from "@/lib/error-text";
 import { CommitmentCard } from "./commitment-card";
 
@@ -46,10 +53,35 @@ export default function CommitmentsPage() {
   // One value for the whole render, not one per card.
   const today = useMemo(() => todayLocal(), []);
 
+  const canEdit = useCanEdit();
+  // The commitment as it was when "Correct" was pressed, or the decisions a new one can hang on.
+  const [editing, setEditing] = useState<{ was: Commitment } | { decisions: Decision[] } | null>(null);
+  const [decisionsError, setDecisionsError] = useState<ApiError | null>(null);
+  const [announcement, setAnnouncement] = useState("");
+  const was = editing && "was" in editing ? editing.was : null;
+
+  const load = useCallback(
+    () => commitmentsApi.list().then(setCommitments).catch((e) => setError(asApiError(e))),
+    [],
+  );
+
+  function add() {
+    setDecisionsError(null);
+    decisionsApi.list().then((decisions) => setEditing({ decisions })).catch((e) => setDecisionsError(asApiError(e)));
+  }
+
+  async function save(values: Record<string, string | null>, reason: string) {
+    if (was) await commitmentsApi.correct(was.id, { expected_version: was.version, reason, ...values } as CommitmentCorrection);
+    else await commitmentsApi.create(values as CommitmentCreate);
+    setEditing(null);
+    setAnnouncement(was ? "Correction saved." : "Commitment added.");
+    await load();
+  }
+
   useEffect(() => {
-    commitmentsApi.list().then(setCommitments).catch((e) => setError(asApiError(e)));
+    void load();
     boardMembersApi.list({ active: "all" }).then(setMembers).catch((e) => setMembersError(asApiError(e)));
-  }, []);
+  }, [load]);
 
   // Counts describe the data, not the current view, so a chip never reports zero for
   // a status that exists.
@@ -88,7 +120,17 @@ export default function CommitmentsPage() {
         title="Commitments"
         description="What the board asked for, who owes it, and by when."
         icon={<ClipboardCheck />}
+        actions={canEdit && members && (
+          <Button onClick={add}>
+            <Plus />
+            Add commitment
+          </Button>
+        )}
       />
+      <p aria-live="polite" className="sr-only">{announcement}</p>
+      {decisionsError && (
+        <p role="alert" className="mt-4 text-sm text-danger-emphasis">{loadFailedText("Decisions", decisionsError)}</p>
+      )}
 
       <div className="mt-6 flex flex-wrap items-center gap-2">
         {/* "Outstanding" is the question a board actually asks, and no single status
@@ -179,11 +221,41 @@ export default function CommitmentsPage() {
         ) : (
           visible.map((c) => (
             <div key={c.id} id={c.id} className="scroll-mt-8">
-              <CommitmentCard commitment={c} members={members} today={today} />
+              <CommitmentCard
+                commitment={c}
+                members={members}
+                today={today}
+                onCorrect={canEdit && members && !isTerminal(c.status) ? () => setEditing({ was: c }) : undefined}
+              />
             </div>
           ))
         )}
       </div>
+
+      {editing && (
+        <RecordDialog
+          title={was ? "Correct this commitment" : "Add a commitment"}
+          description={was ? "For a change of status, record an update instead." : "Whoever can read the decision can read this."}
+          correcting={was !== null}
+          fields={[
+            ...("decisions" in editing
+              ? [{ name: "decision_id", label: "Decision it belongs to", kind: "select" as const, required: true, options: editing.decisions.map((d) => ({ id: d.id, label: d.title })) }]
+              : []),
+            { name: "title", label: "What will be done", required: true, value: was?.title },
+            {
+              name: "owner_board_member_id", label: "Owner", kind: "select", required: true, value: was?.owner_board_member_id,
+              // Someone who has left cannot take on work, but still shows as the owner they were.
+              options: (members ?? []).filter((m) => m.active || m.id === was?.owner_board_member_id).map((m) => ({ id: m.id, label: m.full_name })),
+            },
+            { name: "due_date", label: "Due date", kind: "date", value: was?.due_date },
+            { name: "accountable_team", label: "Team", value: was?.accountable_team },
+            { name: "detail", label: "Detail", kind: "long", value: was?.detail },
+          ]}
+          onSave={save}
+          onStale={load}
+          onClose={() => setEditing(null)}
+        />
+      )}
     </div>
   );
 }

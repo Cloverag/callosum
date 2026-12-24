@@ -154,7 +154,7 @@ def test_update_names_only_the_fields_the_caller_supplied(w):
     """
     c = w.commitment()
     commitments.update_commitment(
-        c.id, expected_version=c.version, title="Ship the pricing page v2",
+        c.id, expected_version=c.version, reason="Typo", title="Ship the pricing page v2",
         workspace_id=w.ws, actor_principal_id=w.actor,
     )
     events = w.events(c.id)
@@ -175,7 +175,7 @@ def test_a_moved_deadline_records_where_it_moved_from(w):
     """
     c = w.commitment(due_date=dt.date(2026, 12, 1))
     moved = commitments.update_commitment(
-        c.id, expected_version=c.version, due_date=dt.date(2027, 3, 1),
+        c.id, expected_version=c.version, reason="Typo", due_date=dt.date(2027, 3, 1),
         workspace_id=w.ws, actor_principal_id=w.actor,
     )
     assert moved.due_date == dt.date(2027, 3, 1)
@@ -190,7 +190,7 @@ def test_a_deadline_set_for_the_first_time_records_that_there_was_none(w):
     """`from_due_date: null` is a fact — no deadline before — not a missing key."""
     c = w.commitment()
     commitments.update_commitment(
-        c.id, expected_version=c.version, due_date=dt.date(2027, 1, 15),
+        c.id, expected_version=c.version, reason="Typo", due_date=dt.date(2027, 1, 15),
         workspace_id=w.ws, actor_principal_id=w.actor,
     )
     payload = w.events(c.id)[0].payload
@@ -201,7 +201,7 @@ def test_a_deadline_set_for_the_first_time_records_that_there_was_none(w):
 def test_a_reassigned_owner_records_who_owned_it_before(w):
     c = w.commitment()
     commitments.update_commitment(
-        c.id, expected_version=c.version, owner_board_member_id=w.other,
+        c.id, expected_version=c.version, reason="Typo", owner_board_member_id=w.other,
         workspace_id=w.ws, actor_principal_id=w.actor,
     )
     updated = w.events(c.id)[0]
@@ -297,17 +297,17 @@ def test_a_refused_commitment_write_records_nothing(w):
     # update: missing, stale, and reassigned to that inactive member.
     with pytest.raises(CommitmentNotFound):
         commitments.update_commitment(
-            str(uuid.uuid4()), expected_version=1, title="x",
+            str(uuid.uuid4()), expected_version=1, reason="Typo", title="x",
             workspace_id=w.ws, actor_principal_id=w.actor,
         )
     with pytest.raises(StaleCommitmentError):
         commitments.update_commitment(
-            c.id, expected_version=c.version + 99, title="x",
+            c.id, expected_version=c.version + 99, reason="Typo", title="x",
             workspace_id=w.ws, actor_principal_id=w.actor,
         )
     with pytest.raises(BoardMemberNotFound):
         commitments.update_commitment(
-            c.id, expected_version=c.version, owner_board_member_id=w.other,
+            c.id, expected_version=c.version, reason="Typo", owner_board_member_id=w.other,
             workspace_id=w.ws, actor_principal_id=w.actor,
         )
 
@@ -324,7 +324,7 @@ def test_a_refused_commitment_write_records_nothing(w):
     )
     with pytest.raises(CommitmentLockedError):
         commitments.update_commitment(
-            c.id, expected_version=done.version, due_date=dt.date(2030, 1, 1),
+            c.id, expected_version=done.version, reason="Typo", due_date=dt.date(2030, 1, 1),
             workspace_id=w.ws, actor_principal_id=w.actor,
         )
     with pytest.raises(CommitmentLockedError):
@@ -369,7 +369,7 @@ def test_the_new_events_never_carry_the_detail_text(w):
     secret = "Contingent on the CFO's 185K retention package."
     c = w.commitment(detail=secret)
     commitments.update_commitment(
-        c.id, expected_version=c.version, detail=secret + " Revised.",
+        c.id, expected_version=c.version, reason="Typo", detail=secret + " Revised.",
         workspace_id=w.ws, actor_principal_id=w.actor,
     )
     for event in w.events(c.id):

@@ -44,6 +44,19 @@ const RECORDS: Record<string, unknown> = {
     },
     { ...base, id: "x2", meeting_id: "m1", agenda_item_id: null, title: "Hire a CFO", rationale: null, status: "approved", superseded_by_id: null, sensitivity: 3, withheld_stances: 1, stances: [] },
   ],
+  "/api/decisions/x1/history": {
+    source: { notes_title: "Q3 notes", quote: "Adopt the plan, then.", suggested_text: "Adopt a plan", approved_by: "Pat Lee" },
+    corrections: [
+      { id: "o1", changes: { title: { from: "Adopt the pan", to: "Adopt the plan" }, rationale: { from: null, to: "It is cheaper." } }, reason: "Typo", corrected_by: "Sam Roy", corrected_at: T },
+    ],
+  },
+  "/api/decisions/x2/history": { source: null, corrections: [] },
+  "/api/commitments/c1/history": {
+    source: null,
+    corrections: [
+      { id: "o2", changes: { owner_board_member_id: { from: "gone", to: "b1" }, due_date: { from: "2026-01-01", to: null } }, reason: "Sam left", corrected_by: null, corrected_at: T },
+    ],
+  },
   "/api/resolutions": [
     {
       ...base, id: "r1", decision_id: "x1", title: "Resolved to adopt", body: "The plan is adopted.", status: "draft", signing_state: "not_applicable",
@@ -126,7 +139,8 @@ export function serve({ fail = [], hang = [], empty = false, writes = {} }: Swit
     if (hang.includes(path)) return new Promise<Response>(() => {});
     if (fail.includes(path)) return refusal(500);
     const pack = (RECORDS["/api/packs"] as { id: string }[]).find((p) => path === `/api/packs/${p.id}`);
-    const record = pack ?? RECORDS[path];
+    const meeting = (RECORDS["/api/meetings"] as { id: string }[]).find((m) => path === `/api/meetings/${m.id}`);
+    const record = pack ?? meeting ?? RECORDS[path];
     if (record === undefined) return refusal(404);
     if (empty && path === "/api/graph") return reply(200, EMPTY_GRAPH);
     if (empty && path === "/api/notes") return reply(200, { notes: [], withheld: 0 });

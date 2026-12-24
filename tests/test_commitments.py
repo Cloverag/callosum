@@ -459,7 +459,7 @@ def test_a_terminal_commitment_cannot_be_edited():
         # Rewriting the deadline or owner of finished work would falsify what was agreed.
         with pytest.raises(CommitmentLockedError):
             commitments.update_commitment(
-                c.id, expected_version=c.version, due_date=date(2027, 1, 1), workspace_id=ws
+                c.id, expected_version=c.version, reason="Typo", due_date=date(2027, 1, 1), workspace_id=ws
             )
     finally:
         _cleanup(ws)
@@ -695,7 +695,7 @@ def test_every_mutation_is_version_guarded():
         stale = c.version - 1
 
         with pytest.raises(StaleCommitmentError):
-            commitments.update_commitment(c.id, expected_version=stale, title="x", workspace_id=ws)
+            commitments.update_commitment(c.id, expected_version=stale, reason="Typo", title="x", workspace_id=ws)
         with pytest.raises(StaleCommitmentError):
             commitments.record_update(c.id, "note", expected_version=stale, workspace_id=ws)
         with pytest.raises(StaleCommitmentError):
@@ -726,7 +726,7 @@ def test_update_requires_at_least_one_field():
     try:
         _, _, c = _commitment(ws)
         with pytest.raises(CommitmentValidationError):
-            commitments.update_commitment(c.id, expected_version=c.version, workspace_id=ws)
+            commitments.update_commitment(c.id, expected_version=c.version, reason="Typo", workspace_id=ws)
     finally:
         _cleanup(ws)
 
@@ -738,7 +738,7 @@ def test_reassigning_an_owner_requires_an_active_member():
         successor = board_members.create_member("Elena Fischer", DIRECTOR, workspace_id=ws)
 
         moved = commitments.update_commitment(
-            c.id, expected_version=c.version,
+            c.id, expected_version=c.version, reason="Typo",
             owner_board_member_id=successor.id, workspace_id=ws,
         )
         assert moved.owner_board_member_id == successor.id
@@ -746,7 +746,7 @@ def test_reassigning_an_owner_requires_an_active_member():
         board_members.deactivate_member(successor.id, expected_version=1, workspace_id=ws)
         with pytest.raises(BoardMemberNotFound):
             commitments.update_commitment(
-                moved.id, expected_version=moved.version,
+                moved.id, expected_version=moved.version, reason="Typo",
                 owner_board_member_id=successor.id, workspace_id=ws,
             )
     finally:

@@ -19,10 +19,11 @@ import datetime as dt
 import uuid
 
 from fastapi import APIRouter, status
-from pydantic import BaseModel, ConfigDict, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from meridian import commitments as domain
 from meridian.api.deps import CurrentPrincipal
+from meridian.corrections import History
 
 
 class CommitmentCreate(BaseModel):
@@ -43,6 +44,8 @@ class CommitmentPatch(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     expected_version: int
+    #: Kept with the old and new values (FR-LIVE-04), so an edit always says why.
+    reason: str = Field(min_length=1, max_length=1000)
     title: str | None = None
     detail: str | None = None
     due_date: dt.date | None = None
@@ -103,6 +106,12 @@ def get_commitment(commitment_id: uuid.UUID, principal: CurrentPrincipal) -> dom
     the same answer.
     """
     return domain.get_commitment(str(commitment_id), workspace_id=principal.workspace_id, clearance=principal.clearance)
+
+
+@router.get("/{commitment_id}/history")
+def get_history(commitment_id: uuid.UUID, principal: CurrentPrincipal) -> History:
+    """The meeting notes it came from, if any, and who corrected it, when and why."""
+    return domain.commitment_history(str(commitment_id), workspace_id=principal.workspace_id, clearance=principal.clearance)
 
 
 @router.post("", status_code=status.HTTP_201_CREATED)
