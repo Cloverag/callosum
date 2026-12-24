@@ -317,6 +317,7 @@ The discriminator is whether a reader will *act on what is shown as if it were t
 | `meridian.meetings.meeting_material` | "this is the material for this meeting" | **count** |
 | `meridian.graph.read_graph` | "this is what the record says", so a missing OPPOSED edge would read as "nobody opposed" (added 2026-12-23, #100) | **count** |
 | `meridian.notes.list_notes` | "this is what was captured from the meeting" (added 2026-12-23, P6-A) | **count** |
+| `meridian.facts.list_facts` | "this is what is waiting for approval", so an empty list would read as "everything is reviewed" (added 2026-12-24) | **count** |
 | Positions on a decision (`withheld_stances`) | "this is where the board stood", so a hidden objection would read as nobody objecting (added 2026-12-23, `0034`) | **count** |
 | Open commitments in `meridian.prep.pack_review` | "this is what is still open before you publish" (added 2026-12-23, `0034`) | **count** |
 | `list_decisions`, `list_commitments`, `list_resolutions` | browse views over the record (added 2026-12-23, `0034`) | erase |
