@@ -211,6 +211,7 @@ Key tables:
 | `data/demo/board_meeting_12_transcript.txt` | Pricing-rejection and stance/polarity demo corpus. |
 | `data/demo/board_meeting_13_transcript.txt` | Later pricing reversal corpus; exercises `SUPERSEDES`, temporal reasoning, and `REQUESTED`. |
 | `data/demo/compensation_review_CONFIDENTIAL.txt` | Sensitivity-3 corpus used to prove both vector and graph RBAC behavior. |
+| `eval/notes/` | Made-up meetings and `gold.json`, the known answers for `scripts/eval_notes.py`, which scores what the model suggests from meeting notes (P6-D). Each run is its own file in `runs/`; never edit one. |
 | `eval/gold.jsonl` | Versioned JSONL questions with expected/forbidden answer fragments, graph facts, canonical entity targets, and negative-grounding cases. Strata: lookup, relational, multi-hop, temporal, grounding adversarial/negative, and RBAC. |
 | `eval/results.csv` | Append-only historical per-question run log. Do not overwrite it; each evaluation appends rows. |
 
