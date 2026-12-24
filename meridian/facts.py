@@ -19,6 +19,7 @@ from datetime import datetime
 from typing import Any
 
 from neo4j.exceptions import DriverError, Neo4jError
+from psycopg.types.string import TextLoader
 
 from callosum import conflicts, graph, store
 from meridian import audit
@@ -171,9 +172,14 @@ def approve_fact(
         # Not the 60 s default, which suits a CLI run: an outage must not hold a worker.
         with store.neo(wait=2.0) as driver, store.pg(workspace_id) as conn:
             fact = _waiting(conn, fact_id, clearance)
+            # `store.approve` hands the row's workspace id straight to Neo4j, which takes text
+            # and refuses a UUID object. The engine is frozen, so read ids as text from here.
+            conn.adapters.register_loader("uuid", TextLoader)
             try:
                 store.approve(conn, driver, fact["id"], uuid.UUID(str(actor_principal_id)))
             except ValueError as exc:
+                if fact["kind"] != "add_relationship":
+                    raise
                 # The row is locked and waiting, so what is left is a missing endpoint.
                 raise FactLockedError(
                     "Approve both names first. One of them is not in the memory yet."

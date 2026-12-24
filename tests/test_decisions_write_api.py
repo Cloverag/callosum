@@ -332,13 +332,13 @@ class TestTransitionAndSupersede:
             f.approve(body["replacement"])
             assert f.client.get(f"/api/decisions/{approved['id']}").json()["status"] == "superseded"
 
-            later = f.client.post("/api/meetings", json={"title": "The next meeting"}).json()
+            later = str(meetings.create_meeting("The next meeting", workspace_id=f.ws).id)
             again = f.client.get(f"/api/decisions/{body['replacement']['id']}").json()
             moved = f.client.post(
                 f"/api/decisions/{again['id']}/supersede",
-                json={"new_title": "Third", "expected_version": again["version"], "meeting_id": later["id"]},
+                json={"new_title": "Third", "expected_version": again["version"], "meeting_id": later},
             )
-            assert moved.json()["replacement"]["meeting_id"] == later["id"]
+            assert moved.json()["replacement"]["meeting_id"] == later
         finally:
             f.close()
 
