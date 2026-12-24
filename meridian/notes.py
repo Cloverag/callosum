@@ -257,6 +257,26 @@ def retry_notes(
 
 
 def read_notes(note_id: str, workspace_id: str) -> None:
+    """`_read_notes`, with any failure left where a person can see it and try again.
+
+    An error here used to leave the notes `pending` for good, and end `resume_notes` before
+    the notes queued behind them.
+    """
+    try:
+        _read_notes(note_id, workspace_id)
+    except Exception:  # noqa: BLE001 - logged, and shown on the notes as `failed`
+        log.exception("could not read meeting notes %s", note_id)
+        try:
+            with store.pg(workspace_id) as conn:
+                conn.execute(
+                    "UPDATE meeting_note SET status = 'failed' WHERE id = %s AND status = 'pending'",
+                    (uuid.UUID(str(note_id)),),
+                )
+        except Exception:  # noqa: BLE001 - the database is down; the next start reads them
+            log.exception("could not mark meeting notes %s as failed", note_id)
+
+
+def _read_notes(note_id: str, workspace_id: str) -> None:
     """Ask the model for suggestions and queue those whose quote is really in the notes.
 
     No connection is held while the model works. Whoever moves the notes off `pending`
@@ -345,6 +365,8 @@ def suggest(
             reply = llm.structured(
                 SYSTEM_PROMPT, extract.fence_document(chunk["text"]), _Reply, temperature=0
             )
+            if reply is None:  # what the Anthropic client returns for a refusal
+                raise RuntimeError("the model gave no answer")
         except Exception as exc:  # noqa: BLE001 - handed to the caller, not swallowed
             log.exception("could not read part %s of meeting notes", chunk["id"])
             unread.append((chunk, exc))

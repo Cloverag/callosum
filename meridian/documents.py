@@ -43,10 +43,11 @@ from meridian import audit
 
 log = logging.getLogger(__name__)
 
-#: Columns a board reader may see. Excludes raw_text, content_hash, and metadata.
+#: Columns a board reader may see. Excludes raw_text, content_hash, and metadata, except
+#: the one metadata key that says whether the model has read the document.
 _COLUMNS = (
     "id, title, doc_type, source_uri, sensitivity, authored_at, ingested_at, "
-    "revision, superseded_by_id"
+    "revision, superseded_by_id, metadata->>'extraction' AS extraction"
 )
 
 #: Every clearance-filtered read of a document, with the successor pointer redacted.
@@ -74,7 +75,7 @@ _COLUMNS = (
 #: The FIRST bound parameter is always the caller's clearance.
 _DOCUMENT_SELECT = """
     SELECT d.id, d.title, d.doc_type, d.source_uri, d.sensitivity, d.authored_at,
-           d.ingested_at, d.revision,
+           d.ingested_at, d.revision, d.metadata->>'extraction' AS extraction,
            CASE WHEN s.sensitivity <= %s THEN d.superseded_by_id END AS superseded_by_id
       FROM document d
       LEFT JOIN document s
@@ -110,7 +111,33 @@ _EXTRACTION_ERROR = "extraction_error"
 #: `document.metadata` mark for a document whose extraction has not been recorded yet.
 #: Written with the document, so a restart that loses the background job leaves a trace.
 _PENDING = json.dumps({"extraction": "pending"})
-_DONE = json.dumps({"extraction": "done"})
+
+
+def _finished(unread: list[uuid.UUID]) -> str:
+    """The mark once every part was tried: `failed` keeps the parts no model has read."""
+    return json.dumps({"extraction": "failed" if unread else "done", "unread": [str(c) for c in unread]})
+
+
+def _chunk(text: str) -> list[ingest.Chunk]:
+    """`ingest.chunk`, with any part it could not split cut at line ends.
+
+    It splits on blank lines, then sentences, so a long bullet list with no full stops comes
+    back as one part, larger than the models read. It is frozen (`rules.md` §1); the parts it
+    already splits are left as they are.
+    """
+    target = settings().chunk_tokens * ingest.CHARS_PER_TOKEN
+    spans: list[tuple[int, int]] = []
+    for c in ingest.chunk(text):
+        start = c.start_char
+        while len(c.text) > 2 * target and c.end_char - start > target:
+            window = start + target
+            cut = max(text.rfind("\n", start + 1, window), 0) or max(text.rfind(" ", start + 1, window), 0) or window
+            if text[start:cut].strip():
+                spans.append((start, cut))
+            start = cut
+        if text[start:c.end_char].strip():
+            spans.append((start, c.end_char))
+    return [ingest.Chunk(i, text[a:b], a, b) for i, (a, b) in enumerate(spans)]
 
 
 def _chunk_id(workspace_id: uuid.UUID, content_hash: str, ordinal: int) -> uuid.UUID:
@@ -201,6 +228,10 @@ class DocumentAlreadySupersededError(DocumentError):
     """
 
 
+class DocumentLockedError(DocumentError):
+    """The document's state refuses it: there is nothing to read again."""
+
+
 class SensitivityDowngradeError(DocumentError):
     """A revision may not be filed below the sensitivity of the document it replaces.
 
@@ -238,6 +269,9 @@ class Document:
     #: content-confirmation oracle rather than a harmless handle. `version_chain`'s
     #: `withheld` count is where a caller learns that later revisions exist.
     superseded_by_id: str | None = None
+    #: Whether the model has read it for facts: `pending`, `done`, or `failed` when some part
+    #: could not be read and `retry_extraction` may be asked for.
+    extraction: str = "done"
 
 
 @dataclass(frozen=True)
@@ -272,6 +306,7 @@ def _row_to_document(row: dict[str, Any]) -> Document:
         # field the caller never asked about.
         revision=row.get("revision", 1) or 1,
         superseded_by_id=str(row["superseded_by_id"]) if row.get("superseded_by_id") else None,
+        extraction=row.get("extraction") or "done",
     )
 
 
@@ -456,7 +491,7 @@ def intake_document(
             )
 
     # Chunk text preserving exact character offsets.
-    chunks = ingest.chunk(clean_text)
+    chunks = _chunk(clean_text)
 
     # No try/except here on purpose. `llm.embed` is the provider boundary and already
     # raises `EmbeddingProviderError` for every way a backend can fail; re-wrapping a
@@ -495,7 +530,8 @@ def intake_document(
                     INSERT INTO document (id, workspace_id, title, doc_type, source_uri, raw_text,
                                           content_hash, sensitivity, authored_by, metadata)
                     VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
-                    RETURNING id, title, doc_type, source_uri, sensitivity, authored_at, ingested_at
+                    RETURNING id, title, doc_type, source_uri, sensitivity, authored_at, ingested_at,
+                              metadata->>'extraction' AS extraction
                     """,
                     (
                         doc_uuid,
@@ -620,7 +656,7 @@ def _extract_and_record(doc_uuid: uuid.UUID, chunk_ids: list[uuid.UUID], chunks:
             if ext_conn.execute(
                 "UPDATE document SET metadata = metadata || %s::jsonb"
                 " WHERE id = %s AND metadata @> %s::jsonb RETURNING id",
-                (_DONE, doc_uuid, _PENDING),
+                (_finished([cid for cid, _, _ in failed]), doc_uuid, _PENDING),
             ).fetchone() is None:
                 return
             for cid, c, verified in extracted:
@@ -669,14 +705,60 @@ def resume_extractions() -> int:
         ).fetchall()
     for doc_uuid, ws_uuid in waiting:
         with store.pg(str(ws_uuid)) as conn:
-            rows = conn.execute(
-                "SELECT id, ordinal, text, start_char, end_char FROM chunk"
-                " WHERE document_id = %s ORDER BY ordinal",
-                (doc_uuid,),
-            ).fetchall()
-        chunks = [ingest.Chunk(r["ordinal"], r["text"], r["start_char"], r["end_char"]) for r in rows]
-        _extract_and_record(doc_uuid, [r["id"] for r in rows], chunks, ws_uuid)
+            unread = _unread_chunks(conn, doc_uuid)
+        _extract_and_record(doc_uuid, *unread, ws_uuid)
     return len(waiting)
+
+
+def _unread_chunks(conn: psycopg.Connection, doc_uuid: uuid.UUID) -> tuple[list[uuid.UUID], list]:
+    """The parts still to read: those that failed last time, or all of them the first time."""
+    rows = conn.execute(
+        """
+        SELECT c.id, c.ordinal, c.text, c.start_char, c.end_char
+          FROM chunk c JOIN document d ON d.id = c.document_id
+         WHERE d.id = %s
+           AND (NOT d.metadata ? 'unread' OR d.metadata->'unread' ? c.id::text)
+         ORDER BY c.ordinal
+        """,
+        (doc_uuid,),
+    ).fetchall()
+    chunks = [ingest.Chunk(r["ordinal"], r["text"], r["start_char"], r["end_char"]) for r in rows]
+    return [r["id"] for r in rows], chunks
+
+
+def retry_extraction(
+    document_id: str,
+    *,
+    clearance: int,
+    workspace_id: str,
+    actor_principal_id: str,
+    schedule: Callable[..., Any] | None = None,
+) -> None:
+    """Read again the parts of a document the model could not read. What it found stays."""
+    doc_uuid = uuid.UUID(str(document_id))
+    with store.pg(workspace_id) as conn:
+        row = conn.execute(
+            "SELECT metadata->>'extraction' AS extraction FROM document"
+            " WHERE id = %s AND sensitivity <= %s FOR UPDATE",
+            (doc_uuid, clearance),
+        ).fetchone()
+        if row is None:
+            raise DocumentNotFound(str(document_id))
+        if row["extraction"] != "failed":
+            raise DocumentLockedError("There is nothing left to read in this document, or it is being read now.")
+        unread = _unread_chunks(conn, doc_uuid)
+        conn.execute("UPDATE document SET metadata = metadata || %s::jsonb WHERE id = %s", (_PENDING, doc_uuid))
+        audit.record_audit_event(
+            conn,
+            aggregate_type="document",
+            aggregate_id=doc_uuid,
+            action="status_changed",
+            actor_principal_id=actor_principal_id,
+            payload={"from_extraction": "failed", "to_extraction": "pending", "parts": len(unread[0])},
+            workspace_id=workspace_id,
+        )
+    run = schedule or (lambda fn, *args: fn(*args))
+    run(_extract_and_record, doc_uuid, *unread, uuid.UUID(str(workspace_id)))
 
 
 def _bridge_chunk_nodes(
@@ -1034,34 +1116,15 @@ def supersede_document(
             f"but never lower it; file at level {old_row['sensitivity']} or above."
         )
 
-    # The ceiling, the accepted-range check and the empty-text checks are NOT repeated
-    # here. `intake_document` owns them, this calls it, and a second copy of a security
-    # check is a second copy to forget to update — #143 changed that rule once already.
-    new_doc = intake_document(
-        title=title,
-        doc_type=doc_type,
-        raw_text=raw_text,
-        sensitivity=sensitivity,
-        author_clearance=author_clearance,
-        workspace_id=str(ws_uuid),
-        author_principal_id=author_principal_id,
-        source_uri=source_uri,
-        schedule=schedule,
-    )
-
-    new_uuid = uuid.UUID(new_doc.id)
     new_revision = old_row["revision"] + 1
 
-    with store.pg(str(ws_uuid)) as conn:
+    # Runs in the transaction that commits the new revision, so a revision that loses the
+    # race is not filed at all. It used to be filed first and linked afterwards, which left
+    # the loser's text in memory, unlinked, and refused as a duplicate when filed again.
+    def link(conn: psycopg.Connection, new_uuid: uuid.UUID) -> None:
         # `AND superseded_by_id IS NULL` is the concurrency guard, and it is in the WHERE
         # clause rather than in a re-read above it. Two callers superseding the same
-        # document at once both pass the check at the top; only one can pass this, and the
-        # loser gets a 409 rather than silently overwriting the winner's link.
-        #
-        # `uq_document_superseded_by` would also catch the race, from the other side. Two
-        # mechanisms because they fail differently: this one produces the domain error the
-        # client can act on, the index produces a UniqueViolation nothing would have
-        # translated.
+        # document at once both pass the check at the top; only one can pass this.
         linked = conn.execute(
             """
             UPDATE document
@@ -1074,9 +1137,8 @@ def supersede_document(
 
         if linked is None:
             raise DocumentAlreadySupersededError(
-                f"Document {old_document_id} was superseded by another caller while this "
-                "revision was being filed. The revision was ingested and is readable on "
-                "its own; re-file it against the current revision if it is still wanted."
+                f"Document {old_document_id} was superseded by someone else while this revision "
+                "was being filed, so it was not filed. Revise the current revision instead."
             )
 
         conn.execute(
@@ -1084,9 +1146,6 @@ def supersede_document(
             (new_revision, new_uuid),
         )
 
-        # `document` and `superseded` are both already in `audit.AGGREGATE_TYPES` and
-        # `audit.ACTIONS`, so this needs no migration.
-        #
         # BOTH sensitivities are recorded, not just the new one. "Was anything
         # declassified?" is a question an auditor will eventually ask, and a payload
         # holding only the resulting level cannot answer it — you would have to join
@@ -1106,6 +1165,22 @@ def supersede_document(
             },
             workspace_id=str(ws_uuid),
         )
+
+    # The ceiling, the accepted-range check and the empty-text checks are NOT repeated
+    # here. `intake_document` owns them, this calls it, and a second copy of a security
+    # check is a second copy to forget to update — #143 changed that rule once already.
+    new_doc = intake_document(
+        title=title,
+        doc_type=doc_type,
+        raw_text=raw_text,
+        sensitivity=sensitivity,
+        author_clearance=author_clearance,
+        workspace_id=str(ws_uuid),
+        author_principal_id=author_principal_id,
+        source_uri=source_uri,
+        schedule=schedule,
+        alongside=link,
+    )
 
     updated_old = get_document(
         str(old_uuid), workspace_id=str(ws_uuid), clearance=author_clearance

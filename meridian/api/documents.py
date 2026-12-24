@@ -32,6 +32,8 @@ class DocumentResponse(BaseModel):
     revision: int = 1
     #: The revision that replaced this one, or null if this is the current revision.
     superseded_by_id: str | None = None
+    #: `pending`, `done`, or `failed` when a part could not be read (`/retry` reads it again).
+    extraction: str = "done"
 
 
 class QuarantineResponse(BaseModel):
@@ -218,3 +220,15 @@ def supersede_document(
         schedule=background.add_task,
     )
     return new_document
+
+
+@router.post("/{document_id}/retry", status_code=status.HTTP_204_NO_CONTENT)
+def retry_extraction(document_id: uuid.UUID, principal: CurrentPrincipal, background: BackgroundTasks) -> None:
+    """Read again the parts of a document the model could not read."""
+    domain.retry_extraction(
+        str(document_id),
+        clearance=principal.clearance,
+        workspace_id=principal.workspace_id,
+        actor_principal_id=str(principal.id),
+        schedule=background.add_task,
+    )

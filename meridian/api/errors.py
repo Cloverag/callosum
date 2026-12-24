@@ -74,6 +74,8 @@ class ApiError:
 #: frontend switches on these.
 BAD_WORKSPACE = "bad_workspace"
 CONFLICT = "conflict"
+#: The same text is already filed. Its own code, so a client need not guess from a 409.
+DUPLICATE = "duplicate_document"
 FORBIDDEN = "forbidden"
 INVALID = "invalid"
 NOT_FOUND = "not_found"
@@ -106,7 +108,7 @@ _EXPLICIT: tuple[tuple[type[BaseException], int, str, str | None], ...] = (
     # clearance, and it has to look identical in both cases. A distinguishable 403 would
     # make the endpoint an existence oracle — see `meetings.assign_material`.
     (meetings.MaterialNotAssignedError, HTTPStatus.NOT_FOUND, NOT_FOUND, None),
-    (documents.DuplicateDocumentError, HTTPStatus.CONFLICT, CONFLICT, None),
+    (documents.DuplicateDocumentError, HTTPStatus.CONFLICT, DUPLICATE, None),
     (documents.InvalidSensitivityError, HTTPStatus.UNPROCESSABLE_ENTITY, INVALID, None),
     # 403, not 422: the request is well-formed and the value is in range — the caller
     # simply may not create at that level (#143). The detail is NOT suppressed to
