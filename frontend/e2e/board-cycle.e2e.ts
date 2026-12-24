@@ -72,7 +72,7 @@ test("a fact reaches the memory only once somebody approves it", async ({ page }
   await page.getByRole("button", { name: "Reject: Project Harbor" }).click();
   await expect(page.getByText("No facts are waiting yet.")).toBeVisible();
   await page.goto("/memory");
-  await expect(page.getByText("1 entities")).toBeVisible();
+  await expect(page.getByText("1 entities", { exact: true })).toBeVisible();
 });
 
 test("every page loads its data", async ({ page }) => {
