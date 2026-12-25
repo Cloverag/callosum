@@ -11,6 +11,8 @@ export type Fact = {
   attributes: Record<string, unknown>;
   /** The exact words that support a relationship. A name has none. */
   quote: string | null;
+  /** False for a name its passage never uses: the AI's own wording, or its invention. */
+  in_text: boolean;
   document_id: string;
   document_title: string;
   created_at: string;

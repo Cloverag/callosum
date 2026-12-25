@@ -453,9 +453,10 @@ function Answer({ answer }: { answer: AssistantAnswer }) {
         <div>
           <div className="text-[10px] font-semibold uppercase tracking-[0.08em] text-subtle-foreground">Sources</div>
           <ul className="mt-1.5 space-y-1">
-            {sources.map(({ title, numbers }) => (
-              <li key={title} className="break-words text-xs text-muted-foreground">
+            {sources.map(({ title, replaced, numbers }) => (
+              <li key={numbers[0]} className="break-words text-xs text-muted-foreground">
                 {numbers.map((n) => `[${n}]`).join("")} {title}
+                {replaced && <span className="font-medium text-warning-emphasis"> (replaced by a newer version)</span>}
               </li>
             ))}
           </ul>

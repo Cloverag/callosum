@@ -131,6 +131,7 @@ function FactRow({ fact, busy, disabled, failed, onDecide }: {
           ) : (
             <Badge>{nodeTypeLabel(fact.type)}</Badge>
           )}
+          {!fact.in_text && <Badge tone="warning">This name is not in the document</Badge>}
         </p>
         {/* All of it goes into the memory, so all of it is shown. */}
         {Object.entries(fact.attributes).map(([key, value]) => (

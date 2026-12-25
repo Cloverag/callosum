@@ -20,7 +20,7 @@ import type { BadgeTone } from "@/components/ui/badge";
 // --- Status ----------------------------------------------------------------
 
 /** `meridian/decisions.py:25-29`. There is no "pending"; a new decision is `proposed`. */
-import { apiGet, apiGetOrNull, apiPatch, apiPost } from "@/lib/http";
+import { apiGet, apiPatch, apiPost } from "@/lib/http";
 import type { RecordHistory } from "@/lib/corrections";
 
 export type DecisionStatus =
@@ -74,6 +74,9 @@ export const DECISION_TRANSITIONS: Record<DecisionStatus, DecisionStatus[]> = {
   superseded: [],
   deferred: [],
 };
+
+/** Work can be added to a decision unless the board turned it down or replaced it. */
+export const takesWork = (d: Decision) => d.status !== "rejected" && d.status !== "superseded";
 
 /** True when the only way forward is a new decision record. */
 export function isTerminal(status: DecisionStatus): boolean {
@@ -208,10 +211,6 @@ export const decisionsApi = {
     return decisions.sort((a, b) => b.created_at.localeCompare(a.created_at));
   },
 
-  async get(id: string): Promise<Decision | null> {
-    return apiGetOrNull<Decision>(`/decisions/${encodeURIComponent(id)}`);
-  },
-
   /** Adds a `proposed` decision by hand. */
   async create(body: DecisionCreate): Promise<Decision> {
     return apiPost<Decision>("/decisions", body);
@@ -226,7 +225,10 @@ export const decisionsApi = {
     return apiPost<Decision>(`/decisions/${encodeURIComponent(id)}/transition`, { new_status, expected_version });
   },
 
-  /** Proposes a new decision in place of an approved one, which stays in force until the new one is approved. */
+  /**
+   * Proposes a new decision in place of an approved one, which stays in force until the new one is
+   * approved. Also takes a deferred one up again; that one stays deferred.
+   */
   async replace(id: string, body: DecisionReplacement): Promise<void> {
     await apiPost(`/decisions/${encodeURIComponent(id)}/supersede`, body);
   },

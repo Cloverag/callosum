@@ -1,5 +1,6 @@
 import type { BadgeTone } from "@/components/ui/badge";
 import { apiDeleteReturning, apiGet, apiGetOrNull, apiPatch, apiPost } from "@/lib/http";
+import { todayLocal } from "@/lib/commitments";
 import type { Document } from "@/lib/documents";
 
 /**
@@ -253,7 +254,8 @@ export const packsApi = {
 
   /** The P5-C review of the meeting's latest pack. Read-only. */
   async review(meetingId: string): Promise<PackReview> {
-    return apiGet<PackReview>(`/meetings/${encodeURIComponent(meetingId)}/pack-review`);
+    // The reader's own day decides what is overdue: UTC's is already tomorrow on an American evening.
+    return apiGet<PackReview>(`/meetings/${encodeURIComponent(meetingId)}/pack-review`, { today: todayLocal() });
   },
 
   // --- Writes (P5 CP5B) -------------------------------------------------------

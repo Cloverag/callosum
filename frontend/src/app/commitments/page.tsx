@@ -28,7 +28,7 @@ import {
   type CommitmentStatus,
 } from "@/lib/commitments";
 import { boardMembersApi, type BoardMember } from "@/lib/board-members";
-import { decisionsApi, type Decision } from "@/lib/decisions";
+import { decisionsApi, takesWork, type Decision } from "@/lib/decisions";
 import { loadFailedText } from "@/lib/error-text";
 import { CommitmentCard } from "./commitment-card";
 
@@ -268,7 +268,7 @@ export default function CommitmentsPage() {
           correcting={was !== null}
           fields={[
             ...("decisions" in editing
-              ? [{ name: "decision_id", label: "Decision it belongs to", kind: "select" as const, required: true, options: editing.decisions.map((d) => ({ id: d.id, label: d.title })) }]
+              ? [{ name: "decision_id", label: "Decision it belongs to", kind: "select" as const, required: true, options: editing.decisions.filter(takesWork).map((d) => ({ id: d.id, label: d.title })) }]
               : []),
             { name: "title", label: "What will be done", required: true, value: was?.title },
             {

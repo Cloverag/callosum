@@ -55,7 +55,7 @@ describe("the assistant rail asks the live engine", () => {
           'Ana —APPROVED→ Lease  (evidence: "I said "yes" to it")',
           "path: Ana —APPROVED→ Lease ←ABOUT— Memo",
         ],
-        evidence: ["Lease memo", "Minutes", "Lease memo"].map((document_title) => ({ document_title })),
+        evidence: ["Lease memo", "Minutes", "Lease memo"].map((document_title) => ({ document_title, replaced: document_title === "Minutes" })),
       })
     );
     render(<AssistantRail />);
@@ -64,7 +64,8 @@ describe("the assistant rail asks the live engine", () => {
     expect(screen.getByText(/I said "yes" to it/)).toBeInTheDocument();
     expect(screen.queryByText(/path:/)).not.toBeInTheDocument();
     expect(screen.getByText("[1][3] Lease memo")).toBeInTheDocument();
-    expect(screen.getByText("[2] Minutes")).toBeInTheDocument();
+    expect(screen.getByText("[2] Minutes")).toHaveTextContent("replaced by a newer version");
+    expect(screen.getByText("[1][3] Lease memo")).not.toHaveTextContent("replaced");
     expect(screen.getByText(/1 source withheld/)).toBeInTheDocument();
   });
 
