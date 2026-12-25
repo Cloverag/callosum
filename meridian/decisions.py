@@ -654,7 +654,11 @@ def supersede_decision(
     rationale: str | None = None,
     actor_principal_id: str | None = None,
 ) -> tuple[Decision, Decision]:
-    """Proposes a replacement for an approved decision. Returns `(new_decision, old_decision)`.
+    """Proposes a replacement for an approved decision, or takes a deferred one up again.
+    Returns `(new_decision, old_decision)`.
+
+    A deferred decision stays deferred for good, so the record of the meeting that deferred
+    it is not rewritten (owner decision, 2026-07-27); it only gains the link to the new one.
 
     The old decision points at the new one but stays `approved` until the new one is
     approved (`_settle_replaced`), so there is always a decision in force. `meeting_id` is
@@ -682,9 +686,10 @@ def supersede_decision(
                 f"decision {old_decision_id}: expected version {expected_version}, current {old_row['version']}"
             )
 
-        if old_row["status"] != APPROVED:
+        if old_row["status"] not in (APPROVED, DEFERRED):
             raise DecisionValidationError(
-                f"only APPROVED decisions can be superseded; current status is {old_row['status']!r}"
+                "only an approved decision can be replaced, and only a deferred one taken up again;"
+                f" current status is {old_row['status']!r}"
             )
 
         if old_row["superseded_by_id"] is not None:

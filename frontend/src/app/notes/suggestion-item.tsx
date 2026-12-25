@@ -7,7 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { BoardMember } from "@/lib/board-members";
-import { STANCE_LABEL, type Decision } from "@/lib/decisions";
+import { STANCE_LABEL, takesWork, type Decision } from "@/lib/decisions";
 import { SENSITIVITY_LABEL, type Sensitivity } from "@/lib/documents";
 import { serverMessage } from "@/lib/error-text";
 import type { ApiError } from "@/lib/http";
@@ -55,7 +55,7 @@ export function SuggestionItem({
   const row = useRef<HTMLLIElement>(null);
 
   // A position can only be added while its decision is still open.
-  const offered = s.kind === "position" ? decisions.filter((d) => d.status === "proposed") : decisions;
+  const offered = s.kind === "position" ? decisions.filter((d) => d.status === "proposed") : decisions.filter(takesWork);
   const ready =
     text.trim() !== "" &&
     (s.kind === "decision" || (decisionId !== "" && memberId !== "")) &&

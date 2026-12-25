@@ -3,7 +3,7 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { motion, useReducedMotion } from "framer-motion";
-import { FileSignature, GitMerge, CalendarClock, FileUp, ChevronRight, Check } from "lucide-react";
+import { FileSignature, GitMerge, CalendarClock, FileUp, ChevronRight, Check, ListChecks, UserPlus } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { STAGGER, transition } from "@/lib/motion";
 
@@ -14,6 +14,9 @@ export type ActionCounts = {
    * audit found both were literals printed as if they had been.
    */
   decisions: number | null;
+  /** `null` until measured, like the others; absent when this reader cannot act on them. */
+  facts?: number | null;
+  requests?: number | null;
   conflicts: number;
   meetings: number;
   docs: number | null;
@@ -22,6 +25,8 @@ export type ActionCounts = {
 // Ordered by urgency — actionability decreases as you move down.
 const ROWS: { key: keyof ActionCounts; label: string; href: string; icon: ReactNode }[] = [
   { key: "decisions", label: "Approve decisions", href: "/decisions", icon: <FileSignature /> },
+  { key: "facts", label: "Approve facts", href: "/facts", icon: <ListChecks /> },
+  { key: "requests", label: "Answer access requests", href: "/people", icon: <UserPlus /> },
   { key: "conflicts", label: "Review conflicts", href: "/entity-conflicts", icon: <GitMerge /> },
   { key: "meetings", label: "Prepare meetings", href: "/calendar", icon: <CalendarClock /> },
   { key: "docs", label: "Ingest documents", href: "/documents", icon: <FileUp /> },
@@ -34,8 +39,9 @@ export function NeedsYou({ counts }: { counts: ActionCounts | null }) {
   // total that silently absorbs a null is a number nobody can reconcile with the
   // rows above it.
   const total = counts
-    ? (counts.decisions ?? 0) + counts.conflicts + counts.meetings + (counts.docs ?? 0)
+    ? (counts.decisions ?? 0) + (counts.facts ?? 0) + (counts.requests ?? 0) + counts.conflicts + counts.meetings + (counts.docs ?? 0)
     : 0;
+  const known = counts !== null && ![counts.decisions, counts.facts, counts.requests].includes(null);
 
   return (
     <Card className="flex h-full flex-col overflow-hidden">
@@ -53,7 +59,7 @@ export function NeedsYou({ counts }: { counts: ActionCounts | null }) {
             </div>
           ))}
         </div>
-      ) : total === 0 && counts.decisions !== null ? (
+      ) : total === 0 && known ? (
         <div className="flex flex-1 flex-col items-center justify-center px-5 py-10 text-center">
           <span className="grid size-9 place-items-center rounded-full bg-success-subtle text-success-emphasis">
             <Check className="size-4" aria-hidden />
@@ -69,7 +75,8 @@ export function NeedsYou({ counts }: { counts: ActionCounts | null }) {
           variants={{ show: { transition: { staggerChildren: reduce ? 0 : STAGGER } } }}
         >
           {ROWS.map((r) => {
-            const count = counts![r.key];
+            const count = counts[r.key];
+            if (count === undefined) return null;
             return (
               <motion.li
                 key={r.key}

@@ -816,3 +816,14 @@ def test_a_commitment_cannot_be_owned_by_another_workspaces_member():
             conn.rollback()
     finally:
         _cleanup(ws_a, ws_b)
+
+
+def test_work_cannot_be_added_to_a_decision_that_is_not_in_force():
+    ws = _new_workspace()
+    try:
+        _, dec, owner = _fixture(ws)
+        decisions.transition_decision_status(dec.id, "rejected", expected_version=dec.version, workspace_id=ws)
+        with pytest.raises(commitments.CommitmentLockedError):
+            commitments.create_commitment(dec.id, "Do it anyway", owner.id, workspace_id=ws)
+    finally:
+        _cleanup(ws)

@@ -48,6 +48,8 @@ const nextConfig: NextConfig = {
     return [
       { source: "/api/:path*", destination: `${API_ORIGIN}/api/:path*` },
       { source: "/auth/:path*", destination: `${API_ORIGIN}/auth/:path*` },
+      // Creating a workspace, which happens before one is chosen, so it is not under `/api`.
+      { source: "/workspaces", destination: `${API_ORIGIN}/workspaces` },
       { source: "/health", destination: `${API_ORIGIN}/health` },
       { source: "/health/:path*", destination: `${API_ORIGIN}/health/:path*` },
     ];

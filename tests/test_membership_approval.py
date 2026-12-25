@@ -893,3 +893,16 @@ class TestTheQueueRead:
         finally:
             _cleanup([founder_a], [ws_a])
             _cleanup([founder_b, requester_b, target_b], [ws_b])
+
+
+def test_an_approver_sees_who_has_access_and_nobody_else_does(restore_client):
+    client, founder, ws = _signed_in("people", role="founder")
+    director, subject = _principal(role="director")
+    client_d = _join(director, ws, "director", subject)
+    try:
+        people = client.get("/api/membership").json()
+        assert {(p["principal_id"], p["role"]) for p in people} == {(founder, "founder"), (director, "director")}
+        assert all(p["name"].startswith("Approval Test") for p in people)
+        assert client_d.get("/api/membership").status_code == 403
+    finally:
+        _cleanup([founder, director], [ws])

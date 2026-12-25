@@ -547,6 +547,14 @@ values. The product can add to that table but not change or delete from it. Edit
 `0035` have no such entry. An approved decision is still replaced, never edited. Attendee records
 and the notes themselves, which FR-LIVE-04 also names, cannot be corrected yet.
 
+**Closing the loop in the app (2026-12-25 audit).** Minutes and resolutions can now be written,
+finalised, voted on and replaced from their pages, not only through the API. A People page holds
+the board, and shows founders and admins who can sign in; a new company can create its workspace
+on the first screen. A deferred decision is taken up again as a new, linked decision and keeps its
+own outcome (owner decision, 2026-07-27). Answers say when a source has been replaced by a newer
+version. `store.approve()` changed by one word, at Devguru's direction: it handed Neo4j a workspace
+id the driver refuses, so approving a duplicate name, or any fact from the command line, failed.
+
 **Open for the maintainers, from P6-B.** The meeting view lists the pack's documents by title. It
 cannot open them, because `meridian/documents.py` holds as an invariant that raw document text
 never reaches the browser. FR-LIVE-01 asks that a presenter need no separate file tool, so either

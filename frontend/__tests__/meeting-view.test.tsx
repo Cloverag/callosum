@@ -125,7 +125,7 @@ it("adds notes to this meeting, with consent still to be given", async () => {
 it("reads open actions again once a suggestion is recorded", async () => {
   const path = "/api/notes/suggestions/g1/approve";
   const server = open({}, { writes: { [`POST ${path}`]: { id: "g1", note_id: "k1", kind: "decision", suggested_text: "x", final_text: "x", quote: "q", status: "approved" } } });
-  const reviews = () => server.mock.calls.filter(([url]) => String(url).endsWith("/pack-review")).length;
+  const reviews = () => server.mock.calls.filter(([url]) => String(url).includes("/pack-review?today=")).length;
   const row = (await screen.findByText("Launch in March")).closest("li")!;
   expect(reviews()).toBe(1);
   fireEvent.click(within(row).getByRole("button", { name: "Review" }));

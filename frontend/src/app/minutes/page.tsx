@@ -1,7 +1,10 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import { ScrollText } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Plus, ScrollText } from "lucide-react";
+import { RecordDialog } from "@/components/record-dialog";
+import { useCanEdit } from "@/components/session-gate";
+import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page-header";
 import { ListLoading } from "@/components/ui/list-loading";
 import { LoadFailed, asApiError } from "@/components/ui/load-failed";
@@ -9,9 +12,12 @@ import type { ApiError } from "@/lib/http";
 import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 import {
+  MINUTES_LOCKED_MEETING_STATUSES,
   MINUTES_STATUSES,
   MINUTES_STATUS_DOT,
   MINUTES_STATUS_LABEL,
+  current,
+  isEditable,
   minutesApi,
   type Minutes,
   type MinutesStatus,
@@ -31,17 +37,37 @@ import { MinutesCard } from "./minutes-card";
  * The status chips filter in the browser, over minutes already returned. That is
  * presentation, not a query, and emphatically not a security filter.
  */
+/** What the open form is for, and the record it is about. */
+type Editing = { to: "write" } | { to: "edit" | "finalise" | "correct"; was: Minutes };
+
+const FORM = {
+  write: { title: "Write minutes", description: "Saved as a draft. Everyone in this workspace can read minutes.", done: "Draft saved." },
+  edit: { title: "Edit the draft", description: "Everyone in this workspace can read minutes.", done: "Draft saved." },
+  finalise: {
+    title: "Finalise these minutes?",
+    description: "They become the record of the meeting. After this they can only be corrected by a new version.",
+    done: "Minutes finalised.",
+  },
+  correct: {
+    title: "Correct these minutes",
+    description: "This drafts a new version. The final one stays readable and links to it.",
+    done: "Corrected version drafted.",
+  },
+};
+
 export default function MinutesPage() {
   const [minutes, setMinutes] = useState<Minutes[] | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
   const [meetings, setMeetings] = useState<Meeting[] | null>(null);
   const [active, setActive] = useState<Set<MinutesStatus>>(new Set());
 
-  useEffect(() => {
-    let stale = false;
+  const canEdit = useCanEdit();
+  const [editing, setEditing] = useState<Editing | null>(null);
+  const [announcement, setAnnouncement] = useState("");
+
+  const load = useCallback(() =>
     Promise.all([meetingsApi.list(), minutesApi.list()])
       .then(([ms, all]) => {
-        if (stale) return;
         setMeetings(ms);
         setMinutes(byMeetingOrder(all, ms));
       })
@@ -49,14 +75,28 @@ export default function MinutesPage() {
       // renders "No minutes match these filters" — a confident statement about the
       // data — when the truth is that we do not know what the data is. A failed
       // request is not an empty result.
-      .catch((e) => {
-        if (stale) return;
-        setError(asApiError(e));
-      });
-    return () => {
-      stale = true;
-    };
-  }, []);
+      .catch((e) => setError(asApiError(e))), []);
+  useEffect(() => void load(), [load]);
+
+  async function save({ meeting_id, body }: Record<string, string | null>) {
+    if (!editing) return;
+    if (editing.to === "write") await minutesApi.create(meeting_id!, body!);
+    else {
+      const { id, version } = editing.was;
+      if (editing.to === "edit") await minutesApi.edit(id, body!, version);
+      else if (editing.to === "correct") await minutesApi.correct(id, body!, version);
+      else await minutesApi.finalise(id, version);
+    }
+    await load(); // before the form closes, or the next click sends a version that is gone
+    setEditing(null);
+    setAnnouncement(FORM[editing.to].done);
+  }
+
+  const meetingStatus = (id: string) => meetings?.find((m) => m.id === id)?.status;
+  // Minutes can be written once a meeting has started, and a meeting that has some is corrected instead.
+  const unwritten = (meetings ?? []).filter(
+    (m) => !MINUTES_LOCKED_MEETING_STATUSES.has(m.status) && !current(minutes ?? [], m.id),
+  );
 
   const meetingTitle = useMemo(() => {
     const byId = new Map((meetings ?? []).map((m) => [m.id, m.title]));
@@ -91,7 +131,14 @@ export default function MinutesPage() {
         title="Minutes"
         description="What each meeting resolved, and every correction since."
         icon={<ScrollText />}
+        actions={canEdit && unwritten.length > 0 && (
+          <Button onClick={() => setEditing({ to: "write" })}>
+            <Plus />
+            Write minutes
+          </Button>
+        )}
       />
+      <p aria-live="polite" className="sr-only">{announcement}</p>
 
       {/* Filters. Empty selection means "everything" rather than "nothing" — the
           more useful default, and it makes the cleared state a single click. */}
@@ -151,11 +198,39 @@ export default function MinutesPage() {
                 minutes={m}
                 all={minutes ?? []}
                 meetingTitle={meetingTitle(m.meeting_id)}
+                {...(canEdit && isEditable(m, meetingStatus(m.meeting_id)) && {
+                  onEdit: () => setEditing({ to: "edit", was: m }),
+                  onFinalise: () => setEditing({ to: "finalise", was: m }),
+                })}
+                onCorrect={
+                  canEdit && m.status === "final" && !m.superseded_by_id && meetingStatus(m.meeting_id) !== "cancelled"
+                    ? () => setEditing({ to: "correct", was: m })
+                    : undefined
+                }
               />
             </div>
           ))
         )}
       </div>
+
+      {editing && (
+        <RecordDialog
+          title={FORM[editing.to].title}
+          description={FORM[editing.to].description}
+          saveLabel={editing.to === "finalise" ? "Finalise" : undefined}
+          fields={[
+            ...(editing.to === "write"
+              ? [{ name: "meeting_id", label: "Meeting", kind: "select" as const, required: true, options: unwritten.map((m) => ({ id: m.id, label: m.title })) }]
+              : []),
+            ...(editing.to === "finalise"
+              ? []
+              : [{ name: "body", label: "Minutes", kind: "long" as const, rows: 14, required: true, value: "was" in editing ? editing.was.body : null }]),
+          ]}
+          onSave={save}
+          onStale={load}
+          onClose={() => setEditing(null)}
+        />
+      )}
     </div>
   );
 }

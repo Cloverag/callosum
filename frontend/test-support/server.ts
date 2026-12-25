@@ -88,6 +88,8 @@ const RECORDS: Record<string, unknown> = {
     ],
   },
   "/api/board-members": [{ ...base, id: "b1", principal_id: null, full_name: "Pat Lee", organization: null, role: "director", contact_email: null, voting: "voting", active: true }],
+  "/api/membership": [{ principal_id: "p", name: "Pat Lee", role: "founder" }, { principal_id: "p2", name: "Sam Roy", role: "director" }],
+  "/api/membership/requests": [{ id: "q9", workspace_id: W, principal_id: "p7", role: "investor", status: "pending", requested_by: "p2", decided_by: null, decided_at: null, decision_reason: null }],
   "/api/conflicts": [
     { id: "e1", name_a: "Raj Patel", type_a: "PERSON", name_b: "Rajesh Patel", type_b: "PERSON", similarity: 0.9, quote_a: "a", quote_b: "b", sensitivity: 1, status: "pending", created_at: T },
     { id: "e2", name_a: "Sequoia", type_a: "ORG", name_b: "Sequoia Capital", type_b: "ORG", similarity: 0.8, quote_a: "c", quote_b: "d", sensitivity: 1, status: "pending", created_at: T },
@@ -95,8 +97,8 @@ const RECORDS: Record<string, unknown> = {
   "/api/facts": {
     total: 3, withheld: 1,
     facts: [
-      { id: "f1", kind: "add_entity", source: "Pat Lee", type: "Person", target: null, attributes: { role: "CFO" }, quote: null, document_id: "d1", document_title: "Board deck", created_at: T },
-      { id: "f2", kind: "add_relationship", source: "Pat Lee", type: "ASSIGNED_TO", target: "Plan B", attributes: {}, quote: "Pat takes Plan B.", document_id: "d1", document_title: "Board deck", created_at: T },
+      { id: "f1", kind: "add_entity", source: "Pat Lee", type: "Person", target: null, attributes: { role: "CFO" }, quote: null, in_text: false, document_id: "d1", document_title: "Board deck", created_at: T },
+      { id: "f2", kind: "add_relationship", source: "Pat Lee", type: "ASSIGNED_TO", target: "Plan B", attributes: {}, quote: "Pat takes Plan B.", in_text: true, document_id: "d1", document_title: "Board deck", created_at: T },
     ],
   },
   "/api/graph": {

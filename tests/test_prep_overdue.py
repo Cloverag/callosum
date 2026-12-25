@@ -86,3 +86,10 @@ def test_the_review_marks_exactly_what_is_overdue(board):
     ws, meeting_id, ids = board
     review = prep.pack_review(meeting_id, workspace_id=ws, clearance=4)
     assert {c.id for c in review.open_commitments if c.overdue} == {ids[k] for k in EXPECTED}
+
+
+def test_the_readers_own_day_decides(board):
+    """UTC is already tomorrow on an American evening."""
+    ws, meeting_id, ids = board
+    review = prep.pack_review(meeting_id, workspace_id=ws, clearance=4, today=TODAY + dt.timedelta(days=1))
+    assert {c.id for c in review.open_commitments if c.overdue} == {ids[k] for k in EXPECTED | {"due_today"}}

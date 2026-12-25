@@ -1,5 +1,5 @@
 /**
- * The four states a *value* can be in that are not "here it is".
+ * The states a *value* can be in that are not "here it is".
  *
  * ---------------------------------------------------------------------------
  * WHY THIS EXISTS
@@ -25,20 +25,7 @@
  * A `FieldState` cannot be rendered without deciding what to do about that,
  * because there is no numeric value to reach for until you have narrowed the
  * union.
- *
- * ---------------------------------------------------------------------------
- * WHY TWO UNIONS AND NOT ONE
- * ---------------------------------------------------------------------------
- * `not_measured` and `withheld` describe a scalar on a surface: a count, a
- * percentage, a name. `stale` and `locked` describe a whole governed object and
- * arrive from a mutation, not a read — a pack is locked, a decision is stale;
- * neither is a property of any single field on them. Collapsing all four into
- * one union would force every scalar to carry a version number it has no
- * business knowing. They are modelled separately for that reason.
  */
-
-import { ApiError } from "@/lib/http";
-import { serverMessage } from "@/lib/error-text";
 
 /** Spec states 4 and 5, plus the ordinary case. */
 export type FieldState<T> =
@@ -82,61 +69,4 @@ export function isMeasured<T>(
   state: FieldState<T>,
 ): state is { readonly status: "measured"; readonly value: T } {
   return state.status === "measured";
-}
-
-/**
- * Transforms a measured value, passing the other states through untouched.
- *
- * The point is that the callback cannot run on an unmeasured field, so a
- * formatter like `(n) => n.toLocaleString()` can never be handed a `null` and
- * can never quietly produce "0".
- */
-export function mapMeasured<T, U>(state: FieldState<T>, fn: (value: T) => U): FieldState<U> {
-  return state.status === "measured" ? measured(fn(state.value)) : state;
-}
-
-/**
- * Spec states 6 and 7, plus the ordinary case — properties of a governed object.
- */
-export type ResourceState =
-  | { readonly status: "editable" }
-  /**
-   * State 6. Someone else wrote first; a refetch may make the same write succeed.
-   *
-   * The version pair is carried through because it is the difference between
-   * "someone else saved" and "someone else saved twice while you were typing",
-   * and `ApiError.versions` deliberately returns `null` rather than inventing
-   * numbers the server did not send — so these stay nullable here too.
-   */
-  | { readonly status: "stale"; readonly expected: number | null; readonly current: number | null }
-  /**
-   * State 7. The operation itself is refused and no amount of refetching helps:
-   * a published pack, finalised minutes, an illegal transition.
-   */
-  | { readonly status: "locked"; readonly reason: string };
-
-export const EDITABLE: ResourceState = { status: "editable" };
-
-/**
- * Reads a resource state out of a failed request, or `null` if there isn't one.
- *
- * `null` is the important return. A 500, a network drop, an expired session —
- * none of those are states of the resource, and dressing them up as one would
- * tell the user their pack is locked when the truth is the server is down. Those
- * belong to state 3, which is `error.tsx`'s job.
- *
- * The 409-vs-422 split this leans on is already modelled on `ApiError`: a 409
- * means re-read and reconsider, a 422 means change something and resend.
- * `needsWorkspace` is a 409 too, and is deliberately excluded upstream by
- * `isUnretryableConflict` — it is handled by the session gate, not by a widget.
- */
-export function resourceStateFromError(error: ApiError): ResourceState | null {
-  if (error.isStale) {
-    const versions = error.versions;
-    return { status: "stale", expected: versions?.expected ?? null, current: versions?.current ?? null };
-  }
-  if (error.isUnretryableConflict) {
-    return { status: "locked", reason: serverMessage(error) };
-  }
-  return null;
 }

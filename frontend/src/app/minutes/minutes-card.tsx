@@ -2,6 +2,7 @@
 
 import { ArrowRight, ScrollText } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { cn, formatDate } from "@/lib/utils";
 import {
@@ -29,12 +30,21 @@ export function MinutesCard({
   minutes,
   all,
   meetingTitle,
+  onEdit,
+  onFinalise,
+  onCorrect,
 }: {
   minutes: Minutes;
   all: Minutes[];
   meetingTitle?: string;
+  /** Absent when the reader may not, or the record no longer allows it. */
+  onEdit?: () => void;
+  onFinalise?: () => void;
+  onCorrect?: () => void;
 }) {
   const replacement = supersededBy(minutes, all);
+  // Until the correction is final, this record still stands.
+  const drafted = replacement?.status === "draft";
   const paragraphs = minutes.body.split("\n").filter((line) => line.trim().length > 0);
 
   return (
@@ -45,7 +55,7 @@ export function MinutesCard({
             className={cn(
               "text-base font-semibold text-foreground",
               // A superseded record is history, not the standing minutes.
-              minutes.superseded_by_id && "text-muted-foreground",
+              minutes.superseded_by_id && !drafted && "text-muted-foreground",
             )}
           >
             {meetingTitle ?? minutes.meeting_id}
@@ -71,7 +81,7 @@ export function MinutesCard({
           href={`#${replacement.id}`}
           className="mt-3 inline-flex items-center gap-1.5 rounded-[6px] text-xs text-accent-emphasis hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-surface-raised"
         >
-          Corrected by version {replacement.version_no}
+          {drafted ? "Correction drafted:" : "Corrected by"} version {replacement.version_no}
           <ArrowRight className="size-3" aria-hidden />
         </a>
       )}
@@ -94,6 +104,14 @@ export function MinutesCard({
         <p className="mt-4 text-xs text-subtle-foreground">
           Draft — not yet finalised, and still editable.
         </p>
+      )}
+
+      {(onEdit || onFinalise || onCorrect) && (
+        <div className="mt-4 flex flex-wrap gap-2">
+          {onFinalise && <Button size="sm" onClick={onFinalise}>Finalise</Button>}
+          {onEdit && <Button size="sm" variant="secondary" onClick={onEdit}>Edit</Button>}
+          {onCorrect && <Button size="sm" variant="secondary" onClick={onCorrect}>Correct</Button>}
+        </div>
       )}
     </Card>
   );

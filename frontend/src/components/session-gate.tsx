@@ -384,6 +384,14 @@ function ChooseWorkspace({ onSelected, stale }: { onSelected: () => void; stale?
   const [value, setValue] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
+  const [name, setName] = useState("");
+  // What a founder needs to give this person access. Not worth an error if it cannot be read.
+  const [account, setAccount] = useState<string | null>(null);
+
+  useEffect(() => {
+    authApi.me().then((me) => setAccount(me.principal_id)).catch(() => {});
+  }, []);
 
   useEffect(() => {
     const remembered = window.localStorage.getItem(WORKSPACE_STORAGE_KEY);
@@ -393,12 +401,18 @@ function ChooseWorkspace({ onSelected, stale }: { onSelected: () => void; stale?
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
-    const workspaceId = value.trim();
-    if (!workspaceId) return;
+    if (!(creating ? name : value).trim()) return;
 
     setBusy(true);
     setError(null);
     try {
+      let workspaceId = value.trim();
+      if (creating) {
+        workspaceId = (await authApi.createWorkspace(name.trim())).workspace_id;
+        // It exists now. If choosing it fails, "Continue" retries that and makes no second one.
+        setValue(workspaceId);
+        setCreating(false);
+      }
       await authApi.selectWorkspace(workspaceId);
       window.localStorage.setItem(WORKSPACE_STORAGE_KEY, workspaceId);
       onSelected();
@@ -413,7 +427,7 @@ function ChooseWorkspace({ onSelected, stale }: { onSelected: () => void; stale?
 
   return (
     <form onSubmit={submit}>
-      <h1 className="text-lg font-semibold text-foreground">Choose a workspace</h1>
+      <h1 className="text-lg font-semibold text-foreground">{creating ? "Create a workspace" : "Choose a workspace"}</h1>
       {/*
         The `stale` copy says the selection is no longer available and stops
         there. It does not say whether the membership was revoked, was never
@@ -422,20 +436,22 @@ function ChooseWorkspace({ onSelected, stale }: { onSelected: () => void; stale?
         leak exactly what the API withholds.
       */}
       <p className="mt-1 text-sm text-muted-foreground">
-        {stale
+        {creating
+          ? "One workspace is one company's board. You will be its founder."
+          : stale
           ? "The workspace this session was using is no longer available to you. Choose one to continue."
           : "You are signed in. Meridian acts inside one workspace at a time, so this session needs one before it can read anything."}
       </p>
 
       <label htmlFor="workspace-id" className="mt-6 block text-sm font-medium text-foreground">
-        Workspace ID
+        {creating ? "Company name" : "Workspace ID"}
       </label>
       <Input
         id="workspace-id"
         className="mt-2"
-        value={value}
-        onChange={(e) => setValue(e.target.value)}
-        placeholder="00000000-0000-0000-0000-000000000000"
+        value={creating ? name : value}
+        onChange={(e) => (creating ? setName : setValue)(e.target.value)}
+        placeholder={creating ? undefined : "00000000-0000-0000-0000-000000000000"}
         autoComplete="off"
         spellCheck={false}
         autoFocus
@@ -449,9 +465,26 @@ function ChooseWorkspace({ onSelected, stale }: { onSelected: () => void; stale?
         </p>
       )}
 
-      <Button type="submit" className="mt-4 w-full" loading={busy} disabled={!value.trim()}>
-        Continue
+      <Button type="submit" className="mt-4 w-full" loading={busy} disabled={!(creating ? name : value).trim()}>
+        {creating ? "Create" : "Continue"}
       </Button>
+      <Button
+        type="button"
+        variant="ghost"
+        className="mt-2 w-full"
+        disabled={busy}
+        onClick={() => {
+          setCreating(!creating);
+          setError(null);
+        }}
+      >
+        {creating ? "Use an existing workspace" : "Create a new workspace"}
+      </Button>
+      {account && !creating && (
+        <p className="mt-4 text-xs text-muted-foreground">
+          Joining one? Send its founder your account ID: <span className="break-all font-mono text-foreground">{account}</span>
+        </p>
+      )}
     </form>
   );
 }

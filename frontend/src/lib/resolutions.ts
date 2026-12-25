@@ -1,5 +1,5 @@
 import type { BadgeTone } from "@/components/ui/badge";
-import { apiGet, apiGetOrNull } from "@/lib/http";
+import { apiGet, apiPatch, apiPost } from "@/lib/http";
 
 /**
  * Resolutions — the formal instrument a decision produced, and the votes cast on it.
@@ -236,11 +236,32 @@ export const resolutionsApi = {
     });
   },
 
-  async get(id: string): Promise<Resolution | null> {
-    // `null` for a missing resolution, preserving the mock's contract so the pages
-    // that already render "not found" keep working. A 403 still throws — being
-    // refused is not the same as it not existing, and collapsing them would hide a
-    // permissions problem behind an empty state.
-    return apiGetOrNull<Resolution>(`/resolutions/${encodeURIComponent(id)}`);
+  async create(body: { decision_id: string; title: string; body: string }): Promise<Resolution> {
+    return apiPost<Resolution>("/resolutions", body);
+  },
+
+  /** Drafts only. */
+  async edit(id: string, body: { expected_version: number; title: string; body: string }): Promise<Resolution> {
+    return apiPatch<Resolution>(`/resolutions/${encodeURIComponent(id)}`, body);
+  },
+
+  /** Records a vote, or changes one while the resolution is still a draft. */
+  async vote(id: string, board_member_id: string, vote: Vote): Promise<void> {
+    await apiPost(`/resolutions/${encodeURIComponent(id)}/vote`, { board_member_id, vote });
+  },
+
+  /** What the board decided. A person says so; the votes never do. */
+  async settle(id: string, new_status: "adopted" | "rejected", expected_version: number): Promise<Resolution> {
+    return apiPost<Resolution>(`/resolutions/${encodeURIComponent(id)}/transition`, { new_status, expected_version });
+  },
+
+  /** Drafts an amended version. The adopted one stays in force until the new one is adopted. */
+  async amend(id: string, body: { expected_version: number; decision_id: string; new_title: string; new_body: string }): Promise<void> {
+    await apiPost(`/resolutions/${encodeURIComponent(id)}/supersede`, body);
+  },
+
+  /** Turns an adopted resolution into an action somebody owns. */
+  async commit(id: string, owner_board_member_id: string, due_date: string | null): Promise<void> {
+    await apiPost(`/resolutions/${encodeURIComponent(id)}/bridge-commitment`, { owner_board_member_id, due_date });
   },
 };

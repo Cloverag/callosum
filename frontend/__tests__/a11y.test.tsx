@@ -24,6 +24,7 @@ import MemoryPage from "../src/app/memory/page";
 import MinutesPage from "../src/app/minutes/page";
 import NotesPage from "../src/app/notes/page";
 import NotFound from "../src/app/not-found";
+import PeoplePage from "../src/app/people/page";
 import PacksPage from "../src/app/packs/page";
 import PreparePage from "../src/app/prepare/page";
 import PrivacyPage from "../src/app/privacy/page";
@@ -93,6 +94,7 @@ const PAGES: [string, ComponentType, RegExp][] = [
   ["/minutes", MinutesPage, /The board met/],
   ["/notes", NotesPage, /Launch in March/],
   ["/packs", PacksPage, /Draft pack/],
+  ["/people", PeoplePage, /Sam Roy/],
   ["/prepare", PreparePage, /Runway/],
   ["/privacy", PrivacyPage, /What this demo stores/],
   ["/resolutions", ResolutionsPage, /Resolved to adopt/],
@@ -168,6 +170,10 @@ describe("every dialog", () => {
     ["correct decision", "/decisions", DecisionsPage, () => click("Correct")],
     ["add commitment", "/commitments", CommitmentsPage, () => click("Add commitment")],
     ["correct commitment", "/commitments", CommitmentsPage, () => click("Correct")],
+    ["draft resolution", "/resolutions", ResolutionsPage, () => click("Draft resolution")],
+    ["record vote", "/resolutions", ResolutionsPage, () => click("Record vote")],
+    ["add board member", "/people", PeoplePage, () => click("Add board member")],
+    ["remove access", "/people", PeoplePage, () => click("Remove Sam Roy's access")],
     ["new pack", "/packs", PacksPage, async () => { await screen.findByText("Draft pack"); await click("New pack"); }],
     ["new pack version", "/packs", PacksPage, () => click("New version")],
     ["pack builder", "/packs", PacksPage, async () => { await click("Edit pack"); await screen.findByText("Before you publish"); }],

@@ -34,10 +34,12 @@ export type AuthContext = {
  * prefix rather than `/api`. Sharing it beats a second copy of the credentials and
  * error-envelope handling — the duplication `lib/api.ts`'s header was written about.
  */
-export async function authFetch<T>(path: string, init?: RequestInit): Promise<T> {
+export const authFetch = <T>(path: string, init?: RequestInit) => sessionFetch<T>(`/auth${path}`, init);
+
+async function sessionFetch<T>(url: string, init?: RequestInit): Promise<T> {
   let response: Response;
   try {
-    response = await fetch(`/auth${path}`, {
+    response = await fetch(url, {
       credentials: "same-origin",
       ...init,
       // Merged, not replaced by `init.headers`: `X-Requested-With` is the API's CSRF
@@ -69,6 +71,17 @@ export const authApi = {
    * gate guess.
    */
   context: () => authFetch<AuthContext>("/context"),
+
+  /** The signed-in account, which exists before any workspace is chosen. */
+  me: () => authFetch<{ principal_id: string }>("/me"),
+
+  /** Starts a workspace with the caller as its founder. It still has to be selected. */
+  createWorkspace: (name: string) =>
+    sessionFetch<{ workspace_id: string }>("/workspaces", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name }),
+    }),
 
   /**
    * Chooses the workspace this session acts in (ADR-012).

@@ -1,5 +1,5 @@
 import { cn } from "@/lib/utils";
-import { isMeasured, type FieldState, type ResourceState } from "@/lib/field-state";
+import { isMeasured, type FieldState } from "@/lib/field-state";
 
 /**
  * What an unmeasured field prints.
@@ -81,65 +81,4 @@ export function fieldHint<T>(state: FieldState<T>, meaning: string): string {
     return `${meaning} ${state.count} withheld at your clearance; the figure shown may be incomplete.`;
   }
   return meaning;
-}
-
-/**
- * The banner a governed object shows when the *state* refused a well-formed write.
- *
- * Deliberately not an error: nothing broke. Stale offers the retry, because a
- * refetch genuinely may let the same write through; locked does not, because
- * offering "try again" on a refusal that can never succeed invites the user to
- * resend an identical request forever. Locked says why instead — a pack that is
- * simply greyed out with no explanation is the same dead end as an unexplained
- * em dash.
- */
-export function ResourceNotice({
-  state,
-  onRefresh,
-  className,
-}: {
-  state: ResourceState;
-  onRefresh?: () => void;
-  className?: string;
-}) {
-  if (state.status === "editable") return null;
-
-  if (state.status === "stale") {
-    const versions =
-      state.expected !== null && state.current !== null
-        ? ` You have version ${state.expected}; the current version is ${state.current}.`
-        : "";
-    return (
-      <div
-        role="status"
-        className={cn(
-          "flex flex-wrap items-center justify-between gap-3 rounded-[12px] border border-warning bg-surface-sunken px-4 py-3 text-sm text-foreground",
-          className,
-        )}
-      >
-        <span>Someone else saved this first.{versions} Reload to see their changes, then reapply yours.</span>
-        {onRefresh && (
-          <button
-            type="button"
-            onClick={onRefresh}
-            className="rounded-[12px] border border-border-strong px-3 py-1.5 text-sm font-medium text-foreground hover:bg-surface-alt focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-surface-raised"
-          >
-            Reload
-          </button>
-        )}
-      </div>
-    );
-  }
-
-  return (
-    <div
-      role="status"
-      className={cn(
-        "rounded-[12px] border border-border-strong bg-surface-sunken px-4 py-3 text-sm text-foreground",
-        className,
-      )}
-    >
-      This is locked and cannot be changed. {state.reason}
-    </div>
-  );
 }

@@ -1,4 +1,4 @@
-import { apiDelete, apiGet, apiGetOrNull, apiPatch, apiPost } from "@/lib/http";
+import { apiDelete, apiGet, apiPatch, apiPost } from "@/lib/http";
 
 /**
  * Agenda items — what a meeting will actually work through.
@@ -46,11 +46,6 @@ export function totalMinutes(items: AgendaItem[]): number {
   return items.reduce((sum, item) => sum + (item.duration_minutes ?? 0), 0);
 }
 
-/** Items with a named presenter — "who is actually bringing this". */
-export function withPresenter(items: AgendaItem[]): AgendaItem[] {
-  return items.filter((item) => item.presenter !== null && item.presenter.trim() !== "");
-}
-
 /**
  * A new agenda item.
  *
@@ -96,10 +91,6 @@ export const agendaApi = {
   /** A meeting's agenda, in the server's `position ASC` order. */
   async list(meetingId: string): Promise<AgendaItem[]> {
     return apiGet<AgendaItem[]>("/agenda", { meeting_id: meetingId });
-  },
-
-  async get(id: string): Promise<AgendaItem | null> {
-    return apiGetOrNull<AgendaItem>(`/agenda/${encodeURIComponent(id)}`);
   },
 
   /**

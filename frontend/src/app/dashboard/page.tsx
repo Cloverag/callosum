@@ -16,6 +16,9 @@ import {
 } from "@/lib/meetings";
 import { apiClient, type EntityConflict } from "@/lib/api";
 import { insightsApi, type DashboardInsights } from "@/lib/insights";
+import { factsApi } from "@/lib/facts";
+import { peopleApi } from "@/lib/people";
+import { useCanEdit, useSession } from "@/components/session-gate";
 import { decisionsApi, type Decision } from "@/lib/decisions";
 import { addDays, startOfDay, startOfWeek } from "@/lib/calendar";
 import { DailyBrief } from "./daily-brief";
@@ -29,7 +32,7 @@ import { MemoryGrowth } from "./memory-growth";
 import { RecentDecisions } from "./recent-decisions";
 import { ApprovedFacts } from "./approved-facts";
 
-type Source = "Meetings" | "Decisions" | "Entity conflicts" | "Institutional memory";
+type Source = "Meetings" | "Decisions" | "Facts to approve" | "Access requests" | "Entity conflicts" | "Institutional memory";
 
 /** A cancelled or finished meeting is not one to get ready for. */
 const isAhead = (m: Meeting) => m.status !== "cancelled" && m.status !== "completed";
@@ -40,6 +43,12 @@ export default function DashboardPage() {
   const [conflicts, setConflicts] = useState<EntityConflict[] | null>(null);
   const [insights, setInsights] = useState<DashboardInsights | null>(null);
   const [decisions, setDecisions] = useState<Decision[] | null>(null);
+  const [facts, setFacts] = useState<number | null>(null);
+  const [requests, setRequests] = useState<number | null>(null);
+
+  const canEdit = useCanEdit();
+  const role = useSession()?.context.role;
+  const seesAccess = role === "founder" || role === "admin";
 
   useEffect(() => {
     const failed = (source: Source) => (e: unknown) =>
@@ -53,7 +62,9 @@ export default function DashboardPage() {
     // stand behind must not appear at all.
     apiClient.getPendingConflicts().then(setConflicts).catch(failed("Entity conflicts"));
     insightsApi.get().then(setInsights).catch(failed("Institutional memory"));
-  }, []);
+    if (canEdit) factsApi.list().then((queue) => setFacts(queue.total)).catch(failed("Facts to approve"));
+    if (seesAccess) peopleApi.requests().then((list) => setRequests(list.length)).catch(failed("Access requests"));
+  }, [canEdit, seesAccess]);
 
   const upcoming = useMemo(() => {
     const now = startOfDay(new Date());
@@ -68,11 +79,13 @@ export default function DashboardPage() {
     if (!meetings || !conflicts) return null;
     return {
       decisions: decisions?.filter((d) => d.status === "proposed").length ?? insights?.pending.decisionsToSign ?? null,
+      facts: canEdit ? facts : undefined,
+      requests: seesAccess ? requests : undefined,
       conflicts: conflicts.length,
       meetings: upcoming.filter((m) => m.status === "draft" || m.status === "scheduled").length,
       docs: insights?.pending.docsToIngest ?? null,
     };
-  }, [meetings, conflicts, insights, decisions, upcoming]);
+  }, [meetings, conflicts, insights, decisions, upcoming, facts, requests, canEdit, seesAccess]);
 
   /**
    * The orientation line, assembled here rather than stored as prose.

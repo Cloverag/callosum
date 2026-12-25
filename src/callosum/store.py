@@ -520,7 +520,7 @@ def approve(conn: psycopg.Connection, driver: Driver, change_id: uuid.UUID,
     if not row:
         raise ValueError(f"No pending change {change_id}")
 
-    ws_id = row["workspace_id"] if row["workspace_id"] else DEFAULT_WORKSPACE_ID
+    ws_id = str(row["workspace_id"]) if row["workspace_id"] else DEFAULT_WORKSPACE_ID  # Neo4j refuses a UUID object
 
     if row["kind"] == "add_entity":
         apply_entity(driver, row["payload"], workspace_id=ws_id)

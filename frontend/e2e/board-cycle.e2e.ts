@@ -7,7 +7,7 @@ import { expect, test, type Page } from "@playwright/test";
 
 const PAGES = [
   "/dashboard", "/prepare", "/calendar", "/meetings", "/packs", "/notes", "/minutes", "/decisions",
-  "/resolutions", "/commitments", "/documents", "/memory", "/facts", "/entity-conflicts", "/settings",
+  "/resolutions", "/commitments", "/documents", "/memory", "/facts", "/entity-conflicts", "/people", "/settings",
 ];
 
 let problems: string[];
@@ -61,6 +61,27 @@ test("a board meeting, from the calendar to work in progress", async ({ page }) 
   await page.reload();
   await expect(page.getByText("Tell customers")).toBeVisible();
   await expect(page.getByText("In progress").first()).toBeVisible();
+
+  await page.goto("/resolutions");
+  await page.getByRole("button", { name: "Draft resolution" }).click();
+  await fill(page, { Title: "Price resolution", Text: "The price is raised." }, { "Decision it carries out": "Raise the price" });
+  await page.getByRole("button", { name: "Record vote" }).click();
+  await fill(page, {}, { "Board member": "Ana Ito", Vote: "For" });
+  await page.getByRole("button", { name: "Record outcome" }).click();
+  await fill(page, {}, { "What did the board decide?": "Adopted" });
+  await page.getByRole("button", { name: "Make it an action" }).click();
+  await fill(page, {}, { Owner: "Ana Ito" });
+  await expect(page.getByText("Added to Commitments.")).toBeAttached();
+  await expect(page.getByRole("button", { name: "Make it an action" })).toBeHidden();
+});
+
+test("a founder adds a board member and sees who can sign in", async ({ page }) => {
+  await page.goto("/people");
+  await expect(page.getByRole("heading", { name: "Who can sign in" })).toBeVisible();
+  await page.getByRole("button", { name: "Add board member" }).click();
+  await fill(page, { Name: "Bo Lind" }, { "Role on the board": "Observer", Voting: "Non-voting" });
+  await page.getByRole("button", { name: "Bo Lind left the board" }).click();
+  await expect(page.getByRole("button", { name: "Bo Lind is back on the board" })).toBeVisible();
 });
 
 test("a fact reaches the memory only once somebody approves it", async ({ page }) => {

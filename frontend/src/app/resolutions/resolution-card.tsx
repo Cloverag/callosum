@@ -2,6 +2,7 @@
 
 import { ArrowRight, Info, Scale } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { cn, formatDate } from "@/lib/utils";
 import {
@@ -36,11 +37,14 @@ export function ResolutionCard({
   resolution,
   all,
   members,
+  actions = [],
 }: {
   resolution: Resolution;
   all: Resolution[];
   /** `null` until the directory has loaded, or if it could not be. */
   members: BoardMember[] | null;
+  /** What this reader may do with it now, most likely first. */
+  actions?: { label: string; onClick: () => void }[];
 }) {
   const replacement = supersededBy(resolution, all);
   const diverges = outcomeDivergesFromTally(resolution);
@@ -134,6 +138,16 @@ export function ResolutionCard({
           <Scale className="size-3 shrink-0" aria-hidden />
           Draft — open for votes, and still amendable.
         </p>
+      )}
+
+      {actions.length > 0 && (
+        <div className="mt-4 flex flex-wrap gap-2">
+          {actions.map(({ label, onClick }, i) => (
+            <Button key={label} size="sm" variant={i === 0 ? "primary" : "secondary"} onClick={onClick}>
+              {label}
+            </Button>
+          ))}
+        </div>
       )}
     </Card>
   );

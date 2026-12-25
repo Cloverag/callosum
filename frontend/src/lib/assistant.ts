@@ -17,7 +17,7 @@ export type AssistantAnswer = {
   withheld: number;
   graph_facts: string[];
   /** Retrieved passages, in the order the answer's [1], [2] refer to. */
-  evidence: { document_title: string }[];
+  evidence: { document_title: string; replaced: boolean }[];
 };
 
 export type Citation = { statement: string; quote: string };
@@ -35,13 +35,20 @@ export function citationsOf(answer: AssistantAnswer): Citation[] {
   });
 }
 
-/** Each document once, with every passage number the answer may cite it by. */
-export function sourcesOf(answer: AssistantAnswer): { title: string; numbers: number[] }[] {
-  const byTitle = new Map<string, number[]>();
-  answer.evidence.forEach(({ document_title: title }, i) => {
-    byTitle.set(title, [...(byTitle.get(title) ?? []), i + 1]);
+export type Source = { title: string; replaced: boolean; numbers: number[] };
+
+/**
+ * Each document once, with every passage number the answer may cite it by. A replaced
+ * document and its newer version often share a title, and are listed apart.
+ */
+export function sourcesOf(answer: AssistantAnswer): Source[] {
+  const sources: Source[] = [];
+  answer.evidence.forEach(({ document_title: title, replaced }, i) => {
+    const known = sources.find((s) => s.title === title && s.replaced === replaced);
+    if (known) known.numbers.push(i + 1);
+    else sources.push({ title, replaced, numbers: [i + 1] });
   });
-  return [...byTitle].map(([title, numbers]) => ({ title, numbers }));
+  return sources;
 }
 
 export const assistantApi = {

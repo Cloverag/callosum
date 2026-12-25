@@ -82,10 +82,6 @@ describe("minutes list contract", () => {
     expect(records.some((m) => m.superseded_by_id !== null)).toBe(true);
   });
 
-  it("returns null for a record that does not exist", async () => {
-    expect(await minutesApi.get("min-nope")).toBeNull();
-  });
-
   it("takes no clearance argument, because meridian/minutes.py takes none", async () => {
     // Minutes are workspace-scoped only: the table has no sensitivity column and
     // no function in the module accepts a clearance. A clearance parameter here

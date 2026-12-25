@@ -5,9 +5,7 @@ import {
   measured,
   notMeasured,
   withheld,
-  resourceStateFromError,
 } from "../src/lib/field-state";
-import { ApiError } from "../src/lib/http";
 
 /**
  * The four data states from `docs/ux/dashboard-content-spec.md`.
@@ -60,42 +58,5 @@ describe("FieldState", () => {
     expect(fieldHint(notMeasured<number>("nothing ran"), meaning)).toBe(
       `${meaning} Not measured — nothing ran`,
     );
-  });
-});
-
-describe("resourceStateFromError", () => {
-  it("reads a stale write, carrying both version numbers", () => {
-    const state = resourceStateFromError(
-      new ApiError(409, "stale_resource", "expected version 3, current 4"),
-    );
-    expect(state).toEqual({ status: "stale", expected: 3, current: 4 });
-  });
-
-  it("leaves the versions null when the server did not send them", () => {
-    // `ApiError.versions` refuses to guess, and so must this — an invented
-    // version number is worse than an absent one.
-    const state = resourceStateFromError(new ApiError(409, "stale_resource", "conflict"));
-    expect(state).toEqual({ status: "stale", expected: null, current: null });
-  });
-
-  it("reads a refusal that no refetch can fix as locked", () => {
-    const state = resourceStateFromError(
-      new ApiError(409, "pack_locked", "The pack was published and can no longer be reordered."),
-    );
-    expect(state).toEqual({
-      status: "locked",
-      reason: "The pack was published and can no longer be reordered.",
-    });
-  });
-
-  it("returns null for a failure that is not a state of the resource", () => {
-    // A 500 is state 3, not state 6 or 7. Dressing it up as "locked" would tell
-    // the user their pack is frozen when the truth is the server is down.
-    expect(resourceStateFromError(new ApiError(500, "internal", "boom"))).toBeNull();
-    expect(resourceStateFromError(new ApiError(422, "invalid", "bad field"))).toBeNull();
-    // Choosing a workspace is the session gate's job, not a widget's.
-    expect(
-      resourceStateFromError(new ApiError(409, "workspace_not_selected", "pick one")),
-    ).toBeNull();
   });
 });

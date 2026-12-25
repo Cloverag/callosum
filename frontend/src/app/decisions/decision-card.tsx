@@ -36,6 +36,7 @@ export function DecisionCard({
   onCorrect,
   onSettle,
   onReplace,
+  onRevisit,
 }: {
   decision: Decision;
   all: Decision[];
@@ -44,6 +45,7 @@ export function DecisionCard({
   onCorrect?: () => void;
   onSettle?: () => void;
   onReplace?: () => void;
+  onRevisit?: () => void;
 }) {
   const replacement = supersededBy(decision, all);
   const withComments = decision.stances.filter((s) => s.comment);
@@ -86,7 +88,7 @@ export function DecisionCard({
           href={`#${replacement.id}`}
           className="mt-3 inline-flex items-center gap-1.5 rounded-[6px] text-xs text-accent-emphasis hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-surface-raised"
         >
-          {decision.status === "superseded" ? "Replaced by" : "Replacement proposed:"} “{replacement.title}”
+          {decision.status === "superseded" ? "Replaced by" : decision.status === "deferred" ? "Taken up again as" : "Replacement proposed:"} “{replacement.title}”
           <ArrowRight className="size-3" aria-hidden />
         </a>
       )}
@@ -132,6 +134,11 @@ export function DecisionCard({
         {onReplace && (
           <Button size="sm" variant="secondary" onClick={onReplace}>
             Replace
+          </Button>
+        )}
+        {onRevisit && (
+          <Button size="sm" variant="secondary" onClick={onRevisit}>
+            Take up again
           </Button>
         )}
         {onCorrect && (

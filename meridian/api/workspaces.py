@@ -102,6 +102,14 @@ def grant_membership(
     return outcome
 
 
+@router.get("/api/membership")
+def list_people(principal: CurrentMember) -> list[domain.Person]:
+    """Who has access to the caller's workspace, by name. Founders and admins only."""
+    return domain.list_people(
+        workspace_id=principal.workspace_id, actor_principal_id=str(principal.id)
+    )
+
+
 @router.get("/api/membership/requests")
 def list_membership_requests(principal: CurrentMember) -> list[domain.MembershipRequest]:
     """The pending approval queue for the caller's workspace. Founders and admins only.

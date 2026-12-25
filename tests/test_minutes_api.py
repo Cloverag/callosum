@@ -120,7 +120,13 @@ def _seed_minutes(workspace_id: str, bodies: list[str]) -> tuple[str, list[str]]
     )
     m = meetings.transition_status(m.id, meetings.SCHEDULED, expected_version=1, workspace_id=workspace_id)
     m = meetings.transition_status(m.id, meetings.IN_PROGRESS, expected_version=m.version, workspace_id=workspace_id)
-    ids = [minutes.create_minutes(m.id, b, workspace_id=workspace_id).id for b in bodies]
+    # One meeting has one set of minutes; every later body is a correction of the last.
+    record = minutes.create_minutes(m.id, bodies[0], workspace_id=workspace_id)
+    ids = [record.id]
+    for body in bodies[1:]:
+        record = minutes.finalise_minutes(record.id, expected_version=record.version, workspace_id=workspace_id)
+        record, _ = minutes.supersede_minutes(record.id, body, expected_version=record.version, workspace_id=workspace_id)
+        ids.append(record.id)
     return m.id, ids
 
 

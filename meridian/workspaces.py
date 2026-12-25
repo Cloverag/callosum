@@ -269,6 +269,15 @@ class Membership:
     active: bool
 
 
+@dataclass(frozen=True)
+class Person:
+    """Somebody with access to this workspace, by name."""
+
+    principal_id: str
+    name: str
+    role: str
+
+
 def _row_to_membership(row: dict) -> Membership:
     return Membership(
         principal_id=str(row["principal_id"]),
@@ -1029,6 +1038,28 @@ def reject_membership_request(
     return _row_to_request(row)
 
 
+def list_people(*, workspace_id: str, actor_principal_id: str) -> list[Person]:
+    """Everybody with access to this workspace. Founders and admins only, like the queue below."""
+    with store.pg(workspace_id) as conn:
+        _assert_approver(conn, actor_principal_id, workspace_id, "read who has access")
+        rows = conn.execute(
+            """
+            SELECT p.id, p.name, m.role
+              FROM membership m JOIN principal p ON p.id = m.principal_id
+             WHERE m.workspace_id = %s AND m.active
+             ORDER BY p.name, p.id
+            """,
+            (workspace_id,),
+        ).fetchall()
+    return [Person(principal_id=str(r["id"]), name=r["name"], role=r["role"]) for r in rows]
+
+
+def _assert_approver(conn, actor_principal_id: str, workspace_id: str, what: str) -> None:
+    actor = identity.resolve_principal_by_id(conn, actor_principal_id, workspace_id=workspace_id)
+    if actor.role not in _APPROVER_ROLES:
+        raise ApprovalNotAuthorizedError(f"only a founder or an admin may {what}")
+
+
 def list_pending_requests(
     *,
     workspace_id: str,
@@ -1056,14 +1087,7 @@ def list_pending_requests(
     being a queue.
     """
     with store.pg(workspace_id) as conn:
-        actor = identity.resolve_principal_by_id(
-            conn, actor_principal_id, workspace_id=workspace_id
-        )
-        if actor.role not in _APPROVER_ROLES:
-            raise ApprovalNotAuthorizedError(
-                "only a founder or an admin may read the membership approval queue"
-            )
-
+        _assert_approver(conn, actor_principal_id, workspace_id, "read the membership approval queue")
         rows = conn.execute(
             """
             SELECT * FROM membership_request

@@ -1,4 +1,4 @@
-import { apiGet, apiGetOrNull, apiPost } from "@/lib/http";
+import { apiGet, apiPost } from "@/lib/http";
 
 /**
  * Documents — the readable columns of the core `document` table.
@@ -238,15 +238,6 @@ export type QuarantineItem = {
 export const documentsApi = {
   async list(opts?: { doc_type?: DocType }): Promise<Document[]> {
     return apiGet<Document[]>("/documents", { doc_type: opts?.doc_type });
-  },
-
-  /**
-   * One document, or `null` when it does not exist **or** is above the caller's
-   * clearance. The API answers 404 to both so the lookup cannot be used to prove a
-   * restricted document exists, and `apiGetOrNull` preserves that here.
-   */
-  async get(id: string): Promise<Document | null> {
-    return apiGetOrNull<Document>(`/documents/${encodeURIComponent(id)}`);
   },
 
   /**

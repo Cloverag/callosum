@@ -9,10 +9,11 @@ from datetime import datetime
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Query, status
+from neo4j.exceptions import DriverError, Neo4jError
 from pydantic import BaseModel, Field
 
 from callosum import conflicts as engine_conflicts
-from callosum import store
+from callosum import graph, store
 from meridian import audit
 from meridian.api import deps
 
@@ -40,12 +41,11 @@ class ConflictResponse(BaseModel):
 @router.get("", response_model=list[ConflictResponse])
 def list_conflicts(
     principal: deps.CurrentPrincipal,
-    workspace_id: deps.CurrentWorkspace,
     status: str = Query("pending", description="Filter by conflict status (pending, approved, rejected)"),
     similarity_min: float = Query(0.0, description="Minimum similarity score (0.0 to 1.0)"),
 ) -> list[dict[str, Any]]:
     """List entity conflicts for the selected workspace."""
-    with store.pg(workspace_id) as conn:
+    with store.pg(principal.workspace_id) as conn:
         rows = conn.execute(
             """
             SELECT id, name_a, type_a, name_b, type_b,
@@ -80,7 +80,6 @@ def list_conflicts(
 def approve_conflict(
     conflict_id: uuid.UUID,
     principal: deps.CurrentPrincipal,
-    workspace_id: deps.CurrentWorkspace,
 ) -> dict[str, Any]:
     """Approve an entity conflict, creating an ALIAS_OF graph edge."""
     # `store.neo()` builds a NEW driver, with its own connection pool, on every
@@ -93,7 +92,7 @@ def approve_conflict(
     # full minute before failing — the request is already lost by then, and the
     # only thing the wait buys is one fewer worker to serve everyone else.
     try:
-        with store.neo(wait=2.0) as driver, store.pg(workspace_id) as conn:
+        with store.neo(wait=2.0) as driver, store.pg(principal.workspace_id) as conn:
             change_id = engine_conflicts.approve_conflict(
                 conn, driver, conflict_id, reviewer_id=principal.id,
                 clearance=principal.clearance,
@@ -105,8 +104,12 @@ def approve_conflict(
                 action="status_changed",
                 actor_principal_id=principal.id,
                 payload={"status": "approved", "change_id": str(change_id)},
-                workspace_id=workspace_id,
+                workspace_id=principal.workspace_id,
             )
+    except (DriverError, Neo4jError, OSError) as exc:
+        raise graph.GraphStoreError(
+            "Institutional memory is not available right now. Nothing was approved. Try again later."
+        ) from exc
     except ValueError as exc:
         raise HTTPException(
             status.HTTP_404_NOT_FOUND,
@@ -120,11 +123,10 @@ def approve_conflict(
 def reject_conflict(
     conflict_id: uuid.UUID,
     principal: deps.CurrentPrincipal,
-    workspace_id: deps.CurrentWorkspace,
 ) -> dict[str, Any]:
     """Reject an entity conflict, marking the entities as distinct."""
     try:
-        with store.pg(workspace_id) as conn:
+        with store.pg(principal.workspace_id) as conn:
             engine_conflicts.reject_conflict(
                 conn, conflict_id, reviewer_id=principal.id,
                 clearance=principal.clearance,
@@ -136,7 +138,7 @@ def reject_conflict(
                 action="status_changed",
                 actor_principal_id=principal.id,
                 payload={"status": "rejected"},
-                workspace_id=workspace_id,
+                workspace_id=principal.workspace_id,
             )
     except ValueError as exc:
         raise HTTPException(

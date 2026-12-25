@@ -30,7 +30,7 @@ import { DecisionCard } from "./decision-card";
 import { StanceLegend } from "./stance-bar";
 
 /** What the open form is for, and the decision it is about. */
-type Editing = { to: "add" } | { to: "correct" | "settle" | "replace"; was: Decision };
+type Editing = { to: "add" } | { to: "correct" | "settle" | "replace" | "revisit"; was: Decision };
 
 const FORM = {
   add: { title: "Add a decision", description: "It is recorded as proposed. Everyone in this workspace can read it.", done: "Decision added." },
@@ -48,6 +48,11 @@ const FORM = {
     title: "Replace this decision",
     description: "The new decision is recorded as proposed. This one stays in force until the new one is approved.",
     done: "Replacement proposed.",
+  },
+  revisit: {
+    title: "Take this decision up again",
+    description: "It is recorded as a new, proposed decision. This one stays deferred and links to it.",
+    done: "Decision taken up again.",
   },
 };
 
@@ -87,9 +92,9 @@ export default function DecisionsPage() {
       else if (editing.to === "settle") await decisionsApi.settle(id, values.new_status as DecisionOutcome, expected_version);
       else await decisionsApi.replace(id, { expected_version, ...values } as DecisionReplacement);
     }
+    await load(); // before the form closes, or the next click sends a version that is gone
     setEditing(null);
     setAnnouncement(FORM[editing.to].done);
-    await load();
   }
 
   const meetingTitle = useMemo(() => {
@@ -203,6 +208,11 @@ export default function DecisionsPage() {
                     ? () => setEditing({ to: "replace", was: d })
                     : undefined
                 }
+                onRevisit={
+                  canEdit && d.status === "deferred" && !d.superseded_by_id && openMeetings.length > 0
+                    ? () => setEditing({ to: "revisit", was: d })
+                    : undefined
+                }
               />
             </div>
           ))
@@ -235,10 +245,11 @@ function fieldsFor(editing: Editing, openMeetings: Meeting[]): RecordField[] {
     name: "meeting_id", label: "Meeting", kind: "select", required: true,
     options: openMeetings.map((m) => ({ id: m.id, label: m.title })),
   };
-  const was = editing.to === "correct" ? editing.was : null;
+  const was = editing.to === "correct" || editing.to === "revisit" ? editing.was : null;
+  const isNew = editing.to === "replace" || editing.to === "revisit";
   return [
-    ...(was ? [] : [meeting]),
-    { name: editing.to === "replace" ? "new_title" : "title", label: editing.to === "replace" ? "New decision" : "Decision", required: true, value: was?.title },
+    ...(editing.to === "correct" ? [] : [meeting]),
+    { name: isNew ? "new_title" : "title", label: isNew ? "New decision" : "Decision", required: true, value: was?.title },
     { name: "rationale", label: "Rationale", kind: "long", value: was?.rationale },
   ];
 }

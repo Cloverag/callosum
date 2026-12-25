@@ -13,9 +13,9 @@ from fastapi import HTTPException
 from neo4j.exceptions import ServiceUnavailable
 from pydantic import ValidationError
 
-from callosum import extract, llm, retrieve, store
+from callosum import extract, graph, llm, retrieve, store
 from callosum.retrieve import Principal
-from meridian import agenda, documents, meetings, packs
+from meridian import agenda, audit, documents, meetings, packs
 from meridian.api import ask
 
 
@@ -214,3 +214,85 @@ def test_removing_a_pack_item_waits_for_the_pack_without_holding_the_item(ws, mo
         other_edit.commit()
         removing.result(10)
     assert packs.get_pack(pack.id, workspace_id=ws, clearance=4).items == []
+
+
+@pytest.mark.integration
+def test_the_same_text_filed_twice_at_once_keeps_the_winners_level_in_the_graph(ws, monkeypatch):
+    both_checked = Barrier(2)
+    monkeypatch.setattr(llm, "embed", lambda texts, input_type="document": (
+        both_checked.wait(10), [[0.01] * 1024 for _ in texts])[1])
+
+    def file(sensitivity):
+        try:
+            return documents.intake_document(
+                title="Memo", doc_type="memo", raw_text=f"terms {ws}", sensitivity=sensitivity,
+                author_clearance=4, workspace_id=ws, schedule=lambda *_a: None)
+        except documents.DuplicateDocumentError:
+            return None
+
+    with ThreadPoolExecutor(2) as pool:
+        [winner] = [d for d in pool.map(file, [3, 0]) if d]
+    with store.neo(wait=5) as driver, driver.session() as session:
+        levels = [r["s"] for r in session.run("MATCH (c:Chunk {workspace_id: $ws}) RETURN c.sensitivity AS s", ws=ws)]
+        session.run("MATCH (c:Chunk {workspace_id: $ws}) DETACH DELETE c", ws=ws).consume()
+    assert levels == [winner.sensitivity]
+
+
+@pytest.mark.integration
+def test_a_document_whose_results_could_not_be_saved_can_be_read_again(ws, monkeypatch):
+    monkeypatch.setattr(llm, "embed", lambda texts, input_type="document": [[0.01] * 1024 for _ in texts])
+    monkeypatch.setattr(
+        extract, "extract",
+        lambda t: extract.VerifiedExtraction(entities=[], relationships=[], spans={}, failures=[]))
+
+    def broken(*_a, **_k):
+        raise psycopg.OperationalError("the database went away")
+
+    with monkeypatch.context() as m:
+        m.setattr(store, "queue_proposals", broken)
+        doc = documents.intake_document(
+            title="Memo", doc_type="memo", raw_text=f"budget {ws}", sensitivity=1, author_clearance=4, workspace_id=ws)
+
+    def state():
+        return documents.list_documents(workspace_id=ws, clearance=4)[0].extraction
+
+    assert state() == "failed"
+    documents.retry_extraction(doc.id, clearance=4, workspace_id=ws, actor_principal_id=None)
+    assert state() == "done"
+
+
+def test_a_failed_filing_cleans_the_graph_before_it_lets_the_next_one_in(monkeypatch):
+    """The rollback releases the hash lock; nodes deleted after it could be the next intake's."""
+    order = []
+
+    class Conn:
+        def execute(self, *_a):
+            return self
+
+        def fetchone(self):
+            return None
+
+    class Pg(_Pg):
+        def __enter__(self):
+            return Conn()
+
+        def __exit__(self, kind, *_exc):
+            order.append("rollback" if kind else "commit")
+            return False
+
+    class Neo:
+        def close(self):
+            pass
+
+    def down(*_a, **_k):
+        raise ServiceUnavailable("down")
+
+    monkeypatch.setattr(store, "pg", Pg)
+    monkeypatch.setattr(store, "neo", lambda wait: Neo())
+    monkeypatch.setattr(llm, "embed", lambda texts, **_k: [[0.0] for _ in texts])
+    monkeypatch.setattr(audit, "record_audit_event", lambda *_a, **_k: None)
+    monkeypatch.setattr(documents, "_bridge_chunk_nodes", down)
+    monkeypatch.setattr(documents, "_try_unbridge", lambda *_a: order.append("clean the graph"))
+    with pytest.raises(graph.GraphStoreError):
+        documents.intake_document(title="T", doc_type="memo", raw_text="Some text.", sensitivity=1, author_clearance=4)
+    assert order == ["commit", "clean the graph", "rollback"]  # the commit is the duplicate check
