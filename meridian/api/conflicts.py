@@ -9,10 +9,11 @@ from datetime import datetime
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Query, status
+from neo4j.exceptions import DriverError, Neo4jError
 from pydantic import BaseModel, Field
 
 from callosum import conflicts as engine_conflicts
-from callosum import store
+from callosum import graph, store
 from meridian import audit
 from meridian.api import deps
 
@@ -107,6 +108,10 @@ def approve_conflict(
                 payload={"status": "approved", "change_id": str(change_id)},
                 workspace_id=workspace_id,
             )
+    except (DriverError, Neo4jError, OSError) as exc:
+        raise graph.GraphStoreError(
+            "Institutional memory is not available right now. Nothing was approved. Try again later."
+        ) from exc
     except ValueError as exc:
         raise HTTPException(
             status.HTTP_404_NOT_FOUND,

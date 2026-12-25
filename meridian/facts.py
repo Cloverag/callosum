@@ -19,9 +19,8 @@ from datetime import datetime
 from typing import Any
 
 from neo4j.exceptions import DriverError, Neo4jError
-from psycopg.types.string import TextLoader
 
-from callosum import conflicts, graph, store
+from callosum import conflicts, graph, ingest, store
 from meridian import audit
 
 log = logging.getLogger(__name__)
@@ -62,6 +61,8 @@ class Fact:
     attributes: dict[str, Any]
     #: The exact words that support a relationship. A name has none.
     quote: str | None
+    #: False for a name its passage never uses: the model's own wording, or its invention.
+    in_text: bool
     document_id: str
     document_title: str
     created_at: datetime
@@ -83,7 +84,7 @@ def list_facts(*, clearance: int, workspace_id: str) -> FactQueue:
         rows = conn.execute(
             f"""
             WITH waiting AS (
-                SELECT p.id, p.kind, p.payload, p.quote, p.created_at,
+                SELECT p.id, p.kind, p.payload, p.quote, p.created_at, c.text,
                        d.id AS document_id, d.title, d.ingested_at, c.ordinal,
                        greatest(d.sensitivity, c.sensitivity) <= %(c)s AS readable
                 {_SOURCE}
@@ -119,6 +120,7 @@ def _fact(row: dict) -> Fact:
         target=payload.get("target"),
         attributes=payload.get("attributes") or {},
         quote=row["quote"],
+        in_text=row["kind"] != "add_entity" or ingest.locate(payload.get("name") or "", row["text"]) is not None,
         document_id=str(row["document_id"]),
         document_title=row["title"],
         created_at=row["created_at"],
@@ -129,7 +131,7 @@ def _waiting(conn, fact_id: str, clearance: int) -> dict:
     """Lock one fact for a decision, or say why there is nothing to decide."""
     row = conn.execute(
         f"""
-        SELECT p.id, p.kind, p.status, p.document_id {_SOURCE}
+        SELECT p.id, p.kind, p.status, p.payload, p.document_id {_SOURCE}
          WHERE p.id = %s AND d.sensitivity <= %s AND c.sensitivity <= %s
            FOR UPDATE OF p
         """,
@@ -172,18 +174,13 @@ def approve_fact(
         # Not the 60 s default, which suits a CLI run: an outage must not hold a worker.
         with store.neo(wait=2.0) as driver, store.pg(workspace_id) as conn:
             fact = _waiting(conn, fact_id, clearance)
-            # `store.approve` hands the row's workspace id straight to Neo4j, which takes text
-            # and refuses a UUID object. The engine is frozen, so read ids as text from here.
-            conn.adapters.register_loader("uuid", TextLoader)
             try:
                 store.approve(conn, driver, fact["id"], uuid.UUID(str(actor_principal_id)))
             except ValueError as exc:
                 if fact["kind"] != "add_relationship":
                     raise
                 # The row is locked and waiting, so what is left is a missing endpoint.
-                raise FactLockedError(
-                    "Approve both names first. One of them is not in the memory yet."
-                ) from exc
+                raise FactLockedError(_missing_name(conn, fact["payload"], clearance)) from exc
             _audit_fact(conn, fact, "approved", actor_principal_id, workspace_id)
     except (DriverError, Neo4jError, OSError) as exc:
         log.exception("could not write an approved fact to the graph")
@@ -192,6 +189,22 @@ def approve_fact(
         ) from exc
     if fact["kind"] == "add_entity":
         (schedule or (lambda fn, *args: fn(*args)))(scan_for_duplicates, workspace_id)
+
+
+def _missing_name(conn, payload: dict, clearance: int) -> str:
+    """Why a relationship cannot be approved: a name still waits, or was turned down for good."""
+    rejected = conn.execute(
+        f"""
+        SELECT p.payload->>'name' AS name {_SOURCE}
+         WHERE p.kind = 'add_entity' AND p.payload->>'name' = ANY(%s)
+           AND d.sensitivity <= %s AND c.sensitivity <= %s
+         GROUP BY 1 HAVING bool_and(p.status = 'rejected')
+        """,
+        ([payload["source"], payload["target"]], clearance, clearance),
+    ).fetchone()
+    if rejected is None:
+        return "Approve both names first. One of them is not in the memory yet."
+    return f"The name \"{rejected['name']}\" was rejected, so this cannot be approved. Reject it too."
 
 
 def reject_fact(fact_id: str, *, clearance: int, workspace_id: str, actor_principal_id: str) -> None:

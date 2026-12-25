@@ -18,6 +18,7 @@ from callosum import identity, store
 from callosum.config import settings
 from callosum.retrieve import Principal
 from meridian import facts, graph
+from meridian.api import conflicts as conflicts_api
 from meridian.api import deps, errors
 from meridian.api import facts as facts_api
 
@@ -28,6 +29,7 @@ SECRET = "ZZQX"
 def _client(ws: str, actor: str, role: str) -> TestClient:
     app = FastAPI()
     app.include_router(facts_api.router)
+    app.include_router(conflicts_api.router)
     errors.install_exception_handlers(app)
     # The session member, so `current_principal` still applies the editor rule.
     app.dependency_overrides[deps.current_member] = lambda: Principal(
@@ -35,14 +37,15 @@ def _client(ws: str, actor: str, role: str) -> TestClient:
     return TestClient(app, raise_server_exceptions=False)
 
 
-def test_a_graph_outage_is_a_503_and_approves_nothing(monkeypatch):
+@pytest.mark.parametrize("queue", ["facts", "conflicts"])
+def test_a_graph_outage_is_a_503_and_approves_nothing(monkeypatch, queue):
     def down(wait):
         assert wait <= 2.0
         raise ServiceUnavailable("bolt://secret-host:7687")
 
     monkeypatch.setattr(store, "neo", down)
     monkeypatch.setattr(store, "pg", lambda *_: pytest.fail("reached Postgres"))
-    response = _client(str(uuid.uuid4()), str(uuid.uuid4()), "founder").post(f"/api/facts/{uuid.uuid4()}/approve")
+    response = _client(str(uuid.uuid4()), str(uuid.uuid4()), "founder").post(f"/api/{queue}/{uuid.uuid4()}/approve")
     assert response.status_code == 503 and "secret-host" not in response.text
 
 
@@ -118,6 +121,8 @@ def test_the_queue_lists_names_first_and_counts_what_it_withholds(b):
     assert [f["id"] for f in body["facts"]] == [b.raj, b.rajesh, b.edge]
     assert (body["total"], body["withheld"]) == (3, 1)
     assert SECRET not in response.text and b.secret not in response.text
+    # The passage is only the title, so the model's names are not in it; a quote always is.
+    assert [f["in_text"] for f in body["facts"]] == [False, False, True]
     assert body["facts"][0]["attributes"] == {"role": "CEO"} and body["facts"][2]["quote"] == "Raj was there"
     assert (b.founder.get("/api/facts").json()["total"], b.founder.get("/api/facts").json()["withheld"]) == (4, 0)
 
@@ -137,7 +142,12 @@ def test_an_approved_fact_is_in_the_graph_under_the_reviewers_name(b):
         "SELECT reviewed_by FROM proposed_change WHERE workspace_id = %s AND status = 'approved'", (b.ws,))} == {b.actor}
     assert [r[0] for r in _admin("SELECT action FROM audit_event WHERE workspace_id = %s", (b.ws,))] == ["approved"] * 3
     # The look-alike names wait on the duplicates page without anybody running a command.
-    assert _admin("SELECT count(*) FROM entity_conflict WHERE workspace_id = %s", (b.ws,))[0][0] == 1
+    [(duplicate,)] = _admin("SELECT id FROM entity_conflict WHERE workspace_id = %s", (b.ws,))
+
+    # And approving one joins them.
+    assert b.exec.post(f"/api/conflicts/{duplicate}/approve").status_code == 200
+    joined = graph.read_graph(workspace_id=b.ws, clearance=3)
+    assert "ALIAS_OF" in {r.type for r in joined.relationships}
 
 
 @pytest.mark.integration
@@ -147,6 +157,10 @@ def test_a_rejected_fact_stays_on_file_and_out_of_the_graph(b):
     assert graph.read_graph(workspace_id=b.ws, clearance=4).entities == []
     [(status, by)] = _admin("SELECT status, reviewed_by FROM proposed_change WHERE id = %s", (b.raj,))
     assert (status, str(by)) == ("rejected", b.actor)
+
+    # Its relationship can never be approved now, so the reviewer is not told to wait.
+    stuck = b.exec.post(f"/api/facts/{b.edge}/approve")
+    assert stuck.status_code == 409 and '"Raj Malhotra" was rejected' in stuck.json()["error"]["detail"]
 
 
 @pytest.mark.integration
