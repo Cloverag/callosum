@@ -3,7 +3,6 @@ import {
   OPEN_STATUSES,
   isOverdue,
   isTerminal,
-  latestUpdate,
   todayLocal,
   type Commitment,
 } from "../src/lib/commitments";
@@ -26,7 +25,7 @@ import {
 /**
  * A local fixture, because `commitmentsApi` went live during the demo build-out.
  *
- * The helpers below — `isOverdue`, `isOpen`, `isTerminal`, `latestUpdate` — are pure
+ * The helpers below — `isOverdue`, `isOpen`, `isTerminal` — are pure
  * functions, and testing a pure function through a network client only ever tests the
  * client. The *data* properties these once asserted against the mock (delivery inert,
  * an update trail that never carries a status change without a note) are pinned
@@ -139,26 +138,6 @@ describe("delivery is inert until P8", () => {
     expect(c.delivery_attempts).toBe(0);
     expect(c.external_system).toBeNull();
     expect(c.external_task_id).toBeNull();
-  });
-});
-
-describe("the update trail", () => {
-  it("returns the most recent update, or null when there are none", () => {
-    expect(latestUpdate(COMMITMENT())).toBeNull();
-
-    const withTrail = COMMITMENT({
-      updates: [
-        { id: "u1", commitment_id: "cmt-1", note: "Started", new_status: "in_progress",
-          author_board_member_id: null, created_at: "2026-06-11T09:00:00Z", workspace_id: "ws-1" },
-        { id: "u2", commitment_id: "cmt-1", note: "Draft circulated", new_status: null,
-          author_board_member_id: null, created_at: "2026-06-20T09:00:00Z", workspace_id: "ws-1" },
-      ],
-    });
-    // An update with `new_status: null` is a progress note that changed nothing —
-    // valid, and still required to carry a note. Enforced server-side by
-    // `test_an_update_requires_a_note_even_without_a_status_change`.
-    expect(latestUpdate(withTrail)!.id).toBe("u2");
-    expect(withTrail.updates.every((u) => u.note.length > 0)).toBe(true);
   });
 });
 

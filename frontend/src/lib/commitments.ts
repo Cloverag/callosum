@@ -32,7 +32,7 @@ import type { BadgeTone } from "@/components/ui/badge";
 // --- Status ----------------------------------------------------------------
 
 /** `meridian/commitments.py:38-42`. */
-import { apiGet, apiGetOrNull, apiPatch, apiPost } from "@/lib/http";
+import { apiGet, apiPatch, apiPost } from "@/lib/http";
 import type { RecordHistory } from "@/lib/corrections";
 
 export type CommitmentStatus =
@@ -95,13 +95,6 @@ export function isTerminal(status: CommitmentStatus): boolean {
 // --- Delivery (inert in P2 — see the note at the top) ----------------------
 
 export type DeliveryStatus = "not_dispatched" | "pending" | "delivered" | "failed";
-
-export const DELIVERY_STATUS_LABEL: Record<DeliveryStatus, string> = {
-  not_dispatched: "Not dispatched",
-  pending: "Dispatching",
-  delivered: "Delivered",
-  failed: "Delivery failed",
-};
 
 // --- Read models -----------------------------------------------------------
 
@@ -179,11 +172,6 @@ export function todayLocal(now: Date = new Date()): string {
   return `${y}-${m}-${d}`;
 }
 
-/** The most recent update, or `null`. The trail is ordered oldest-first. */
-export function latestUpdate(c: Commitment): CommitmentUpdate | null {
-  return c.updates.length > 0 ? c.updates[c.updates.length - 1] : null;
-}
-
 type CommitmentDetails = {
   title: string;
   owner_board_member_id: string;
@@ -221,10 +209,6 @@ export const commitmentsApi = {
       status: opts?.status,
       open_only: opts?.open_only ? "true" : undefined,
     });
-  },
-
-  async get(id: string): Promise<Commitment | null> {
-    return apiGetOrNull<Commitment>(`/commitments/${encodeURIComponent(id)}`);
   },
 
   /** Adds an `open` commitment by hand, on the decision it came from. */
