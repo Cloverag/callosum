@@ -2,7 +2,7 @@
 
 import { usePathname } from "next/navigation";
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
-import { LayoutDashboard, CalendarDays, Users, FileText, Gavel, Scale, ClipboardCheck, ClipboardList, Briefcase, ScrollText, Network, NotebookPen, GitMerge, ListChecks, Settings } from "lucide-react";
+import { LayoutDashboard, CalendarDays, Users, FileText, Gavel, Scale, ClipboardCheck, ClipboardList, Briefcase, ScrollText, Network, NotebookPen, GitMerge, ListChecks, Settings, Contact } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { NavItem } from "./ui/nav-item";
 
@@ -40,6 +40,7 @@ const groups = [
     ],
   },
 ];
+const people = { href: "/people", label: "People", icon: <Contact /> };
 const settings = { href: "/settings", label: "Settings", icon: <Settings /> };
 
 // The Meridian mark: a wireframe globe with a highlighted meridian — the line of
@@ -94,6 +95,7 @@ function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
           </div>
         ))}
         <div className="mt-auto border-t border-border pt-3">
+          <NavItem {...people} active={isActive(people.href)} />
           <NavItem {...settings} active={isActive(settings.href)} />
         </div>
       </nav>

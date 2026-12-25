@@ -8,6 +8,7 @@ import DashboardPage from "../src/app/dashboard/page";
 import DecisionsPage from "../src/app/decisions/page";
 import DocumentsPage from "../src/app/documents/page";
 import EntityConflictsPage from "../src/app/entity-conflicts/page";
+import PeoplePage from "../src/app/people/page";
 import FactsPage from "../src/app/facts/page";
 import MeetingsPage from "../src/app/meetings/page";
 import MinutesPage from "../src/app/minutes/page";
@@ -28,6 +29,7 @@ const LISTS: [string, ComponentType, string, string | null][] = [
   ["decisions", DecisionsPage, "/api/decisions", "No decisions yet."],
   ["documents", DocumentsPage, "/api/documents", "No documents yet"],
   ["entity conflicts", EntityConflictsPage, "/api/conflicts", "No conflicts pending review"],
+  ["people", PeoplePage, "/api/board-members", "No board members yet. Actions need one as their owner."],
   ["facts", FactsPage, "/api/facts", "No facts are waiting yet. They appear here after a document is filed."],
   ["meetings", MeetingsPage, "/api/meetings", "No upcoming meetings."],
   ["minutes", MinutesPage, "/api/minutes", "No minutes yet."],

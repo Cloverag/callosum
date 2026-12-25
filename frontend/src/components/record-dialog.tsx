@@ -17,10 +17,12 @@ export type RecordField = {
   value?: string | null;
   required?: boolean;
   options?: { id: string; label: string }[];
+  /** Height of a "long" field. */
+  rows?: number;
 };
 
 /**
- * Adds a decision or commitment by hand, or corrects one.
+ * Adds or changes one record by hand. With no fields it only asks "are you sure?".
  *
  * A correction sends only what moved, and asks why: the server keeps the reason beside the
  * old words (FR-LIVE-04).
@@ -30,6 +32,7 @@ export function RecordDialog({
   description,
   fields,
   correcting = false,
+  saveLabel = "Save",
   onSave,
   onStale,
   onClose,
@@ -38,6 +41,7 @@ export function RecordDialog({
   description: string;
   fields: RecordField[];
   correcting?: boolean;
+  saveLabel?: string;
   /** An empty optional field arrives as `null`. */
   onSave: (values: Record<string, string | null>, reason: string) => Promise<void>;
   /** Somebody else saved first, so what is on the page is out of date. */
@@ -87,7 +91,7 @@ export function RecordDialog({
             Cancel
           </Button>
           <Button onClick={save} disabled={!ready} loading={busy}>
-            Save
+            {saveLabel}
           </Button>
         </>
       }
@@ -113,7 +117,7 @@ export function RecordDialog({
                   ))}
                 </select>
               ) : f.kind === "long" ? (
-                <textarea {...props} rows={3} className={area} />
+                <textarea {...props} rows={f.rows ?? 3} className={area} />
               ) : (
                 <Input {...props} type={f.kind === "date" ? "date" : "text"} />
               )}

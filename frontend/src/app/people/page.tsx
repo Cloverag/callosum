@@ -1,0 +1,312 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import { Plus, Users } from "lucide-react";
+import { RecordDialog, type RecordField } from "@/components/record-dialog";
+import { useCanEdit, useSession } from "@/components/session-gate";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { ListLoading } from "@/components/ui/list-loading";
+import { LoadFailed, asApiError } from "@/components/ui/load-failed";
+import { PageHeader } from "@/components/ui/page-header";
+import {
+  BOARD_ROLE_LABEL,
+  VOTING_STATUS_LABEL,
+  VOTING_STATUS_TONE,
+  boardMembersApi,
+  type BoardMember,
+  type BoardMemberFields,
+} from "@/lib/board-members";
+import { serverMessage } from "@/lib/error-text";
+import type { ApiError } from "@/lib/http";
+import { ACCESS_ROLES, peopleApi, type AccessRequest, type Person } from "@/lib/people";
+
+type Form = {
+  title: string;
+  description: string;
+  saveLabel?: string;
+  fields: RecordField[];
+  done: string;
+  save: (values: Record<string, string | null>) => Promise<unknown>;
+};
+
+const options = (labels: Record<string, string>) => Object.entries(labels).map(([id, label]) => ({ id, label }));
+const roleName = (role: string) => role.charAt(0).toUpperCase() + role.slice(1);
+
+/**
+ * Two lists that are easy to confuse: who sits on the board, and who can sign in. A director
+ * may do the first without the second, so neither is derived from the other.
+ */
+export default function PeoplePage() {
+  const context = useSession()?.context;
+  const canEdit = useCanEdit();
+  const seesAccess = context?.role === "founder" || context?.role === "admin";
+
+  const [members, setMembers] = useState<BoardMember[] | null>(null);
+  const [people, setPeople] = useState<Person[] | null>(null);
+  const [requests, setRequests] = useState<AccessRequest[]>([]);
+  const [membersError, setMembersError] = useState<ApiError | null>(null);
+  const [peopleError, setPeopleError] = useState<ApiError | null>(null);
+  const [failed, setFailed] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [form, setForm] = useState<Form | null>(null);
+  const [announcement, setAnnouncement] = useState("");
+
+  const load = useCallback(async () => {
+    const board = boardMembersApi.list({ active: "all" }).then(setMembers).catch((e) => setMembersError(asApiError(e)));
+    const access = seesAccess
+      ? Promise.all([peopleApi.list(), peopleApi.requests()])
+          .then(([ps, rs]) => {
+            setPeople(ps);
+            setRequests(rs);
+          })
+          .catch((e) => setPeopleError(asApiError(e)))
+      : null;
+    await Promise.all([board, access]);
+  }, [seesAccess]);
+  useEffect(() => void load(), [load]);
+
+  /** One change made by a button, with no form to show its error in. */
+  async function run(change: () => Promise<unknown>, done: string) {
+    setBusy(true);
+    setFailed(null);
+    try {
+      await change();
+      setAnnouncement(done);
+      await load();
+    } catch (e) {
+      setFailed(serverMessage(asApiError(e)));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function editMember(was?: BoardMember) {
+    setForm({
+      title: was ? "Edit board member" : "Add a board member",
+      description: "Everyone in this workspace can see the board. This does not let them sign in.",
+      done: was ? "Board member saved." : "Board member added.",
+      fields: [
+        { name: "full_name", label: "Name", required: true, value: was?.full_name },
+        { name: "role", label: "Role on the board", kind: "select", required: true, value: was?.role, options: options(BOARD_ROLE_LABEL) },
+        { name: "voting", label: "Voting", kind: "select", required: true, value: was?.voting, options: options(VOTING_STATUS_LABEL) },
+        { name: "organization", label: "Organisation", value: was?.organization },
+        { name: "contact_email", label: "Email", value: was?.contact_email },
+        // Whoever holds the login may vote for the seat, so only founders and admins choose it.
+        ...(people
+          ? [{
+              name: "principal_id", label: "Their login", kind: "select" as const, value: was?.principal_id,
+              options: people.map((p) => ({ id: p.principal_id, label: `${p.name} (${roleName(p.role)})` })),
+            }]
+          : []),
+      ],
+      save: (values) =>
+        was
+          ? boardMembersApi.update(was.id, { expected_version: was.version, ...changed(values, was) })
+          : boardMembersApi.create(values as BoardMemberFields),
+    });
+  }
+
+  function giveAccess(to?: Person) {
+    setForm({
+      title: to ? `Change ${to.name}'s role` : "Give someone access",
+      description: to
+        ? "It takes effect at once."
+        : "Ask them to sign in. Their account ID is on the screen that asks for a workspace. Then send them the workspace ID.",
+      done: to ? "Role changed." : "Access given.",
+      fields: [
+        ...(to ? [] : [{ name: "principal_id", label: "Account ID", required: true }]),
+        { name: "role", label: "Role", kind: "select", required: true, value: to?.role, options: ACCESS_ROLES },
+      ],
+      save: (values) => peopleApi.grant(to?.principal_id ?? values.principal_id!, values.role!),
+    });
+  }
+
+  function removeAccess(person: Person) {
+    setForm({
+      title: `Remove ${person.name}'s access?`,
+      description: "They can no longer open this workspace. Everything they recorded stays, and you can give access again.",
+      saveLabel: "Remove access",
+      done: "Access removed.",
+      fields: [],
+      save: () => peopleApi.remove(person.principal_id),
+    });
+  }
+
+  const nameOf = (id: string) => people?.find((p) => p.principal_id === id)?.name;
+
+  return (
+    <div className="p-8">
+      <PageHeader
+        title="People"
+        description="Who sits on the board, and who can sign in."
+        icon={<Users />}
+        actions={canEdit && members && (
+          <Button onClick={() => editMember()}>
+            <Plus />
+            Add board member
+          </Button>
+        )}
+      />
+      <p aria-live="polite" className="sr-only">{announcement}</p>
+      {failed && <p role="alert" className="mt-4 text-sm text-danger-emphasis">That was not saved. {failed}</p>}
+
+      <h2 className="mt-8 text-lg font-semibold text-foreground">The board</h2>
+      <div className="mt-3">
+        {membersError ? (
+          <LoadFailed what="Board members" error={membersError} />
+        ) : members === null ? (
+          <ListLoading what="board members" />
+        ) : members.length === 0 ? (
+          <Card className="p-10 text-center">
+            <p className="text-sm text-muted-foreground">No board members yet. Actions need one as their owner.</p>
+          </Card>
+        ) : (
+          <Rows>
+            {members.map((m) => (
+              <Row
+                key={m.id}
+                name={m.full_name}
+                detail={[BOARD_ROLE_LABEL[m.role], m.organization, m.contact_email].filter(Boolean).join(" · ")}
+                badge={m.active
+                  ? <Badge tone={VOTING_STATUS_TONE[m.voting]}>{VOTING_STATUS_LABEL[m.voting]}</Badge>
+                  : <Badge>Left the board</Badge>}
+              >
+                {canEdit && m.active && (
+                  <Button size="sm" variant="secondary" disabled={busy} onClick={() => editMember(m)} aria-label={`Edit ${m.full_name}`}>
+                    Edit
+                  </Button>
+                )}
+                {canEdit && (
+                  <Button
+                    size="sm" variant="ghost" disabled={busy}
+                    aria-label={m.active ? `${m.full_name} left the board` : `${m.full_name} is back on the board`}
+                    onClick={() => run(
+                      () => boardMembersApi.setActive(m.id, !m.active, m.version),
+                      m.active ? "Marked as having left the board." : "Back on the board.",
+                    )}
+                  >
+                    {m.active ? "Left the board" : "Bring back"}
+                  </Button>
+                )}
+              </Row>
+            ))}
+          </Rows>
+        )}
+      </div>
+
+      {seesAccess && (
+        <>
+          <div className="mt-10 flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <h2 className="text-lg font-semibold text-foreground">Who can sign in</h2>
+              <p className="mt-1 text-sm text-muted-foreground">
+                Workspace ID: <span className="font-mono text-[13px] text-foreground">{context?.workspace_id}</span>
+              </p>
+            </div>
+            {canEdit && people && <Button variant="secondary" onClick={() => giveAccess()}>Give access</Button>}
+          </div>
+          <div className="mt-3 space-y-4">
+            {peopleError ? (
+              <LoadFailed what="Access" error={peopleError} />
+            ) : people === null ? (
+              <ListLoading what="who can sign in" />
+            ) : (
+              <>
+                {requests.length > 0 && (
+                  <Rows>
+                    {requests.map((r) => {
+                      const who = nameOf(r.principal_id) ?? `Account ${r.principal_id}`;
+                      return (
+                        <Row
+                          key={r.id}
+                          name={who}
+                          detail={`${nameOf(r.requested_by) ?? "Somebody"} asked for them to be ${roleName(r.role)}`}
+                          badge={<Badge tone="warning">Waiting for approval</Badge>}
+                        >
+                          {canEdit && (
+                            <>
+                              <Button size="sm" variant="ghost" disabled={busy} aria-label={`Reject: ${who}`}
+                                onClick={() => run(() => peopleApi.decide(r.id, "reject"), "Request rejected.")}>
+                                Reject
+                              </Button>
+                              <Button size="sm" variant="secondary" disabled={busy} aria-label={`Approve: ${who}`}
+                                onClick={() => run(() => peopleApi.decide(r.id, "approve"), "Access given.")}>
+                                Approve
+                              </Button>
+                            </>
+                          )}
+                        </Row>
+                      );
+                    })}
+                  </Rows>
+                )}
+                <Rows>
+                  {people.map((p) => (
+                    <Row key={p.principal_id} name={p.name} detail={roleName(p.role)}>
+                      {canEdit && (
+                        <>
+                          <Button size="sm" variant="secondary" disabled={busy} onClick={() => giveAccess(p)} aria-label={`Change ${p.name}'s role`}>
+                            Change role
+                          </Button>
+                          <Button size="sm" variant="ghost" disabled={busy} onClick={() => removeAccess(p)} aria-label={`Remove ${p.name}'s access`}>
+                            Remove
+                          </Button>
+                        </>
+                      )}
+                    </Row>
+                  ))}
+                </Rows>
+              </>
+            )}
+          </div>
+        </>
+      )}
+
+      {form && (
+        <RecordDialog
+          title={form.title}
+          description={form.description}
+          saveLabel={form.saveLabel}
+          fields={form.fields}
+          onSave={async (values) => {
+            await form.save(values);
+            setForm(null);
+            setAnnouncement(form.done);
+            await load();
+          }}
+          onStale={load}
+          onClose={() => setForm(null)}
+        />
+      )}
+    </div>
+  );
+}
+
+/** Only what moved: the server treats a login that is sent as one being linked. */
+const changed = (values: Record<string, string | null>, was: BoardMember): Partial<BoardMemberFields> =>
+  Object.fromEntries(Object.entries(values).filter(([name, value]) => value !== was[name as keyof BoardMember]));
+
+function Rows({ children }: { children: React.ReactNode }) {
+  return (
+    <Card className="overflow-hidden">
+      <ul className="divide-y divide-border">{children}</ul>
+    </Card>
+  );
+}
+
+function Row({ name, detail, badge, children }: { name: string; detail: string; badge?: React.ReactNode; children?: React.ReactNode }) {
+  return (
+    <li className="flex flex-wrap items-center justify-between gap-4 px-5 py-4">
+      <div className="min-w-0 flex-1 basis-[16rem]">
+        <p className="flex flex-wrap items-center gap-2 text-sm font-medium text-foreground">
+          <span className="min-w-0 break-words">{name}</span>
+          {badge}
+        </p>
+        <p className="mt-0.5 break-words text-xs text-muted-foreground">{detail}</p>
+      </div>
+      <div className="flex shrink-0 gap-2">{children}</div>
+    </li>
+  );
+}

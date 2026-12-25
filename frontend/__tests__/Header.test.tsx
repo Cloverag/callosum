@@ -22,6 +22,7 @@ jest.mock('../src/lib/auth', () => {
     ...actual,
     authApi: {
       context: jest.fn(),
+      me: jest.fn(async () => ({ principal_id: 'acc-1' })),
       selectWorkspace: jest.fn(),
       logout: jest.fn(),
     },

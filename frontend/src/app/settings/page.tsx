@@ -21,9 +21,7 @@ import { useSession } from "@/components/session-gate";
  * Everything below now comes from `/auth/context`, which re-derives it from the
  * database on the request. The workspace NAME is deliberately absent rather than
  * guessed: that endpoint returns an id and no name, and an id is the identity
- * this session genuinely holds. Membership count is absent for the same reason —
- * `membership` is RLS-scoped and no endpoint exposes a count, so there is no
- * honest way for this page to know one.
+ * this session genuinely holds. Who has access is on `/people`, for those who may see it.
  */
 export default function SettingsPage() {
   const session = useSession();
@@ -65,9 +63,8 @@ export default function SettingsPage() {
         </dl>
       </Card>
       <p className="mt-3 max-w-2xl text-xs text-muted-foreground">
-        Workspace-level configuration — name, members, policy — is not shown because no
-        endpoint exposes it. Membership is scoped by row-level security, so a count would
-        have to be invented rather than read.
+        The board, and who can sign in, are on the People page. The workspace name and policy
+        are not shown because no endpoint exposes them.
       </p>
     </div>
   );

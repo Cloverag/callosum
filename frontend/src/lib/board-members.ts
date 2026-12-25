@@ -1,5 +1,5 @@
 import type { BadgeTone } from "@/components/ui/badge";
-import { apiGet, apiGetOrNull } from "@/lib/http";
+import { apiGet, apiPatch, apiPost } from "@/lib/http";
 
 /**
  * The board directory — who participates, in what capacity.
@@ -74,6 +74,11 @@ export type BoardMember = {
   updated_at: string; // ISO
 };
 
+/** What a person may set. `principal_id` is the login that may vote for the seat; founders and admins only. */
+export type BoardMemberFields = Pick<BoardMember, "full_name" | "role" | "voting" | "organization" | "contact_email"> & {
+  principal_id?: string | null;
+};
+
 // --- Derived helpers -------------------------------------------------------
 
 /**
@@ -126,10 +131,18 @@ export const boardMembersApi = {
     });
   },
 
-  async get(id: string): Promise<BoardMember | null> {
-    // `null` for a missing member, preserving the mock's contract. Note the domain
-    // returns INACTIVE members here on purpose: historical votes resolve through this
-    // lookup, and a departed director must not become unresolvable.
-    return apiGetOrNull<BoardMember>(`/board-members/${encodeURIComponent(id)}`);
+  async create(body: BoardMemberFields): Promise<BoardMember> {
+    return apiPost<BoardMember>("/board-members", body);
+  },
+
+  /** Send only what moved. */
+  async update(id: string, body: { expected_version: number } & Partial<BoardMemberFields>): Promise<BoardMember> {
+    return apiPatch<BoardMember>(`/board-members/${encodeURIComponent(id)}`, body);
+  },
+
+  /** Leaving the board is recorded, never deleted: their votes and actions still name them. */
+  async setActive(id: string, active: boolean, expected_version: number): Promise<BoardMember> {
+    const action = active ? "reactivate" : "deactivate";
+    return apiPost<BoardMember>(`/board-members/${encodeURIComponent(id)}/${action}`, { expected_version });
   },
 };
