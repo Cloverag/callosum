@@ -96,8 +96,12 @@ def pack_review(
     *,
     clearance: int,
     workspace_id: str = DEFAULT_WORKSPACE_ID,
+    today: date | None = None,
 ) -> PackReview:
-    """What stands between this meeting's latest pack and a complete pre-read."""
+    """What stands between this meeting's latest pack and a complete pre-read.
+
+    `today` is the reader's calendar day: UTC's is already tomorrow on an American evening.
+    """
     m_uuid = uuid.UUID(str(meeting_id))
     meetings.get_meeting(str(m_uuid), workspace_id=workspace_id)  # 404 if not here
 
@@ -209,7 +213,7 @@ def pack_review(
             ).fetchall()
         }
 
-    today = datetime.now(timezone.utc).date()
+    today = today or datetime.now(timezone.utc).date()
     return PackReview(
         meeting_id=str(m_uuid),
         pack_id=str(pack["id"]) if pack else None,

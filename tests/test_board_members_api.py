@@ -306,3 +306,26 @@ class TestTheWireShapeMatchesTheFrontendContract:
             assert "sensitivity" not in body
         finally:
             _cleanup([pid], [ws])
+
+
+def test_only_a_founder_or_admin_links_a_seat_to_a_login(restore_client):
+    """Whoever holds the login may vote for the seat."""
+    subjects = {role: f"sub-{uuid.uuid4()}" for role in ("founder", "exec")}
+    pids = {role: _principal_with_identity(s) for role, s in subjects.items()}
+    stranger = _principal_with_identity(f"sub-{uuid.uuid4()}")
+    ws = _workspace("link")
+    for role, pid in pids.items():
+        _member(pid, ws, role=role)
+    seat = _seed_member(ws, "Priya Nair")
+    try:
+        def link(role, login, version=1):
+            return _client(subjects[role], ws).patch(
+                f"/api/board-members/{seat}", json={"expected_version": version, "principal_id": login})
+
+        assert link("exec", pids["exec"]).status_code == 403
+        assert link("founder", stranger).status_code == 422
+        linked = link("founder", pids["exec"])
+        assert linked.status_code == 200 and linked.json()["principal_id"] == pids["exec"]
+        assert link("founder", None, version=2).json()["principal_id"] is None
+    finally:
+        _cleanup([*pids.values(), stranger], [ws])

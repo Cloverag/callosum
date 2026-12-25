@@ -334,10 +334,15 @@ def insert_commitment(
     # cross-workspace id, but as a ForeignKeyViolation — callers should not have
     # to catch psycopg exceptions to handle a missing parent.
     decision = conn.execute(
-        "SELECT sensitivity FROM decision WHERE id = %s AND sensitivity <= %s", (dec_uuid, clearance)
+        "SELECT sensitivity, status FROM decision WHERE id = %s AND sensitivity <= %s FOR SHARE",
+        (dec_uuid, clearance),
     ).fetchone()
     if decision is None:
         raise DecisionNotFound(str(decision_id))
+    if decision["status"] in ("rejected", "superseded"):
+        raise CommitmentLockedError(
+            f"The board's decision is {decision['status']}, so no work can be added to it."
+        )
 
     _assert_active_member(conn, owner_uuid)
 

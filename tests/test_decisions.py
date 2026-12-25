@@ -495,6 +495,12 @@ def test_transition_to_deferred_and_terminal_guard():
             decisions.transition_decision_status(
                 dec.id, APPROVED, expected_version=2, workspace_id=ws
             )
+
+        # It is taken up again as a new decision, and keeps its own outcome even when that is approved.
+        new, old = decisions.supersede_decision(dec.id, "Table Motion", expected_version=2, workspace_id=ws)
+        assert (new.status, old.status, old.superseded_by_id) == (PROPOSED, DEFERRED, new.id)
+        decisions.transition_decision_status(new.id, APPROVED, expected_version=1, workspace_id=ws)
+        assert decisions.get_decision(dec.id, workspace_id=ws).status == DEFERRED
     finally:
         _cleanup(ws)
 

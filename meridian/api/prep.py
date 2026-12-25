@@ -6,6 +6,7 @@ checks membership, so a revoked member kept access until the session expired.
 """
 
 import uuid
+from datetime import date
 
 from fastapi import APIRouter
 
@@ -19,11 +20,14 @@ router = APIRouter(prefix="/api/meetings/{meeting_id}", tags=["prep"])
 def get_pack_review(
     meeting_id: uuid.UUID,
     principal: deps.CurrentPrincipal,
+    today: date | None = None,
 ) -> prep.PackReview:
     """Stale material, missing material and open commitments for the latest pack (P5-C).
+
+    `today` is the reader's own calendar day, which decides what is overdue; UTC's without it.
 
     Clearance-filtered: hidden documents appear only as the `*_withheld` counts (ADR-018).
     """
     return prep.pack_review(
-        meeting_id, clearance=principal.clearance, workspace_id=principal.workspace_id
+        meeting_id, clearance=principal.clearance, workspace_id=principal.workspace_id, today=today
     )

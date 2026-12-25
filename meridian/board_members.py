@@ -36,7 +36,7 @@ from callosum import store
 from callosum.store import DEFAULT_WORKSPACE_ID
 
 from meridian import audit
-from meridian.workspaces import EDITOR_ROLES
+from meridian.workspaces import _APPROVER_ROLES, EDITOR_ROLES
 
 DIRECTOR = "director"
 OBSERVER = "observer"
@@ -79,6 +79,20 @@ class BoardMemberValidationError(BoardMemberError):
 
 class ActingForMemberDenied(BoardMemberError):
     """The caller tried to record a vote or update in another board member's name."""
+
+
+def _assert_may_link(conn, principal_id, actor_principal_id: str | None) -> None:
+    if actor_principal_id is not None:
+        actor = conn.execute(
+            "SELECT role FROM membership WHERE principal_id = %s AND active",
+            (uuid.UUID(str(actor_principal_id)),),
+        ).fetchone()
+        if actor is None or actor["role"] not in _APPROVER_ROLES:
+            raise ActingForMemberDenied("only a founder or an admin may link a board seat to a login")
+    if principal_id and conn.execute(
+        "SELECT 1 FROM membership WHERE principal_id = %s AND active", (uuid.UUID(str(principal_id)),)
+    ).fetchone() is None:
+        raise BoardMemberValidationError("That login has no access to this workspace.")
 
 
 def assert_may_act_for(
@@ -306,9 +320,13 @@ def update_member(
     role=_UNSET,
     contact_email=_UNSET,
     voting=_UNSET,
+    principal_id=_UNSET,
     actor_principal_id: str | None = None,
 ) -> BoardMember:
     """Updates directory fields under optimistic concurrency.
+
+    `principal_id` links the seat to a login, or unlinks it with `None`. Only a founder or
+    an admin may: whoever holds the login can vote for the seat.
 
     `active` is not settable here — use `deactivate_member` / `reactivate_member`,
     so a departure is an explicit act rather than a field edit.
@@ -348,6 +366,13 @@ def update_member(
         sets.append("voting = %s")
         params.append(voting)
         changed.append("voting")
+
+    if principal_id is not _UNSET:
+        with store.pg(workspace_id) as conn:
+            _assert_may_link(conn, principal_id, actor_principal_id)
+        sets.append("principal_id = %s")
+        params.append(uuid.UUID(str(principal_id)) if principal_id else None)
+        changed.append("principal_id")
 
     if not sets:
         raise BoardMemberValidationError("no fields to update")

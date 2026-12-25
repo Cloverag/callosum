@@ -43,6 +43,8 @@ class MemberPatch(BaseModel):
     role: str | None = None
     contact_email: str | None = None
     voting: str | None = None
+    #: The login that may vote for this seat; `null` unlinks it. Founders and admins only.
+    principal_id: uuid.UUID | None = None
 
 
 class MemberVersioned(BaseModel):
