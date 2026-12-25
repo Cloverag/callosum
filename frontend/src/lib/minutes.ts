@@ -1,5 +1,5 @@
 import type { BadgeTone } from "@/components/ui/badge";
-import { apiGet, apiGetOrNull } from "@/lib/http";
+import { apiGet, apiPatch, apiPost } from "@/lib/http";
 
 /**
  * Meeting minutes — the record of what a meeting actually resolved.
@@ -154,7 +154,21 @@ export const minutesApi = {
     return apiGet<Minutes[]>("/minutes", opts);
   },
 
-  async get(id: string): Promise<Minutes | null> {
-    return apiGetOrNull<Minutes>(`/minutes/${encodeURIComponent(id)}`);
+  async create(meeting_id: string, body: string): Promise<Minutes> {
+    return apiPost<Minutes>("/minutes", { meeting_id, body });
+  },
+
+  async edit(id: string, body: string, expected_version: number): Promise<Minutes> {
+    return apiPatch<Minutes>(`/minutes/${encodeURIComponent(id)}`, { body, expected_version });
+  },
+
+  /** Final minutes cannot be edited, only corrected by a new version. */
+  async finalise(id: string, expected_version: number): Promise<Minutes> {
+    return apiPost<Minutes>(`/minutes/${encodeURIComponent(id)}/finalise`, { expected_version });
+  },
+
+  /** Drafts a corrected version. The final one stays readable and links to it. */
+  async correct(id: string, new_body: string, expected_version: number): Promise<void> {
+    await apiPost(`/minutes/${encodeURIComponent(id)}/supersede`, { new_body, expected_version });
   },
 };

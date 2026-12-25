@@ -26,7 +26,7 @@ import { BOARD_MEMBER_FIXTURES } from "../test-support/board-members-fixture";
  * `fetch` is stubbed rather than a backend being started.
  *
  * These are client tests: they check that `resolutionsApi` builds the right request,
- * preserves the server's ordering, and turns a 404 into `null`. Whether the endpoint
+ * preserves the server's ordering, and throws what the server refuses. Whether the endpoint
  * returns the right rows is `tests/test_resolutions_api.py`'s job, against a real
  * Postgres — asking this suite to prove it again would make it slow, non-deterministic
  * and dependent on a running server for no coverage gained.
@@ -86,6 +86,8 @@ function stubFailure(status: number, code: string, detail = "nope") {
   ) as unknown as typeof fetch;
 }
 
+const byId = (id: string) => RESOLUTION_FIXTURES.find((r) => r.id === id)!;
+
 beforeEach(() => stubFetch());
 afterEach(() => jest.restoreAllMocks());
 
@@ -102,7 +104,7 @@ afterEach(() => jest.restoreAllMocks());
 
 describe("tally", () => {
   it("counts every vote type", async () => {
-    const r = (await resolutionsApi.get("res-seriesb"))!;
+    const r = byId("res-seriesb");
     const t = tally(r);
     expect([t.for, t.against, t.abstain, t.recused]).toEqual([3, 0, 0, 1]);
   });
@@ -110,7 +112,7 @@ describe("tally", () => {
   it("excludes abstentions and recusals from the counted total", async () => {
     // An abstention is a deliberate non-vote; a recusal is a declared conflict.
     // Counting either as opposition would misreport the board.
-    const r = (await resolutionsApi.get("res-seriesb"))!;
+    const r = byId("res-seriesb");
     const t = tally(r);
     expect(t.counted).toBe(3);
     expect(t.counted).toBe(t.for + t.against);
@@ -127,7 +129,7 @@ describe("tally", () => {
   });
 
   it("returns zeroes for an unvoted resolution", async () => {
-    const r = (await resolutionsApi.get("res-pricing-v2"))!;
+    const r = byId("res-pricing-v2");
     expect(r.votes).toEqual([]);
     const t = tally(r);
     expect([t.for, t.against, t.counted, t.carried]).toEqual([0, 0, 0, false]);
@@ -138,21 +140,21 @@ describe("the tally is advisory, never the outcome", () => {
   it("detects an adopted resolution the arithmetic says did not carry", async () => {
     // res-hiring: 1 for, 1 against, 1 recused — adopted anyway on the chair's
     // casting vote. This is legitimate, and the surface must be able to say so.
-    const r = (await resolutionsApi.get("res-hiring"))!;
+    const r = byId("res-hiring");
     expect(r.status).toBe("adopted");
     expect(tally(r).carried).toBe(false);
     expect(outcomeDivergesFromTally(r)).toBe(true);
   });
 
   it("does not flag a resolution whose outcome matches the arithmetic", async () => {
-    const r = (await resolutionsApi.get("res-seriesb"))!;
+    const r = byId("res-seriesb");
     expect(r.status).toBe("adopted");
     expect(tally(r).carried).toBe(true);
     expect(outcomeDivergesFromTally(r)).toBe(false);
   });
 
   it("does not flag a rejection the arithmetic agrees with", async () => {
-    const r = (await resolutionsApi.get("res-berlin"))!;
+    const r = byId("res-berlin");
     expect(r.status).toBe("rejected");
     expect(outcomeDivergesFromTally(r)).toBe(false);
   });
@@ -160,7 +162,7 @@ describe("the tally is advisory, never the outcome", () => {
   it("never flags a draft or superseded resolution", async () => {
     // Divergence is only meaningful against a recorded outcome. A draft has none.
     for (const id of ["res-pricing-v2", "res-pricing-v1"]) {
-      const r = (await resolutionsApi.get(id))!;
+      const r = byId(id);
       expect(outcomeDivergesFromTally(r)).toBe(false);
     }
   });
@@ -212,7 +214,7 @@ describe("supersession", () => {
   it("starts the new version unvoted", async () => {
     // Votes were cast on the old wording. Carrying them forward would attribute to
     // a director a vote on text they never saw.
-    const v2 = (await resolutionsApi.get("res-pricing-v2"))!;
+    const v2 = byId("res-pricing-v2");
     expect(v2.version_no).toBe(2);
     expect(v2.votes).toEqual([]);
   });
@@ -240,9 +242,6 @@ describe("list contract", () => {
     expect(adopted.length).toBeGreaterThan(0);
   });
 
-  it("returns null for a resolution that does not exist", async () => {
-    expect(await resolutionsApi.get("res-nope")).toBeNull();
-  });
 });
 
 describe("voters resolve through the board directory", () => {
@@ -355,8 +354,8 @@ describe("the client builds the right request", () => {
   });
 
   it("encodes an id that would otherwise break the path", async () => {
-    await resolutionsApi.get("res/../../etc");
-    expect(calls[0].url).toBe("/api/resolutions/res%2F..%2F..%2Fetc");
+    await resolutionsApi.settle("res/../../etc", "adopted", 1).catch(() => {}); // the stub knows no such id
+    expect(calls[0].url).toBe("/api/resolutions/res%2F..%2F..%2Fetc/transition");
   });
 });
 
@@ -375,17 +374,11 @@ describe("the client preserves the server's answer", () => {
 });
 
 describe("the client surfaces API errors", () => {
-  it("returns null for a missing resolution rather than throwing", async () => {
-    // Preserves the mock's contract, so the surfaces that already render an empty
-    // state keep working unchanged.
-    expect(await resolutionsApi.get("res-does-not-exist")).toBeNull();
-  });
-
-  it("throws rather than returning null when access is refused", async () => {
+  it("throws when access is refused", async () => {
     // Being refused is not the same as it not existing. Collapsing them would hide a
     // permissions problem behind an empty state.
     stubFailure(403, "forbidden", "Not available to you.");
-    await expect(resolutionsApi.get("res-seriesb")).rejects.toBeInstanceOf(ApiError);
+    await expect(resolutionsApi.list()).rejects.toBeInstanceOf(ApiError);
   });
 
   it("carries the taxonomy code so callers can branch without parsing prose", async () => {
