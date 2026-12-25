@@ -129,3 +129,13 @@ def test_a_cleared_reader_gets_both_chains(scene):
     assert any("Budget" in c and f"{SECRET} deal" in c for c in chains)
     assert any("Hiring" in c and "Carol" in c for c in chains)
     assert any("freezes hiring" in f for f in facts)
+
+
+def test_a_source_that_was_replaced_is_marked(scene):
+    assert [e["replaced"] for e in scene(1).body["evidence"]] == [False]
+    # The minutes were corrected by the confidential terms: said, without naming them.
+    _admin(
+        "UPDATE document SET superseded_by_id = (SELECT id FROM document n WHERE n.workspace_id = document.workspace_id"
+        " AND n.sensitivity = 3) WHERE title = 'Open minutes' AND sensitivity = 1")
+    low = scene(1)
+    assert [e["replaced"] for e in low.body["evidence"]] == [True] and SECRET not in low.raw

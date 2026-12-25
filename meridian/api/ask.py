@@ -16,6 +16,7 @@ from neo4j.exceptions import DriverError, Neo4jError
 from pydantic import BaseModel, ConfigDict, StringConstraints
 
 from callosum import retrieve, store
+from meridian import documents
 from meridian.api.deps import CurrentMember
 
 router = APIRouter(prefix="/api", tags=["ask"])
@@ -42,6 +43,8 @@ class AskRequest(BaseModel):
 
 class AskEvidence(BaseModel):
     document_title: str
+    #: A newer version has replaced this document, so what it says may be out of date.
+    replaced: bool
     source: str
     score: float
 
@@ -69,6 +72,7 @@ def ask_question(req: AskRequest, principal: CurrentMember) -> AskResponse:
         # graph outage would hold a worker for a minute per question.
         with store.neo(wait=2.0) as driver, store.pg(principal.workspace_id) as conn:
             answer = retrieve.ask(conn, driver, req.question, principal)
+            replaced = documents.replaced_chunks(conn, [e.chunk_id for e in answer.evidence])
     except _outages() as exc:
         logging.getLogger(__name__).exception("could not answer a question")
         raise HTTPException(
@@ -84,6 +88,7 @@ def ask_question(req: AskRequest, principal: CurrentMember) -> AskResponse:
         evidence=[
             AskEvidence(
                 document_title=item.document_title,
+                replaced=item.chunk_id in replaced,
                 source=item.source,
                 score=item.score,
             )

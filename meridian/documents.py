@@ -401,8 +401,8 @@ def intake_document(
 ) -> Document:
     """Intake a source document into tenant memory.
 
-    Validation → dedup → chunking → embeddings → Neo4j bridge → Postgres commit →
-    audit → verified extraction, in that order.
+    Validation → dedup → chunking → embeddings → Postgres rows and audit → Neo4j bridge →
+    Postgres commit → verified extraction, in that order.
 
     **The graph is written before Postgres commits, and that ordering is deliberate**
     (`AGENTS.md` invariant 7). It is safe here for the same reason it is safe in
@@ -411,6 +411,10 @@ def intake_document(
     nodes that the next attempt MERGEs onto rather than duplicating. The compensating
     delete below is a fast path that spares the retry, not the thing correctness rests
     on.
+
+    The document row is inserted first, uncommitted, because its unique content hash is the
+    lock: of two people filing the same text at once, the second waits there and is refused
+    before it can write its own sensitivity onto the first one's graph nodes.
 
     Extraction happens last and holds **no** connection while it runs.
 
@@ -505,24 +509,14 @@ def intake_document(
     chunk_ids = [_chunk_id(ws_uuid, hash_val, c.ordinal) for c in chunks]
 
     neo_driver = None
+    bridging = False  # until then the nodes, if any, are another intake's
     try:
         if chunks:
             try:
                 neo_driver = store.neo(wait=2.0)
-                _bridge_chunk_nodes(
-                    neo_driver,
-                    doc_uuid=doc_uuid,
-                    chunk_ids=chunk_ids,
-                    chunks=chunks,
-                    sensitivity=sensitivity,
-                    workspace_id=ws_uuid,
-                )
             except Exception as exc:
-                raise graph.GraphStoreError(
-                    f"Failed to bridge chunk nodes to Neo4j: {exc}"
-                ) from exc
+                raise graph.GraphStoreError(f"Neo4j is not reachable: {exc}") from exc
 
-        # Insert into Postgres
         try:
             with store.pg(str(ws_uuid)) as conn:
                 row = conn.execute(
@@ -579,11 +573,24 @@ def intake_document(
                 )
                 if alongside is not None:
                     alongside(conn, doc_uuid)
+                if chunks:
+                    bridging = True
+                    try:
+                        _bridge_chunk_nodes(
+                            neo_driver,
+                            doc_uuid=doc_uuid,
+                            chunk_ids=chunk_ids,
+                            chunks=chunks,
+                            sensitivity=sensitivity,
+                            workspace_id=ws_uuid,
+                        )
+                    except Exception as exc:
+                        raise graph.GraphStoreError(
+                            f"Failed to bridge chunk nodes to Neo4j: {exc}"
+                        ) from exc
         except psycopg.errors.UniqueViolation as exc:
-            # No unbridge here (#249 finding 8). Chunk ids are derived from the content
-            # hash, so the bridge nodes this request MERGEd are the very nodes the
-            # winning intake owns; deleting them would strip its MENTIONS edges and
-            # make its graph facts unreadable for good.
+            # No unbridge here (#249 finding 8): the nodes belong to the winning intake, and
+            # this one was refused before it reached the graph.
             #
             # The race: another intake committed the same content between the pre-check
             # and this INSERT. The caller receives the identical 409, so they learn the
@@ -600,7 +607,8 @@ def intake_document(
                 f"Document with content hash '{hash_val}' already exists in this workspace"
             ) from exc
         except Exception:
-            _try_unbridge(neo_driver, chunk_ids, ws_uuid)
+            if bridging:
+                _try_unbridge(neo_driver, chunk_ids, ws_uuid)
             raise
     finally:
         # `store.neo()` builds a fresh driver — and therefore a fresh connection pool —
@@ -689,6 +697,14 @@ def _extract_and_record(doc_uuid: uuid.UUID, chunk_ids: list[uuid.UUID], chunks:
             "committed but its proposals and quarantine rows are not",
             doc_uuid,
         )
+        try:
+            with store.pg(str(ws_uuid)) as conn:
+                conn.execute(
+                    "UPDATE document SET metadata = metadata || %s::jsonb WHERE id = %s AND metadata @> %s::jsonb",
+                    (_finished(chunk_ids), doc_uuid, _PENDING),
+                )
+        except Exception:  # noqa: BLE001 - the database is down; the next start reads it again
+            log.exception("could not mark document %s as failed", doc_uuid)
 
 
 def resume_extractions() -> int:
@@ -957,6 +973,22 @@ def _audit_race_refusal(
         author_clearance=author_clearance,
         content_hash=content_hash,
     )
+
+
+def replaced_chunks(conn: psycopg.Connection, chunk_ids: list[uuid.UUID]) -> set[uuid.UUID]:
+    """Which of these passages come from a document a newer version has replaced.
+
+    Not clearance-filtered: the caller already holds the passages, and that a newer version
+    exists is what `version_chain`'s withheld count tells them too. Its id is never returned.
+    """
+    return {
+        r["id"]
+        for r in conn.execute(
+            "SELECT c.id FROM chunk c JOIN document d ON d.id = c.document_id"
+            " WHERE c.id = ANY(%s) AND d.superseded_by_id IS NOT NULL",
+            (chunk_ids,),
+        ).fetchall()
+    }
 
 
 def list_quarantine(
