@@ -2,6 +2,7 @@ import type { ComponentType } from "react";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
 import { serve } from "../test-support/server";
+import { SessionGate } from "../src/components/session-gate";
 import CalendarPage from "../src/app/calendar/page";
 import CommitmentsPage from "../src/app/commitments/page";
 import DashboardPage from "../src/app/dashboard/page";
@@ -19,7 +20,7 @@ import ResolutionsPage from "../src/app/resolutions/page";
 
 /** Loading, failed, empty and write-failed are four different facts, and none may look like another. */
 
-jest.mock("next/navigation", () => ({ useRouter: () => ({ push: jest.fn() }) }));
+jest.mock("next/navigation", () => ({ usePathname: () => "/dashboard", useRouter: () => ({ push: jest.fn() }) }));
 
 const EMPTY = /no .* yet|no facts are|no .* match|no upcoming|nothing quarantined|no conflicts pending|all clear|no material|no meetings/i;
 
@@ -156,8 +157,32 @@ describe("dashboard", () => {
     expect(screen.getByText(kept)).toBeInTheDocument();
   });
 
-  it("does not say all clear while the decisions are unknown", async () => {
-    serve({ empty: true, fail: ["/api/decisions"] });
+  it("counts the facts waiting, so it does not say all clear over them", async () => {
+    const queue = { facts: [], total: 40, withheld: 0 };
+    const server = serve({ empty: true });
+    const ordinary = server.getMockImplementation()!;
+    server.mockImplementation(async (input, init) =>
+      String(input) === "/api/facts" ? ({ ok: true, status: 200, json: async () => queue } as Response) : ordinary(input, init));
+    render(<DashboardPage />);
+    expect(await screen.findByRole("link", { name: /Approve facts 40/ })).toHaveAttribute("href", "/facts");
+    expect(screen.queryByText("All clear")).not.toBeInTheDocument();
+    expect(screen.queryByText("Answer access requests")).not.toBeInTheDocument(); // not this reader's to answer
+  });
+
+  it("counts access requests for a founder", async () => {
+    serve();
+    render(<SessionGate><DashboardPage /></SessionGate>);
+    expect(await screen.findByRole("link", { name: /Answer access requests 1/ })).toHaveAttribute("href", "/people");
+  });
+
+  it("says all clear when nothing is waiting", async () => {
+    serve({ empty: true });
+    render(<DashboardPage />);
+    expect(await screen.findByText("All clear")).toBeInTheDocument();
+  });
+
+  it.each(["/api/decisions", "/api/facts"])("does not say all clear while %s is unknown", async (path) => {
+    serve({ empty: true, fail: [path] });
     render(<DashboardPage />);
     expect(await screen.findByText("Approve decisions", {}, { timeout: 3000 })).toBeInTheDocument();
     expect(screen.queryByText("All clear")).not.toBeInTheDocument();

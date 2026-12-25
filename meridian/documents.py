@@ -509,7 +509,6 @@ def intake_document(
     chunk_ids = [_chunk_id(ws_uuid, hash_val, c.ordinal) for c in chunks]
 
     neo_driver = None
-    bridging = False  # until then the nodes, if any, are another intake's
     try:
         if chunks:
             try:
@@ -574,7 +573,6 @@ def intake_document(
                 if alongside is not None:
                     alongside(conn, doc_uuid)
                 if chunks:
-                    bridging = True
                     try:
                         _bridge_chunk_nodes(
                             neo_driver,
@@ -585,6 +583,9 @@ def intake_document(
                             workspace_id=ws_uuid,
                         )
                     except Exception as exc:
+                        # Before the rollback, which releases the hash lock: after it, these
+                        # nodes may belong to the next intake of the same text.
+                        _try_unbridge(neo_driver, chunk_ids, ws_uuid)
                         raise graph.GraphStoreError(
                             f"Failed to bridge chunk nodes to Neo4j: {exc}"
                         ) from exc
@@ -606,10 +607,6 @@ def intake_document(
             raise DuplicateDocumentError(
                 f"Document with content hash '{hash_val}' already exists in this workspace"
             ) from exc
-        except Exception:
-            if bridging:
-                _try_unbridge(neo_driver, chunk_ids, ws_uuid)
-            raise
     finally:
         # `store.neo()` builds a fresh driver — and therefore a fresh connection pool —
         # on every call. The CLI is one-shot and never had to care; this is a request
@@ -807,11 +804,11 @@ def _bridge_chunk_nodes(
 
 
 def _try_unbridge(driver, chunk_ids: list[uuid.UUID], workspace_id: uuid.UUID) -> None:
-    """Best-effort removal of bridge nodes after a failed Postgres write.
+    """Best-effort removal of bridge nodes after a failed bridge.
 
     **Guarded, and deliberately so.** If this raises, its exception would replace the one
-    that actually explains the failure — and the likeliest cause of the Postgres write
-    failing is an outage that will take this down too, so the failure you would most want
+    that actually explains the failure — and the likeliest cause of the bridge failing is a
+    Neo4j outage that will take this down too, so the failure you would most want
     to read is exactly the one that would be masked. The original propagates; this one is
     logged.
 

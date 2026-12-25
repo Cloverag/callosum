@@ -43,6 +43,8 @@ export function MinutesCard({
   onCorrect?: () => void;
 }) {
   const replacement = supersededBy(minutes, all);
+  // Until the correction is final, this record still stands.
+  const drafted = replacement?.status === "draft";
   const paragraphs = minutes.body.split("\n").filter((line) => line.trim().length > 0);
 
   return (
@@ -53,7 +55,7 @@ export function MinutesCard({
             className={cn(
               "text-base font-semibold text-foreground",
               // A superseded record is history, not the standing minutes.
-              minutes.superseded_by_id && "text-muted-foreground",
+              minutes.superseded_by_id && !drafted && "text-muted-foreground",
             )}
           >
             {meetingTitle ?? minutes.meeting_id}
@@ -79,7 +81,7 @@ export function MinutesCard({
           href={`#${replacement.id}`}
           className="mt-3 inline-flex items-center gap-1.5 rounded-[6px] text-xs text-accent-emphasis hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-surface-raised"
         >
-          Corrected by version {replacement.version_no}
+          {drafted ? "Correction drafted:" : "Corrected by"} version {replacement.version_no}
           <ArrowRight className="size-3" aria-hidden />
         </a>
       )}

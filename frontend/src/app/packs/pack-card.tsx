@@ -54,6 +54,8 @@ export function PackCard({
   onNewVersion?: () => void;
 }) {
   const replacement = supersededBy(pack, all);
+  // Until the new version is published, this is still the pack the board was sent.
+  const drafted = replacement?.status === "draft";
   const trail = versionTrail(pack, all);
   const canEdit = onEdit && isEditable(pack, meetingStatus);
   const canIssueNew =
@@ -73,7 +75,7 @@ export function PackCard({
               "text-base font-semibold text-foreground",
               // A superseded pack is history, not the pre-read anyone should be
               // working from. Muting it is the cheapest honest signal.
-              pack.superseded_by_id && "text-muted-foreground",
+              pack.superseded_by_id && !drafted && "text-muted-foreground",
             )}
           >
             {pack.title}
@@ -136,7 +138,7 @@ export function PackCard({
           href={`#${replacement.id}`}
           className="mt-3 inline-flex items-center gap-1.5 rounded-[6px] text-xs text-accent-emphasis hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-surface-raised"
         >
-          Replaced by version {replacement.version_no}
+          {drafted ? "New version drafted:" : "Replaced by"} version {replacement.version_no}
           <ArrowRight className="size-3" aria-hidden />
         </a>
       )}

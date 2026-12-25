@@ -215,6 +215,18 @@ def _row_to_resolution(row: dict, votes: list[ResolutionVote]) -> Resolution:
 # Internal Helpers
 # ---------------------------------------------------------------------------
 
+def _assert_decision_stands(conn, decision_id_uuid: uuid.UUID) -> None:
+    """A resolution cannot carry out a decision the board turned down or replaced.
+
+    `FOR SHARE`, so the decision cannot be settled the other way before this commits.
+    """
+    row = conn.execute("SELECT status FROM decision WHERE id = %s FOR SHARE", (decision_id_uuid,)).fetchone()
+    if row is None:
+        raise DecisionNotFound(str(decision_id_uuid))
+    if row["status"] in ("rejected", "superseded"):
+        raise ResolutionLockedError(f"The board's decision is {row['status']}, so no resolution can carry it out.")
+
+
 def _assert_meeting_mutable(conn, decision_id_uuid: uuid.UUID) -> None:
     """Verifies the resolution's grandparent meeting is not completed or cancelled.
 
@@ -331,6 +343,7 @@ def create_resolution(
         if dec is None:
             raise DecisionNotFound(str(decision_id))
 
+        _assert_decision_stands(conn, dec_uuid)
         _assert_meeting_mutable(conn, dec_uuid)
 
         row = conn.execute(
@@ -669,6 +682,8 @@ def transition_resolution(
             raise ResolutionLockedError(
                 f"cannot move a resolution from {current['status']!r} to {new_status!r}"
             )
+        if new_status == ADOPTED:
+            _assert_decision_stands(conn, current["decision_id"])
 
         row = conn.execute(
             """
@@ -771,6 +786,7 @@ def supersede_resolution(
                 raise ResolutionValidationError(
                     "the new decision must have the same sensitivity as the old one"
                 )
+        _assert_decision_stands(conn, decision_uuid)
         _assert_meeting_mutable(conn, decision_uuid)
 
         new_row = conn.execute(

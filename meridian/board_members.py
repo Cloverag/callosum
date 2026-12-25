@@ -95,6 +95,18 @@ def _assert_may_link(conn, principal_id, actor_principal_id: str | None) -> None
         raise BoardMemberValidationError("That login has no access to this workspace.")
 
 
+def _assert_only_seat(conn, seat: dict) -> None:
+    """One login holds one active seat, or one person votes twice. Call after the write."""
+    if not (seat["active"] and seat["principal_id"]):
+        return
+    # Two links to one login queue here, so the second one sees the first.
+    conn.execute("SELECT 1 FROM membership WHERE principal_id = %s FOR UPDATE", (seat["principal_id"],))
+    if conn.execute(
+        "SELECT 1 FROM board_member WHERE principal_id = %s AND active AND id <> %s", (seat["principal_id"], seat["id"])
+    ).fetchone():
+        raise BoardMemberValidationError("That login already holds another seat on this board.")
+
+
 def assert_may_act_for(
     conn,
     *,
@@ -223,14 +235,7 @@ def create_member(
     with store.pg(workspace_id) as conn:
         p_uuid = uuid.UUID(str(principal_id)) if principal_id else None
         if p_uuid:
-            mem = conn.execute(
-                "SELECT 1 FROM membership WHERE principal_id = %s AND workspace_id = %s",
-                (p_uuid, workspace_id),
-            ).fetchone()
-            if not mem:
-                raise BoardMemberValidationError(
-                    f"Principal {principal_id} does not have membership in workspace {workspace_id}"
-                )
+            _assert_may_link(conn, p_uuid, actor_principal_id)
 
         row = conn.execute(
             """
@@ -249,6 +254,7 @@ def create_member(
                 voting,
             ),
         ).fetchone()
+        _assert_only_seat(conn, row)
 
         audit.record_audit_event(
             conn,
@@ -482,6 +488,10 @@ def _apply_update(
             raise StaleBoardMemberError(
                 f"board member {member_id} was modified since version {expected_version}"
             )
+
+        # Only what can create a second seat; any other edit of an old double must still work.
+        if "active = true" in sets or "principal_id = %s" in sets:
+            _assert_only_seat(conn, row)
 
         payload = _audit_payload(row)
         if changed_fields:

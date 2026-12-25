@@ -9,6 +9,7 @@ and Row-Level Security tenant isolation across workspaces.
 from datetime import datetime, timedelta, timezone
 import os
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
@@ -289,3 +290,22 @@ def test_minutes_clearance_model_is_workspace_scoped_by_design():
 
 
 
+
+
+def test_two_people_writing_at_once_leave_one_set_of_minutes():
+    ws = _new_workspace()
+    try:
+        m = _create_live_meeting(ws)
+
+        def write(body):
+            try:
+                return minutes.create_minutes(m.id, body, workspace_id=ws)
+            except MinutesLockedError:
+                return None
+
+        with ThreadPoolExecutor(2) as pool:
+            written = [r for r in pool.map(write, ["One account", "Another"]) if r]
+        assert [r.id for r in minutes.list_minutes(m.id, workspace_id=ws)] == [r.id for r in written]
+        assert len(written) == 1
+    finally:
+        _cleanup(ws)

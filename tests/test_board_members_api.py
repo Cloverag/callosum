@@ -327,5 +327,20 @@ def test_only_a_founder_or_admin_links_a_seat_to_a_login(restore_client):
         linked = link("founder", pids["exec"])
         assert linked.status_code == 200 and linked.json()["principal_id"] == pids["exec"]
         assert link("founder", None, version=2).json()["principal_id"] is None
+
+        # The same rule when the seat is created, and one login never holds two active seats.
+        def seated(role, login):
+            return _client(subjects[role], ws).post(
+                "/api/board-members", json={"full_name": "Second", "role": "director", "principal_id": login})
+
+        assert seated("exec", pids["exec"]).status_code == 403
+        assert seated("founder", stranger).status_code == 422
+        second = seated("founder", pids["exec"])
+        assert second.status_code == 201
+        assert link("founder", pids["exec"], version=3).status_code == 422
+        board_members.deactivate_member(second.json()["id"], expected_version=1, workspace_id=ws)
+        assert link("founder", pids["exec"], version=3).status_code == 200
+        with pytest.raises(board_members.BoardMemberValidationError):
+            board_members.reactivate_member(second.json()["id"], expected_version=2, workspace_id=ws)
     finally:
         _cleanup([*pids.values(), stranger], [ws])

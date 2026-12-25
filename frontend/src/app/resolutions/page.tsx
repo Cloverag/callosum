@@ -32,6 +32,8 @@ import { ResolutionCard } from "./resolution-card";
 /** What the open form is for, and the resolution it is about. */
 type Editing = { to: "draft" } | { to: "edit" | "vote" | "settle" | "amend" | "commit"; was: Resolution };
 
+type Writable = { decisions: Decision[]; dead: Set<string>; commitments: Commitment[] };
+
 const FORM = {
   draft: { title: "Draft a resolution", description: "Whoever can read the decision can read this.", done: "Resolution drafted." },
   edit: { title: "Edit the draft", description: "Votes already recorded stay as they are.", done: "Draft saved." },
@@ -72,7 +74,7 @@ export default function ResolutionsPage() {
   const me = useSession()?.context;
   // Decisions whose meeting still takes changes, and the actions resolutions already became.
   // `null` until loaded: without them nothing here can be offered honestly.
-  const [writable, setWritable] = useState<{ decisions: Decision[]; commitments: Commitment[] } | null>(null);
+  const [writable, setWritable] = useState<Writable | null>(null);
   const [writableError, setWritableError] = useState<ApiError | null>(null);
   const [editing, setEditing] = useState<Editing | null>(null);
   const [announcement, setAnnouncement] = useState("");
@@ -92,7 +94,12 @@ export default function ResolutionsPage() {
       Promise.all([decisionsApi.list(), meetingsApi.list(), commitmentsApi.list()])
         .then(([decisions, meetings, commitments]) => {
           const closed = new Set(meetings.filter((m) => DECISION_LOCKED_MEETING_STATUSES.has(m.status)).map((m) => m.id));
-          setWritable({ decisions: decisions.filter((d) => !closed.has(d.meeting_id)), commitments });
+          setWritable({
+            decisions: decisions.filter((d) => !closed.has(d.meeting_id) && takesWork(d)),
+            // Turned down or replaced: a resolution can no longer carry these out.
+            dead: new Set(decisions.filter((d) => !takesWork(d)).map((d) => d.id)),
+            commitments,
+          });
         })
         .catch((e) => setWritableError(asApiError(e))),
     ]);
@@ -104,7 +111,7 @@ export default function ResolutionsPage() {
   const voters = canEdit
     ? activeMembers
     : activeMembers.filter((m) => me?.role === "director" && m.principal_id === me.principal_id);
-  const decisions = (writable?.decisions ?? []).filter(takesWork);
+  const decisions = writable?.decisions ?? [];
 
   function actionsFor(r: Resolution): { label: string; onClick: () => void }[] {
     if (!writable) return [];
@@ -119,7 +126,7 @@ export default function ResolutionsPage() {
       ];
     if (r.status !== "adopted" || !canEdit) return [];
     return [
-      ...offer("Make it an action", "commit", activeMembers.length > 0 && !writable.commitments.some((c) => c.resolution_id === r.id)),
+      ...offer("Make it an action", "commit", activeMembers.length > 0 && !writable.dead.has(r.decision_id) && !writable.commitments.some((c) => c.resolution_id === r.id)),
       ...offer("Amend", "amend", !r.superseded_by_id && decisions.length > 0),
     ];
   }
@@ -253,7 +260,7 @@ export default function ResolutionsPage() {
         <RecordDialog
           title={FORM[editing.to].title}
           description={FORM[editing.to].description}
-          fields={fieldsFor(editing, decisions, activeMembers, voters)}
+          fields={fieldsFor(editing, writable, activeMembers, voters)}
           onSave={save}
           onStale={load}
           onClose={() => setEditing(null)}
@@ -263,7 +270,8 @@ export default function ResolutionsPage() {
   );
 }
 
-function fieldsFor(editing: Editing, decisions: Decision[], members: BoardMember[], voters: BoardMember[]): RecordField[] {
+function fieldsFor(editing: Editing, writable: Writable | null, members: BoardMember[], voters: BoardMember[]): RecordField[] {
+  const decisions = writable?.decisions ?? [];
   const people = (list: BoardMember[]) => list.map((m) => ({ id: m.id, label: m.full_name }));
   if (editing.to === "vote")
     return [
@@ -276,7 +284,10 @@ function fieldsFor(editing: Editing, decisions: Decision[], members: BoardMember
   if (editing.to === "settle")
     return [{
       name: "new_status", label: "What did the board decide?", kind: "select", required: true,
-      options: [{ id: "adopted", label: "Adopted" }, { id: "rejected", label: "Rejected" }],
+      options: [
+        ...(writable?.dead.has(editing.was.decision_id) ? [] : [{ id: "adopted", label: "Adopted" }]),
+        { id: "rejected", label: "Rejected" },
+      ],
     }];
   if (editing.to === "commit")
     return [

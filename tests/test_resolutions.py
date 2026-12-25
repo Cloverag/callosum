@@ -132,6 +132,22 @@ def test_resolution_is_locked_to_a_live_meeting():
         _cleanup(ws)
 
 
+def test_no_resolution_carries_out_a_decision_the_board_rejected():
+    ws = _new_workspace()
+    try:
+        dec, res = _resolution(ws)
+        decisions.transition_decision_status(dec.id, "rejected", expected_version=dec.version, workspace_id=ws)
+        with pytest.raises(ResolutionLockedError):
+            resolutions.create_resolution(dec.id, "Anyway", "body", workspace_id=ws)
+        with pytest.raises(ResolutionLockedError):
+            resolutions.transition_resolution(res.id, ADOPTED, expected_version=res.version, workspace_id=ws)
+        # The draft it left behind can still be closed.
+        closed = resolutions.transition_resolution(res.id, REJECTED, expected_version=res.version, workspace_id=ws)
+        assert closed.status == REJECTED
+    finally:
+        _cleanup(ws)
+
+
 def test_a_resolution_can_be_drafted_during_a_live_meeting():
     # The lock set matches decisions.py, not agenda.py: resolutions are moved and
     # voted on while the meeting is happening, so `in_progress` must stay open.

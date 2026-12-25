@@ -74,10 +74,10 @@ export default function PeoplePage() {
     try {
       await change();
       setAnnouncement(done);
-      await load();
     } catch (e) {
       setFailed(serverMessage(asApiError(e)));
     } finally {
+      await load(); // after a refusal too, or every retry sends the same old version
       setBusy(false);
     }
   }

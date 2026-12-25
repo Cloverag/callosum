@@ -165,7 +165,7 @@ def create_minutes(
     workspace_id: str = DEFAULT_WORKSPACE_ID,
     actor_principal_id: str | None = None,
 ) -> Minutes:
-    """Creates a draft minutes record for an in_progress or completed meeting.
+    """Creates a draft minutes record for an in_progress or completed meeting that has none.
 
     `actor_principal_id` is optional for the same reason it is in `packs.py` — the
     existing callers predate the audit write and a required argument would have been a
@@ -179,7 +179,12 @@ def create_minutes(
     meeting_uuid = uuid.UUID(str(meeting_id))
 
     with store.pg(workspace_id) as conn:
+        # Stronger than the shared lock below, and taken first: two people writing at once
+        # queue here, so the second one sees the first one's minutes.
+        conn.execute("SELECT 1 FROM meeting WHERE id = %s FOR NO KEY UPDATE", (meeting_uuid,))
         _assert_meeting_active_or_completed(conn, meeting_uuid)
+        if conn.execute("SELECT 1 FROM minutes WHERE meeting_id = %s LIMIT 1", (meeting_uuid,)).fetchone():
+            raise MinutesLockedError("This meeting already has minutes. Edit the draft, or correct the final version.")
 
         row = conn.execute(
             """
