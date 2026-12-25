@@ -76,17 +76,17 @@ export default function CommitmentsPage() {
   async function save(values: Record<string, string | null>, reason: string) {
     if (was) await commitmentsApi.correct(was.id, { expected_version: was.version, reason, ...values } as CommitmentCorrection);
     else await commitmentsApi.create(values as CommitmentCreate);
+    await load(); // before the form closes, or the next click sends a version that is gone
     setEditing(null);
     setAnnouncement(was ? "Correction saved." : "Commitment added.");
-    await load();
   }
 
   async function saveUpdate(values: Record<string, string | null>) {
     if (!updating) return;
     await commitmentsApi.update(updating.id, { expected_version: updating.version, ...values } as CommitmentProgress);
+    await load(); // before the form closes, or the next click sends a version that is gone
     setUpdating(null);
     setAnnouncement("Update recorded.");
-    await load();
   }
 
   useEffect(() => {

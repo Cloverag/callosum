@@ -272,9 +272,9 @@ export default function PeoplePage() {
           fields={form.fields}
           onSave={async (values) => {
             await form.save(values);
+            await load(); // before the form closes, or the next click sends a version that is gone
             setForm(null);
             setAnnouncement(form.done);
-            await load();
           }}
           onStale={load}
           onClose={() => setForm(null)}

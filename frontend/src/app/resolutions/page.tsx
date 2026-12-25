@@ -135,9 +135,9 @@ export default function ResolutionsPage() {
       else if (editing.to === "commit") await resolutionsApi.commit(id, v.owner_board_member_id!, v.due_date);
       else await resolutionsApi.amend(id, { expected_version, decision_id: v.decision_id!, new_title: v.title!, new_body: v.body! });
     }
+    await load(); // before the form closes, or the next click sends a version that is gone
     setEditing(null);
     setAnnouncement(FORM[editing.to].done);
-    await load();
   }
 
   // Counts come from the unfiltered set, so a chip never reports zero for a status

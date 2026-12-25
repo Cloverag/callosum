@@ -87,9 +87,9 @@ export default function MinutesPage() {
       else if (editing.to === "correct") await minutesApi.correct(id, body!, version);
       else await minutesApi.finalise(id, version);
     }
+    await load(); // before the form closes, or the next click sends a version that is gone
     setEditing(null);
     setAnnouncement(FORM[editing.to].done);
-    await load();
   }
 
   const meetingStatus = (id: string) => meetings?.find((m) => m.id === id)?.status;

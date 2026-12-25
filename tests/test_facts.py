@@ -46,7 +46,7 @@ def test_a_graph_outage_is_a_503_and_approves_nothing(monkeypatch, queue):
     monkeypatch.setattr(store, "neo", down)
     monkeypatch.setattr(store, "pg", lambda *_: pytest.fail("reached Postgres"))
     response = _client(str(uuid.uuid4()), str(uuid.uuid4()), "founder").post(f"/api/{queue}/{uuid.uuid4()}/approve")
-    assert response.status_code == 503 and "secret-host" not in response.text
+    assert response.status_code == 503 and "Nothing was approved" in response.text and "secret-host" not in response.text
 
 
 # --- Against the real stores -------------------------------------------------

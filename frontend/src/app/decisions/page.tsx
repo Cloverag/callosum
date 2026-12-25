@@ -92,9 +92,9 @@ export default function DecisionsPage() {
       else if (editing.to === "settle") await decisionsApi.settle(id, values.new_status as DecisionOutcome, expected_version);
       else await decisionsApi.replace(id, { expected_version, ...values } as DecisionReplacement);
     }
+    await load(); // before the form closes, or the next click sends a version that is gone
     setEditing(null);
     setAnnouncement(FORM[editing.to].done);
-    await load();
   }
 
   const meetingTitle = useMemo(() => {

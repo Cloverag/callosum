@@ -167,6 +167,28 @@ describe("resolutions", () => {
     ]);
   });
 
+  it("lets the next step follow at once, on the version the last one made", async () => {
+    const server = start({ "POST /api/resolutions/r1/transition": [200, {}] });
+    const ordinary = server.getMockImplementation()!;
+    let version = 3;
+    server.mockImplementation(async (input, init) => {
+      if (String(input).endsWith("/vote")) version += 1;
+      if (String(input) !== "/api/resolutions") return ordinary(input, init);
+      const body = [{ ...resolution, version }];
+      if (version > 3) await new Promise((done) => setTimeout(done, 50)); // a real refresh takes a moment
+      return { ok: true, status: 200, statusText: "", json: async () => body } as Response;
+    });
+    const { type, save } = await form(ResolutionsPage, "Resolved to adopt", "r1", "Record vote");
+    type("Vote", "for");
+    fireEvent.click(save());
+    await waitFor(() => expect(screen.queryByLabelText("Vote")).toBeNull());
+    fireEvent.click(card("r1").getByRole("button", { name: "Record outcome" }));
+    fireEvent.change(await screen.findByLabelText("What did the board decide?"), { target: { value: "adopted" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await screen.findByText("Outcome recorded.");
+    expect(posts(server).at(-1)).toEqual(["/api/resolutions/r1/transition", { new_status: "adopted", expected_version: 4 }]);
+  });
+
   it("become one action once adopted", async () => {
     const server = start({ "GET /api/resolutions": [200, [{ ...resolution, status: "adopted" }]], "POST /api/resolutions/r1/bridge-commitment": [201, {}] });
     const { type, save } = await form(ResolutionsPage, "Resolved to adopt", "r1", "Make it an action");
