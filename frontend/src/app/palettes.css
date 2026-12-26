@@ -6,8 +6,6 @@
 
 [data-palette]:is(:root, span) {
   --focus: var(--accent);
-  --info: var(--accent);             --info-foreground: var(--accent-foreground);
-  --info-emphasis: var(--accent-emphasis); --info-subtle: var(--accent-subtle);
 }
 
 /* The default, for its own swatch while another is in use. */

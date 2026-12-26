@@ -16,6 +16,7 @@ export function EvidencePanel({ view, selected }: { view: GraphView; selected: s
             <p className="mt-0.5 text-xs text-muted-foreground">
               {nodeTypeLabel(node.type)}, {edges.length} connection{edges.length === 1 ? "" : "s"}
             </p>
+            {!!node.also?.length && <p className="mt-1 text-sm text-foreground">Also called {new Intl.ListFormat("en").format(node.also)}</p>}
           </>
         ) : (
           <div className="mt-3 space-y-3 text-sm text-muted-foreground">

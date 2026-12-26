@@ -18,7 +18,7 @@ import { boardMembersApi, nameOf, type BoardMember } from "@/lib/board-members";
 import { factsApi, type FactQueue } from "@/lib/facts";
 import { peopleApi } from "@/lib/people";
 import { useCanEdit, useSession } from "@/components/session-gate";
-import { decisionsApi, type Decision } from "@/lib/decisions";
+import { awaitsOutcome, decisionsApi, type Decision } from "@/lib/decisions";
 import { useSaved } from "@/lib/saved";
 import { addDays, formatDayFull, startOfDay } from "@/lib/calendar";
 import type { MemoLine } from "@/components/memo";
@@ -102,7 +102,7 @@ export default function DashboardPage() {
     if ((!meetings && !errors.Meetings) || (!conflicts && !errors["Duplicate names"])) return null;
     return {
       overdue,
-      decisions: decisions?.filter((d) => d.status === "proposed").length ?? null,
+      decisions: decisions?.filter((d) => awaitsOutcome(d, meetings ?? [])).length ?? null,
       facts: canEdit ? facts : undefined,
       requests: seesAccess ? requests : undefined,
       conflicts: conflicts?.length ?? null,
@@ -122,7 +122,7 @@ export default function DashboardPage() {
       const m = upcoming.find(({ id }) => id === d.meeting_id);
       return m ? `, at ${m.title}` : "";
     };
-    const waiting = decisions?.filter((d) => d.status === "proposed") ?? [];
+    const waiting = decisions?.filter((d) => awaitsOutcome(d, meetings ?? [])) ?? [];
     const fact = queue?.facts[0];
     const [pair] = conflicts ?? [];
     const past = (meetings ?? []).filter(isPast);
@@ -166,7 +166,7 @@ export default function DashboardPage() {
   const lines: MemoLine[] = [
     ...(packMissing ? [{ text: `${near!.title} has no board pack yet. Shall we start it?`, ask: "Prepare for the next meeting" }] : []),
     ...(first.overdue ? [{ text: `${first.overdue.what}. I can write the reminder.`, ask: "Show overdue commitments" }] : []),
-    ...(first.facts ? [{ text: `Is this right? ${first.facts.what}`, ask: "Approve facts" }] : []),
+    ...(first.facts ? [{ text: `${facts} ${facts === 1 ? "fact needs" : "facts need"} your yes before I may remember ${facts === 1 ? "it" : "them"}.`, ask: "Approve facts" }] : []),
     ...(first.decisions ? [{ text: `Still waiting for an outcome: ${first.decisions.what}.`, ask: "What needs me?" }] : []),
     { text: "I am Memo. I never forget a decision, or who opposed it.", ask: "Who opposed a decision, and why?" },
   ];

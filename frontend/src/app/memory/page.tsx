@@ -16,7 +16,7 @@ import { Segmented } from "@/components/ui/segmented";
 import { Skeleton } from "@/components/vendor/skeleton";
 import { documentsApi } from "@/lib/documents";
 import { factsApi } from "@/lib/facts";
-import { graphApi, relation, sayingFirst, sentence, type GraphEdgeData, type GraphView } from "@/lib/graph";
+import { graphApi, joinAliases, relation, sayingFirst, sentence, type GraphEdgeData, type GraphView } from "@/lib/graph";
 import { entityTypeDistribution, relationTypeDistribution } from "@/lib/graph-stats";
 import type { ApiError } from "@/lib/http";
 import { insightsOf } from "@/lib/insights";
@@ -73,8 +73,9 @@ export default function MemoryPage() {
   useEffect(() => {
     let live = true;
     graphApi.get().then(
-      (v) => {
+      (all) => {
         if (!live) return;
+        const v = joinAliases(all);
         setView(v);
         setSelected(richest(v));
       },
@@ -144,7 +145,7 @@ export default function MemoryPage() {
               <select
                 value={focus ? `${focus.kind}:${focus.value}` : ""}
                 onChange={(e) => narrow(e.target.value)}
-                className="h-10 min-w-0 max-w-72 rounded-(--radius-control) border border-border-strong bg-surface-raised px-3 text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                className="h-10 min-w-0 max-w-72 rounded-(--radius-control) border border-field bg-surface-raised px-3 text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
               >
                 <option value="">Everything</option>
                 <optgroup label="From one document">

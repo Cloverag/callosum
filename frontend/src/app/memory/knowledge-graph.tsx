@@ -85,7 +85,7 @@ function MemoryNode({ data }: NodeProps<Node<NodePayload>>) {
         {node.label}
       </div>
       <div className={cn("mt-0.5 text-xs", state === "focus" ? "text-accent-foreground" : "text-muted-foreground")}>
-        {nodeTypeLabel(node.type)}
+        {nodeTypeLabel(node.type)}{!!node.also?.length && `, also ${node.also.join(", ")}`}
       </div>
     </div>
   );

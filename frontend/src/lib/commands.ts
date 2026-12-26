@@ -6,7 +6,7 @@ import { PAGES } from "@/lib/pages";
  * still fills it in and saves it.
  */
 export type FormId = "commitment" | "decision" | "meeting" | "notes" | "document";
-export type ViewId = "needs" | "commitments" | "decisions" | "facts" | "meeting" | "decided" | "opposed" | "reversed" | "outcome" | "help";
+export type ViewId = "needs" | "commitments" | "late" | "decisions" | "facts" | "meeting" | "decided" | "opposed" | "reversed" | "outcome" | "help";
 export type Command =
   | { kind: "form"; form: FormId; title: string; /** All that followed the name, which may hold a day and an hour. */ rest?: string }
   | { kind: "view"; view: ViewId; /** The record it is about, as the reader named it. */ about?: string }
@@ -27,6 +27,7 @@ const MADE_ON_A_PAGE: [RegExp, string][] = [
   [/^resolutions?\b/i, "/resolutions"],
   [/^minutes\b/i, "/minutes"],
   [/^(?:board )?packs?\b/i, "/packs"],
+  [/^agenda(?: items?)?\b/i, "/prepare"],
   [/^(?:board member|person|people)\b/i, "/people"],
 ];
 
@@ -36,12 +37,13 @@ const VIEWS: [ViewId, RegExp][] = [
   ["decided", /^what (?:has|did) (?:the|our|my) board (?:decided?|approved?)(?:,? and who (?:approved|decided|supported) (?:it|them|what))?$/i],
   ["opposed", /^who (?:has )?(?:opposed|objected to|voted against|disagreed with) (?:a|any|the|our|which|what)? ?decisions?(?:,? and (?:what was their reason|why))?$/i],
   ["reversed", /^(?:which|what) (?:earlier |past |old )?decisions (?:were|have been|got) (?:later )?(?:reversed|replaced|changed|overturned)(?:,? and why)?$/i],
-  ["needs", /^(?:what(?:'s| is)? (?:needs (?:me|doing|my attention)|waiting(?: for me)?)|what (?:do i need to|should i) do(?: next| today| now)?|my to-?do list)$/i],
+  ["needs", /^(?:what(?:'s| is)? (?:needs (?:me|doing|my attention)|waiting(?: for me)?)|what (?:do i (?:need|have) to|should i|must i) do(?: next| today| now| first| before (?:the|our|my) (?:next )?(?:board )?meeting)?|my to-?do list)$/i],
+  ["late", /^(?:(?:show|list|see)(?: me)? )?(?:(?:all|the|my|our|what|who|is|everything) |what's |who's )*(?:overdue|late)(?: (?:commitments|actions|action items|tasks|work|items))?$/i],
   ["commitments", new RegExp(`^(?:${SEE}(?:commitments|actions|action items|tasks)|(?:what(?:'s| is) |what are we |(?:show|list|see)(?: me)? (?:what(?:'s| is) )?(?:everything )?)(?:overdue|late|outstanding|still open)|who (?:owes|is late|has overdue)(?: what)?)$`, "i")],
   ["decisions", new RegExp(`^${SEE}decisions$`, "i")],
   ["facts", /^(?:(?:show|list|see|review|approve|check)(?: me)? )?(?:(?:the|new|waiting) )*facts(?: to approve| waiting)?$/i],
   ["meeting", /^(?:(?:when|what)(?:'s| is) |show(?: me)? )?(?:the |our |my )?next (?:board )?meeting$/i],
-  ["help", /^(?:help|what can you do)$/i],
+  ["help", /^(?:help|what can you do|what is (?:this|meridian)(?: app| for)?|what does (?:this|meridian)(?: app)? do|how does (?:this|meridian) work)$/i],
 ];
 
 export function readCommand(text: string): Command | null {
@@ -72,7 +74,7 @@ export function readCommand(text: string): Command | null {
   const finished = /^(?:mark|close|complete|finish|update) (?:off )?(.*?)(?: (?:as )?(?:done|complete|completed|finished))?$/i.exec(said);
   if (finished && /\b(?:commitment|action|task|done|complete|completed|finished)$/i.test(said)) return { kind: "view", view: "commitments", about: finished[1].replace(/^(?:the|my|our) /i, "") };
   // "Remind Priya about the forecast": the list has the reminder, ready to copy.
-  if (/^(?:remind|chase|nudge) /i.test(said)) return { kind: "view", view: "commitments" };
+  if (/^(?:remind|chase|nudge) /i.test(said)) return { kind: "view", view: "late" };
   if (/^(?:e-?mail|send|share|forward)\b.*\bpack\b/i.test(said)) return { kind: "cannot", why: "Meridian cannot send a pack yet. Publish it, and everyone whose role allows it can read it here.", href: "/packs", see: "Open board packs" };
   if (/^(?:e-?mail|send|forward|message|text|call|notify|ping|slack) /i.test(said)) {
     return { kind: "cannot", why: "Meridian cannot send messages yet. “Show overdue commitments” gives you a reminder to copy and send yourself." };

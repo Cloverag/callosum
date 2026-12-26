@@ -5,14 +5,15 @@ export type BadgeTone = "neutral" | "accent" | "success" | "warning" | "danger" 
 
 export const DOT: Record<BadgeTone, string> = {
   neutral: "bg-subtle-foreground",
-  accent: "bg-accent",
+  // Not the pen: that changes with the colours a reader chose, and "In progress" must not turn green.
+  accent: "bg-info",
   success: "bg-success",
   warning: "bg-warning",
   danger: "bg-danger",
   info: "bg-info",
   memory: "bg-memory",
   // A ring: not begun. Filled once it is.
-  open: "border-2 border-accent",
+  open: "border-2 border-info",
 };
 
 /** A status: a word with a coloured dot. The word carries it; the colour only helps the eye find it. */

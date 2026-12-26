@@ -104,6 +104,8 @@
   --color-memo-shade: var(--memo-shade);
   --color-memo-light: var(--memo-light);
   --color-memo-ink: var(--memo-ink);
+  --color-field: var(--field);
+  --color-memo-cloth: var(--memo-cloth);
 
   /* People: one shade each, always behind white initials. */
   --color-person-1: var(--person-1);
@@ -307,6 +309,8 @@
     --memo: var(--ribbon);
     --memo-shade: color-mix(in srgb, var(--memo), black 20%);
     --memo-light: color-mix(in srgb, var(--memo), white 45%);
+    --field: color-mix(in srgb, var(--foreground) 55%, var(--surface-raised)); /* the edge of a box to type in: 3 to 1 at least */
+    --memo-cloth: color-mix(in srgb, var(--accent), white 45%);
     --memo-ink: color-mix(in srgb, var(--memo), black 88%);
   }
 
@@ -546,5 +550,8 @@ select {
 /* Forced colours drop shadows and fills, which is all a ring and a button's shape are made of. */
 @media (forced-colors: active) {
   :focus-visible { outline: 2px solid; outline-offset: 2px; }
-  [data-slot="button"] { border: 1px solid; }
+  button, input, textarea, select { border: 1px solid; }
+  [aria-pressed="true"] { outline: 2px solid Highlight; }
+  .mark-found { background: Mark; color: MarkText; forced-color-adjust: none; }
+  [data-memo] { border: 0; forced-color-adjust: none; }
 }

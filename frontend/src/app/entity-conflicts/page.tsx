@@ -13,7 +13,8 @@ import { Said, useSaid } from "@/components/ui/said";
 import { Passage } from "@/components/ui/passage";
 import { apiClient, type EntityConflict } from "@/lib/api";
 import { serverMessage } from "@/lib/error-text";
-import { nodeTypeLabel } from "@/lib/graph";
+import { joinAliases, nodeTypeLabel } from "@/lib/graph";
+import { useMemory } from "@/lib/use-memory";
 import type { ApiError } from "@/lib/http";
 import { formatDate } from "@/lib/utils";
 
@@ -25,6 +26,8 @@ export default function DuplicateNamesPage() {
   const [processingId, setProcessingId] = useState<string | null>(null);
   const [announcement, setAnnouncement] = useSaid();
   const queueRef = useRef<HTMLDivElement>(null);
+  const memory = useMemory();
+  const joined = memory ? joinAliases(memory).nodes.filter((n) => n.also?.length) : [];
 
   useEffect(() => {
     apiClient.getPendingConflicts().then(setConflicts).catch((e) => setError(asApiError(e)));
@@ -81,6 +84,20 @@ export default function DuplicateNamesPage() {
           </Card>
         )}
       </div>
+
+      {joined.length > 0 && (
+        <Card className="mt-6">
+          <h2 className="px-5 pt-5 pb-3 text-lg font-semibold text-foreground sm:px-6">Already joined</h2>
+          <ul className="divide-y divide-border border-t border-border">
+            {joined.map((n) => (
+              <li key={n.id} className="px-5 py-4 text-sm sm:px-6">
+                <p className="font-semibold break-words text-foreground">{n.label}</p>
+                <p className="mt-0.5 text-muted-foreground">Also called {new Intl.ListFormat("en").format(n.also!)}</p>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
     </div>
   );
 }

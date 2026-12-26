@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { useCanEdit } from "@/components/session-gate";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page-header";
@@ -12,6 +13,7 @@ import { StatusFilter } from "@/components/ui/status-filter";
 import type { ApiError } from "@/lib/http";
 import { Card } from "@/components/ui/card";
 import {
+  PACK_LOCKED_MEETING_STATUSES,
   PACK_STATUSES,
   PACK_STATUS_TONE,
   PACK_STATUS_LABEL,
@@ -20,7 +22,8 @@ import {
   type PackStatus,
 } from "@/lib/packs";
 import { documentsApi, type Document } from "@/lib/documents";
-import { byMeetingOrder, meetingsApi, type Meeting } from "@/lib/meetings";
+import { byMeetingOrder, isPast, meetingsApi, type Meeting } from "@/lib/meetings";
+import { formatDate } from "@/lib/utils";
 import { placed, usePlace } from "@/lib/use-place";
 import { PackCard } from "./pack-card";
 import { PackBuilder } from "./pack-builder";
@@ -36,7 +39,7 @@ export default function PacksPage() {
   const [active, setActive] = useFilter(PACK_STATUSES);
   // Which dialog is open. The builder holds its own copy of the pack and reports every
   // server response back through `upsert`, so the cards behind it stay current.
-  const [creating, setCreating] = useState(false);
+  const [creating, setCreating] = useState<boolean | Meeting>(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [versioning, setVersioning] = useState<BoardPack | null>(null);
 
@@ -71,6 +74,7 @@ export default function PacksPage() {
   const documents = data?.documents ?? [];
 
   const meetingById = useMemo(() => new Map((meetings ?? []).map((m) => [m.id, m])), [meetings]);
+  const without = (meetings ?? []).filter((m) => !PACK_LOCKED_MEETING_STATUSES.has(m.status) && !isPast(m) && !packs?.some((p) => p.meeting_id === m.id));
   const editing = packs?.find((p) => p.id === editingId) ?? null;
 
   // Counts packs, which every reader can see. The items in one are never totalled.
@@ -139,9 +143,28 @@ export default function PacksPage() {
         )}
       </div>
 
+      {/* What is missing, beside what there is. */}
+      {packs && active.size === 0 && without.length > 0 && (
+        <Card className="mt-6">
+          <h2 className="px-5 pt-5 pb-3 text-lg font-semibold text-foreground sm:px-6">Meetings without a pack</h2>
+          <ul className="divide-y divide-border border-t border-border">
+            {without.map((m) => (
+              <li key={m.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 sm:px-6">
+                <div className="min-w-0">
+                  <Link href={`/meetings/${m.id}`} className="py-0.5 font-semibold break-words text-foreground underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">{m.title}</Link>
+                  <p className="text-sm text-muted-foreground">{m.scheduled_start ? formatDate(m.scheduled_start) : "No date yet"}</p>
+                </div>
+                {canEdit && <Button size="sm" variant="secondary" onClick={() => setCreating(m)} aria-label={`New pack: ${m.title}`}>New pack</Button>}
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
+
       {creating && (
         <PackCreateDialog
           meetings={meetings ?? []}
+          meeting={creating === true ? undefined : creating}
           onClose={() => setCreating(false)}
           onCreated={(created) => {
             upsert(created);

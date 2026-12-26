@@ -146,7 +146,7 @@ function MeetingView({ id }: { id: string }) {
           heading={(addNotes) => (
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h2 className="text-lg font-semibold text-foreground">Notes</h2>
+                <h2 className="text-xl font-bold tracking-[-0.02em] text-foreground">Notes</h2>
                 <p className="mt-1 text-sm text-muted-foreground">
                   The AI suggests what to record. Nothing is recorded until you approve it.
                 </p>

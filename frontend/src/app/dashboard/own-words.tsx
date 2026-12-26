@@ -9,7 +9,7 @@ import type { ApprovedFact } from "@/lib/insights";
 export function OwnWords({ facts }: { facts: ApprovedFact[] | null }) {
   const [lead, ...rest] = facts ?? [];
   return (
-    <Card className="p-6 sm:p-8">
+    <Card className="p-5 sm:p-6">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         <h2 className="text-lg font-semibold text-foreground">In the board’s own words</h2>
         {lead && <p className="text-xs text-muted-foreground">Marked words were found, letter for letter, in the source.</p>}

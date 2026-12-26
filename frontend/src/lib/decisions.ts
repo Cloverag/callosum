@@ -40,7 +40,7 @@ export const DECISION_STATUS_LABEL: Record<DecisionStatus, string> = {
 };
 
 export const DECISION_STATUS_TONE: Record<DecisionStatus, BadgeTone> = {
-  proposed: "info",
+  proposed: "open", // a ring: nothing is settled
   approved: "success",
   rejected: "danger",
   superseded: "neutral",
@@ -81,7 +81,18 @@ export function isTerminal(status: DecisionStatus): boolean {
 /** `meridian/decisions.py:41-46`. Uppercase in the domain; do not lowercase them. */
 export type Stance = "SUPPORTED" | "OPPOSED" | "APPROVED" | "REQUESTED";
 
-// Said of the decision and not of the plan: whoever backs "Reject Model B" is against Model B.
+/** Said of the decision and not of the plan: whoever backs "Reject Model B" is against Model B, so that one is spelled out. */
+export function stanceLabel(stance: Stance, title: string): string {
+  if (stance === "REQUESTED" || !/^reject\b/i.test(title)) return STANCE_LABEL[stance];
+  return { SUPPORTED: "For rejecting it", OPPOSED: "Against rejecting it", APPROVED: "Approved rejecting it" }[stance];
+}
+
+/** Whether the board could have settled it by now. Before its meeting there is no outcome to ask for. */
+export const awaitsOutcome = (d: Decision, meetings: { id: string; scheduled_start: string | null }[]) => {
+  const start = meetings.find((m) => m.id === d.meeting_id)?.scheduled_start;
+  return d.status === "proposed" && !(start && new Date(start) > new Date());
+};
+
 export const STANCE_LABEL: Record<Stance, string> = {
   SUPPORTED: "Backed it",
   OPPOSED: "Opposed it",

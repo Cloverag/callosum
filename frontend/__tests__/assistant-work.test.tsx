@@ -62,6 +62,7 @@ it("shows one fact at a time and approves only the one that was clicked", async 
   const server = await open();
   await say("approve facts");
   fireEvent.click(await panel().findByRole("button", { name: "Approve: Pat Lee" }));
+  fireEvent.click(screen.getByRole("button", { name: "Yes, approve: Pat Lee" }));
   await waitFor(() => expect(writes(server)).toEqual(["POST /api/facts/f1/approve"]));
   expect(panel().queryByRole("button", { name: /Plan B/ })).toBeNull();
 });
@@ -121,7 +122,7 @@ it("shows matching records when the AI is down, and does not call them an answer
 it("offers what can be asked when the AI is down and nothing matches", async () => {
   await open({ fail: ["POST /api/ask"] });
   await say("Zebra umbrella?");
-  expect(await panel().findByText(/Nothing you can read uses these words/)).toBeInTheDocument();
+  expect(await panel().findByText(/no record I could read uses these words/)).toBeInTheDocument();
   expect(within(await panel().findByRole("list", { name: "Ask next" })).getAllByRole("button")).toHaveLength(3);
 });
 

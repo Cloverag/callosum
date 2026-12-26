@@ -34,7 +34,7 @@ export function NeedsYou({ counts, first = {}, urgent }: { counts: ActionCounts 
   const waiting = counts && ROWS.filter((r) => counts[r.key] !== undefined && counts[r.key] !== 0).sort((a, b) => Number(b.key === urgent) - Number(a.key === urgent));
   return (
     <Card className="flex flex-col overflow-hidden">
-      <h2 className="px-5 pt-5 pb-3 text-lg font-semibold text-foreground sm:px-6">Needs you</h2>
+      <h2 className="px-5 pt-5 pb-3 text-lg sm:pt-6 font-semibold text-foreground sm:px-6">Needs you</h2>
       {waiting === null ? (
         <div className="space-y-6 px-6 pt-4 pb-6" aria-hidden>
           {[0, 1, 2].map((i) => <Skeleton key={i} className="h-9 w-full" />)}

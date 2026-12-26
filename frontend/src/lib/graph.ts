@@ -40,6 +40,8 @@ export type GraphNodeData = {
   document: string;
   /** Edges shown touching this node; drives node size. */
   degree: number;
+  /** Other names a person said are the same one. */
+  also?: string[];
 };
 
 export type GraphEdgeData = {
@@ -115,7 +117,11 @@ const TITLE_FIRST = new Set(["ABOUT", "DERIVED_FROM", "MADE_IN", "SUPERSEDES"]);
 const TITLE_LAST = new Set(["APPROVED", "DERIVED_FROM", "OPPOSED", "OWNS", "SUPERSEDES", "SUPPORTED"]);
 
 /** A connection as a sentence, without its full stop. */
-export const sentence = (from: string, type: string, to: string) =>
+// "Marcus opposed Reject Model B" takes two readings. "Marcus opposed rejecting Model B" takes one.
+const TOOK_SIDES = new Set(["APPROVED", "OPPOSED", "SUPPORTED"]);
+const rejecting = (title: string) => title.replace(/^Reject /, "rejecting ");
+
+export const sentence = (from: string, type: string, to: string) => TOOK_SIDES.has(type) && to.startsWith("Reject ") ? `${from} ${relation(type)} ${rejecting(to)}` :
   `${TITLE_FIRST.has(type) ? `“${from}”` : from.charAt(0).toUpperCase() + from.slice(1)} ${relation(type)} ${TITLE_LAST.has(type) ? `“${to}”` : to}`;
 
 const flat = (s: string) => s.toLowerCase().replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/\s+/g, " ").trim();
@@ -187,6 +193,33 @@ export function toGraphView(response: GraphResponse): GraphView {
     withheldEdges: response.withheld_relationships,
     truncated: response.truncated,
   };
+}
+
+/** Names somebody has said are one are drawn as one, under the name the others stand for, with everything any of them is joined to. */
+export function joinAliases(view: GraphView): GraphView {
+  const main = new Map(view.edges.filter((e) => e.relation === "ALIAS_OF" && e.source !== e.target).map((e) => [e.source, e.target]));
+  if (main.size === 0) return view;
+  const home = (id: string) => {
+    const seen = new Set<string>();
+    while (main.has(id) && !seen.has(id)) {
+      seen.add(id);
+      id = main.get(id)!;
+    }
+    return id;
+  };
+  const label = new Map(view.nodes.map((n) => [n.id, n.label]));
+  const kept = new Set(view.nodes.map((n) => n.id).filter((id) => home(id) === id));
+  // A ring of aliases, or one whose main name is above the reader's clearance: it stays as it is.
+  const to = (id: string) => (kept.has(home(id)) ? home(id) : id);
+  const edges = view.edges
+    .filter((e) => e.relation !== "ALIAS_OF" || to(e.source) !== to(e.target))
+    .map((e) => ({ ...e, source: to(e.source), target: to(e.target), sourceLabel: label.get(to(e.source)) ?? e.sourceLabel, targetLabel: label.get(to(e.target)) ?? e.targetLabel }));
+  const nodes = view.nodes.filter((n) => to(n.id) === n.id).map((n) => ({
+    ...n,
+    also: view.nodes.filter((o) => o.id !== n.id && to(o.id) === n.id).map((o) => o.label),
+    degree: edges.filter((e) => e.source === n.id || e.target === n.id).length,
+  }));
+  return { ...view, nodes, edges };
 }
 
 export const graphApi = {

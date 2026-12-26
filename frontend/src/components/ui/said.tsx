@@ -23,7 +23,7 @@ export function Said({ children: { text, n } }: { children: Announcement }) {
     <div aria-live="polite" className="pointer-events-none fixed inset-x-4 bottom-6 z-40 flex justify-center">
       {text && gone !== n && (
         <p key={n} className="rise-in flex items-center gap-2 rounded-(--radius-control) bg-cover px-4 py-3 text-sm font-medium text-cover-foreground shadow-overlay">
-          <Check className="size-4 shrink-0 text-ribbon" aria-hidden />
+          {!text.startsWith("Rejected") && <Check className="size-4 shrink-0 text-ribbon" aria-hidden />}
           <span>{text}</span>
         </p>
       )}

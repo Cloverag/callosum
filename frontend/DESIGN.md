@@ -65,7 +65,8 @@ The choice stays on the device (`lib/look.ts`). A new combination has to pass `p
 
 ### Memo
 
-Memo is an elephant, because elephants do not forget. It wears the ribbon's colour and a blanket in the pen's.
+Memo is an elephant, because elephants do not forget. It wears the ribbon's colour and a blanket in a light
+tint of the pen's, so it shows on the dark cover.
 One animal in two drawings: `MemoFlat`, flat, down to the size of an icon, and `Memo`, built of blocks in CSS.
 
 - Pressing it plays one trick and says the next thing that is waiting, with "Show me" to open it. Dragging, or the
@@ -73,6 +74,8 @@ One animal in two drawings: `MemoFlat`, flat, down to the size of an icon, and `
 - It stands on Today, in the empty assistant, in Settings, at the sign-in and on a page that does not exist. The flat one
   is beside every empty list, on the "Ask Meridian" button, and waits with the reader for an answer.
 - Never beside a quote, a decision or a confidential record: there it would be decoration on evidence.
+- One Memo at a time: the one on Today leaves while the panel, which has its own, stands beside the page.
+- Its words never cover the headline. On a phone they open below the questions.
 - Settings offers 3-D, 2-D and Hidden.
 
 ## 3. Two voices
@@ -141,12 +144,17 @@ conversation stays while the reader moves between pages, and is never stored.
 ## 5. Status
 
 Status is a word with a coloured dot (`Badge`), never a filled pill. Amber waits, green is settled, red
-needs help. A ring is not begun, a filled dot is. Colour never stands alone; the word is always there.
+needs help. The blue of a status is its own (`info`), not the pen's, or "Proposed" would turn green in Pine.
+A ring is not begun, a filled dot is. Colour never stands alone; the word is always there.
 
 A decision has "Passed" or "Not passed", never "Approved": "Reject Model B, approved" reads as a contradiction. Late work
-says "Overdue" wherever it is shown (`commitmentState`).
+says "Overdue" wherever it is shown (`commitmentState`). A stance on a decision to reject says so ("Against rejecting it",
+`stanceLabel`), or it reads as a double negative. An outcome is asked for only once the meeting has begun (`awaitsOutcome`).
 
-Before something is taken away for good the safe answer comes first and has the focus, and the other is red.
+Names a person joined are drawn as one, with "also" and the other names (`joinAliases`).
+
+What cannot be undone asks first, approving a fact as much as rejecting it. The safe answer comes first and has the focus,
+and the other is red when it takes something away.
 
 A fact that was decided keeps its place in the list. If the list closed up, a second click would decide the next one.
 
@@ -190,7 +198,7 @@ Nothing loops but a loading sign. The highlighter is drawn at most once per page
 - A button says what happens, and the result uses the same verb: "Approve" gives "Approved: …", said on the page (`ui/said.tsx`).
 - A form names what is still needed beside its button. What was typed is kept if the form is closed, in the tab's memory
   only, never in browser storage: it may be confidential.
-- An empty page says what will be here and offers the next step.
+- An empty page says what will be here and offers the next step. Board packs and Minutes list the meetings that have none.
 - A failure says what failed and how to fix it (`LoadFailed`). It is never shown as an empty list or a zero.
 - What was not measured is `—` with the reason, never a number. What is withheld is said, with its count.
 

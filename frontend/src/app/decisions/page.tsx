@@ -126,8 +126,8 @@ export default function DecisionsPage() {
       <PageHeader
         title="Decisions"
         description="What the board decided, who stood where, and what they said."
-        actions={canEdit && meetings && (
-          <Button onClick={() => setEditing({ to: "add" })}>
+        actions={canEdit && (
+          <Button disabled={!meetings} onClick={() => setEditing({ to: "add" })}>
             Add decision
           </Button>
         )}

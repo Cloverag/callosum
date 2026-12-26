@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { useCanEdit } from "@/components/session-gate";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
@@ -81,8 +82,11 @@ export default function FactsPage() {
           <ListLoading what="facts" />
         ) : (
           <>
-            {(waiting > 0 || queue.withheld > 0) && (
+            {(queue.facts.length > 0 || queue.withheld > 0) && (
               <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
+                {waiting === 0 && queue.facts.length > 0 && (
+                  <span className="text-foreground">All done. <Link href="/memory" className="font-medium text-accent-emphasis underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">See them in Memory</Link></span>
+                )}
                 {waiting > 0 && (
                   <span>{waiting} waiting{queue.total > queue.facts.length && `, showing the first ${queue.facts.length}`}</span>
                 )}
@@ -92,7 +96,7 @@ export default function FactsPage() {
             )}
             {queue.facts.length === 0 ? (
               <EmptyList title={queue.withheld > 0 ? "Nothing you can read is waiting." : "No facts are waiting yet."}>
-                {queue.withheld === 0 && "They appear here after a document is added."}
+                {queue.withheld === 0 && <><Link href="/documents" className="text-accent-emphasis underline underline-offset-2">Add a document</Link>, and what the AI finds in it appears here.</>}
               </EmptyList>
             ) : (
               <Card>

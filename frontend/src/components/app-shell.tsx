@@ -54,7 +54,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   }, []);
 
   return (
-    <div className="flex h-dvh overflow-hidden bg-surface text-foreground lg:bg-cover">
+    <div data-ask={askOpen || undefined} className="flex h-dvh overflow-hidden bg-surface text-foreground lg:bg-cover">
       <a
         href="#main"
         className="sr-only z-50 rounded-(--radius-control) bg-accent text-sm font-medium text-accent-foreground focus-visible:not-sr-only focus-visible:absolute focus-visible:px-4 focus-visible:py-2.5 focus-visible:top-3 focus-visible:left-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-surface"

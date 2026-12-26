@@ -24,7 +24,7 @@ export function relativeDay(start: Date): string {
 const stop =
   "relative pb-8 pl-8 last:pb-0 before:absolute before:top-2 before:bottom-0 before:left-[7px] before:w-0.5 " +
   "@3xl:min-w-0 @3xl:pt-9 @3xl:pr-5 @3xl:pb-0 @3xl:pl-0 @3xl:before:inset-x-0 @3xl:before:top-[7px] @3xl:before:bottom-auto @3xl:before:h-0.5 @3xl:before:w-auto";
-const link = "break-words underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus";
+const link = "break-words max-sm:inline-block max-sm:py-1.5 underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus";
 
 /** The board's meetings in order, what each one decided, and where today falls between them. */
 export function BoardTimeline({ meetings, decisions, inMemory = {} }: {
@@ -46,7 +46,7 @@ export function BoardTimeline({ meetings, decisions, inMemory = {} }: {
   const decided = (m: ScheduledMeeting) => decisions?.filter((d) => d.meeting_id === m.id) ?? [];
 
   return (
-    <Card className="@container p-5 sm:p-7">
+    <Card className="@container p-5 sm:p-6">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         <h2 className="text-lg font-semibold text-foreground">Your board, meeting by meeting</h2>
         <Link href="/decisions" className={cn(link, "text-sm font-medium text-accent-emphasis")}>All decisions</Link>

@@ -66,8 +66,8 @@ export function CommitmentCard({
     <Entry
       margin={
         <>
-          {overdue && <span className="font-semibold text-danger-emphasis">Overdue</span>}
-          <span className={cn(overdue && "font-semibold text-danger-emphasis")}>
+          {overdue && <Badge tone="danger">Overdue</Badge>}
+          <span>
             {commitment.due_date ? `Due ${formatDay(commitment.due_date)}` : "No due date"}
           </span>
           <Badge tone={COMMITMENT_STATUS_TONE[commitment.status]}>{COMMITMENT_STATUS_LABEL[commitment.status]}</Badge>

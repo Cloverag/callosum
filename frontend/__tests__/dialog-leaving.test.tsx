@@ -36,7 +36,7 @@ describe("leaving a form", () => {
 
   it("asks on the browser's Back as well, and leaves the page only when nothing is open", async () => {
     const history = new EventTarget();
-    Object.assign(window, { navigation: history });
+    Object.assign(window, { navigation: Object.assign(history, { currentEntry: { index: 1 }, entries: () => [{ sameDocument: true }] }) });
     const back = () => {
       const e = Object.assign(new Event("navigate", { cancelable: true }), { navigationType: "traverse" });
       act(() => void history.dispatchEvent(e));

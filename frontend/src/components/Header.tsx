@@ -25,7 +25,7 @@ export default function Header({ onMenuClick, onAskClick, askOpen = false }: {
       {/* On a line of its own where the button and the tabs do not fit side by side. */}
       <SectionTabs className="max-lg:order-last max-lg:-mx-4 max-lg:w-screen max-lg:px-4 lg:-ml-3" />
       {/* Gone while the panel stands beside the page: the panel has its own way to close. */}
-      <Button variant="secondary" onClick={onAskClick} aria-expanded={askOpen} title="Ask Meridian (Ctrl+J)" className={cn("ml-auto", askOpen && "xl:hidden")}>
+      <Button data-opens-ask variant="secondary" onClick={onAskClick} aria-expanded={askOpen} title="Ask Meridian (Ctrl+J)" className={cn("ml-auto", askOpen && "xl:hidden")}>
         <MemoFlat face className="-ml-1 h-[1.125rem] w-auto" />
         Ask Meridian
         <PanelRightOpen className="max-sm:hidden" aria-hidden />

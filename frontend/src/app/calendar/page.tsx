@@ -5,13 +5,12 @@ import { ChevronLeft, ChevronRight, Search } from "lucide-react";
 import { useFilter } from "@/lib/use-filter";
 import { PageHeader } from "@/components/ui/page-header";
 import { Card } from "@/components/ui/card";
-import { filterButton } from "@/components/ui/status-filter";
+import { StatusFilter } from "@/components/ui/status-filter";
 import { LoadFailed, asApiError } from "@/components/ui/load-failed";
 import type { ApiError } from "@/lib/http";
 import { useCanEdit } from "@/components/session-gate";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { DOT } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import {
   addDays,
@@ -99,11 +98,11 @@ export default function CalendarPage() {
     return map;
   }, [filtered]);
 
-  const toggleStatus = (s: MeetingStatus) => {
-    const next = new Set(statuses);
-    if (!next.delete(s)) next.add(s);
-    setStatuses(next);
-  };
+  const counts = useMemo(() => {
+    const c = new Map<MeetingStatus, number>();
+    for (const m of meetings ?? []) c.set(m.status, (c.get(m.status) ?? 0) + 1);
+    return c;
+  }, [meetings]);
 
   const next = scheduledOnly(meetings ?? [])
     .filter((m) => new Date(m.scheduled_start) >= startOfDay(new Date()) && m.status !== "cancelled" && m.status !== "completed")
@@ -235,18 +234,7 @@ export default function CalendarPage() {
             className="h-8"
           />
         </div>
-        {MEETING_STATUSES.map((s) => (
-          <button
-            key={s}
-            type="button"
-            onClick={() => toggleStatus(s)}
-            aria-pressed={statuses.has(s)}
-            className={cn(filterButton(statuses.has(s)), "px-2", !statuses.has(s) && "border-transparent")}
-          >
-            <span className={cn("size-2 rounded-full", DOT[MEETING_STATUS_TONE[s]])} aria-hidden />
-            {MEETING_STATUS_LABEL[s]}
-          </button>
-        ))}
+        <StatusFilter statuses={MEETING_STATUSES} label={MEETING_STATUS_LABEL} tone={MEETING_STATUS_TONE} counts={meetings && counts} active={statuses} onChange={setStatuses} />
         {filtersActive && (
           <Button
             variant="ghost"

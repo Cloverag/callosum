@@ -242,7 +242,7 @@ function DocumentList({ documents, onAdd, onRevise, onRetry, expanded, onToggle 
               >
                 {/* A superseded one is quieter, not struck out: it is still the record. */}
                 <h2 className={cn("text-lg leading-snug font-semibold break-words", doc.superseded_by_id === null ? "text-foreground" : "text-muted-foreground")}>
-                  <Link href={`/documents/${doc.id}`} className="underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">{doc.title}</Link>
+                  <Link href={`/documents/${doc.id}`} className="max-sm:inline-block max-sm:py-1 underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">{doc.title}</Link>
                 </h2>
                 <p className="mt-0.5 text-sm text-muted-foreground">{DOC_TYPE_LABEL[doc.doc_type] ?? doc.doc_type}. {WHO_SEES[doc.sensitivity]}.</p>
                 <p className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">

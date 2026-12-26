@@ -18,11 +18,11 @@ import { boardMembersApi, nameOf } from "@/lib/board-members";
 import { formatDayFull, formatTime, startOfDay } from "@/lib/calendar";
 import { matching, type ViewId } from "@/lib/commands";
 import { COMMITMENT_TRANSITIONS, COMMITMENT_STATUS_LABEL, COMMITMENT_STATUS_TONE, commitmentState, commitmentsApi, isOverdue, todayLocal, type Commitment, type CommitmentProgress } from "@/lib/commitments";
-import { DECISION_STATUS_LABEL, DECISION_STATUS_TONE, STANCE_LABEL, decisionsApi, type Decision, type DecisionOutcome } from "@/lib/decisions";
+import { DECISION_STATUS_LABEL, DECISION_STATUS_TONE, awaitsOutcome, decisionsApi, stanceLabel, type Decision, type DecisionOutcome } from "@/lib/decisions";
 import { documentsApi } from "@/lib/documents";
 import { loadFailedText, serverMessage } from "@/lib/error-text";
 import { factsApi } from "@/lib/facts";
-import { graphApi, nodeTypeLabel, proofsOf, replacedBy, saidBy, sentence, type GraphView } from "@/lib/graph";
+import { graphApi, joinAliases, nodeTypeLabel, proofsOf, replacedBy, saidBy, sentence, type GraphView } from "@/lib/graph";
 import type { ApiError } from "@/lib/http";
 import { isPast, meetingsApi, scheduledOnly } from "@/lib/meetings";
 import { nextQuestions } from "@/lib/next-questions";
@@ -72,11 +72,14 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 
 const readCommitments = () => Promise.all([commitmentsApi.list({ open_only: true }), boardMembersApi.list({ active: "all" })]);
 
-function Commitments({ about: done }: { about?: string }) {
+function Commitments({ about: done, lateOnly = false }: { about?: string; lateOnly?: boolean }) {
   const read = useLive(readCommitments);
   const canEdit = useCanEdit();
   const [updating, setUpdating] = useState<Commitment | null>(null);
-  const [all, members] = read.data ?? [[], []];
+  const [unfinished, members] = read.data ?? [[], []];
+  // Asked for what is late, and something is: only that.
+  const isLate = unfinished.filter((c) => isOverdue(c, todayLocal()));
+  const all = lateOnly && isLate.length > 0 ? isLate : unfinished;
   // "Mark the forecast as done": the one it names, or none when two fit as well.
   const named = done ? matching(done, all.map((c) => ({ c, title: c.title, words: `${c.title} ${nameOf(c.owner_board_member_id, members) ?? ""}` }))) : [];
   const meant = named.length === 1 ? named[0].c : null;
@@ -85,7 +88,7 @@ function Commitments({ about: done }: { about?: string }) {
   const late = all.filter((c) => isOverdue(c, today)).length;
   // Soonest first, so what is late leads. No date sorts last.
   const rows = meant ? [meant] : [...all].sort((a, b) => (a.due_date ?? "9999").localeCompare(b.due_date ?? "9999")).slice(0, MOST);
-  const open = `${plural(all.length, "commitment")} still open${late ? `, and ${late} overdue` : ", none overdue"}.`;
+  const open = all === isLate ? `${plural(late, "commitment")} overdue.` : `${plural(all.length, "commitment")} still open${late ? `, and ${late} overdue` : ", none overdue"}.`;
   const says = all.length === 0 ? "Nothing is outstanding. Every commitment is done."
     : done === undefined ? open
     : !meant ? "I cannot tell which one you mean. Choose it here:"
@@ -299,7 +302,7 @@ const readNeeds = async (canEdit: boolean) => {
   ]);
   return {
     late: commitments.filter((c) => isOverdue(c, todayLocal())).length,
-    waiting: decisions.filter((d) => d.status === "proposed").length,
+    waiting: decisions.filter((d) => awaitsOutcome(d, meetings)).length,
     facts: facts?.total ?? 0,
     unclosed: canEdit ? meetings.filter(isPast) : [],
     next,
@@ -339,11 +342,12 @@ function Needs({ say }: { say: (text: string) => void }) {
   );
 }
 
-const HELP = ["What needs me?", "What has the board decided?", "Show overdue commitments", "Approve facts", "Add a commitment to send the forecast", "Schedule a meeting", "Open Board packs"];
+const HELP = ["What needs me?", "What has the board decided?", "Show overdue commitments", "Approve facts", "Add a commitment to send the forecast", "New meeting", "Open Board packs"];
 
 function Help({ say }: { say: (text: string) => void }) {
   return (
     <div className="space-y-3 text-sm">
+      <p className="text-foreground">Meridian keeps what your board decided, who stood where and who owes what, with the words that prove it.</p>
       <p className="text-foreground">Ask anything about your board’s record, or say what to do. For example:</p>
       <ul className="space-y-1">
         {HELP.map((h) => <li key={h}><button type="button" onClick={() => say(h)} className={cn(textLink, "text-left")}>{h}</button></li>)}
@@ -355,6 +359,7 @@ function Help({ say }: { say: (text: string) => void }) {
 /** Live lists from the record, with their actions. No AI writes any of this. */
 export function AssistantView({ view, about, say }: { view: ViewId; about?: string; say: (text: string) => void }) {
   if (view === "commitments") return <Commitments about={about} />;
+  if (view === "late") return <Commitments lateOnly />;
   if (view === "decisions") return <Decisions />;
   if (view === "facts") return <Facts />;
   if (view === "meeting") return <NextMeeting />;
@@ -393,13 +398,13 @@ const orNone = <T,>(read: Promise<T[]>) => read.catch((): T[] => []);
 /** One list failing must not hide what the others hold. */
 const readAll = async () => {
   const [graph, decisions, commitments, meetings, documents] = await Promise.all([
-    graphApi.get().catch(() => null), orNone(decisionsApi.list()), orNone(commitmentsApi.list()), orNone(meetingsApi.list()), orNone(documentsApi.list()),
+    graphApi.get().then(joinAliases).catch(() => null), orNone(decisionsApi.list()), orNone(commitmentsApi.list()), orNone(meetingsApi.list()), orNone(documentsApi.list()),
   ]);
   return {
     graph,
     decisions: decisions.map((d) => ({ d, title: d.title, words: `${d.title} ${d.rationale ?? ""}` })),
     // A merged name is a person's choice, not something the board said, and a quote that is only a name says nothing.
-    proofs: (graph?.edges ?? []).filter((e) => e.quote.split(" ").length > 3 && e.relation !== "ALIAS_OF").map((edge) => ({ edge, words: `${sentence(edge.sourceLabel, edge.relation, edge.targetLabel)} ${edge.quote}` })),
+    proofs: (graph?.edges ?? []).filter((e) => e.quote.split(" ").length > 3 && e.relation !== "ALIAS_OF" && e.relation !== "ABOUT").map((edge) => ({ edge, words: `${sentence(edge.sourceLabel, edge.relation, edge.targetLabel)} ${edge.quote}` })),
     records: [
       ...commitments.map((c) => ({ id: c.id, kind: "Commitment", title: c.title, href: `/commitments#${c.id}`, words: `${c.title} ${c.detail ?? ""}` })),
       ...meetings.map((m) => ({ id: m.id, kind: "Meeting", title: m.title, href: `/meetings/${m.id}`, words: m.title })),
@@ -413,9 +418,9 @@ const readAll = async () => {
  * where, then approved facts with their proof, then the rest. Found by matching words, not by the AI,
  * and it says so. It is here at once, and it is all there is when the AI is down.
  */
-export function Matches({ question, title, say }: { question: string; title: string; /** Offers what can be asked when nothing matches. Absent while an answer may still come. */ say?: (text: string) => void }) {
+export function Matches({ question, title, down, again }: { question: string; title: string; /** Said before what matches, with `again` after it. Absent while an answer may still come. */ down?: ReactNode; again?: ReactNode }) {
   const { data } = useLive(readAll);
-  if (!data) return null;
+  if (!data) return down;
   // "What did Marcus say about pricing" wants Marcus, and nobody else.
   const said = question.toLowerCase();
   const speaker = data.graph?.nodes.find((n) => n.type === "Person" && n.label.toLowerCase().split(" ").some((part) => part.length > 2 && new RegExp(`\\b${RegExp.escape?.(part) ?? part.replace(/[^\p{L}\p{N}]/gu, ".")}\\b`, "u").test(said)));
@@ -425,8 +430,10 @@ export function Matches({ question, title, say }: { question: string; title: str
     const words = best.length > 0 ? best : own.slice(0, 4);
     if (words.length > 0) return (
       <div className="space-y-5">
+        {down}
         <p className="text-sm text-muted-foreground">{speaker.label}, in the documents:</p>
         {words.map(({ edge }) => <Proof key={edge.id} edge={edge} />)}
+        {again}
       </div>
     );
   }
@@ -436,9 +443,10 @@ export function Matches({ question, title, say }: { question: string; title: str
   const proofs = matching(question, data.proofs.filter(({ edge }) => !shown.has(edge.id)), decisions.length > 0 ? 1 : 3);
   // Beside a decision that answers, other records only distract.
   const records = decisions.length > 0 ? [] : matching(question, data.records, 3);
-  if (decisions.length + proofs.length + records.length === 0) return say ? <p className="text-sm text-foreground">Nothing you can read uses these words. Try a name, or the title of a decision.</p> : null;
+  if (decisions.length + proofs.length + records.length === 0) return down && <><p role="alert" className="text-sm text-foreground">I cannot write an answer right now, and no record I could read uses these words. Try a name, or the title of a decision.</p>{again}</>;
   return (
     <div className="space-y-5">
+      {down}
       <p className="text-sm text-muted-foreground">{title}</p>
       {decisions.map(({ d }) => <DecisionAnswer key={d.id} decision={d} all={data.decisions.map((x) => x.d)} graph={data.graph} />)}
       {proofs.map(({ edge }) => <Proof key={edge.id} edge={edge} />)}
@@ -452,6 +460,7 @@ export function Matches({ question, title, say }: { question: string; title: str
           ))}
         </Rows>
       )}
+      {again}
     </div>
   );
 }
@@ -516,7 +525,7 @@ function FromTheRecord({ ask }: { ask: "decided" | "opposed" | "reversed" }) {
   const against = new Intl.ListFormat("en").format(found[0]?.stances.filter((s) => s.stance === "OPPOSED").map((s) => s.person_name) ?? []);
   const says = {
     decided: n ? `The board has passed ${plural(n, "decision")}.` : "No decision has passed yet.",
-    opposed: n ? (n === 1 && against ? `${against} opposed “${found[0].title}”.` : `${plural(n, "decision")} on record ${n === 1 ? "was" : "were"} opposed.`) : "Nobody is on record as opposing a decision.",
+    opposed: n ? (n === 1 && against ? `${sentence(against, "OPPOSED", found[0].title)}.` : `${plural(n, "decision")} on record ${n === 1 ? "was" : "were"} opposed.`) : "Nobody is on record as opposing a decision.",
     reversed: n ? `${plural(n, "decision")} on record ${n === 1 ? "was" : "were"} replaced by a later one.` : "No decision on record was reversed.",
   }[ask];
   return (
@@ -539,7 +548,7 @@ function DecisionAnswer({ decision: d, all, graph, opposed = false }: { decision
         <ul className="mt-4 space-y-4 border-t border-border pt-4">
           {d.stances.map((s) => {
             const { words, proof } = saidBy(proofs, s);
-            const who = <><span className="font-medium text-foreground">{s.person_name}</span>, {STANCE_LABEL[s.stance].toLowerCase()}{proof && <>. <DocumentLink id={proof.documentId} at={proof.id}>See the source</DocumentLink></>}</>;
+            const who = <><span className="font-medium text-foreground">{s.person_name}</span>, {stanceLabel(s.stance, d.title).toLowerCase()}{proof && <>. <DocumentLink id={proof.documentId} at={proof.id}>See the source</DocumentLink></>}</>;
             return (
               <li key={s.id} className="flex gap-3">
                 <Monogram name={s.person_name} />

@@ -123,7 +123,8 @@ it("takes a deferred decision up again as a new one, and adds no work to a rejec
   ]);
   cleanup();
   render(<CommitmentsPage />);
-  fireEvent.click(await screen.findByRole("button", { name: "Add commitment" }));
+  await waitFor(() => expect(screen.getByRole("button", { name: "Add commitment" })).toBeEnabled());
+  fireEvent.click(screen.getByRole("button", { name: "Add commitment" }));
   const options = within(await screen.findByLabelText("Decision it belongs to")).getAllByRole("option");
   expect(options.map((o) => o.textContent)).toEqual(["Choose…", "Open in Berlin"]);
 });
@@ -385,6 +386,7 @@ it("approves and rejects facts one at a time, and shows all of each", async () =
   expect(screen.getByText(/1 above your clearance/)).toBeInTheDocument();
 
   fireEvent.click(screen.getByRole("button", { name: "Approve: Pat Lee" }));
+  fireEvent.click(screen.getByRole("button", { name: "Yes, approve: Pat Lee" }));
   // It keeps its place: were the list to close up, a second click would approve the next one unread.
   expect(await screen.findByText("Approved")).toBeInTheDocument();
   expect(screen.getByText("role: CFO")).toBeInTheDocument();

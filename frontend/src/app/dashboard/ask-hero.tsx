@@ -13,7 +13,7 @@ export function AskHero({ brief, date, lines }: { brief: { lead: string; rest?: 
   const [text, setText] = useState("");
 
   return (
-    <section aria-label="Today" className="relative rounded-(--radius-modal) bg-cover px-5 py-6 sm:px-8 sm:py-8">
+    <section aria-label="Today" className="relative rounded-(--radius-modal) bg-cover px-5 py-6 ring-1 ring-cover-raised ring-inset sm:px-8 sm:py-8">
       <title>Today · Meridian</title>
       {/* Room for the sentence and the date from the start, so nothing below jumps when they arrive. */}
       <div className="relative min-h-33 sm:min-h-29">
@@ -25,7 +25,7 @@ export function AskHero({ brief, date, lines }: { brief: { lead: string; rest?: 
       </div>
 
       <form
-        className="relative mt-5 flex max-w-3xl items-center @3xl:mr-60 gap-2 rounded-(--radius-modal) bg-surface-raised p-2 pl-5 has-[input:focus-visible]:ring-2 has-[input:focus-visible]:ring-ribbon"
+        className="relative mt-5 flex max-w-3xl items-center @3xl:mr-60 xl:in-data-ask:mr-0 gap-2 rounded-(--radius-modal) bg-surface-raised p-2 pl-5 has-[input:focus-visible]:ring-2 has-[input:focus-visible]:ring-ribbon"
         onSubmit={(e) => {
           e.preventDefault();
           if (!text.trim()) return;
@@ -51,7 +51,7 @@ export function AskHero({ brief, date, lines }: { brief: { lead: string; rest?: 
         </button>
       </form>
 
-      <ul className="relative mt-3 flex flex-wrap gap-2 @3xl:mr-60">
+      <ul className="relative mt-3 flex flex-wrap gap-2 @3xl:mr-60 xl:in-data-ask:mr-0">
         {QUICK.map((q) => (
           <li key={q}>
             <button
@@ -65,12 +65,13 @@ export function AskHero({ brief, date, lines }: { brief: { lead: string; rest?: 
         ))}
       </ul>
 
-      {/* Last in the order of reading; on a small screen it stands in the corner over the date. */}
+      {/* Last in the order of reading; on a small screen it stands in the corner by the date and speaks under the questions. Gone while the panel, which has one too, stands beside the page. */}
       <Memo
         lines={lines}
         say={ask}
-        bubble="right-0 top-full mt-1 @3xl:top-auto @3xl:right-full @3xl:bottom-[12.5em] @3xl:mt-0"
-        className="absolute! top-4 right-4 text-[0.2rem] text-cover-foreground @3xl:top-auto @3xl:right-8 @3xl:bottom-6 @3xl:text-[0.625rem]"
+        figure="absolute! top-4 right-4 @3xl:static!"
+        bubble="static mt-4 w-full max-w-none empty:hidden @3xl:absolute @3xl:mt-0 @3xl:w-60 @3xl:top-auto @3xl:right-full @3xl:bottom-[12.5em] @3xl:mt-0"
+        className="w-full text-[0.2rem] text-cover-foreground @max-3xl:static @3xl:absolute @3xl:right-8 @3xl:bottom-6 @3xl:w-fit @3xl:text-[0.625rem] xl:in-data-ask:hidden"
       />
     </section>
   );

@@ -30,7 +30,7 @@ type Conflict = { theirs: Meeting; current: number };
 
 // The browser's own date and time controls, dressed as <Input>.
 const field =
-  "h-10 w-full rounded-(--radius-control) border border-border-strong bg-surface-raised px-3 text-sm text-foreground " +
+  "h-10 w-full rounded-(--radius-control) border border-field bg-surface-raised px-3 text-sm text-foreground " +
   "transition-colors duration-(--duration-hover) " +
   "focus-visible:outline-none focus-visible:border-accent focus-visible:ring-2 focus-visible:ring-focus " +
   "disabled:opacity-50";
@@ -329,7 +329,7 @@ export function MeetingForm({
           >
             <SelectTrigger
               id="mtg-status"
-              className="h-10 w-full border-border-strong bg-surface-raised data-[size=default]:h-10"
+              className="h-10 w-full border-field bg-surface-raised data-[size=default]:h-10"
             >
               <SelectValue />
             </SelectTrigger>

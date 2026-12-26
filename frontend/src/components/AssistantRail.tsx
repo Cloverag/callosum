@@ -34,6 +34,13 @@ const SAVED: Record<FormId, { text: string; href: string; see: string }> = {
   document: { text: "Document added. The AI is reading it, and you approve what it finds.", href: "/documents", see: "See documents" },
 };
 
+/** What to do on the page a request opened. */
+const THEN: Record<string, string> = {
+  "/packs": "“New pack” stands beside each meeting that has none.",
+  "/minutes": "“Write minutes” stands beside each meeting that has none.",
+  "/prepare": "It lists what the next meeting still needs.",
+};
+
 type Reply =
   | { kind: "waiting" }
   | { kind: "answer"; answer: AssistantAnswer }
@@ -49,8 +56,8 @@ const STARTERS = ["What has the board decided?", "Who opposed a decision, and wh
 
 const ACTIONS: { say: string; form: FormId; icon: typeof Plus }[] = [
   { say: "Add a commitment", form: "commitment", icon: ListTodo },
-  { say: "Record a decision", form: "decision", icon: Gavel },
-  { say: "Schedule a meeting", form: "meeting", icon: CalendarPlus },
+  { say: "Add a decision", form: "decision", icon: Gavel },
+  { say: "New meeting", form: "meeting", icon: CalendarPlus },
   { say: "Add meeting notes", form: "notes", icon: NotebookPen },
   { say: "Add a document", form: "document", icon: FileText },
 ];
@@ -125,7 +132,7 @@ function Rail({ open = false, onOpenChange, sayRef }: Props) {
     if (command?.kind === "go") {
       router.push(command.href);
       if (!wide) onOpenChange?.(false); // the drawer would hide the page it just opened
-      return add({ kind: "note", text: `${command.label} is open.` });
+      return add({ kind: "note", text: [`Opened ${command.label}.`, THEN[command.href]].filter(Boolean).join(" ") });
     }
     if (command?.kind === "form") {
       if (!canEdit) return add({ kind: "note", text: "Your role can read the record but not add to it. A founder, an admin or an executive can." });
@@ -237,7 +244,9 @@ function Column({ onEscape, children }: { onEscape: () => void; children: React.
     const before = document.activeElement;
     ref.current?.querySelector("textarea")?.focus();
     return () => {
-      if (before instanceof HTMLElement) before.focus();
+      // Opened by key with nothing chosen: to the button that opens it, not to the top of the page.
+      if (before instanceof HTMLElement && before !== document.body) before.focus();
+      else document.querySelector<HTMLElement>("[data-opens-ask]")?.focus();
     };
   }, []);
   return (
@@ -313,7 +322,7 @@ function Panel({ turns, input, setInput, waiting, canEdit, say, stop, reopen, re
       >
         {/* Beside the box and not under the reply, or a long reply would hide them. */}
         {settled && !input && <NextQuestions asked={turns.map((t) => t.said)} say={say} />}
-        <div className="rounded-(--radius-modal) border border-border-strong bg-surface-raised p-2 has-[textarea:focus-visible]:border-focus has-[textarea:focus-visible]:ring-1 has-[textarea:focus-visible]:ring-focus">
+        <div className="rounded-(--radius-modal) border border-field bg-surface-raised p-2 has-[textarea:focus-visible]:border-focus has-[textarea:focus-visible]:ring-1 has-[textarea:focus-visible]:ring-focus">
           <textarea
             ref={boxRef}
             data-ask
@@ -345,7 +354,7 @@ function Panel({ turns, input, setInput, waiting, canEdit, say, stop, reopen, re
             )}
           </div>
         </div>
-        <p className="mt-2 text-center text-xs text-muted-foreground">AI can be wrong. Check the marked words.</p>
+        <p className="mt-2 text-center text-xs text-muted-foreground">{waiting && input.trim() ? "Press stop to ask this now, or send it once the answer is in." : "AI can be wrong. Check the marked words."}</p>
       </form>
     </>
   );
@@ -435,6 +444,7 @@ function Turn({ turn, say, reopen }: { turn: AssistantTurn; say: (text: string) 
 }
 
 function ReplyBody({ turn: { said, reply }, say, reopen }: { turn: AssistantTurn; say: (text: string) => void; reopen: () => void }) {
+  const again = <Button size="sm" variant="secondary" onClick={() => say(said)}>Ask again</Button>;
   switch (reply.kind) {
     case "waiting":
       return (
@@ -452,9 +462,9 @@ function ReplyBody({ turn: { said, reply }, say, reopen }: { turn: AssistantTurn
       return (
         <div className="space-y-4">
           {/* One plain line, or the records under it would pass for the answer. */}
-          <div role="alert" className={cn("text-sm", reply.down ? "text-foreground" : "text-danger-emphasis")}>{reply.down ? "I cannot write an answer right now." : reply.text}</div>
-          {reply.down && <Matches question={said} title="The record uses the same words here:" say={say} />}
-          <Button size="sm" variant="secondary" onClick={() => say(said)}>Ask again</Button>
+          {reply.down
+            ? <Matches question={said} title="The record uses the same words here:" down={<p role="alert" className="text-sm text-foreground">I cannot write an answer right now.</p>} again={again} />
+            : <><div role="alert" className="text-sm text-danger-emphasis">{reply.text}</div>{again}</>}
         </div>
       );
     case "note":

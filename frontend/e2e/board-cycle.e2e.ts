@@ -91,6 +91,7 @@ test("a fact reaches the memory only once somebody approves it", async ({ page }
   await expect(page.getByText("No approved facts yet.")).toBeVisible({ timeout: 25_000 });
   await page.goto("/facts");
   await page.getByRole("button", { name: "Approve: Ana Ito" }).click();
+  await page.getByRole("button", { name: "Yes, approve: Ana Ito" }).click();
   await expect(page.getByText("Approved: Ana Ito.")).toBeVisible();
   await page.getByRole("button", { name: "Reject: Project Harbor" }).click();
   await page.getByRole("button", { name: "Yes, reject: Project Harbor" }).click();

@@ -36,7 +36,7 @@ export function StatusFilter<S extends string>({ statuses, label, tone, counts, 
   const offered = statuses.filter((s) => counts.get(s) || active.has(s));
   return (offered.length > 1 || active.size > 0) && offered.map((s) => (
     <button key={s} type="button" onClick={() => toggle(s)} aria-pressed={active.has(s)} className={filterButton(active.has(s))}>
-      <span className={cn("size-2 rounded-full", DOT[tone[s]])} aria-hidden />
+      <span className={cn("size-2 rounded-full forced-color-adjust-none", DOT[tone[s]])} aria-hidden />
       {label[s]}
       <span className="tabular-nums">{counts.get(s) ?? 0}</span>
     </button>

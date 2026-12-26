@@ -89,7 +89,7 @@ export function PackCreateDialog({
             <select
               id="pack-meeting"
               className={cn(
-                "h-10 w-full rounded-(--radius-control) border border-border-strong bg-surface-raised px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus",
+                "h-10 w-full rounded-(--radius-control) border border-field bg-surface-raised px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus",
                 meetingId === "" && "text-muted-foreground",
               )}
               value={meetingId}

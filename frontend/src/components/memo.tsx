@@ -15,7 +15,7 @@ export function MemoFlat({ className, face = false }: { className?: string; face
     <svg viewBox={face ? "0 0 20 13" : "0 0 20 18"} shapeRendering={face ? "auto" : "crispEdges"} className={cn("memo", className)} aria-hidden>
       <g className="fill-memo-shade">
         <rect x="4" y="9" width="12" height="6" />
-        <rect x="5" y="15" width="3" height="3" />
+        <rect x="4.5" y="15" width="3" height="3" />
         <rect x="12" y="15" width="3" height="3" />
         <rect x="0" y="2" width="5" height="8" />
         <rect x="15" y="2" width="5" height="8" />
@@ -23,6 +23,10 @@ export function MemoFlat({ className, face = false }: { className?: string; face
       <g className="fill-memo-light">
         <rect x="1" y="4" width="3" height="4" />
         <rect x="16" y="4" width="3" height="4" />
+      </g>
+      <g className="fill-memo-cloth">
+        <rect x="4" y="11" width="2" height="3" />
+        <rect x="14" y="11" width="2" height="3" />
       </g>
       <rect x="8" y="0" width="4" height="1" className="fill-memo-shade" />
       <rect x="4" y="1" width="12" height="10" className="fill-memo" />
@@ -34,9 +38,15 @@ export function MemoFlat({ className, face = false }: { className?: string; face
         <rect x="6" y="10" width="1" height="2" />
         <rect x="13" y="10" width="1" height="2" />
       </g>
-      <rect x="8.5" y="7" width="3" height="8" className="fill-memo-shade" />
-      <rect x="8.5" y="7" width="3" height="1" className="fill-memo-light" />
-      <rect x="10.5" y="13" width="3" height="2" className="fill-memo-shade" />
+      <g className="fill-memo-light">
+        <rect x="8.5" y="7" width="3" height="10" />
+        <rect x="8.5" y="15" width="5" height="2" />
+      </g>
+      <g className="fill-memo-shade">
+        <rect x="8.5" y="9" width="3" height="0.5" />
+        <rect x="8.5" y="11.5" width="3" height="0.5" />
+        <rect x="8.5" y="14" width="3" height="0.5" />
+      </g>
     </svg>
   );
 }
@@ -45,7 +55,7 @@ export function MemoFlat({ className, face = false }: { className?: string; face
 type Block = [x: number, y: number, z: number, w: number, h: number, d: number, colour?: string, turn?: number];
 const BODY: Block[] = [
   [0, 1, -5, 9, 8, 10],
-  [0, 0.4, -5.6, 9.6, 7.6, 4.4, "var(--accent)"],
+  [0, 0.4, -5.6, 9.6, 7.6, 4.4, "var(--memo-cloth)"],
   ...[-2.8, 2.8].flatMap((x) => [-1.8, -8.2].map((z): Block => [x, 6.6, z, 2.8, 3.4, 2.8])),
   [0, 0.6, -10.3, 0.8, 4, 0.6],
 ];
@@ -105,10 +115,12 @@ export type MemoLine = { text: string; ask?: string };
  * Memo to play with. A press: a trick, and the next thing it has to say. A drag, or the arrow keys, turns the
  * one made of blocks. Size it with the font size: it is about 20em wide and 18em tall.
  */
-export function Memo({ lines = [], say, className, bubble = "right-full top-0 mr-2" }: {
+export function Memo({ lines = [], say, className, figure, bubble = "right-full top-0 mr-2" }: {
   lines?: MemoLine[];
   say?: (text: string) => void;
   className?: string;
+  /** Where the animal stands, when not where its words do. */
+  figure?: string;
   /** Where the words go. */
   bubble?: string;
 }) {
@@ -157,12 +169,13 @@ export function Memo({ lines = [], say, className, bubble = "right-full top-0 mr
           drag.current = { x: e.clientX, from: turn };
           e.currentTarget.setPointerCapture?.(e.pointerId);
         }}
+        data-memo
         onPointerMove={move}
         onPointerUp={() => (drag.current = null)}
         onPointerCancel={() => (drag.current = null)}
-        className="relative block h-[18em] w-[20em] cursor-pointer touch-pan-y rounded-(--radius-card) select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current"
+        className={cn("relative block h-[18em] w-[20em] cursor-pointer touch-pan-y rounded-(--radius-card) select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current", figure)}
       >
-        <span className="absolute inset-x-[4em] bottom-0 h-[1.6em] rounded-full bg-black/20" aria-hidden />
+        {look === "2d" && <span className="absolute inset-x-[4em] bottom-0 h-[1.4em] rounded-full bg-black/20 blur-[0.3em]" aria-hidden />}
         {/* A new key plays the trick again. */}
         <span key={presses} className={cn("absolute inset-0 transform-3d", trick !== "memo-nod" && trick)} aria-hidden>
           {look === "2d" ? (
@@ -170,6 +183,8 @@ export function Memo({ lines = [], say, className, bubble = "right-full top-0 mr
           ) : (
             <span className="absolute inset-0 perspective-[60em]">
               <span className="absolute top-[8.6em] left-1/2 transform-3d" style={{ transform: `rotateX(-14deg) rotateY(${turn}deg) scale(0.92)` }}>
+                {/* On the ground under all four feet, so it turns with them. */}
+                <span className="absolute h-[15em] w-[11em] rounded-[4em] bg-black/30 blur-[0.8em]" style={{ transform: "translate3d(-5.5em, 0.8em, -4em) rotateX(90deg)" }} />
                 <Blocks of={BODY} />
                 <span className={cn("absolute transform-3d", trick === "memo-nod" && trick)}><Blocks of={HEAD} /></span>
               </span>

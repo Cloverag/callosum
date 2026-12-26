@@ -2,6 +2,8 @@ import { useEffect, useRef } from "react";
 
 type Leaving = Event & { navigationType?: string };
 
+type Visits = EventTarget & { currentEntry: { index: number } | null; entries(): { sameDocument: boolean }[] };
+
 /** What is open, the newest last. Only that one answers. */
 const layers: object[] = [];
 
@@ -15,8 +17,11 @@ export function useBack(open: boolean, close: () => void) {
     latest.current = close;
   });
   useEffect(() => {
-    const history = (window as { navigation?: EventTarget }).navigation;
+    const history = (window as { navigation?: Visits }).navigation;
     if (!open || !history) return;
+    // On the first page of a visit Back belongs to another site, and no page may refuse that. One step more on this page makes it ours.
+    const at = history.currentEntry?.index ?? 0;
+    if (!history.entries()[at - 1]?.sameDocument) window.history.pushState(null, "");
     const layer = {};
     layers.push(layer);
     const onLeave = (e: Leaving) => {

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { placed, usePlace } from "@/lib/use-place";
 import { RecordDialog } from "@/components/record-dialog";
 import { useCanEdit } from "@/components/session-gate";
@@ -27,12 +28,13 @@ import {
 } from "@/lib/minutes";
 import { decisionsApi, type Decision } from "@/lib/decisions";
 import { byMeetingOrder, meetingsApi, type Meeting } from "@/lib/meetings";
+import { formatDate } from "@/lib/utils";
 import { MinutesCard } from "./minutes-card";
 
 // Minutes have no access level of their own: everyone here can read them, and the page says so (#49).
 
 /** What the open form is for, and the record it is about. */
-type Editing = { to: "write" } | { to: "edit" | "finalise" | "correct"; was: Minutes };
+type Editing = { to: "write"; meeting?: string } | { to: "edit" | "finalise" | "correct"; was: Minutes };
 
 const FORM = {
   write: { title: "Write minutes", description: "Saved as a draft. Everyone in this workspace can read minutes.", done: "Draft saved." },
@@ -165,6 +167,23 @@ export default function MinutesPage() {
         )}
       </div>
 
+      {minutes && active.size === 0 && unwritten.length > 0 && (
+        <Card className="mt-6">
+          <h2 className="px-5 pt-5 pb-3 text-lg font-semibold text-foreground sm:px-6">Meetings without minutes</h2>
+          <ul className="divide-y divide-border border-t border-border">
+            {unwritten.map((m) => (
+              <li key={m.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 sm:px-6">
+                <div className="min-w-0">
+                  <Link href={`/meetings/${m.id}`} className="py-0.5 font-semibold break-words text-foreground underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">{m.title}</Link>
+                  <p className="text-sm text-muted-foreground">{m.scheduled_start ? formatDate(m.scheduled_start) : "No date"}</p>
+                </div>
+                {canEdit && <Button size="sm" variant="secondary" onClick={() => setEditing({ to: "write", meeting: m.id })} aria-label={`Write minutes: ${m.title}`}>Write minutes</Button>}
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
+
       {editing && (
         <RecordDialog
           title={FORM[editing.to].title}
@@ -173,7 +192,7 @@ export default function MinutesPage() {
           mustChange={editing.to === "edit" || editing.to === "correct"}
           fields={[
             ...(editing.to === "write"
-              ? [{ name: "meeting_id", label: "Meeting", kind: "select" as const, required: true, options: unwritten.map((m) => ({ id: m.id, label: m.title })) }]
+              ? [{ name: "meeting_id", label: "Meeting", kind: "select" as const, required: true, value: editing.meeting, options: unwritten.map((m) => ({ id: m.id, label: m.title })) }]
               : []),
             ...(editing.to === "finalise"
               ? []

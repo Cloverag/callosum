@@ -17,7 +17,7 @@ export const field = "flex flex-col gap-1.5";
 export const label = "text-sm font-medium text-foreground";
 /** A select or a textarea that looks like `Input`. */
 export const control =
-  "h-10 w-full rounded-(--radius-control) border border-border-strong bg-surface-raised px-3 text-sm text-foreground " +
+  "h-10 w-full rounded-(--radius-control) border border-field bg-surface-raised px-3 text-sm text-foreground " +
   "transition-colors duration-(--duration-hover) focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus";
 /** A textarea for words that become the record, in the face they will be read in. */
 export const writing = "h-auto resize-y py-2.5 font-record text-base leading-relaxed";

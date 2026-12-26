@@ -2,7 +2,7 @@ import { Badge, type BadgeTone } from "@/components/ui/badge";
 import { DocumentLink } from "@/components/ui/document-link";
 import { Monogram } from "@/components/ui/monogram";
 import { Passage } from "@/components/ui/passage";
-import { STANCE_LABEL, stanceCount, type Decision, type Stance } from "@/lib/decisions";
+import { stanceLabel, stanceCount, type Decision, type Stance } from "@/lib/decisions";
 import { alsoSaid, proofsOf, saidBy, type GraphView } from "@/lib/graph";
 
 const STANCE_TONE: Record<Stance, BadgeTone> = { SUPPORTED: "success", APPROVED: "success", OPPOSED: "danger", REQUESTED: "warning" };
@@ -35,7 +35,7 @@ export function Stances({ decision, memory }: { decision: Decision; /** A stance
             const who = (
               <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
                 <span className="font-medium text-foreground">{s.person_name}</span>
-                <Badge tone={STANCE_TONE[s.stance]}>{STANCE_LABEL[s.stance]}</Badge>
+                <Badge tone={STANCE_TONE[s.stance]}>{stanceLabel(s.stance, decision.title)}</Badge>
                 {proof && <DocumentLink id={proof.documentId} at={proof.id}>See the source</DocumentLink>}
               </span>
             );

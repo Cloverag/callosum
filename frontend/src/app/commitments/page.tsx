@@ -119,8 +119,8 @@ export default function CommitmentsPage() {
       <PageHeader
         title="Commitments"
         description="What the board asked for, who owes it, and by when."
-        actions={canEdit && members && (
-          <Button onClick={add}>
+        actions={canEdit && (
+          <Button disabled={!members} onClick={add}>
             Add commitment
           </Button>
         )}

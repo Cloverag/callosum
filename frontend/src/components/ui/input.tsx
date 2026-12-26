@@ -26,7 +26,7 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
           icon ? "pl-9 pr-3" : "px-3",
           error
             ? "border-danger focus-visible:border-danger focus-visible:ring-danger"
-            : "border-border-strong focus-visible:border-accent",
+            : "border-field focus-visible:border-accent",
           className
         )}
         {...props}
