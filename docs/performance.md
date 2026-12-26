@@ -11,7 +11,7 @@ Another machine gives other numbers; the order of the steps is what to act on. `
 |---|---:|---|
 | The model picks names and a search text (the planner) | **4,641 ms** | middle of 353 calls with `gpt-oss:120b-cloud`, `eval/results-v2.csv`; one in ten took over 7,244 ms |
 | The model writes the answer | — | needs the normal model; about 18,000 letters are sent for "Who opposed Pricing Model B, and why?" |
-| Turn text into a vector, **twice** | 2 × 535 ms | `bge-m3` on the laptop's processor; the first after a pause took 971 ms |
+| Turn text into a vector, **twice** | 2 × 535 ms, **now 2 × 35 ms** | `bge-m3` on the laptop's graphics card. Fixed 2026-12-27, see below |
 | Open Postgres | 38 ms | once per `store.pg()` |
 | Open Neo4j | 20 ms | a new driver for every question |
 | Find passages | 16 ms | |
@@ -20,8 +20,15 @@ Another machine gives other numbers; the order of the steps is what to act on. `
 | Put the passages in order (`rank.py`) | 3 ms | slowest of 76: 30 ms |
 
 Nothing is shown until the last word is written: `llm.py` asks for the whole reply at once
-(`"stream": False`). Without the two model calls, a question takes about 1,240 ms, and most of that is the
-two vectors.
+(`"stream": False`). Without the two model calls, a question took about 1,240 ms before the
+fix below, and most of that was the two vectors.
+
+### Done: 0.3 s off every call to a model
+
+Reading the security certificates took 243 ms, and `httpx.post` did it again for every request. The model
+itself needed 40 ms. `llm.py` now reads them once: one vector takes 35 ms, against 334 ms before in the
+same hour (middle of 10 and of 8). A question makes four such calls, two vectors and two replies, so it
+should save a little over a second. That sum was not measured end to end.
 
 ## Pages and the API
 
@@ -44,7 +51,7 @@ One part at a time, each measured before and after with the same script.
 | 1 | Show the answer as it is written | The wait for the first words, not for the last. The total stays | Medium. The safety check reads the whole reply, so it has to hold back text that could be a label |
 | 2 | Keep Postgres connections open (a pool) and one Neo4j driver | Up to about 100 ms off every request, about 60 ms off a question | Small, but it touches tenant isolation: a connection must forget its workspace before it is used again. Needs the `psycopg_pool` package and a change to the frozen `store.py` |
 | 3 | A smaller, faster model for the planner only | Most of the 4.6 s | Small in code. Choosing names could get worse, so it must be measured on the gold questions |
-| 4 | Search with the question itself, once, while the planner works | About 535 ms | Small. The planner's search text would no longer be used for passages: measure |
+| 4 | Search with the question itself, once, while the planner works | About 35 ms now, so hardly worth it | Small. The planner's search text would no longer be used for passages: measure |
 | 5 | Send fewer passages and facts to the model | Less to read, so sooner to start | Small now that passages are in order. Too few loses questions with several sources: measure |
 | 6 | Load the heavy parts of a page only when they are opened | A smaller first load | Small. Matters on a phone, hardly on a laptop |
 

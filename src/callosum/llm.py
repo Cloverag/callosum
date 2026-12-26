@@ -25,6 +25,11 @@ T = TypeVar("T", bound=BaseModel)
 OLLAMA_TIMEOUT = httpx.Timeout(300.0, connect=5.0)  # cloud models think for a while on dense chunks; 5s connect timeout prevents CI hangs when Ollama is uninstalled
 
 
+#: Reading the certificates takes about a quarter of a second, and httpx does it again for every
+#: request that does not bring its own.
+_TLS = httpx.create_ssl_context()
+
+
 class EmbeddingProviderError(RuntimeError):
     """Embedding generation failed; the provider is unreachable or returned garbage.
 
@@ -119,7 +124,7 @@ def structured(
     def _call(messages: list[dict[str, str]]) -> str:
         response = httpx.post(
             f"{cfg.ollama_host}/api/chat",
-            timeout=OLLAMA_TIMEOUT,
+            timeout=OLLAMA_TIMEOUT, verify=_TLS,
             json={
                 "model": cfg.ollama_model,
                 "messages": messages,
@@ -241,7 +246,7 @@ def text(
 
     response = httpx.post(
         f"{cfg.ollama_host}/api/chat",
-        timeout=OLLAMA_TIMEOUT,
+        timeout=OLLAMA_TIMEOUT, verify=_TLS,
         json={
             "model": cfg.ollama_model,
             "messages": [
@@ -286,7 +291,7 @@ def _embed_batch_ollama(cfg, batch: list[str]) -> list[list[float]] | None:
     """
     response = httpx.post(
         f"{cfg.ollama_host}/api/embed",
-        timeout=OLLAMA_TIMEOUT,
+        timeout=OLLAMA_TIMEOUT, verify=_TLS,
         json={"model": cfg.ollama_embedding_model, "input": batch, "keep_alive": "30m"},
     )
     if response.status_code == 500 and "nan" in response.text.lower():
