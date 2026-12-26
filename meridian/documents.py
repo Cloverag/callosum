@@ -517,14 +517,14 @@ def intake_document(
             )
 
     # Chunk text preserving exact character offsets.
-    chunks = _chunk(clean_text)
+    chunks = ingest.add_context(_chunk(clean_text), title=title, doc_type=doc_type.strip().lower(), text=clean_text)
 
     # No try/except here on purpose. `llm.embed` is the provider boundary and already
     # raises `EmbeddingProviderError` for every way a backend can fail; re-wrapping a
     # bare `Exception` at this call site would relabel a `TypeError` in our own code as
     # "provider unreachable", which sends an operator to check a service that is up.
     embeddings: list[list[float]] = (
-        llm.embed([c.text for c in chunks], input_type="document") if chunks else []
+        llm.embed([c.indexed for c in chunks], input_type="document") if chunks else []
     )
 
     doc_uuid = _document_id(ws_uuid, hash_val)
@@ -570,10 +570,10 @@ def intake_document(
                     conn.execute(
                         """
                         INSERT INTO chunk (id, workspace_id, document_id, ordinal, text, start_char, end_char,
-                                           sensitivity, embedding)
-                        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+                                           sensitivity, embedding, context)
+                        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                         """,
-                        (cid, ws_uuid, doc_uuid, c.ordinal, c.text, c.start_char, c.end_char, sensitivity, vector),
+                        (cid, ws_uuid, doc_uuid, c.ordinal, c.text, c.start_char, c.end_char, sensitivity, vector, c.context),
                     )
 
                 # Record structured audit event

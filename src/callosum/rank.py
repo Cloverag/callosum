@@ -1,18 +1,15 @@
 """Puts what retrieval found in order, so that the passage that answers comes first.
 
-Vector search orders by nearness in meaning alone, and a passage the graph led to came last of all.
-This joins three orders: nearness in meaning, words shared with the question (BM25), and the approved
-facts a passage proves. They are joined by place and not by score (reciprocal rank fusion), because
-their scores cannot be compared.
+This joins three orders: nearness in meaning and words shared with the question, both as the database
+found them over every readable passage, and the approved facts a passage proves. They are joined by
+place and not by score (reciprocal rank fusion), because their scores cannot be compared.
 
 It only orders. Every passage that came in goes out, already permission-filtered, and no model is asked.
 """
 
 from __future__ import annotations
 
-import math
 import re
-from collections import Counter
 from collections.abc import Sequence
 from typing import TYPE_CHECKING
 
@@ -40,20 +37,6 @@ def _words(text: str) -> list[str]:
     ]
 
 
-def _bm25(asked: set[str], texts: Sequence[str]) -> list[float]:
-    docs = [Counter(_words(t)) for t in texts]
-    average = sum(d.total() for d in docs) / len(docs) or 1
-    holding = {w: sum(w in d for d in docs) for w in asked}
-    return [
-        sum(
-            math.log(1 + (len(docs) - holding[w] + 0.5) / (holding[w] + 0.5))
-            * d[w] * 2.2 / (d[w] + 1.2 * (0.25 + 0.75 * d.total() / average))
-            for w in asked if d[w]
-        )
-        for d in docs
-    ]
-
-
 def _places(scores: Sequence[float]) -> list[int | None]:
     """1 for the best. Equal scores share a place, and a score of nothing has none."""
     order = sorted({s for s in scores if s > 0}, reverse=True)
@@ -74,10 +57,8 @@ def rerank(question: str, evidence: list[Evidence], graph_facts: Sequence[str]) 
                 if shared > proves[i] and locate(quote[1], e.text):
                     proves[i] = shared
 
-    near = [i + 1 if e.source == "vector" else None for i, e in enumerate(evidence)]
-    said = _places(_bm25(asked, [f"{e.document_title} {e.text}" for e in evidence]))
     scores = [
-        sum(1 / (_K + place) for place in places if place is not None)
-        for places in zip(near, said, _places(proves), strict=True)
+        sum(1 / (_K + place) for place in (e.near, e.said, proof) if place is not None)
+        for e, proof in zip(evidence, _places(proves), strict=True)
     ]
     return [evidence[i] for i in sorted(range(len(evidence)), key=lambda i: -scores[i])]

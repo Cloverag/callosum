@@ -24,6 +24,10 @@ from callosum import store
 from callosum.llm import embed, structured, text as generate
 from callosum.rank import rerank
 
+#: How many passages each search offers, and how many of them the model and the reader get.
+CANDIDATES = 20
+SHOWN = 10
+
 
 @dataclass
 class Principal:
@@ -45,8 +49,10 @@ class Evidence:
     chunk_id: uuid.UUID
     document_title: str
     text: str
-    source: str      # "graph" | "vector"
+    source: str      # "graph" | "vector" | "keyword"
     score: float = 0.0
+    near: int | None = None  # its place in the search by meaning, 1 for the best
+    said: int | None = None  # its place in the search by words
 
 
 @dataclass
@@ -348,14 +354,58 @@ def grounded_plan(
 # ---------------------------------------------------------------------------
 
 
-def vector_search(
-    conn: psycopg.Connection, query: str, principal: Principal, k: int = 8
-) -> tuple[list[Evidence], int]:
-    """Semantic search, scoped to what this caller may read.
+#: The best passages by meaning (`near`) and by words (`said`), out of those the caller may read.
+#: Both filter on clearance before they rank or cut, and row-level security keeps them in the tenant.
+#:
+#: A word counts for more the fewer passages hold it: `ts_rank` alone would let a page that says
+#: "board" ten times beat the only one with the contract number. The words are counted among the
+#: passages this search may read, so the order cannot hint at the others.
+#: A passage with less than half the score of the best one holds only the common words of the question,
+#: and is not counted as found by them. Joined by place, twenty such passages that also lay fairly near
+#: would push out the only one with the contract number.
+#: The text of the question is only ever data: it is split into letters and digits, and each word is
+#: cast by itself, so nothing in it can act as search syntax.
+_FOUND = """
+    WITH near AS (
+        SELECT id, 1 - away AS score, row_number() OVER (ORDER BY away) AS place
+          FROM (SELECT id, embedding <=> %(vector)s::vector AS away
+                  FROM chunk
+                 WHERE sensitivity <= %(top)s AND embedding IS NOT NULL AND %(vector)s::vector IS NOT NULL
+                 ORDER BY embedding <=> %(vector)s::vector
+                 LIMIT %(k)s) nearest
+    ), held AS (
+        SELECT c.id, ts_rank(c.search, w.lexeme::tsquery, 1) AS weight,
+               count(*) OVER (PARTITION BY w.lexeme) AS holders
+          FROM unnest(to_tsvector('english', regexp_replace(%(words)s, '[^[:alnum:]]+', ' ', 'g'))) w
+          JOIN chunk c ON c.search @@ w.lexeme::tsquery
+         WHERE c.sensitivity <= %(top)s
+    ), scored AS (
+        SELECT id, sum(weight * ln(1 + (n - holders + 0.5)::float8 / (holders + 0.5)::float8)) AS score
+          FROM held, (SELECT count(*) AS n FROM chunk WHERE sensitivity <= %(top)s) readable
+         GROUP BY id
+    ), said AS (
+        SELECT id, rank() OVER (ORDER BY score DESC) AS place
+          FROM scored
+         WHERE score >= (SELECT max(score) / 2 FROM scored)
+         ORDER BY place, id
+         LIMIT %(k)s
+    ), found AS (
+        SELECT id, near.place AS near, said.place AS said, coalesce(near.score, 0) AS score
+          FROM near FULL JOIN said USING (id)
+    )
+"""
 
-    Returns (hits, withheld). We run the same search twice — once with the clearance
-    predicate and once without — purely so we can *tell the caller how many results
-    were withheld*: how many of the best `k` matches overall they may not read. Counting
+
+def vector_search(
+    conn: psycopg.Connection, query: str, principal: Principal, k: int = 8,
+    *, words: str = "", best: int | None = None,
+) -> tuple[list[Evidence], int]:
+    """Search by meaning, and by the words of `words` if given, scoped to what this caller may read.
+
+    Returns (hits, withheld): up to `k` hits from each search, a passage found by both once. We run
+    the search by meaning a second time without the clearance predicate, purely so we can *tell the
+    caller how many results were withheld*: how many of the `best` (or `k`) matches overall they may
+    not read. Counting
     the nearest `k` unreadable chunks instead would report `k` for every question once
     the corpus holds that many, relevant or not. Reporting "2 sources withheld" is a feature: it tells a founder
     that a fuller answer exists, without leaking what it says.
@@ -364,12 +414,14 @@ def vector_search(
         vector = embed([query], input_type="query")[0]
     except RuntimeError as exc:
         # A persistent embedding failure (bge-m3 NaN, see llm.embed) must not take down
-        # the whole query. Degrade to graph-only retrieval — return no vector hits — and
+        # the whole query. Degrade to the words and the graph, and
         # make it visible rather than silent. Better a partial answer than a 500.
         import sys
-        print(f"[vector_search] embedding failed; returning no vector hits ({exc})",
+        print(f"[vector_search] embedding failed; searching without it ({exc})",
               file=sys.stderr)
-        return [], 0
+        if not words:
+            return [], 0
+        vector = None
 
     # The HNSW index returns ~ef_search candidates and RLS + the clearance predicate
     # filter them AFTER the scan, so a small tenant beside a large one, or a low
@@ -378,18 +430,20 @@ def vector_search(
     # exact (#249 finding 17; pgvector >= 0.8, pinned in docker-compose and CI).
     conn.execute("SET LOCAL hnsw.iterative_scan = strict_order")
 
+    asked = {"vector": vector, "words": words.replace("\0", " "), "k": k, "top": principal.clearance}
     hits = conn.execute(
-        """
-        SELECT c.id, c.text, d.title, 1 - (c.embedding <=> %s::vector) AS score
-        FROM chunk c
+        _FOUND + """
+        SELECT found.*, c.text, d.title
+        FROM found
+        JOIN chunk c ON c.id = found.id
         JOIN document d ON d.id = c.document_id
-        WHERE c.sensitivity <= %s
-        ORDER BY c.embedding <=> %s::vector
-        LIMIT %s
+        ORDER BY near, said
         """,
-        (vector, principal.clearance, vector, k),
+        asked,
     ).fetchall()
 
+    # By meaning only. Counted by words as well, the number would tell a reader who guesses a word
+    # whether a document above their clearance holds it.
     blocked = conn.execute(
         """
         SELECT count(*) AS n FROM (
@@ -397,9 +451,9 @@ def vector_search(
             ORDER BY c.embedding <=> %s::vector
             LIMIT %s
         ) t
-        WHERE t.sensitivity > %s
+        WHERE %s::vector IS NOT NULL AND t.sensitivity > %s
         """,
-        (vector, k, principal.clearance),
+        (vector, best or k, vector, principal.clearance),
     ).fetchone()
 
     evidence = [
@@ -407,8 +461,10 @@ def vector_search(
             chunk_id=row["id"],
             document_title=row["title"],
             text=row["text"],
-            source="vector",
+            source="vector" if row["near"] else "keyword",
             score=float(row["score"]),
+            near=row["near"],
+            said=row["said"],
         )
         for row in hits
     ]
@@ -598,6 +654,49 @@ Rules:
 """
 
 
+def gather(
+    conn: psycopg.Connection, driver: Driver, question: str, p: Plan, principal: Principal,
+    *, use_graph: bool = True,
+) -> tuple[list[str], list[Evidence], int]:
+    """Everything between the plan and the prompt. Returns (graph facts, evidence, withheld).
+
+    No chat model is asked, so finding can be measured apart from answering.
+    """
+    graph_facts: list[str] = []
+    graph_chunk_ids: list[uuid.UUID] = []
+    if use_graph and p.needs_graph:
+        graph_facts, graph_chunk_ids = graph_search(driver, p.entities, principal)
+
+    # Both searches ALWAYS run. Gating it on the planner's needs_vector starved hybrid
+    # whenever the planner over-trusted the graph and set the flag False: hybrid then
+    # retrieved *less* than the vector-only ablation and lost questions it should have
+    # won (findings run 7 — L3, M2, X2). A hybrid system must retrieve a superset of its
+    # vector-only ablation, never a subset; the graph may only ADD context, never remove
+    # it. One embedding call is a cheap price for that guarantee. needs_vector survives
+    # in the plan as an advisory signal for logging, but it no longer gates retrieval.
+    # A graph-routed question can return an empty search_query; fall back to the raw
+    # question so we always search for something real and never embed an empty string.
+    query_text = p.search_query.strip() or question
+    # The words come from the question itself: the planner may rephrase a contract number away.
+    evidence, withheld = vector_search(
+        conn, query_text, principal, k=CANDIDATES, words=question, best=SHOWN)
+
+    # The merge: graph-discovered passages joined with those the searches found,
+    # deduplicated on chunk id. Both halves have already been permission-filtered.
+    seen = {e.chunk_id for e in evidence}
+    for ev in fetch_chunks(conn, graph_chunk_ids, principal):
+        if ev.chunk_id not in seen:
+            evidence.append(ev)
+            seen.add(ev.chunk_id)
+    # A passage behind a graph fact stays whatever its place: the fact is cited through it.
+    proof = set(graph_chunk_ids)
+    evidence = [
+        e for place, e in enumerate(rerank(question, evidence, graph_facts), start=1)
+        if place <= SHOWN or e.chunk_id in proof
+    ]
+    return graph_facts, evidence, withheld
+
+
 def ask(
     conn: psycopg.Connection, driver: Driver, question: str, principal: Principal,
     *, use_graph: bool = True, plan_override: Plan | None = None,
@@ -628,31 +727,7 @@ def ask(
         # This is both scalable and prevents private graph names entering the prompt.
         p = grounded_plan(conn, driver, question, principal) if use_graph else plan(question)
 
-    graph_facts: list[str] = []
-    graph_chunk_ids: list[uuid.UUID] = []
-    if use_graph and p.needs_graph:
-        graph_facts, graph_chunk_ids = graph_search(driver, p.entities, principal)
-
-    # Vector search ALWAYS runs. Gating it on the planner's needs_vector starved hybrid
-    # whenever the planner over-trusted the graph and set the flag False: hybrid then
-    # retrieved *less* than the vector-only ablation and lost questions it should have
-    # won (findings run 7 — L3, M2, X2). A hybrid system must retrieve a superset of its
-    # vector-only ablation, never a subset; the graph may only ADD context, never remove
-    # it. One embedding call is a cheap price for that guarantee. needs_vector survives
-    # in the plan as an advisory signal for logging, but it no longer gates retrieval.
-    # A graph-routed question can return an empty search_query; fall back to the raw
-    # question so we always search for something real and never embed an empty string.
-    query_text = p.search_query.strip() or question
-    evidence, withheld = vector_search(conn, query_text, principal)
-
-    # The merge: graph-discovered passages joined with semantically-similar ones,
-    # deduplicated on chunk id. Both halves have already been permission-filtered.
-    seen = {e.chunk_id for e in evidence}
-    for ev in fetch_chunks(conn, graph_chunk_ids, principal):
-        if ev.chunk_id not in seen:
-            evidence.append(ev)
-            seen.add(ev.chunk_id)
-    evidence = rerank(question, evidence, graph_facts)
+    graph_facts, evidence, withheld = gather(conn, driver, question, p, principal, use_graph=use_graph)
 
     context = _render(graph_facts, evidence, withheld)
     answer_text = sanitize_answer(
