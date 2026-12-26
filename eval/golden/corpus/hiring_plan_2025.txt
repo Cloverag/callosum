@@ -1,0 +1,50 @@
+Hiring plan for 2025
+From: Colette Marchetti, Head of People
+To: the board and all managers
+Date: 22 January 2025
+
+We begin the year with 52 people and the approved plan takes us to 63 by December. This sets out the eleven roles, in the order I intend to fill them, with the pay band for each. Seven can start now. Four wait until the Series B money has arrived, and I have marked them.
+
+Starting now
+
+1. Calibration technician, quality team. £27,000 to £31,000. Reports to Greta Nowak. Needed in post by 1 March, because the second Orlanth wave has 5,000 tags to certify by the end of April.
+
+2. Senior firmware engineer. £68,000 to £78,000. Reports to Daniel Osei. The team is two people and one of them is Daniel. If he is ill for a fortnight, nobody can release a new version.
+
+3. Data scientist, Juniper. £62,000 to £72,000. Reports to Yusuf Demirci. This is the third and last Juniper post.
+
+4. Customer success manager, pharma. £42,000 to £48,000. Reports to Beatrix Vandermolen. Will look after Orlanth and, once signed, Tessaly Hospitals. Experience of a hospital pharmacy is worth more to us here than experience of software.
+
+5. Billing and credit control. £28,000 to £32,000. Reports to Desmond Kyle.
+
+6. Sales, food. £40,000 plus commission. Reports to Daniel Reyes. Based anywhere between Leeds and Newcastle.
+
+7. Support engineer, evenings. £33,000 to £37,000 including the allowance for hours. Reports to Beatrix.
+
+Waiting for the round
+
+8. Field engineer, Hamburg. £48,000 before on-costs. Only if Hamburg is started again.
+
+9. Product designer. £50,000 to £58,000.
+
+10. Second security engineer. £60,000 to £70,000. Reports to Owen Prys.
+
+11. Finance manager. £55,000 to £62,000. Desmond has asked for this one for two years. The next round of investors will expect it, and the auditors have hinted as much.
+
+What it will cost
+
+The seven that start now add £318,000 to the yearly pay bill, before on-costs. If all eleven are filled on the dates I have assumed, the total for the 2025 calendar year is £391,000 including on-costs and recruitment fees.
+
+How we will hire
+
+We will write each advert to be read by the person we want and not by our own team. We say the pay band in the advert. We do two interviews and one piece of real work, for which we pay £150. We answer everyone within a week. Last year 340 people applied to us and 71 never heard back, which I am not proud of.
+
+I would like to use Tallis Search for numbers 2 and 3 only. Their fee is 22%, so on a senior engineer it is about £16,000. For the rest we will advertise ourselves and offer £1,000 to anyone here whose friend gets the job and stays for six months.
+
+People we should try not to lose
+
+Hiring eleven people is pointless if five leave. Three things came up in the December conversations. Pay in the firmware team has fallen behind; I will bring Ingrid a proposal in February. Support staff want to know what the next step is, and at present there isn't one. And several people asked, in different words, if the company is short of money. I told them what the board told me, which is that we have a plan and that the plan depends on raising a round by the summer.
+
+Who left in 2024
+
+Four people. One retired, one moved to Portugal, and two went to better paid jobs, both of them from Toby's side of the house.

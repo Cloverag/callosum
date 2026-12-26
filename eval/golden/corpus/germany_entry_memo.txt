@@ -1,0 +1,110 @@
+Opening in Germany: a proposal
+From: Daniel Reyes, Head of Sales
+To: the board
+Date: 30 May 2024
+For decision on 13 June 2024
+
+1. What I am asking for
+
+I would like the board to approve £380,000 over twelve months to open a small office in Hamburg, hire two people, and be selling FM-210 tags in northern Germany by 1 November 2024.
+
+At the February meeting I was told, fairly, that I did not have a number I would defend. This is the number, and the sections below defend it. I have also set out the options I would turn down, including a distributor, because Ruth asked for that specifically.
+
+2. Why Germany at all
+
+Since last July eleven German companies have written to us without being asked. Three are fish importers, two move cut flowers, four are third-party cold stores and two are makers of ready meals. We have no German page on the website and have never been to a German trade fair. I have spoken to eight of the eleven. Five said they would run a trial if somebody local could come out to the site.
+
+The part of the market we would start with is easy to describe. Within ninety minutes' drive of Hamburg there are, by my count from public registers, 212 licensed cold stores. If each used only 400 tags, that is 84,800 tags, nearly double what we have in the field today. Nobody will capture all of it. Capturing six per cent in two years would add roughly 5,000 tags, or £116,000 a year at the Tag Plan price.
+
+I should be honest that this is not large. The case for Hamburg rests on it being the first step and on the size of the customers behind those cold stores, many of whom operate in four or five countries.
+
+3. What it would cost
+
+Country manager, salary and on-costs: £118,000
+Field engineer, salary and on-costs from month four: £62,000
+Serviced office near the port, twelve months: £23,000
+Company registration, legal and tax advice: £31,000
+Translation of the Console and the paperwork: £27,000
+Trade fair stand, one event: £34,000
+Trial stock, 3,000 tags and 40 gateways at cost: £29,000
+Travel between Hull and Hamburg: £22,000
+Contingency: £34,000
+Total: £380,000
+
+The largest uncertainty is the country manager. Tallis Search believes we can find someone good at £95,000 before on-costs. They also told me the search usually takes four months in Germany because notice periods are long. If we approve in June and the person starts in October, that is about as quick as it can be.
+
+4. What we would get and when
+
+I expect the first paying customer in month six and break-even on running costs in month twenty-two. I do not expect Germany to pay back the full amount until the third year. If by the end of month nine we have fewer than three paying customers, I will come back to the board and recommend that we stop, and I would like that written down so that nobody has to be brave about it later.
+
+How the twelve months would go
+
+June and July: company registered. Tallis Search begins looking for the country manager. I visit the five firms that asked for a trial.
+August: the final two candidates meet Ingrid and Bee in Hull. The office is chosen; I have seen four and would take the smallest.
+September: the German Console goes to two friendly customers to be laughed at before anyone else sees it.
+October: the country manager starts and spends three weeks in Hull, one of them answering support calls.
+November: the door opens. First trial tags go out to Lübeck.
+December to February: trials. This is a bad season for flowers and a good one for ready meals.
+March: the trade fair, and the field engineer starts if there is something to look after.
+April to June: the first contracts, or an honest conversation.
+
+Who the country manager should be
+
+Somebody who has sold to cold stores and who is known there by first name. I would take that over any experience of software, which can be taught in three weeks. They should be comfortable alone, because for six months they will be. German as a first language and English good enough to argue with Toby. I would not hire anybody who asks about the size of the team in the first interview.
+
+What the competition looks like
+
+Polarspan sells its loggers there at €24 with a yearly licence of €9. Accuracy is plus or minus half a degree. There are two German makers. One serves only pharma, and starts at €60 a tag. The other sells a cheap disposable at €3.10 and would not notice us. Between €10 and €24 there is nobody. We would arrive at roughly €2.25 a month.
+
+5. The options I looked at and would not choose
+
+5.1 Do nothing until after the next funding round
+
+This is the cheapest option and I took it seriously. The trouble is that the eleven enquiries will go to someone. Polarspan opened a Bremen office in January. They are twice our size, they sell a worse tag for more money, and they answer the telephone in German.
+
+5.2 A distributor in the Netherlands
+
+The idea here is to sign a refrigeration dealer in Rotterdam who already visits cold stores, and let them sell for us in the Netherlands and across the border. It would cost about £90,000 in the first year rather than £380,000. Rotterdam is also a bigger port than Hamburg.
+
+I would not choose it for three reasons. We would give away between 20% and 25% of every sale. We would not know our own customers, and we would learn nothing about why deals are won or lost. And a dealer who sells compressors for a living will not put a £1.90 tag at the top of the list. I accept that this last point is a guess.
+
+5.3 A German distributor
+
+The same three objections, with the added difficulty that both of the firms I spoke to wanted exclusive rights for five years. One of them already stocks a rival logger.
+
+5.4 Ireland first
+
+No language problem and a familiar legal system. But we have had one enquiry from Ireland in two years, and most of the large Irish cold stores belong to groups whose buying is done in Britain. We can sell to them from Hull.
+
+6. What could go wrong
+
+We hire the wrong country manager. This is the risk I lose sleep over. Someone who has only ever worked for a large manufacturer will expect a team and a budget for brochures. I would like Ingrid and Bee both to interview the final two.
+
+German customers want to buy, not rent. Four of the eight I spoke to asked for a purchase price. Under the Tag Plan we do not have one. I have assumed in the numbers that half of them come round. If the board wanted to allow outright sale in Germany only, sales would be quicker, but I understand why Ingrid does not want two models.
+
+Data location. Two of the third-party cold stores asked where readings are held. Frankfurt would have been the perfect answer, and we are about to leave it. Owen's view is that Manchester is acceptable for food and that only a hospital or a wholesaler of medicines would insist on Germany.
+
+Works councils and rules on monitoring staff. A tag on a pallet that is moved by a named forklift driver can be read as watching the driver. Simon has a note from a Hamburg law firm that says we are fine so long as we do not store who scanned the tag. At present we do store it. Toby says this can be switched off per customer and costs about a week of work.
+
+Currency. We would be paid in euros and would pay Norrvik and most of our staff in pounds and other money. On the amounts here, a ten per cent move in the exchange rate changes the total by about £9,000 either way. Desmond says that this is not worth insuring against yet.
+
+It goes well and we cannot keep up. Karl has 11 weeks of stock for the British business as it is. If Germany took 5,000 tags quickly, somebody in Britain would wait. I would sooner have that problem than most of the others on this list.
+
+7. Who does what if you say yes
+
+I will run the project and spend one week in three in Hamburg until the country manager starts. Colette will run the hire with Tallis Search. Simon will handle registration. Yusuf's team will prepare the German version of the Console by the end of September. Karl will hold the trial stock in Hull and ship on demand, so that we do not need a German warehouse.
+
+8. What I would like the board to decide
+
+Approve £380,000, with £150,000 released now and the rest once the country manager has signed. Name me as the owner. Hold me to 1 November for an open office and to three paying customers by the end of month nine.
+
+Annex: the eight conversations
+
+A fish importer in Bremerhaven: wants 600 tags, would buy tomorrow, will not rent.
+A second fish importer, Hamburg: has 2,200 disposable loggers a month and hates the waste. Interested in the Tag Plan.
+A flower importer: price is no problem, worried about tags being thrown away with the packaging at the shop.
+A third-party cold store, Hamburg-Altona: wanted to see us at a trade fair first. Asked twice whether we would still exist in three years.
+A third-party cold store, Lübeck: ready for a trial of 300 tags. Asked about the driver question described above.
+A third-party cold store, Stade: runs Polarspan loggers and is unhappy with the battery life. Contract with them ends in February 2025.
+A ready-meal maker near Lüneburg: wanted a certificate under EN 12830 in German. Greta has it in English and can get it translated.
+A ready-meal maker, Kiel: polite, not interested before 2026.

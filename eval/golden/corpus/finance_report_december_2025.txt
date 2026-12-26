@@ -1,0 +1,63 @@
+Finance report: December 2025 and the year
+From: Halima Farouk, CFO
+To: the board
+Date: 12 January 2026
+
+Figures at 31 December 2025
+
+Annual recurring revenue: £3.92m (30 September: £3.31m; 31 December 2024: £2.69m)
+Cash at bank: £9.11m
+Average net burn for the quarter: £282,000 a month
+Gross margin for the quarter: 54%
+Staff: 54
+Tags in the field: 112,400
+
+The year against the plan
+
+Which plan is a fair question. In December 2024 the board set a target of £4.2m of recurring revenue for the end of 2025. In March 2025 it replaced that with £3.4m. We finished at £3.92m, which is £520,000 above the second and £280,000 below the first. I would not make too much of either.
+
+One caution. The £3.92m includes £181,700 a year from Castellan Grocery Group, which is signed but not yet live. The first shops start in February. Without Castellan the figure is £3.74m.
+
+Revenue for 2025, before audit, is £3.34m against £2.72m in 2024, up 23%. It includes the £189,000 Brackwater order that was moved out of 2024. Whitcombe Dale start their work on 9 February.
+
+The quarter
+
+Recurring revenue rose by £610,000. Castellan accounts for £181,700 and Averley Hospitals, who signed in October for 5,700 tags at £2.35, for £160,740. The four Dutch customers bring £31,000. The rest is spread across 31 smaller customers.
+
+Burn was £282,000 a month. We hired seven people in the quarter and paid for the last deliveries from Norrvik in one go.
+
+Margin reached 54%, our best yet. Zelmar's tags cost us £6.35 and Norrvik's cost £7.20, and in the fourth quarter two thirds of what we shipped came from Zelmar.
+
+For comparison with what we told you to expect: at the October meeting I guessed 52% and £295,000.
+
+Losses
+
+Lost tags billed in the quarter: 33. For the whole of 2025: 156, against 352 in 2024 and most of those before the 3% allowance.
+
+Something that went wrong
+
+Our agreement with Cellspan for gateway data, CS-88120, has renewed itself for twelve months from 1 April 2026. Notice was due by 31 December and it was not given. The price goes from £0.42 to £0.46 per SIM per month. We have 2,260 SIMs, so the extra cost is about £1,085 for the year. Simon will speak to it himself at the meeting. The money is small, and I report it because I said in October that I was watching it, and then I did not look.
+
+Customers
+
+Two food customers left in the quarter, together worth £19,000 a year. One closed down. The other, a sandwich maker, was bought by a group that uses Polarspan.
+
+Harcastle Poultry, who gave notice in the spring and took it back when they were allowed to buy their tags, have ordered 2,000 more.
+
+The treasury policy
+
+It is written. I sent it to Ruth on Friday and she has sent it back with eleven questions, all of them good. It will not be ready for the 22nd. £5m is now on ninety-day deposit at the second bank, at 3.9%.
+
+What each customer costs us
+
+Orlanth has moved from sixth to fourth in what is left after costs. The yearly check of its first 4,000 tags was finished in two thirds of the time that we had planned for, because Greta's team built a rack that holds sixty tags at once.
+
+The plan for 2026
+
+It went to you on 9 January in a separate paper. The outline is recurring revenue of £6.0m by the end of 2026, 68 people, and burn of no more than £300,000 a month on average. £6.0m would be growth of 53%, or 60% if you leave out Castellan at the start. I think it is hard but possible. JT will tell you that it is not hard enough.
+
+What I am watching
+
+Castellan's first forty shops. The loss clause has a cost to us if losses run above 5%, and I have put £15,000 aside in the plan for it.
+Tessaly's renewal on 21 February, at a new price, in the middle of the Juniper trial.
+The lease on Garrison Yard, which ends on 24 June and for which the plan contains no more than a guess.

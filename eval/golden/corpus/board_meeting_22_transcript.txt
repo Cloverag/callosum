@@ -1,0 +1,147 @@
+Fennmark Cold Chain Ltd: Board Meeting 22
+Date: 13 June 2024
+Place: Garrison Yard, Hull
+Present: Ruth Lindqvist (independent chair), Ingrid Solheim (CEO), Tobias Achterberg (CTO), Jaswinder Thakur (Corvane Ventures), Philippa Grange (Ashdown Row Capital)
+In attendance: Desmond Kyle (CFO), Daniel Reyes (Head of Sales), Karl Lindqvist (Supply Chain Manager), Greta Nowak (Head of Quality), Beatrix Vandermolen (VP Customer Success), Simon Abara (General Counsel)
+
+---
+
+RUTH: Before we start, a point of housekeeping for anyone reading these notes in future. There are two Lindqvists in the room. Karl and I are not related, we have checked, and when I say "Karl" I mean the one who knows where the tags are.
+
+KARL: And when people send me the board papers by mistake I do forward them.
+
+RUTH: Good. Desmond's report is taken as read. Recurring revenue past two million, cash four point eight six million, and we have lost Pellam Fresh. Beatrix, I'd like to spend a moment on Pellam before we spend money on anything new.
+
+BEE: They'd been with us since 2021. They run thirty-odd shops and the tags travel in the crates. The crates come back; the tags often don't. Under their old contract that was simply their loss. At renewal we offered the Tag Plan, they worked out what they'd have been billed last year for missing tags, and the number was higher than the subscription. That was more or less the end of the conversation.
+
+PHILIPPA: That's the telephone call I said I could hear.
+
+BEE: It is. I don't want to build a theory from one customer, though. Three smaller ones have gone as well since the new year and I haven't spoken to all of them. I'd like to do it properly and write it up.
+
+RUTH: How long do you need?
+
+BEE: End of July. I'll go and see them in person where they'll have me.
+
+RUTH: Beatrix, a review of why food customers have left, by the thirty-first of July. Thank you. Now, Germany.
+
+---
+
+DANIEL R: You have the memo. I'm asking for £380,000 over twelve months, an office in Hamburg, two hires, open by the first of November. I've put a trigger in it: if there are fewer than three paying customers after nine months I recommend that we stop.
+
+JT: I like the trigger. I like the memo, actually. It's the first market entry paper I've read this year that says the prize is small.
+
+PHILIPPA: It does say that, and then it asks for £380,000. Daniel, on your own numbers it's £116,000 a year in two years' time. Section five says a distributor in Rotterdam would cost £90,000. Why isn't this paper about Rotterdam?
+
+DANIEL R: Because a distributor sells what's easy to sell. We'd be on page nine of somebody's catalogue. If I'm honest, I also think we'd find out in a year that it hadn't worked and not know why.
+
+RUTH: I lean Philippa's way, for what it's worth. I asked for the distributor option and I'm glad it's here. I'd have started with it. You can go from a distributor to an office. It's hard to go the other way without paying people to leave.
+
+INGRID: I've gone back and forth. What decided me was the calls. I sat in on three of the eight. They kept asking who would come out to the site. A distributor would come out, yes, but to look at the compressor. I think we have to be in the room.
+
+DESMOND: On cash, we can do it. If the autumn is slow we'll feel it. I'd ask that the second part of the money waits until the country manager has actually signed.
+
+DANIEL R: That's already in the memo. £150,000 now, £230,000 on signature.
+
+TOBY: The German Console is about five weeks for Yusuf's people. It displaces the lost-tag work, which Bee will mind more than I do.
+
+BEE: I do mind. But I'd rather have it in the queue behind something real than in front of nothing.
+
+RUTH: All right. The proposal is Hamburg, £380,000 in two parts, Daniel Reyes to own it, open by the first of November 2024. In favour? Ingrid, Tobias, JT.
+
+PHILIPPA: I'm going to vote for it, with my eyes open. The trigger persuaded me. Please hold him to it.
+
+RUTH: And I'll abstain. I'd have tried the distributor first, and I'd like that recorded without it sounding like a sulk. Four in favour, one abstention. Resolution 24-05.
+
+---
+
+RUTH: Manufacturing. Karl.
+
+KARL: Every FM-210 we have ever shipped came from one factory, Norrvik Elektronik. They're good. They're also one flood away from being nobody. In April they were nine days late on 6,000 units and there was nothing I could do except ring them up. I'd like a second source. I've been to see four, and the one I like is Zelmar Assembly, in Poland, near Bydgoszcz. They've quoted £6.10 a unit against £6.85 at Norrvik.
+
+DESMOND: Seventy-five pence a tag is worth having. On 40,000 a year that's thirty thousand pounds.
+
+KARL: I'd do it even at the same price. The proposal is a pilot of 10,000 units, delivered in two lots by the end of October. If they pass, we split production from January, sixty per cent Norrvik and forty Zelmar.
+
+GRETA: I'm not against it. I want to go and look at the line before they build anything for us. A pilot tells you what the units are like. It doesn't tell you why. If the antenna soldering is being done by hand on a bench somewhere, I want to know in August and not in November.
+
+KARL: Agreed. I'd assumed you'd come.
+
+GRETA: And I want it written that the pass mark is the same as for Norrvik. Two per cent failures at our incoming inspection, no more. No allowance because they're new.
+
+TOBY: I'd be a bit softer than that. Every factory is bad at first. Norrvik's first lot in 2021 was seven per cent and we kept them.
+
+GRETA: In 2021 we had two customers and they were both friends of yours.
+
+TOBY: That's true, actually.
+
+RUTH: What does the pilot commit us to?
+
+SIMON: Very little. The draft is numbered ZA-2024-006. It covers the 10,000 units and a tooling deposit of £28,000, which comes back to us if we close the contract for quality reasons. No minimum volume after that. I'd like to have it signed by the fifth of July.
+
+JT: Does Norrvik know?
+
+KARL: They know I've been travelling. I'd rather tell them myself, before the ink is dry.
+
+RUTH: Then the proposal is a second source with a pilot of 10,000 units at Zelmar, pass mark two per cent, Greta's audit first. Any against? No. All five in favour. Resolution 24-06. Karl to have the contract signed by the fifth of July, Greta to audit the line by the sixteenth of August.
+
+---
+
+RUTH: Last decision, the option pool.
+
+INGRID: The pool is ten per cent of the company and there's about one per cent of it left. We have eleven people to hire in the next twelve months including whoever goes to Hamburg. I'd like to take it to twelve and a half.
+
+PHILIPPA: It would come up in the next round anyway, and the new investor would make us do it before the price was set. I'd rather do it now, when the dilution is only ours.
+
+JT: Same thought. It costs Corvane a little and I'm fine with it.
+
+SIMON: It needs a written resolution of shareholders as well as this one. I'll have the papers ready by the end of the month, the thirtieth of June.
+
+RUTH: All in favour? All five. Resolution 24-07, option pool from ten to twelve and a half per cent.
+
+---
+
+RUTH: There's one more thing that isn't on the agenda. Daniel, you've had an approach.
+
+DANIEL R: From Pallander Freight. They run about 700 refrigerated lorries. They'd like 20,000 tags with their own name on the front and nothing about us anywhere, and they'd show the readings inside their own software. They'd pay £12 a tag, and nothing monthly.
+
+JT: Twenty thousand's a big number. It's a third of everything we've got out there.
+
+DANIEL R: It is. That's why I didn't say no on the telephone.
+
+TOBY: They want the tag and not the Console. So we'd be a parts supplier. If they get tired of us they find somebody else to make a white box with a thermometer in it, and their customers never notice.
+
+DESMOND: At £12 we'd make about five pounds on each, once. It's £103,000 of margin, and then nothing after that.
+
+PHILIPPA: And they'd compete with us for the same cold stores, with our own product.
+
+JT: I'd still take it. We could use the volume to beat Norrvik down on price. And a hundred thousand pounds is two people's wages for a year.
+
+INGRID: I don't want to spend this year building something for a company that would rather we weren't mentioned. In March we told everyone that we don't sell tags any more. This would be the first exception, and it'd be the largest one we could possibly make.
+
+RUTH: Then I'll put it as a proposal to decline. In favour of saying no to Pallander Freight? Ingrid, Tobias, Philippa, and me. Against, JT. Four to one. That's Resolution 24-08. No tags under another company's name. Daniel, will you tell them?
+
+DANIEL R: Tomorrow. I'll offer them the ordinary product. They'll say no, but they'll say it nicely.
+
+---
+
+RUTH: Philippa, you asked for lost tags at every meeting. It's in Desmond's report: nine billed so far.
+
+PHILIPPA: Nine is a number I'm not going to argue about. I'd like to see it in December.
+
+GRETA: While we're on numbers. Orlanth had the calibration file on the twenty-sixth of April, four days early, and Piers Hallworth has written back with one question about the figure at minus twenty. We were at plus or minus 0.19 there. He wanted to know if that was a typing mistake, because it was so close to the limit. It wasn't.
+
+INGRID: Is that a problem?
+
+GRETA: No. Point one nine is under point two. He's a careful man and I like him.
+
+DANIEL R: They're talking about 14,000 tags, by the way. If the Manchester move is done on time I think we sign in September.
+
+RUTH: Owen isn't here, so I'll ask Tobias. Are we on time?
+
+TOBY: We've done one rehearsal, which found eleven things. A second is booked for the middle of July. I'd say yes, on time, or a week either side.
+
+RUTH: "A week either side" is not what the resolution says.
+
+TOBY: No. I'll pass that on in those words.
+
+RUTH: Let me read back what people have promised. Beatrix, the churn review, thirty-first of July. Karl, the Zelmar contract, fifth of July. Greta, the audit in Poland, sixteenth of August. Simon, the option pool papers, thirtieth of June. Daniel Reyes, Hamburg open on the first of November. We meet again on the nineteenth of September. Thank you all.

@@ -1,0 +1,101 @@
+Juniper at Tessaly Hospitals: how the trial will run
+From: Yusuf Demirci, Head of Product
+Agreed with: Dr Lenora Fitch, Chief Pharmacist, Tessaly Hospitals; Greta Nowak; Simon Abara
+Date: 1 December 2025
+
+1. What we want to find out
+
+Juniper looks at how the temperature inside a fridge rises and falls, and says when the pattern suggests that the fridge is about to fail. We know from last winter's work that it can do this on old readings. We do not know if it is useful to a person who is on duty at night with other things to do. That is the only question this trial asks.
+
+2. The size of it
+
+Six hospitals, 420 fridges and freezers, all of which already carry an FM-210P tag. No new equipment is needed.
+It starts on Monday 12 January 2026 and ends on Thursday 30 April 2026, whatever the result.
+The budget is £90,000, approved by the board on 16 October 2025. £52,000 of it pays for Imogen Falk, who worked on Juniper before it was stopped and has come back on a contract until the end of May. £18,000 is for a night telephone line. £12,000 goes to Tessaly for the time of its pharmacists. £8,000 is held back.
+
+3. The rule that comes before all the others
+
+Every warning is looked at by a person before anything is done. Juniper sends a message to the duty pharmacist. The message names the fridge and says "please look at this one". It does not say that the medicine is unsafe, and it does not say that it is safe. It does not switch anything on or off. The pharmacist decides what to do and records it in one line.
+
+The ordinary alarms, which ring when a fridge is out of range, carry on exactly as they do today. If Juniper says nothing and the ordinary alarm rings, the ordinary alarm is right.
+
+This was the condition on which the board approved the trial, and Dr Fitch would not have agreed to it on any other.
+
+4. What happens when a warning comes
+
+The duty pharmacist receives it on the ward telephone, by text and by voice.
+Within 30 minutes she looks at the fridge, or sends somebody who can.
+She chooses one of four answers in the Console: "fault found", "door or loading problem", "nothing wrong", "could not check".
+If a fault is found, she follows the hospital's own procedure for moving stock. We have no part in it.
+If nobody has answered after 45 minutes, a person at Fennmark rings the ward. From ten at night until six in the morning that is Imogen or me, turn about. We are paying ourselves nothing extra for this and have told our families.
+
+5. How we shall judge it
+
+Before the trial started we agreed on what would count as a success, so that nobody can move the goal afterwards. All four must be met.
+
+At least 70% of warnings are right. "Fault found" and "door or loading problem" both count as right. "Nothing wrong" counts as wrong. "Could not check" is left out, but if there are more than one in ten of those we shall say so.
+Half of the correct warnings come two hours or more before the ordinary alarm would have rung.
+No more than three warnings per hospital per week on average. Above that people stop looking.
+At the end, at least four of the six lead pharmacists say that they would like to keep it.
+
+There is a fifth thing that would end the trial at once: any case in which a member of staff left a warm fridge alone because Juniper had not sent a warning.
+
+6. What we expect
+
+When the work stopped in March 2025 there were 1.3 false warnings for every true one, which means that 43% were right. That is well below the 70% we have set. We think that it will do better here, for two reasons. Hospital fridges are more alike than lorries. And Tessaly has let us use its own readings from April to November to adjust the model, which has brought the figure to 66% on readings that the model had not seen. So we start a little under the mark, and we ought to be ready to miss it.
+
+What a warning is worth. Dr Fitch's team worked out what is lost when a pharmacy fridge fails at night. Over the past two years there were 26 such failures in the six hospitals. The average fridge held £24,700 of medicines. In 17 of the 26 cases all of it was destroyed, since nobody could prove how long it had been warm. In the other nine the FM-210P record, or a nurse who happened to look, was enough to save it. With two hours' notice she believes that nearly all of it could have been moved. So over a period of four months we might expect four or five real failures. That is few. It means that this trial can show whether staff find the warnings useful, and cannot prove how much money they save. Please do not let anybody, me included, claim that it does.
+
+What it has seen before. Juniper would have caught 184 of the 300 old failures that we first tested it on. Among those 184, the commonest sign was a compressor that runs for shorter and shorter periods. That was behind 97 of them. In 51 the door seal was going, which shows as a slow rise after every opening. The remaining 36 were a mixture: a blocked drain, a fan, a plug that worked loose each time the floor was cleaned. Juniper is good at the first kind and fair at the second. It is poor at the third, and I would not expect it to improve.
+
+7. The readings
+
+Tessaly has agreed in writing that its readings may be used to improve Juniper, for this trial and until 31 December 2026. The agreement is an annex to contract FNK-2025-009. It covers temperature readings only. Names of staff are removed before we see them.
+
+No other pharma customer has agreed to this. Orlanth's contract forbids it, and Kelder & Moss have not been asked. Nobody should copy their readings into the project "just to compare".
+
+The readings we use are deleted on 31 January 2027 at the latest.
+
+8. Who does what
+
+Yusuf Demirci runs the trial and answers for it to the board.
+Imogen Falk looks after the model. She may adjust it once, on 2 March, and not at any other time. Every version is kept.
+Dr Lenora Fitch speaks for the six hospitals and may stop the trial on any day, without giving a reason.
+Greta Nowak reads the answers each Friday and compares ten of them with the raw readings. She is not part of the product team, which is why we asked her.
+Beatrix Vandermolen's team takes calls about anything else, as usual.
+Tobias Achterberg provides the text and voice line, by 5 January.
+
+9. What could go wrong
+
+People come to rely on it. This is the danger that Dr Fitch raised first. If it is right for six weeks, somebody will stop checking the fridge that it does not mention. We shall say in the training, and on a card by each telephone, that silence means nothing.
+
+Too many warnings in the first week. In our tests, 38 of the 420 fridges produced half of all the false ones. They are old, and most of them are in one hospital, in Wakefield. We will watch those from the start and tell the hospital, which may want to replace them for reasons of its own.
+
+A cold snap. The model has seen one winter, and it was a mild one.
+
+The night line fails. The ordinary alarms do not use it, so patients are no worse off. We would lose data for the trial and would write that down.
+
+We like the result too much. JT has already asked me twice for "early numbers". I shall give none before the review on 2 March, and those will go to the whole board together.
+
+What the training says
+
+Each session lasts forty minutes and is given by Imogen and by a pharmacist from the hospital, not by a salesperson. It covers five things. What the message looks like and which telephone it comes to. What to do in the first half hour. How to choose between the four answers, with real examples of each. Why a fridge that Juniper has not mentioned still has to be checked at the usual times. And whom to ring if any of it gets in the way of a patient, in which case the answer is always to leave Juniper alone and see to the patient.
+
+About 140 people need to be trained, of whom roughly 50 work nights. Anyone who misses it can do it with their lead pharmacist. Nobody carries the ward telephone for the trial without having done it.
+
+We will hand out a card the size of a pass. On one side are the four answers. On the other it says: "No message does not mean no problem."
+
+10. The calendar
+
+15 to 19 December: training at the six hospitals, forty minutes each, day and night staff.
+5 January: the night line is tested.
+12 January: start.
+2 March: review at half time, and the only change to the model.
+30 April: end. Warnings are switched off that evening.
+15 May: report to Dr Fitch and to the board, with all the figures, including the unflattering ones.
+
+11. After the trial
+
+Nothing happens by itself. If all four measures are met I shall ask the board to decide if we should offer Juniper to other hospitals, at what price, and who would have to approve it. If they are not met I shall say so, and recommend that we stop or try something else. The board made the end date part of its decision, and I do not intend to ask for "just a few more weeks".
+
+Dr Fitch asked for one sentence of her own to be added, and here it is. "I would like the night staff to be told that they are testing the machine, and that the machine is not testing them."

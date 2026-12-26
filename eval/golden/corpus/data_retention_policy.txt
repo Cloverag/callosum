@@ -1,0 +1,58 @@
+How long we keep data
+Owner: Owen Prys, Security and Infrastructure Lead
+Reviewed by: Simon Abara, General Counsel
+Date: 10 September 2024
+
+Purpose
+
+This policy says how long Fennmark keeps each kind of information and what happens when the time is up. It was written because the hosting move showed that we were keeping things nobody could explain, including the temperature of a fish lorry in 2019.
+
+Temperature readings
+
+Food customers: 24 months from the day of the reading.
+Pharma and hospital customers: five years from the day of the reading.
+Trials that never became contracts: 90 days after the trial ends.
+
+After that the readings are deleted automatically on the first Sunday of the month. A customer can export everything at any time before then, and the Console sends a reminder thirty days ahead.
+
+Where a contract sets a longer period than this policy, the contract wins. The customer success manager must tell Owen's team before the contract starts, because the setting is made by hand for each customer. If nobody tells us, the standard period applies and the data will be gone.
+
+Tag records
+
+We keep the serial number, build batch, calibration results and repair history of every tag for as long as the tag is in use, and for six years after it is scrapped. Greta Nowak's team relies on this to trace a fault back to a batch.
+
+Who scanned what
+
+Where a gateway or a handheld scanner records the name of the person who scanned a tag, we keep the name for 30 days and then replace it with a number. Customers can ask us not to store names at all.
+
+Support conversations
+
+Three years from the day the ticket is closed.
+
+Staff records
+
+Six years after someone leaves, apart from applications from people we did not hire, which are deleted after six months.
+
+Contracts and invoices
+
+Seven years after the contract ends.
+
+System logs
+
+Security logs are kept for 13 months. Ordinary application logs are kept for 30 days. If there is an incident, Owen can order that the logs for the period are kept until the review is closed.
+
+Backups
+
+Backups are taken every night and kept for 35 days. A reading that has been deleted can therefore still exist in a backup for a little over a month. We say so in the customer terms.
+
+Requests to delete
+
+Anybody can ask us to delete personal data. Simon answers within one month. Temperature readings are not personal data unless they are joined to a person's name, which is the reason for the thirty-day rule above.
+
+Holding data for a dispute
+
+If a customer has rejected a load and there may be a claim, either side can ask us to put a hold on the readings for that shipment. A hold stops deletion until Simon lifts it. There are two holds in place on the date of this policy.
+
+Changes
+
+Owen reviews this policy every September. Changes to the periods for readings need Ingrid's agreement, since customers rely on them.

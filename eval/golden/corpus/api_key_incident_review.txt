@@ -1,0 +1,100 @@
+Exposed access key, August 2025: review
+CONFIDENTIAL: directors, department heads and the people named in the actions
+From: Owen Prys, Security and Infrastructure Lead
+Date: 27 August 2025
+Level: A
+
+1. Summary
+
+On 12 August 2025 a contractor published a file containing one of our access keys. The key was public for 19 hours. It allowed anyone who had it to read temperature readings, site addresses and the names of people who scan tags, for 41 customer accounts. Somebody did use it. One computer, which we cannot identify, read the accounts of three customers: Dunmarrow Berries, Ellerbeck Frozen and Wexcombe Meats. Nothing was changed.
+
+We told every affected customer within 57 hours. Our policy allows 72. For Orlanth Pharma Distribution that was still much too late, because their contract gives us 24.
+
+2. What happened, in order
+
+Tuesday 12 August, 14.20. A developer from Larch & Pike Digital, who was building the Dutch version of the Console for us, copied his work to a public code repository. He meant to use a private one. The two had nearly the same name.
+14.31. An automatic program outside the company, of the kind that reads every new public file, probably found the key. We infer this from the time of the first attempt to use it.
+14.52 to 16.07. The unknown computer read three customer accounts. It asked for them in alphabetical order, skipped several, and stopped.
+Wednesday 13 August, 09.20. A security researcher whom we do not know rang our duty phone and told Priti Vasant what he had found. He was polite and wanted nothing.
+09.31. Priti switched the key off without waiting for permission, as the policy says.
+09.40. Owen, Ingrid and Simon had all been told. Classed as level A.
+11.00. We asked the code repository's owner to remove the file. It was gone by 13.15.
+13.00 to 23.00. We changed all 214 keys that we use, not only the one.
+Thursday 14 August. We went through the access logs. By evening we knew of the three accounts.
+Friday 15 August, 10.30. Simon decided that the regulator must be told, because the data included names. The notice was filed at 12.05.
+18.20. The notice to customers was sent to all 41 accounts. That was 57 hours after we were told of the leak.
+Monday 18 August. Bee rang the three customers whose data had been read, and followed it with a letter.
+
+3. What was seen
+
+Dunmarrow Berries: 11 months of readings and the addresses of 6 farms.
+Ellerbeck Frozen: 3 weeks of readings and the names of 17 people who had scanned tags.
+Wexcombe Meats: 14 months of readings and 4 addresses. They stopped being a customer in the spring. We hold their readings because our policy keeps them for 24 months.
+
+None of the three has suffered any harm that we or they know of. Wexcombe were the angriest, which I understand. Being told about a leak by a supplier you have already left is a particular sort of insult.
+
+The notice of 15 August said that "a small number of accounts" was within reach of the key. It did not say 41, and it did not say that an outsider had already opened three. I knew about the three when it went out. I should have insisted on both facts. The three customers heard the rest from Bee on the Monday. The other 38 have not been told that anybody's data was read. Simon and I disagree about whether they should be. He thinks that it would worry people for no purpose. I think they will find out.
+
+How we know what was read. Every request to our system is written to a security log with the time, the key and the account. The log is kept for 13 months, and Leon and I read all 9,300 lines that carried this key. Most of them were the developer's own tests in July. 212 came from the unknown computer. The outside specialists went through the same log without seeing our conclusions first, and reached the same three accounts.
+
+Which accounts were within reach. Of the 41, 29 were food customers, nine were hospitals, pharmacies or distributors of medicines, and three were former customers. They were not chosen. The key had been copied from one that Beatrix's team used for a report in the spring, and those were the 41 accounts that the report covered. The other customers, about 160 of them, were never at risk.
+
+What we cannot know. A computer that reads a page can keep a copy of it. We changed the key, we did not get the readings back. Nor can we say who it was. The address belonged to a rented machine in another country, which was gone by the time we asked about it. We reported it to the police and have a reference number, and do not expect to hear more.
+
+What customers said. By 26 August, 17 of the 41 had replied. Eleven thanked us and asked nothing. Four asked for the exact times, and we sent them. Wexcombe Meats and one other former customer asked us to delete everything that we hold about them, and we did so on 20 August.
+
+4. Orlanth
+
+Their data was among the 41 accounts. None of it was read. Their contract, FNK-2024-031, says that we must tell them within 24 hours of finding out about an incident that touches their data, by telephone first. We told them after 57 hours, by the same letter as everybody else.
+
+The reason is dull and entirely our fault. The incident policy says that a customer's page in the support system shows a red bar if they have been promised a faster warning. Beatrix's note of 8 October 2024 told us about the 24 hours. I set their retention period to seven years, as that note asked. Nobody filled in the number of hours for the red bar. The duty team looked, saw no bar, and carried on.
+
+Piers Hallworth rang me on the Monday. He was very calm, and I would have preferred him not to be. He has accepted a credit of £6,500, a written apology from Ingrid, and a promise that we will ring him in a practice run before Christmas to show that it works. He has also written to say that a second failure would be treated as a serious breach, and that this would allow Orlanth to end the contract.
+
+5. Why it happened
+
+The key was too strong. It was made for testing the Dutch Console and should have opened one invented customer. It was a copy of a real one, because making a limited key took a morning and copying one took a minute.
+
+The key had no end date. It was created on 3 July and would have worked for ever.
+
+Nothing looked for keys in public places. The researcher did what we should have been paying somebody to do.
+
+The contractor had not read our incident policy. The policy says that the manager who brings in a contractor must see to that. In this case the manager was Toby, who asked me to write that here.
+
+The contractor himself owned up within minutes of being asked. He has not been removed from the project. I would like people who make mistakes to go on telling us about them.
+
+We had been warned. In March 2023 a laptop was left on a train with a test key on it. The review of that incident recommended that keys should have an end date. It was marked as done. What had been done was that the one key on the laptop was given an end date.
+
+What we decided against
+
+Switching the Console off on 13 August. We talked about it for some minutes. The key could only read, it was dead already, and some 200 customers were using the system to watch food and medicine. We left it on.
+
+Ending the contract with Larch & Pike Digital. They have been open with us and have paid for a day of their own time to check the rest of their work for us. They found nothing else.
+
+Building the Dutch Console ourselves instead. It would have taken two of our own developers until Christmas. The work has been stopped since 13 August while access is put right, and should begin again on 3 September under the new rules.
+
+6. What went well
+
+Priti took eleven minutes. In last October's practice it took 26 to reach a decision. We had every key in the company listed in one place, so we could change them all in a day.
+
+7. What it cost
+
+Outside specialists to check the logs: £9,800
+Credit to Orlanth: £6,500
+Overtime: £4,100
+Legal advice on the notice to the regulator: £2,600
+Total: £23,000
+
+8. What we will change
+
+Every key stops working after 90 days. Owen Prys, by 12 September.
+Test keys can only open invented customers. Tobias Achterberg, by 30 September.
+A service that searches public places for our keys every hour. Owen Prys, by 30 September.
+The red bar filled in for every contract with a special notice period. Simon Abara found four others when he looked. Beatrix Vandermolen, by 5 September.
+Contractors cannot log in until they have signed that they have read the policy. Colette Marchetti, by 19 September.
+Former customers may ask us to delete their readings early, and we will tell them so on the day that they leave. Simon Abara, by 31 October.
+A practice call to Orlanth. Owen Prys, before 19 December.
+
+9. For the board
+
+The outside test by Blackfen Security was agreed in July, before any of this. I have asked them to spend one of their five days on keys. The regulator replied on 25 August that it plans no action.

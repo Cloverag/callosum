@@ -1,0 +1,18 @@
+Hosting move: finished
+From: Owen Prys, Security and Infrastructure Lead
+To: all staff
+Date: 6 September 2024
+
+At 04.10 this morning the last customer database was switched from Nimbora's Frankfurt region to Manchester. Everything Fennmark holds for a customer is now stored in the United Kingdom. Frankfurt was wiped at noon and Nimbora has given us a certificate of deletion, reference DEL-90218.
+
+This was due on 31 August and is six days late. The delay was mine to call. On the night of 29 August the second-largest customer copy came out 1,904 readings short of the original. All of them were from gateways that had been offline and reported in while the copy was running. I would rather explain six days than explain 1,904 missing readings, so we stopped, changed the order of the steps, and started that customer again.
+
+What changed for customers: nothing they should notice. The Console was read-only for 38 minutes in total, spread over three nights, all between two and five in the morning. Bee's team had two questions from customers and no complaints.
+
+What changed for us: the old addresses for the Frankfurt machines are dead. If you have a script that still points to them, it is broken as of today, and I would like to hear about it, because four of you have told me there are no such scripts and I have already found six.
+
+What it cost: £41,300 against an estimate of £38,000. The difference is the extra week of running both regions.
+
+Orlanth Pharma Distribution asked for written confirmation of the move and Piers Hallworth had it by ten o'clock. As far as I know that was the last thing standing in front of their contract.
+
+Thanks to Priti Vasant and Leon Achebe-Ward, who did the three nights with me, and to whoever left the bacon sandwiches.

@@ -1,0 +1,63 @@
+Quality committee: minutes
+Date: 4 September 2025
+Present: Greta Nowak (chair of the committee), Karl Lindqvist, Daniel Osei, Beatrix Vandermolen, Yusuf Demirci
+Apologies: Tobias Achterberg
+Minutes: Leon Achebe-Ward
+
+1. Actions from 8 May
+
+Zelmar closed its three open points on 27 June. Greta has seen the humidity record, the training papers for both operators, and the certificate of the second person who can set up the soldering machine.
+
+The purchase agreement with Voltaine Cells was signed on 11 June. It is for 60,000 cells over two years at £0.81. It gives us their test data with each lot and obliges them to tell us of any change to their process.
+
+The final report on batch 24K7 was issued on 12 May.
+
+2. Moving production to Zelmar
+
+Karl reported that the first full order of 8,000 FM-210 tags left Zelmar on 18 August. In our incoming inspection 71 failed, which is 0.9%, the same as in the trial.
+
+He is less happy about time. The test equipment that we own is still at Norrvik, and Norrvik needs it until the last order is built. He had meant to borrow a second set. The company that lends them wants £19,000 and six weeks. He now thinks that the end of November can be met but with no days to spare. Greta asked him to say so to the board in October and not in December.
+
+3. Daily battery reading
+
+Firmware 4.4 went out on 24 June, as planned, and 61,000 tags now report their voltage every day. Up to the end of August the system had marked 212 tags as doubtful. All were called back. Two had cells that were beginning to swell, one from batch 24J7 and one of unknown history that a customer had opened and glued shut again. The other 210 were cold, old or both.
+
+Bee said that customers do not like being asked to return a tag that turns out to be fine. Daniel O. will raise the threshold. He expects that this will reduce false calls by about two thirds and would still have caught both of the real ones.
+
+4. Voltaine cells in the cold
+
+Daniel O. reported on 50 Voltaine tags kept at minus thirty degrees since 2 June. After ninety days they had used 7% more of their charge than Kordite tags beside them. The maker's figures had suggested 9%. He withdraws his objection, "in the sense that I would still prefer the other one but can no longer say that it matters".
+
+For Skerrivore this means a life of about two years and nine months in the freezer hold, and not three years. Bee will tell Callum Reith before he finds out for himself.
+
+5. The pharma tag at Zelmar
+
+The side-by-side test for Orlanth begins on 15 September: 200 FM-210P tags from Norrvik and 200 from Zelmar, at Doncaster, Warrington and Exeter, for sixty days. Piers Hallworth wrote the protocol himself. It is eleven pages. The result is due at the end of November, and Orlanth then has thirty days to say yes or no.
+
+Greta reminded everyone that until they say yes, all FM-210P tags for Orlanth must come from Norrvik. Karl has ordered 6,500 for delivery before Christmas, which is enough until about June 2026.
+
+6. The single-use tag
+
+Yusuf asked the committee to look at the FM-110. Sales have fallen from 9,200 a month two years ago to 2,100. It is the only product that still uses a paper label glued by hand. It produces one complaint in every 300 tags, which is ten times the rate of the FM-210. Four customers account for nearly all of the orders.
+
+Greta said that she would shed no tears. Bee asked that the four be spoken to before anything is decided, since one of them is a charity that ships donated insulin and cannot get its tags back. The committee recommends that the board considers ending the FM-110 during 2026. Yusuf will write the paper.
+
+7. Complaints
+
+47 in the three months to August, against 88 in the three months before. Batteries: 3. Labels that peel off: 19. Alarms that should not have rung: 14. Other: 11.
+
+The label problem has been traced to a new cleaning fluid that several dairies started using in the spring. Karl is testing two other glues.
+
+8. Other
+
+Greta has booked a holiday, for the first time since 2023, from 22 September to 3 October. Decisions on incoming inspection will be taken by the senior technician and not by Karl. Karl said that this was wise.
+
+The next meeting is on 11 December.
+
+Actions
+
+Karl: tell the board in October how tight the November date is.
+Daniel O.: new threshold for the battery warning, by 19 September.
+Bee: speak to Skerrivore about battery life, and to the four FM-110 customers, by 30 September.
+Yusuf: paper on ending the FM-110, for the January board.
+Greta: results of the side-by-side test to Orlanth, by 1 December.

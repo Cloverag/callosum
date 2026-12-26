@@ -1,0 +1,95 @@
+What ten customers told me
+From: Ingrid Solheim, CEO
+To: the board, department heads
+Date: 7 April 2025
+
+I promised the board in March that I would visit our ten largest customers in person by 4 April. I managed nine of them, and spoke to the tenth by video because their site was closed for a norovirus clean. I also spent an afternoon with one company that is not a customer yet. I took notes by hand and I have tried to write down what people said and not what I hoped they were saying.
+
+The short version is that nobody is leaving because of the batteries, apart from Wexcombe Meats, who have already gone. Several are thinking about leaving for older reasons that the batteries reminded them of.
+
+Brackwater Dairies, Selby, 5 March
+
+I went here first because they had the worst of it. Moira Stannard runs logistics. She has 1,900 tags from the bad batch, all now collected, and she had to explain to her own board why there were steel drums behind her loading bay. She was not angry about the fault. She was angry that our first letter used the word "precautionary" when one of the tags had already leaked into a box of yoghurt. She is right. I have asked that the word is not used again.
+
+She will pay for the 12,000 tags once the replacements are in. She also told me something I had not known: she asked Daniel Reyes last autumn to sell her the tags outright because her finance director wants assets he can point at. The Tag Plan got them started. Ownership is what he wants now.
+
+Orlanth Pharma Distribution, Doncaster, 12 March
+
+Piers Hallworth gave me ninety minutes and a pair of overshoes. No tag of theirs was affected. He had one question and he asked it in four ways: how would we have known, if the woman at Selby had not noticed that a lid would not shut? I had no good answer. We test tags when they arrive and we test them when they come back. In between we listen to temperatures. We do not listen to the tag itself.
+
+He suggested that the tag report its own battery voltage once a day. Daniel Osei tells me that the number is already there and that we throw it away. We will stop throwing it away.
+
+The first 4,000 tags are working. He praised Leon Achebe-Ward by name.
+
+Skerrivore Seafoods, Oban, 14 March
+
+They had 310 tags from the batch, and found one swollen in an engine room. Callum Reith collected all of them himself, by boat, in two days. They have owned their tags since October and are the most contented customer I saw. When I asked what we could do better he thought for some time and said "nothing, just don't go under". I have had that sentence in my head since.
+
+Dunmarrow Berries, near Perth, 17 March
+
+250 tags affected, none swollen. A family firm, with three generations in the meeting. They would like to pay for a year in one go in September, after the harvest, and not monthly. I said yes without asking anyone, and I am telling you now.
+
+Lowther Cross Meals, Carlisle, 18 March
+
+They make meals for care homes, and use 3,100 tags. The production director wanted to know if we would still be here next year. He had read about our redundancies on a jobs website, where someone had posted about them the same day. I told him that we had borrowed money from our own investors and that I expected to raise more by the summer. He asked for a copy of our source code to be kept by a third party in case we fail. Simon is looking at it. I think we should do it for anyone who asks.
+
+Tessaly Hospitals, Leeds, 20 March
+
+Dr Lenora Fitch is their chief pharmacist. They signed in February and go live this month with 3,500 tags across six hospitals. She told me that she throws away about £210,000 of medicines a year because a fridge failed in the night and nobody can prove for how long. When I mentioned, rather sadly, that we had just stopped a project that warned of failures some hours in advance, she put down her pen. She asked me to write to her if we ever started again. I said that we had promised our pharma customers never to use their readings for development. She said "you promised Orlanth. Ask me."
+
+Harcastle Poultry, Thirsk, 24 March
+
+4,400 tags. This was the hardest visit. They are on the Tag Plan, and their operations manager has worked out that over three years he will pay us £68.40 for each tag and that the thing cost him £14.50 two years ago. I explained about the Console, the batteries, the replacements. He said "yes, I understand all that, and I'd still like to buy it". Their contract ends in September.
+
+Ellerbeck Frozen, Goole, 25 March
+
+2,700 tags. Happy. Would like a gateway that works in a lorry's cab. Did not mention batteries until I did.
+
+Garrowby Fine Cheese, by video, 1 April
+
+2,050 tags, which is fifty too many to be allowed to buy them outright. The owner has noticed. He proposed, without smiling, to throw fifty of them into the Ouse.
+
+St Oswin's Kitchens, York, 3 April
+
+School meals. 2,300 tags. In the holidays the tags sit in a cupboard and they pay for them. It is the same complaint as Hollin Vale Produce had, in the review that Bee wrote last summer.
+
+The one that is not a customer: Castellan Grocery Group, Leicester, 27 March
+
+They have 340 shops and four distribution centres. Hugo Marsh-Delacroix is their supply chain director. He has a drawer with loggers from six makers in it, ours included, and he takes them out one at a time like a man showing you his watches. He likes ours, he dislikes everybody's software, and he wants to try it for a summer: 14 shops, from 1 June to 31 August, with a decision in the autumn.
+
+He asked two things that we should have an answer to. First, how many tags will he lose? His shops lose everything: crates, trolleys, once a forklift. If it is more than five in a hundred each year he says the numbers do not work for him. Second, how many factories do we have? I said one. He wrote it down and said nothing, and I would have liked it better if he had said something.
+
+The questions I was asked most often
+
+Is it safe to stand next to one? Seven of the ten. I said that nobody has been hurt, that the bad batch is out of the field, and that I keep one of ours on my own desk.
+Are you going to be here next year? Six of the ten. I gave them all the same answer, which is in the paragraph about Lowther Cross.
+Who looks after us now? Four. The customer success team will be one person smaller from May, and some customers will have a new name to ring. Bee will call each of them as soon as she knows who.
+Will the price go up? Three. I said not this year for anyone who is in a contract.
+Can I have the daily figures as a file and not on a screen? Three, and one of them had a member of staff who types them out by hand. The export button has been there since 2022. We have hidden it well.
+
+What I got wrong
+
+I took Greta with me to Brackwater and nobody to the other nine. At Harcastle and at Orlanth I was asked things about calibration that I had to come back to later, and I should have had her there too.
+
+I began the first two visits by explaining. From the third I began by asking what the last two months had been like for them, and learned about twice as much. If anyone else is going to see customers this spring, and I hope that you all will, please start there.
+
+The whole tour cost £1,140 in trains, fuel and four nights in hotels, all under the £110 limit apart from Oban, where there was only one hotel open. I approved my own exception and Ruth has countersigned it.
+
+What I take from this
+
+They want to own the tag. Six of the ten raised it without my asking, and only two of those are below the 2,000 line. We told ourselves that this was a small customer's worry. It is a food customer's worry. The hospitals and Orlanth are perfectly happy to rent, because what they are buying is the certificate and not the tag. I would like to bring a proposal to the May meeting, and I have asked Daniel Reyes to do the sums.
+
+One factory is now a sales problem as well as an engineering one. Three customers asked. I voted to end the Zelmar pilot in December because I had to choose between that and Orlanth. I would like Greta and Karl to go back and look at them again with fresh eyes.
+
+People forgive a fault. They do not forgive a soft word for it. Bee is going to rewrite our letters.
+
+We hear about unhappiness late. In four of the ten visits, the person I met told me something that they had told our support team months before. Bee said this in her review last July and started ringing people who mark many tags as lost. It needs to go further than lost tags.
+
+What I promised, so that you can hold me to it
+
+Brackwater: payment for the lost yoghurt, £4,300, by the end of April. Winifred has it.
+Orlanth: a date for the daily battery reading. Daniel Osei says it can be in the June firmware.
+Lowther Cross: an answer on keeping the source code with a third party. Simon, by 30 April.
+Dunmarrow: yearly billing in September.
+Castellan: a pilot plan by 9 May. Bee and Daniel Reyes.
+Tessaly: nothing. But I have written her name on the wall.

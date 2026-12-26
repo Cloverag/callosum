@@ -1,0 +1,60 @@
+Contracts register, first edition
+From: Simon Abara, General Counsel
+To: the board and department heads
+Date: 15 January 2025
+
+Why this exists
+
+In November I found two contracts that had renewed themselves because nobody knew the date by which we had to say no. One was for a coffee machine. The other was for software we stopped using in 2022, and it cost £6,300. This register lists every agreement worth more than £5,000 a year, who looks after it here, and the last day on which we can act. I will reissue it each January. If you sign something in between, tell me.
+
+Part one: suppliers
+
+Norrvik Elektronik, agreement NVK-0447. Makes our tags. Looked after by Karl Lindqvist. Runs to 31 December 2025 and then renews for a further 24 months unless one side gives six months' notice in writing, so the last day is 30 June 2025. We are bound to order at least 30,000 units a year. Price for 2025 is £7.20 a unit. Note clause 14.3: Norrvik does not accept liability for faults in battery cells, whoever fitted them. I asked for that clause to be changed in 2023 and was refused.
+
+Zelmar Assembly, agreement ZA-2024-006. Pilot, closed by us on 16 December 2024 under clause 9. No further obligation on either side, except that they owe us the tooling deposit of £28,000 by 31 January 2025.
+
+Cellspan, agreement CS-88120. Mobile data for gateways. Looked after by Owen Prys. £0.42 per SIM per month, fixed. Runs from 1 April 2023 to 31 March 2026. We must give notice by 31 December 2025 or it renews for twelve months, and on renewal they may put the price up by as much as 10%.
+
+Nimbora Cloud, agreement NB-UK-4471. Hosting in Manchester. Looked after by Owen Prys. Minimum of £11,500 a month until 31 August 2026. No automatic renewal.
+
+Merrow Mutual, policy MM-PL-55093. Product liability. Looked after by Desmond Kyle. Cover of £5m for any one claim, and we pay the first £50,000. Renews on 1 October each year. We must report anything that might become a claim within 30 days of learning of it. Please read that sentence again if you work in support or quality.
+
+Garrison Yard, office lease. Looked after by Colette Marchetti. £96,000 a year, ends 24 June 2026. No right to stay on after that date, so talks about a new lease ought to begin a year ahead.
+
+Hamburg serviced office. Looked after by Daniel Reyes. €2,150 a month. Runs to 31 August 2025 and can be ended then with two months' notice.
+
+Tallis Search, recruitment. Looked after by Colette Marchetti. 22% of first-year salary for each person placed, with a full refund if the person leaves within 90 days. No minimum. Either side can walk away on 30 days' notice.
+
+Carrow Assurance, certification. Looked after by Owen Prys. Fixed fee of £17,800 for the ISO 27001 audit and two yearly checks after it.
+
+Whitcombe Dale LLP, auditors. Appointed each year by the shareholders. The fee for the 2024 accounts is £34,000.
+
+Part two: customers worth more than £50,000 a year
+
+Orlanth Pharma Distribution, FNK-2024-031. 14,000 FM-210P tags, to 30 September 2027. The limit on our liability is £2m, four times our ordinary figure. The other unusual promises are described in Beatrix Vandermolen's note of 8 October 2024, which I will not repeat here.
+
+Brackwater Dairies, FNK-2024-017. 9,600 tags on the Tag Plan, to 31 March 2026, then month by month. There is also a separate purchase order, BD-77305, dated 11 December 2024 for 12,000 tags bought outright at £15.75. That order says that ownership passes on delivery to their Selby depot. As of today the tags have not been delivered.
+
+Wexcombe Meats, FNK-2023-019. £88,000 a year, to 31 October 2025. They may leave at any time on 30 days' notice if a safety fault is found in our product. We gave that right to nobody else, and I cannot find out who agreed to it.
+
+Skerrivore Seafoods, FNK-2023-011. Moved to outright purchase on 14 October 2024: 1,800 tags at £15.75. They still pay £58,000 a year for the Console, the gateways and an alarm service on their boats.
+
+Part three: agreements that are being discussed
+
+Tessaly Hospitals. Six hospital pharmacies, 3,500 tags. Daniel Reyes expects signature in February. The draft number is FNK-2025-009. Our pharma terms apply, on the full Tag Plan price of £1.90.
+
+Part four: things I would change if I could
+
+The Norrvik clause on batteries. A tag is a battery with a thermometer attached. If a cell goes wrong, we carry the whole of it down to our own insurance, and the first £50,000 down to our own pocket.
+
+The habit of giving away rights in side letters. I have found four. The one for Wexcombe is the worst.
+
+Automatic renewal. From today I will not approve a supplier contract that contains it.
+
+Key dates for 2025, for the wall
+
+31 January: Zelmar deposit due back
+30 June: last day to give notice to Norrvik
+30 June: last day to give notice on the Hamburg office
+1 October: insurance renewal
+31 December: last day to give notice to Cellspan

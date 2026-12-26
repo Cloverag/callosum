@@ -1,0 +1,46 @@
+Castellan pilot: what we learned
+From: Beatrix Vandermolen, VP Customer Success
+To: Ingrid Solheim, Daniel Reyes, Halima Farouk, Karl Lindqvist
+Date: 22 September 2025
+
+The pilot
+
+Castellan Grocery Group used our tags in 14 shops from 1 June to 31 August 2025. The shops are in and around Leicester and Nottingham and are served from the Lutterworth distribution centre. We supplied 1,260 FM-210 tags and 31 gateways. About 1,240 tags were in regular use; the others stayed in a box as spares. The tags travelled on roll cages of chilled food, and each came back with its cage, in theory.
+
+The number that decides it
+
+Hugo Marsh-Delacroix told us at the start that if tags would be lost at a rate of more than 5% a year, he would not buy.
+
+We lost 15 tags in 92 days. Over a full year that is a loss rate of 4.8%. We are under his line, though only just.
+
+Six of the 15 went missing in the first fortnight, before the shops had understood that the tag belongs to the cage and not to the food. Four more were lost at one shop, Loughborough, which had no fixed place for empty cages. In August, when everybody knew what to do, we lost two.
+
+What it caught
+
+The system raised 61 alarms. Castellan's own team checked every one of them. In 44 cases food really was getting warm. The most useful single finding was a loading dock in Lutterworth where cages stood for between 25 and 40 minutes each morning in the sun, because the chilled lorry was parked at the far end. They moved the lorry. That one change ended about a third of the alarms.
+
+They estimate that the 14 shops threw away £18,700 less chilled food than in the same three months of last year. Hugo thinks that half of that is down to us and half to a cooler August. I would not quote it without the second half of that sentence.
+
+What the shops said
+
+I went to nine of the 14. The staff liked that they did not have to do anything. They disliked the noise that the gateway makes when it starts up, which I had never noticed and now cannot stop hearing. Two managers asked if the tag could tell them when a cage is due back. It could. We have never thought of selling it as that.
+
+The winner of the cake was Market Harborough, which lost no tags at all.
+
+What Hugo wants before he signs
+
+Ownership. He wants to buy and not to rent, which since July is no difficulty.
+A price below the list price. The list is £17.25. With 18,000 tags he expects to pay less, and he named £15. I said that this was a question for Daniel Reyes and Ingrid.
+Two factories, or a good answer about one. I told him about Zelmar and that we own the cells and the drawings. He seemed satisfied, but has asked for it in writing.
+Our source code, kept by a third party, in case we stop trading. Simon set this up for Lowther Cross Meals in June, so we can simply add Castellan to it.
+A remedy if losses go above 5% once all the shops are live. This is the hard one. I suggested that we replace the first 3% of losses each year free of charge, as we do for every customer. He wants more than that.
+
+What worries me
+
+14 shops is not 340. These were chosen by Castellan and their managers had volunteered. I would expect an ordinary shop to lose more. If we agree to pay for losses above 5%, somebody should first work out what a loss rate of 8% would cost us.
+
+Support. In the first two weeks the 14 shops asked us 73 questions. If that pattern holds and they add 40 shops a month, that is about 200 questions a fortnight on top of what we have. I have four people. I shall need a fifth before we start and a sixth by the summer, and at present there is a freeze.
+
+What happens next
+
+Hugo takes it to his own board on 6 November. He has told me, in confidence, that he expects it to go through. I have asked Daniel Reyes for a proposal that I can send him by 10 October.

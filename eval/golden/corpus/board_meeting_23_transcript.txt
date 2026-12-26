@@ -1,0 +1,171 @@
+Fennmark Cold Chain Ltd: Board Meeting 23
+Date: 19 September 2024
+Place: by video
+Present: Ruth Lindqvist (independent chair), Ingrid Solheim (CEO), Tobias Achterberg (CTO), Jaswinder Thakur (Corvane Ventures), Philippa Grange (Ashdown Row Capital)
+In attendance: Desmond Kyle (CFO), Daniel Reyes (Head of Sales), Beatrix Vandermolen (VP Customer Success), Yusuf Demirci (Head of Product), Owen Prys (Security and Infrastructure Lead), Karl Lindqvist (Supply Chain Manager)
+
+---
+
+RUTH: Everyone can hear me? Good. We'll take pricing first because it's the one we'll argue about. Beatrix, Daniel Reyes, it's a joint paper.
+
+BEE: It comes straight out of the review I sent in July. Four food customers gone, £174,000 a year, and all roads lead to lost tags and small invoices. We have two proposals. One, everyone gets a loss allowance of three per cent a year before we charge for anything. Two, customers with fewer than 2,000 tags can choose to buy the tag outright instead of renting it.
+
+DANIEL R: On the second, the price would be £15.75. That's more than the old £14.50, and I've tested it with six customers. Five said yes on the telephone. Skerrivore said yes before I'd finished the sentence.
+
+JT: I'll say what I said to Bee. I've got no problem with the allowance. The allowance is good manners. It's the second one. We made a clean decision in February, and seven months later we're cutting a hole in it. Every small customer who buys tags is a customer who has a drawer full of our product and no reason to talk to us in year three.
+
+BEE: They do pay for the Console every month, though.
+
+JT: They pay less. And the next thing you'll hear is a customer with 2,400 tags asking why the line's at 2,000.
+
+DANIEL R: Someone will ask that. I'd say no.
+
+JT: You'd say no this quarter.
+
+PHILIPPA: I find myself in the odd position of defending the plan I voted against. The subscription is working for big customers. Recurring revenue's at about £2.4 million, and if you take out the four who left, it's growing nicely. It isn't working for the ones with three hundred tags and a farm to run. I don't see why one price has to suit both.
+
+DESMOND: From the finance side I'd welcome it. The twenty-six small customers take up about a third of my billing team's time. My billing team is one and a half people. And every tag we sell is one we don't have to pay for ourselves.
+
+TOBY: Do we still replace a faulty tag if they own it?
+
+DANIEL R: Two years' guarantee. After that it's theirs.
+
+INGRID: I was the one who said no exceptions, so I should be the one to say I was wrong about that part. I'd sooner bend it now than lose ten more of them slowly. JT, would a review date help you?
+
+JT: It would help me lose gracefully. I'm voting against it.
+
+RUTH: Then let's do them separately. The loss allowance, three per cent of a customer's tags each year, free of charge. All in favour? Five. That's Resolution 24-11. And the numbers won't be in order, because Simon gave the pricing paper number nine and Juniper number ten. Now the outright purchase option at £15.75 for customers under 2,000 tags, with everyone else staying on the Tag Plan. In favour? Ingrid, Tobias, Philippa, and me. Against, JT. Carried, four to one. Resolution 24-09, which amends 24-01.
+
+RUTH: Daniel, when do customers hear?
+
+DANIEL R: New price sheet out by the first of October.
+
+---
+
+RUTH: Product. Yusuf, this is the first time some of us have heard you present, so take your time.
+
+YUSUF: Thank you. The project is called Juniper. At the moment we tell a customer that a pallet has gone out of range. By then the yoghurt's warm. We've got four years of readings and we think we can say, two to six hours beforehand, that a fridge or a trailer is going to fail. The compressor starts to cycle differently before it stops. We tried it by hand on 300 past failures and we'd have caught 184 of them.
+
+PHILIPPA: How many times would you have cried wolf?
+
+YUSUF: That's the right question, and it's why I need money. On the sample, for every true warning there were four false ones. That's not a product. To get it down we need two people with the right background and about nine months.
+
+PHILIPPA: So it's research.
+
+YUSUF: It's the last third of research and the first third of a product. I'm asking for £240,000 across three quarters. We'd have something customers could use by the thirtieth of June next year.
+
+JT: This is the thing that makes us not a thermometer company. I'd have asked for more.
+
+DESMOND: I'd have asked for less. We've just agreed to spend £380,000 on Hamburg. Cash at the end of September is going to be around £3.64 million and we're burning more than three hundred a month. That's under twelve months, and here's another quarter of a million.
+
+INGRID: Which is why we'll start on the B in the new year.
+
+PHILIPPA: I'm not against the idea. I'm against the order. Fix the lost tags, open Hamburg or don't, and then do Juniper with the new money. I've not yet seen a company do three new things at once and be glad.
+
+TOBY: The two people we'd want won't be there in a year. One of them has told us so. And I'd say the lost-tag finder is much smaller. I'll give you a date for it now if that helps. It'll be in the Console by the twenty-ninth of November.
+
+BEE: I'm writing that down.
+
+RUTH: Is anyone else in the business against?
+
+OWEN: Not against. I'd like it understood that we'd be using customers' readings to train something. The pharma contracts don't allow that without asking. The food ones do.
+
+YUSUF: We'd only use food.
+
+RUTH: Then the proposal is Project Juniper, £240,000 over three quarters, owned by Yusuf Demirci, first version in customers' hands by the thirtieth of June 2025. Pharma data excluded. In favour? Ingrid, Tobias, JT, and with some hesitation me. Against, Philippa. Resolution 24-10. Yusuf, a plan please, with names and monthly spend, by the thirty-first of October.
+
+YUSUF: You'll have it.
+
+---
+
+RUTH: Hamburg. Daniel.
+
+DANIEL R: The country manager has signed. Anselm Roth, he was with a refrigeration firm in Bremen for nine years. He starts on the first of October. We've got a serviced office near the port, two rooms, at €2,150 a month. So the money's fully released as of last week. We'll have the door open before the first of November.
+
+RUTH: And customers?
+
+DANIEL R: One trial agreed, 300 tags, in Lübeck. I've got nothing signed.
+
+RUTH: Your nine months run from November?
+
+DANIEL R: From the first of November, yes.
+
+---
+
+RUTH: Karl, the second factory.
+
+KARL: Contract signed on the third of July, two days early. Greta was at Zelmar on the thirteenth and fourteenth of August and passed the line with four remarks. The first lot, 4,000 units, is on the water, or on the road rather. We should have it in Hull next week. The second lot's due at the end of October.
+
+RUTH: Greta isn't here. What were the four remarks?
+
+KARL: Two about paperwork. One about the temperature of the soldering iron not being logged. One about how they store the cells before they're fitted. They've dealt with three. The soldering log is still open.
+
+TOBY: I wouldn't lose sleep over a log.
+
+KARL: She might.
+
+---
+
+RUTH: While we're on hardware, Tobias, you had a request.
+
+TOBY: Yes. The FM-300 gateway was made to be screwed to a wall. People keep putting it in lorries. It works for a month, then the vibration gets to the connector. We've had 90 of them back this year. Daniel Osei's drawn a version for a lorry's cab, with a proper locking plug and its own small battery. We've been calling it the FM-310.
+
+RUTH: And what would it cost to make one that exists?
+
+TOBY: £85,000. That's mostly the mould for the case and the radio approval. Then about £210 each to build, and we'd sell it at £450 or so.
+
+DANIEL R: I could sell it. Five customers have asked. Ellerbeck Frozen ask every time I ring.
+
+DESMOND: I'd have to say that it's one thing too many this quarter. We've done Hamburg, the second factory, and Juniper about ten minutes ago.
+
+PHILIPPA: Thank you, Desmond. I was going to say it and I was afraid of sounding like myself.
+
+INGRID: Toby, what happens if we don't do it now?
+
+TOBY: We go on replacing 90 a year at £140 each. Call it twelve and a half thousand. It isn't a disaster. It's an irritation with a price on it.
+
+INGRID: Then I'd rather have the irritation. Let's bring it back when the Series B has closed.
+
+RUTH: Nobody's asking for a vote? Then it's deferred and not refused. The FM-310 comes back to this board after the round. Tobias, in the meantime could somebody put a sticker on the box that says "not for lorries"?
+
+TOBY: There is one. It's on the bottom.
+
+---
+
+RUTH: Owen, hosting.
+
+OWEN: Finished on the sixth of September, six days late, £41,300. The report explains the six days. Everything's in Manchester and Frankfurt has been erased.
+
+RUTH: Thank you. And the ISO certificate for December?
+
+OWEN: I said two in three in February. I'd say one in three now. We're ready, or we will be by November. The body we've picked, Carrow Assurance, has no auditor free until the new year. I've asked to be told if somebody cancels.
+
+INGRID: Does any deal hang on it?
+
+DANIEL R: Orlanth accepted a promise. I wouldn't want to make the same promise twice.
+
+RUTH: Which brings us to Orlanth.
+
+DANIEL R: We're signing on the thirtieth of this month. Fourteen thousand of the pharma tags over three years. They beat us down on price, I'll be straight about that. They'll pay £1.75 a month and not £1.90. The first 4,000 go out before Christmas.
+
+DESMOND: That's £294,000 a year when it's all live, and it won't be all live until next autumn.
+
+JT: Still. That's the biggest one we've ever had.
+
+RUTH: It is, and well done, all of you. Desmond, the fundraising model.
+
+DESMOND: I'd suggest we agree the plan for the round in December and start conversations in January. I'll have a model for you by the twenty-second of November with three sizes in it.
+
+RUTH: To repeat what's been promised. Daniel Reyes, new price sheet, first of October. Yusuf, the Juniper plan, thirty-first of October. Tobias, the lost-tag finder in the Console, twenty-ninth of November. Desmond, the Series B model, twenty-second of November. Philippa, you wanted your number.
+
+PHILIPPA: Lost tags billed, please.
+
+DESMOND: Since June, 312 tags. Four and a half thousand pounds.
+
+PHILIPPA: And after today, with three per cent forgiven?
+
+DESMOND: It'd have been about ninety.
+
+PHILIPPA: Then today was a good day's work. Thank you.
+
+RUTH: Next meeting on the twelfth of December, in Hull, in person, and there'll be lunch.

@@ -1,0 +1,127 @@
+Fennmark Cold Chain Ltd: Board Meeting 25
+Date: 22 May 2025
+Place: Garrison Yard, Hull
+Present: Ruth Lindqvist (independent chair), Ingrid Solheim (CEO), Tobias Achterberg (CTO), Jaswinder Thakur (Corvane Ventures), Philippa Grange (Ashdown Row Capital)
+In attendance: Halima Farouk (CFO), Winifred Tate (finance), Daniel Reyes (Head of Sales), Karl Lindqvist (Supply Chain Manager), Greta Nowak (Head of Quality), Beatrix Vandermolen (VP Customer Success), Owen Prys (Security and Infrastructure Lead), Simon Abara (General Counsel)
+
+---
+
+RUTH: Welcome to Halima, who started on Monday and has been given a board meeting on Thursday. I'd also like to thank Winifred, who held the fort for three weeks and wrote the clearest finance report I've read in this room.
+
+WINIFRED: Thank you. I'm going to sit down now.
+
+HALIMA: I've had four days, so I'll be careful. Cash at the end of April was £2.36 million, and Brackwater's £189,000 has come in since. Burn in May looks like about £215,000. If nothing else happens we have money until about March of next year, which is a very different feeling from the one I'm told you had in this room in March. The accounts are signed at £2.72 million of revenue for 2024. I'd like to write to all the investors, present and possible, with one page explaining why that isn't £2.91 million. I'd rather they heard it from us in a dull letter. You'd see it by the thirteenth of June.
+
+PHILIPPA: Yes, please. As dull as you can make it.
+
+---
+
+RUTH: The certificate. Owen, I believe you've something to show us.
+
+OWEN: It's a piece of paper, but I've framed it. ISO 27001, from Carrow Assurance, dated the twenty-eighth of April 2025. Certificate number IS-70318. Two days early against the second date and four months late against the first.
+
+INGRID: Piers Hallworth sent him a card.
+
+OWEN: He did. It said "as assumed".
+
+---
+
+RUTH: Pricing. I'm told that we're going to change our minds again.
+
+INGRID: We are, and I'd like to be the one who says it. I went to see ten customers in March. Six of them asked if they could buy the tags, and four of those are too big for the rule we made last September. Harcastle Poultry have 4,400 and they'll leave in the autumn if we say no. Garrowby have 2,050 and think it's a joke at their expense. The hospitals and Orlanth don't care. They like renting. So the line isn't between small and large. It's between food and pharma.
+
+DANIEL R: The proposal is this. Any food customer, any size, can buy tags outright at £17.25. Pharma and hospitals stay on the Tag Plan at £1.90, no sale. Food customers who are on the Tag Plan now can see out their contract, or they can buy the tags they've already got for £9 each.
+
+RUTH: And if a food customer wants to go on renting?
+
+DANIEL R: They can, until their contract ends. No new food customers on the Tag Plan after the first of July.
+
+HALIMA: From where I sit it's helpful. We own about 31,000 tags. If a third of those get bought at nine pounds, that's £93,000 in cash this year. And at £17.25 against a cost of about seven there's a decent margin on the new ones. What you lose is recurring revenue. I'd guess around £100,000 a year of it moves out of that line. Investors will ask, and we should tell them first.
+
+TOBY: I'm against it. I said it last year in this room. When we own the tag, we pay for our own mistakes and we find out about them. I'd point out that every tag in the bad batch that we owned, we had back in two weeks. The ones that customers owned took nine.
+
+BEE: That's true. It's also true that the customers who owned them were nicer about it.
+
+JT: I'm going to surprise everybody. I argued for the Tag Plan, I asked for it in the first place, and I voted against cutting a hole in it in September. I'm voting for this. I've spent ten weeks talking to the people who might buy into this company, and not one has said "I love that you rent thermometers". They ask if customers stay. Food customers don't stay if you make them rent. I was wrong about food and I was right about pharma, and I'd like both of those in the notes.
+
+PHILIPPA: I'll frame it next to Owen's.
+
+RUTH: In favour of restoring outright sale to all food customers at £17.25 from the first of July, with the Tag Plan kept for pharma and hospitals? Ingrid, JT, Philippa, and me. Against, Tobias. Four to one. Resolution 25-07. It replaces both 24-01 and 24-09. Daniel, new terms to customers by when?
+
+DANIEL R: The letters go out on the sixteenth of June, and the price list changes on the first of July.
+
+RUTH: And will somebody please take down the old pricing policy. I found it on the shared drive this morning and it says that we never sell tags to anyone.
+
+DANIEL R: I'll see to it.
+
+---
+
+RUTH: Manufacturing. I've read Greta's final report, and I'd like to thank her for section two, which begins with "the first review was wrong". Not many reports do. Karl.
+
+KARL: Three things. Norrvik have told us that next year's price is £7.65. They say they won't discuss liability for the welding. And their contract renews for two more years unless we give notice by the thirtieth of June. So we've five weeks to decide.
+
+SIMON: I put it in the register in January and I've been ringing Karl about it every Friday.
+
+KARL: He has. On the other side, Greta and I went to Zelmar in April. 2,000 tags, 0.9 per cent failures. They've quoted £6.35 a unit for a two-year contract. They'll take cells that we buy ourselves from Voltaine. And they'll sign a clause saying that they tell us if they so much as change a screwdriver.
+
+GRETA: I wrote that clause.
+
+KARL: The proposal is to move everything. Not a split. All FM-210 production goes to Zelmar by the thirtieth of November, and we give Norrvik notice now.
+
+RUTH: A year ago we were frightened of having one factory. We'd still have one factory.
+
+KARL: I know. I did ask about a split. At our volumes, neither of them wants forty per cent. What I'd offer you instead is that we own the test equipment and the drawings and the cells, so that if we've got to move again it takes ten weeks and not thirty.
+
+TOBY: I voted to keep Zelmar in December, so I'm not going to be difficult now.
+
+PHILIPPA: What about the pharma tag?
+
+GRETA: Not yet. Orlanth have to approve the factory, and they want a side-by-side test in the autumn. Norrvik will build enough FM-210P before December to last us until the middle of next year.
+
+JT: And are we going to go after Norrvik for the money?
+
+SIMON: I'd suggest that we wait until we've got everything we need out of them. After that I'd suggest that we ask politely for £50,000, which is what the insurance doesn't cover. If they say no, I don't think that it's worth going to court over.
+
+RUTH: In favour of moving all FM-210 production to Zelmar by the thirtieth of November 2025, and giving notice to Norrvik? All five. Resolution 25-08. It reverses 24-13. Karl, notice served by the thirtieth of June at the very latest.
+
+KARL: It'll be before that.
+
+---
+
+RUTH: Germany. Philippa asked for this to be on the agenda.
+
+PHILIPPA: I did. We paused it in December until the round closed. The round looks like closing, so we have to decide what it is we're un-pausing. The country manager's gone. There were two trials and neither turned into a contract. We've spent £183,000. I'd like to stop calling it a pause. I propose that we close Hamburg for good, and that we go into the Netherlands through a distributor, which is what section five of Daniel's own paper costed at £90,000 last May.
+
+DANIEL R: I turned that down for reasons, and I still think that they were good reasons. A distributor in Rotterdam will sell compressors and mention us. We've got people in Hamburg who know our name now. I'd rather wait six months and go back properly with two people than do this.
+
+INGRID: Daniel, I sat in on those calls with you and I voted for Hamburg. I think we were right about the customers and wrong about the cost of finding out. Van Aldenrode have written to us twice. They service cold stores in Rotterdam and all the way up to Groningen. They want to sell us. Nobody in Hamburg ever wrote twice.
+
+DANIEL R: That's fair. I'll do it properly if it's what's decided. I'd just like it noted that I was against it.
+
+RUTH: It's noted. Is this dependent on the round?
+
+PHILIPPA: Yes. No round, no Rotterdam.
+
+RUTH: Then the proposal is that Hamburg closes, and that we appoint a distributor in the Netherlands, on condition that the Series B closes. In favour? Philippa, Ingrid, Tobias, and me, and I'll allow myself to say that I'd have started there. JT?
+
+JT: I'll abstain. I still think that Germany's the prize. But I'm not going to vote for it with somebody else's money.
+
+RUTH: Four in favour, one abstention. Resolution 25-09, which replaces 24-05 and 24-14. Simon, the Hamburg office?
+
+SIMON: The agreement runs to the thirty-first of August and we need to give two months' notice. I'll do it next week.
+
+---
+
+RUTH: The round. In the open part of the meeting I'd like to say only this. We expect to have two offers on paper before the end of next week. The directors will get a memo comparing them, and we'll decide in writing, because we can't all be in one place in June.
+
+INGRID: I'll write it. You'll have it on the third.
+
+RUTH: Beatrix, before we finish, Castellan.
+
+BEE: Pilot starts on the first of June. Fourteen shops around Leicester and Nottingham, 1,260 tags, until the end of August. Hugo's rule is that if the losses would come to more than five per cent in a year, he won't buy. I've told the shops that there's a prize for the one that loses fewest. It's a cake.
+
+HALIMA: What does the cake come under?
+
+BEE: Marketing. We don't have anybody in marketing any more, so I thought it was free.
+
+RUTH: To repeat. Halima, a letter on the accounts by the thirteenth of June. Daniel Reyes, new terms out on the sixteenth of June and live on the first of July, and then the Dutch distributor, signed by the end of September, with Simon. Karl, notice to Norrvik by the thirtieth of June and production moved by the thirtieth of November. Simon, notice on Hamburg next week. Ingrid, the memo on the offers, third of June. We meet again on the twenty-fourth of July. Thank you.

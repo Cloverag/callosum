@@ -1,0 +1,143 @@
+Fennmark Cold Chain Ltd: Board Meeting 21
+Date: 22 February 2024
+Place: Garrison Yard, Hull, and by video
+Present: Ruth Lindqvist (independent chair), Ingrid Solheim (CEO, co-founder), Tobias Achterberg (CTO, co-founder), Jaswinder Thakur (Corvane Ventures), Philippa Grange (Ashdown Row Capital)
+In attendance: Desmond Kyle (CFO), Daniel Reyes (Head of Sales), Owen Prys (Security and Infrastructure Lead), Greta Nowak (Head of Quality), Felix Arne (observer, Corvane Ventures)
+
+---
+
+RUTH: Good morning. We have three things to decide and one to talk about. The things to decide are how we charge for tags, where we keep customer data, and what we do about certification. The thing to talk about is Germany. Desmond, two minutes on money first, please, because it colours the rest.
+
+DESMOND: At the end of January we had five point nine million pounds in the bank, thirty-four people, and annual recurring revenue of one point six two million. There are 41,200 tags in the field. We are spending about two hundred and forty-five thousand a month more than we bring in. Nothing in there is alarming. What I would ask you to hold in your heads is that a tag costs us £6.85 to have made at Norrvik before we put a box round it.
+
+RUTH: Thank you. Ingrid, pricing.
+
+INGRID: Today we sell an FM-210 for £14.50 and then charge for the Console on top. Every deal starts with a purchase order for hardware, and the purchase order goes to somebody in procurement who has never seen a spoiled pallet. Daniel's team loses about six weeks per deal in that queue. JT asked me in December why we sell a box at all when the thing people want is to know the lorry was cold. So the proposal is that we stop selling tags. From the first of April a customer pays £1.90 per tag per month, everything included, and we own the tag.
+
+JT: I did ask, and I'll own it. Hardware revenue is lumpy and nobody will pay us a multiple for it. If a tag stays in the field for eight months we have the money back, and these things last three years. The arithmetic is not subtle.
+
+DESMOND: The arithmetic is right and the timing is what worries me. In month one, instead of receiving £14.50 we pay out £6.85 plus the packing. On the plan Daniel has, that puts around £410,000 of tags on our own balance sheet by Christmas. We would be lending our customers the hardware out of the Series A.
+
+PHILIPPA: That is my difficulty too. I like subscriptions. I don't like discovering we've turned a software company into a leasing company with fifty staff and no lending facility. Has anybody asked a bank whether they'd fund the tags?
+
+DESMOND: Informally. One said come back when you have two years of loss data.
+
+PHILIPPA: And do we have loss data? What happens when a customer loses a tag that belongs to us?
+
+DANIEL R: We charge them for it. The draft terms say a lost tag is billed at £14.50, the old sale price.
+
+PHILIPPA: So on a bad month a customer gets a bill for things they've lost in their own yard. I can hear the telephone calls from here.
+
+GRETA: May I add something practical? Tags come back dirty. At present that is the customer's problem because they own them. If we own them, someone here has to wash, check and re-certify them, and for the pharma version I need a calibration record each time. I have one technician.
+
+INGRID: That's a fair cost and it isn't in the paper. Desmond, can you put it in?
+
+DESMOND: I'll put it in. I want to do the whole cash model again properly, month by month, with washing, losses, and three different growth rates. I can have it by the fifteenth of March.
+
+TOBY: From my side the change is easy. The Console already knows which tags are alive. Billing per live tag is a report we could run today. I'd go further and say it makes us better engineers, because we'd pay for our own failures instead of selling them.
+
+JT: That's the argument that should carry it, honestly.
+
+RUTH: Let me test the room. The proposal is that the Tag Plan replaces outright sale for all customers from the first of April, at £1.90 per tag per month, with existing owners allowed to keep what they have bought.
+
+INGRID: Yes. No new sales of tags after the thirty-first of March. No exceptions, or we'll be running two businesses.
+
+PHILIPPA: I'm going to vote against. I'd like the minutes to say it's about cash, and not about the principle. If this came back in a year with a lender attached I would probably support it.
+
+RUTH: Noted. In favour? Ingrid, Tobias, JT, and I am in favour. Philippa against. Carried. That is Resolution 24-01.
+
+---
+
+RUTH: Hosting. Owen.
+
+OWEN: Short version. Everything we hold sits with Nimbora Cloud in their Frankfurt region, because that was the cheap one in 2021. Orlanth Pharma Distribution, who Daniel has been courting since the autumn, won't sign unless their readings stay in the United Kingdom. Two other pharma prospects have asked the same question in slightly politer language. Nimbora opened a Manchester region last year. I'd like to move everyone, not just Orlanth, because running two regions with a team of three is how you end up with a mistake at two in the morning.
+
+RUTH: What does it cost?
+
+OWEN: About £38,000 in one-off work and a period of paying for both. After that Manchester is roughly six per cent dearer than Frankfurt. The commitment would be a minimum monthly spend, which Desmond is negotiating.
+
+TOBY: I'd support it. The only thing I'd ask is that we don't do it in the same month as the billing change.
+
+OWEN: I was going to say end of August. That's comfortable.
+
+DANIEL R: Could it be earlier? Orlanth's quality chap, Piers Hallworth, is keen, and keen doesn't last for ever.
+
+OWEN: I can give Piers a signed plan with a date on it next week. Moving faster than August means moving without a rehearsal, and I'm not going to do that with other people's vaccine records.
+
+INGRID: A plan with a date is what he needs. I'm content.
+
+RUTH: Any objection? None. Resolution 24-02: all customer data moves to Nimbora's Manchester region by the thirty-first of August 2024. Owen owns it.
+
+---
+
+RUTH: Certification. Owen again, I think.
+
+OWEN: Big customers ask us for one of two things. ISO 27001, which is what people here and in Europe understand, or SOC 2, which is what Americans ask for. We have no American customers. Doing both would eat most of a year. I'd like to do ISO 27001, aim for the end of this calendar year, and stop filling in forty-page questionnaires.
+
+FELIX: If I may, as an observer. Several of our other companies regretted not doing SOC 2 early.
+
+JT: They sell to Americans, Felix.
+
+FELIX: Then I withdraw it.
+
+GRETA: I'd add that ISO 27001 sits nicely on top of the quality system we have. The same auditor can look at some of it once.
+
+RUTH: Does this need a resolution?
+
+INGRID: I don't think so. It's a target. Owen, thirty-first of December 2024, ISO 27001, and we don't pursue SOC 2. If an American customer appears we'll think again.
+
+OWEN: Agreed. My honest estimate of making December is about two in three. The part I can't control is when the certification body has an auditor free.
+
+RUTH: Two in three is noted. Better than being told it's certain.
+
+---
+
+RUTH: Germany, for discussion only. Daniel, you have ten minutes, and nobody is to approve anything.
+
+DANIEL R: I'll use five. We've had seven inbound enquiries from northern Germany since the summer without any marketing at all. Hamburg is a port full of refrigerated containers. I believe we could be selling there by the end of the year with two people and a small office.
+
+DESMOND: What would two people and a small office cost?
+
+DANIEL R: I don't have a number I'd defend.
+
+PHILIPPA: Then I'd like one. I'd also like to know why Germany and not a country where the paperwork is in English more often. The Netherlands, say. Or Ireland, which is right there.
+
+JT: Germany's the prize, though. You don't open in the small market to practise for the big one, you just end up with two launches.
+
+PHILIPPA: You say that. I've watched two companies go into Germany with two people and a small office. One is still there. It employs nobody.
+
+INGRID: I'd rather see it on paper than argue it on instinct. Daniel, can you write us a proper entry memo? Costs, who we'd hire, what the alternatives are and why you've turned them down.
+
+DANIEL R: When do you want it?
+
+RUTH: The next meeting is the thirteenth of June. Papers go out two weeks before. Shall we say the thirty-first of May?
+
+DANIEL R: That's fine.
+
+RUTH: And please include a distributor option. I don't want to see only the version with our name over the door.
+
+DANIEL R: Understood.
+
+---
+
+RUTH: Any other business?
+
+GRETA: One item. Orlanth has asked for the calibration file on the pharma tag, the FM-210P. They want evidence for plus or minus 0.2 degrees across the whole range, not only at five degrees. I need the climate chamber for nine days to do that, and engineering has it booked.
+
+TOBY: That'll be Daniel Osei's cold-start tests. I'll move them. Which nine days?
+
+GRETA: Any nine before the end of April. I've promised the file to Orlanth by the thirtieth of April.
+
+TOBY: Then you have the chamber from the eighth. For the record, that's the other Daniel, Daniel. Firmware, not sales.
+
+DANIEL R: I have never once been asked to do a cold-start test, and I'd like that to continue.
+
+RUTH: On which note. To run through what has been agreed. The Tag Plan replaces sale from the first of April. Desmond brings a cash model for it by the fifteenth of March. Hosting moves to Manchester by the end of August, Owen. ISO 27001 by the end of December, Owen again. Germany memo by the thirty-first of May, Daniel Reyes. Calibration file to Orlanth by the thirtieth of April, Greta. Is there anything I've missed?
+
+PHILIPPA: Only that I would like the loss numbers at every meeting from now on. How many tags went missing, and what we billed for them. If I'm wrong about this I should like to find out quickly.
+
+RUTH: Desmond, please add that to the monthly report.
+
+DESMOND: I will.
+
+RUTH: Thank you, everyone. The meeting closed at 12.10.

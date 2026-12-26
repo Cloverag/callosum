@@ -1,0 +1,45 @@
+Finance report: March 2024 and the first quarter
+From: Desmond Kyle, CFO
+To: the board
+Date: 12 April 2024
+
+Headline figures at 31 March 2024
+
+Annual recurring revenue: £1.81m (31 January: £1.62m)
+Cash at bank: £5.41m
+Average net burn, February and March: £245,000 a month
+Gross margin for the quarter: 48%
+Staff: 37
+Tags in the field: 46,900
+
+How the quarter went
+
+It was a good quarter flattered by a deadline. Once customers heard that we would stop selling tags on 31 March, several of them bought early. We sold 4,100 tags outright in the last three weeks of March, which is more than in the whole of the previous quarter. That brought in £59,450 of hardware cash that will not be repeated. Please do not draw a line through March and extend it.
+
+Recurring revenue grew by £190,000 from the end of January. The largest single piece was Brackwater Dairies, who signed contract FNK-2024-017 on 18 March for 9,600 tags across their Selby and Goole depots. They are the first customer to go straight onto the Tag Plan, two weeks before it formally began, because their logistics director Moira Stannard asked for it.
+
+Gross margin at 48% is two points better than I expected, again because of the March rush. From April the cost of each new tag sits with us, so margin will look worse before it looks better. I would expect something in the mid forties by the autumn.
+
+The Tag Plan cash model
+
+You asked for this at the February meeting and it went to all of you on 14 March. The short version is as follows. In the middle case, tags we own reach £395,000 at cost by the end of December and the plan starts paying for itself in month fourteen. In the poor case, where one tag in ten is lost each year, that moves to month nineteen. In neither case do we run out of money, but in the poor case we would have to begin raising the next round about four months sooner than planned.
+
+Washing and re-certifying returned tags costs £0.61 each for the ordinary tag and £2.14 for the FM-210P. Greta will need a second technician when returns pass about 900 a month.
+
+Lost tags
+
+Philippa asked for this figure in every report. In the quarter, customers reported 212 tags lost. None were billed, since all of them belonged to the customers who lost them. The first billing for lost tags under the new terms will show in the June figures.
+
+Costs worth knowing about
+
+Payroll was £187,000 in March, up from £171,000 in January, for three new starters. Cloud hosting was £9,300. The cost will rise from the summer while we pay for Frankfurt and Manchester together. I have agreed terms with Nimbora for the new region: a minimum of £11,500 a month for two years from 1 September 2024, under agreement NB-UK-4471.
+
+Legal costs were £14,200, mostly on rewriting the customer terms for the Tag Plan. Simon Abara did the bulk of the drafting himself and Pryor Eastmoor LLP reviewed it, which saved us perhaps £10,000.
+
+Debtors
+
+£143,000 is overdue by more than thirty days. Of that, £61,000 is a single invoice to Pellam Fresh, who are disputing a delivery from November. Bee is talking to them. I am not providing against it yet.
+
+What I am watching
+
+Three things. First, how quickly tags go out compared with how quickly they start being billed; there is a gap of about three weeks at present and each week of it costs real cash. Second, the price at Norrvik, which is fixed at £6.85 until the end of December and will certainly not go down. Third, the Pellam dispute, because the invoice is only part of it and their whole contract is up on 31 May.

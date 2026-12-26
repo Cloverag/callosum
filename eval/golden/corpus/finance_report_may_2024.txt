@@ -1,0 +1,25 @@
+Finance report: May 2024
+From: Desmond Kyle, CFO
+To: the board
+Date: 10 June 2024
+
+Figures at 31 May 2024
+
+Annual recurring revenue: £2.01m
+Cash at bank: £4.86m
+Net burn in May: £278,000
+Gross margin in May: 46%
+Staff: 41
+Tags in the field: 55,200
+
+Recurring revenue has passed two million pounds for the first time. It would have been £2.11m, but Pellam Fresh did not renew when their contract FNK-2023-008 ended on 31 May. That took away £96,000 a year in one day. They have paid £38,000 of the £61,000 they disputed, and I have written off the other £23,000. Bee is preparing a wider review of why food customers leave, and I would rather wait for that than offer my own theory here.
+
+Burn is up on March for two reasons that will last and one that will not. The lasting ones are payroll, now £209,000 a month, and the cost of tags we own. The passing one is £19,000 for the certification consultant Owen is using to prepare for ISO 27001.
+
+We now own 8,300 of the tags in the field, at a cost of £57,000. The model said we would be at £71,000 by this point, so we are a little behind on new Tag Plan customers and a little ahead on cash. I would not read anything into either.
+
+One small contract to report. Our mobile data for gateways comes from Cellspan under agreement CS-88120. We pay £0.42 per SIM per month and had 1,310 live SIMs in May. I mention it because someone suggested moving to a cheaper supplier. We cannot leave before 31 March 2026 without paying the rest of the term, so the question can rest.
+
+Lost tags: customers reported 187 in April and May. Nine belonged to us and were billed at £14.50 each, which comes to £130.50. The first complaint about such a bill arrived within two days, from Ternhill Eggs.
+
+For the June meeting: please read Daniel Reyes's memo on Germany with this report beside it. We can afford £380,000. We cannot afford it and a slow autumn together.

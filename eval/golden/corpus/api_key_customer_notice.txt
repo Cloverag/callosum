@@ -1,0 +1,21 @@
+A notice to customers about an exposed access key
+From: Beatrix Vandermolen, VP Customer Success
+Sent: 15 August 2025
+
+Dear customer,
+
+I am writing because a key that opens part of our system was visible to the public for a short time this week, and your account was one of those it could have opened.
+
+What happened. On 12 August a contractor working for us put a piece of code in a public place by mistake. The code contained an access key. We were told about it on the morning of 13 August and switched the key off within eleven minutes.
+
+What the key could reach. Temperature readings, the names and addresses of your delivery sites, and in some cases the names of members of your staff who had scanned a tag in the last thirty days. It could not reach passwords, invoices or bank details, and it could not change anything.
+
+How many customers. A small number of accounts were within reach of the key. We are writing to every one of them today, including former customers whose readings we still hold.
+
+What you need to do. Nothing is required. If your delivery addresses are confidential, you may wish to tell the people who work there. If you have connected your own systems to ours, those connections used different keys and are not affected.
+
+What we are doing. All our keys have been changed. We are looking through our records to see if anybody used this one, and we will write again to any customer whose data was opened.
+
+I am sorry. You trust us with the plain facts about your business and we were careless with a key. If you would like to talk to me about it, ask the support desk to put you through and they will.
+
+Bee

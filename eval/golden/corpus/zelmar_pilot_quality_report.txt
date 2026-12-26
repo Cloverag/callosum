@@ -1,0 +1,53 @@
+Quality report: the Zelmar pilot
+From: Greta Nowak, Head of Quality
+To: Karl Lindqvist, Tobias Achterberg, Ingrid Solheim
+Date: 20 November 2024
+
+Result
+
+The pilot has failed. Of 10,000 FM-210 units delivered by Zelmar Assembly under contract ZA-2024-006, 840 did not pass our incoming inspection. That is 8.4%. The limit agreed by the board in June is 2.0%. Over the same three months units from Norrvik failed at 1.9%, on the same bench, with the same two people doing the testing.
+
+How we tested
+
+Every one of the 10,000 was tested, not a sample. Each tag is woken by a phone, placed at 0, 5 and 25 degrees, compared with a reference probe, then left in a crate six metres from a gateway for twelve hours. A tag fails if it is out by more than 0.4 degrees at any point, if it misses more than two reports out of 144, or if there is something visibly wrong with it.
+
+The two lots
+
+Lot 1, 4,000 units, arrived on 26 September. 212 failed, which is 5.3%.
+Lot 2, 6,000 units, arrived on 4 November, five days after the date in the contract. 628 failed, which is 10.5%.
+
+It got worse and not better. If the second lot had been cleaner than the first I would be writing a different report. A new line that is learning gets better between lots.
+
+Why they failed
+
+Weak radio signal: 561 units. The joint where the antenna meets the board is soldered by hand. Under the microscope about half of the bad ones have too little solder and the rest have been overheated. In August I asked for the temperature of the iron to be logged on each shift. The log was started on 2 September and stops on 17 September. Nobody at Zelmar could tell me why.
+
+Phone cannot wake the tag: 197 units. The NFC coil has been fitted upside down. This happened on one shift, on 22 October, and explains almost all of it.
+
+Reading out of range: 58 units. No pattern that I can find.
+
+Case not sealed: 24 units. Two of them let in water at a depth of ten centimetres.
+
+What Zelmar says
+
+I spoke to their production manager on 14 November, together with Karl. They accept the figures. They say the hand soldering was always going to be replaced by a machine, and that the machine arrived on 11 November. They offer to rework all 840 units free of charge within three weeks and to build a further 2,000 units on the new machine at no cost to us so that we can judge again.
+
+I believe them about the machine. I have seen the photograph and the invoice. I do not think a photograph is a reason to change the result.
+
+What it cost us
+
+Test time, about 310 hours. That pushed the calibration of the first Orlanth wave into two weekends. Karl reckons that the lower price saved £7,500 on 10,000 units and that dealing with the failures has cost about £16,000 so far.
+
+What I recommend
+
+Stop. End the contract on quality grounds under clause 9, which also gives us the right to our tooling deposit of £28,000. Stay with Norrvik as our only factory for 2025.
+
+I would be willing to look at Zelmar again in a year if they have been running the machine for six months and will let me see their own failure records, including the bad weeks. Their people were honest with me and I would like to say that in writing.
+
+Where others disagree
+
+Karl does not agree with stopping. His view is that we would go back to one factory at the exact moment the second one has bought the right machine, and that the 2,000 free units would tell us in six weeks what we want to know. Toby agrees with Karl. Daniel Osei agrees with me, for a reason of his own: he has spent eleven days this autumn looking for a firmware fault that turned out to be solder.
+
+The 9,160 units that passed
+
+These are good tags and can be shipped. They are marked with batch codes 24I3 and 24J3 so that we can follow them. I suggest they go to customers near Hull for the first six months.

@@ -1,0 +1,107 @@
+Swollen batteries in batch 24K7: final report
+From: Greta Nowak, Head of Quality
+To: the board, department heads, Simon Abara for the insurer
+Date: 12 May 2025
+This replaces the first review of 14 February 2025.
+
+1. Findings
+
+The cells were good. They were damaged when they were fitted. On 17 October 2024 Norrvik replaced the head of the machine that welds the metal tabs to the cell on line 7. The new head was set up with a pressure 30% higher than the old one. In some cells the weld pierced the seal at the edge. Moisture got in slowly, gas formed, and between ten and nineteen weeks later the cell swelled.
+
+3,188 tags with this fault reached customers. That is the confirmed number, matched serial by serial, and it should be used in place of every earlier figure.
+
+23 of them swelled. Two leaked. Nobody was hurt.
+
+2. The first review was wrong about the cause
+
+In February we wrote that Kordite Cells had probably supplied a bad lot, because the four cells that we had opened all came from lot KC-2409-B. All four also came from line 7. We noticed what they had in common that pointed away from the factory and did not notice what they had in common that pointed towards it.
+
+What corrected us was batch 24K5. It was built in the same three weeks, with cells from the same lot KC-2409-B, on line 5. We recalled 60 of those tags from customers, and the laboratory opened 12. Every one was sound. If the cells had been bad, line 5 would have shown it.
+
+I have written to Kordite to say so.
+
+3. How we came to know about the welding head
+
+The independent laboratory reported on 28 March. Under the microscope the weld on all six of our cells was too deep, and on five of them it had gone through the seal. Their report says that this was "consistent with excess pressure during tab welding".
+
+Norrvik had told us in writing on 26 February that nothing had been changed on the line. Karl went there on 29 April with the laboratory's photographs. He asked to see the maintenance log for line 7 and not the production log. The entry for 17 October reads "weld head replaced, reset". The man who did it still works there and remembered it. He had told his shift leader. It went no further.
+
+I do not think that we were lied to. I think that the person who answered our letter did not ask the person who knew.
+
+What the laboratory did. It took six cells from tags in batch 24K7. Four came from tags that had swollen and two from tags that looked perfect. Each was photographed by X-ray, weighed, cut open in a box filled with argon, and examined at the edge where the metal tab meets the can. On the two that looked perfect, one had a weld that had gone almost through and the other had gone through entirely. The second of those would have swelled within a few weeks. That is the most uncomfortable sentence in their report, and the reason why we did not stop at collecting the tags that had visibly failed.
+
+They also heated two sound cells from another batch to 60 degrees for a week, and froze and thawed two more forty times. Neither treatment made a sound cell swell. A customer had suggested that hot washing was to blame. It is bad for a tag in other ways, but it did not cause this.
+
+4. Why there have been three numbers
+
+People have asked, reasonably, why the board was given 3,412, then 2,960, and now 3,188.
+
+3,412 is the number of tags that Norrvik built in batch 24K7. The first review treated all of them as being in the field.
+224 of those never left our warehouse in Hull. They were on the shelf for incoming inspection when we put the hold on. They were counted as shipped because the stock system marks a delivery as "issued" when the box is opened. 3,412 less 224 is 3,188.
+2,960 is the number that had been returned to us by 28 February. Desmond Kyle used it in his report of 4 March as the size of the withdrawal, which it was not.
+
+5. Where the 3,188 went
+
+Brackwater Dairies: 1,900
+Wexcombe Meats: 640
+Skerrivore Seafoods: 310
+Dunmarrow Berries: 250
+Eleven smaller customers: 88
+
+By 2 May we had 3,104 of them back. Of the 84 that are missing, the customers believe that 71 were thrown away before the withdrawal, with broken crates. The other 13 are simply lost. The Console will raise an alarm if any of them reports again. None has since 9 March.
+
+6. What it cost
+
+Replacement tags and labour to fit them: £31,000
+Licensed carrier, drums and disposal: £74,000
+Laboratory and outside advice: £27,000
+Credits and payments to customers, including £4,300 for the yoghurt: £21,000
+Overtime in Hull: £15,000
+Total: £168,000
+
+Our policy with Merrow Mutual leaves us to pay the first £50,000. We have claimed the remaining £118,000. The claim is about a fault in manufacture, and not in the cell. Simon believes that this also opens the way to a claim against Norrvik, since clause 14.3 of their contract excludes faults in cells and says nothing about faults in the fitting of them. Norrvik's lawyers disagree. They have answered that a cell with a hole in it is a faulty cell, however the hole was made.
+
+7. What we have changed already
+
+Every delivery is measured for thickness from 1 June. A cell that has begun to swell can be felt before it can be seen.
+The stock system now marks a tag as issued when it is scanned out of the door, and not when the box is opened.
+Our safety sheet has a page on swollen tags. It has been sent to every customer.
+The Console can now mark a batch with a yellow triangle within an hour. In February that took two days, because it had to be written from nothing.
+
+How the replacements were done. We sent 3,188 new tags before asking for the last of the old ones, so that no customer had to choose between a safe pallet and a measured one. Bee's team moved the settings from the old tag to the new one in the Console, so that customers did not have to do that by hand. It took two people five weeks. The last replacement was delivered on 11 April. For nine days in February Dunmarrow Berries had no tags at all in one cold store, because the parcel went to a farm with the same name in Angus. They read a thermometer on the wall every two hours, and wrote it down, and sent us a photograph of the sheet.
+
+How the drums were handled. At the most we had 61 steel drums in the yard at Garrison Yard, on a concrete pad forty metres from the building. The fire service visited on 13 February and again on 5 March. They asked for sand between the layers, a sign on the gate, and a person on site at night until the first collection. Karl did four of those nights himself. The licensed carrier took the last drum on 22 April, and we hold a disposal certificate for each one.
+
+8. What we should change next
+
+The tag should tell us about its own battery. The daily voltage reading goes into firmware 4.4. On three swollen tags which we could study, the voltage began to drop six to nine days beforehand. That is little evidence, and a good deal better than a lid that will not shut.
+
+Suppliers should tell us about changes to a machine and not only about changes to a design. Norrvik's contract obliges them to tell us of the second and does not mention the first. Any new manufacturing contract should name both.
+
+We should buy our own cells. As things are we have no contract with the maker, no right to their test data, and in February no way of getting a quick reply.
+
+We should have a second factory. When we put a hold on all stock marked 24K we were eleven days from running out of tags. I recommended closing the Zelmar pilot, and on the evidence of November I would do so again. The result was still that in February we had nowhere else to turn. The quality committee has recommended going back to Zelmar, and I support that.
+
+9. What went well
+
+The person at Selby. The support engineer who took the call at 09.35 and had the depot isolating tags by 11.00. The decision on 10 February to withdraw the whole batch while we still had only three reports, which was called hasty by at least one person at the time. Twenty of the 23 swollen tags swelled after that date. They did it in steel drums or in our yard, and not in a lorry.
+
+10. Open questions
+
+If the company will pursue Norrvik. That is for the board and for Simon.
+If tags from line 7 built between 17 October and 3 November are at risk. There were 410 in batch 24J7. We have recalled and opened 40 and found one weld that was too deep, though it had not gone through. I have asked for the rest to be exchanged at the next routine visit. This is a precaution, it is on top of the withdrawal, and it is not included in the 3,188.
+
+Annex: timeline
+
+17 October 2024: weld head replaced on line 7.
+4 to 22 November: batch 24K7 built.
+29 November, 6 and 13 December: deliveries to Hull.
+24 January 2025: Brackwater order delivered to Selby.
+4 February: first report.
+10 February: withdrawal ordered; insurer notified.
+18 February: Wexcombe Meats gives notice.
+26 February: Norrvik says that nothing changed.
+6 March: board confirms the withdrawal.
+28 March: laboratory report.
+11 April: last replacement tag delivered.
+29 April: maintenance log found.
