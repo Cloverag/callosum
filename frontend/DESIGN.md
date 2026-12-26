@@ -138,7 +138,7 @@ Nothing loops but a loading sign. The highlighter is drawn at most once per page
 `__tests__/palette-contrast.test.ts` holds these. Seven inks on nine surfaces.
 
 - Light: every ink is at least 5.5:1 on every surface; the worst is 5.62:1. Ink on the mark is 10.96:1.
-- Dark: the worst is 5.55:1. Ink on the mark is 6.92:1. Raised sheets are lighter than the desk, and the pen
+- Dark: the worst is 5.29:1. Ink on the mark is 6.92:1. Raised sheets are lighter than the desk, and the pen
   is pale with a dark label.
 - `subtle-foreground` is for neutral surfaces only, at 4.5:1 or more. No ink but `foreground` goes on the mark.
 - On the cover: its words are at least 7:1, its quieter words and the ribbon 5.5:1. Initials are 4.5:1 or more on every shade.

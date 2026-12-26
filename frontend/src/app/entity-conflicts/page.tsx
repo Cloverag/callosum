@@ -9,6 +9,7 @@ import { Entry } from "@/components/ui/entry";
 import { ListLoading } from "@/components/ui/list-loading";
 import { LoadFailed, asApiError } from "@/components/ui/load-failed";
 import { PageHeader } from "@/components/ui/page-header";
+import { Said } from "@/components/ui/said";
 import { Passage } from "@/components/ui/passage";
 import { apiClient, type EntityConflict } from "@/lib/api";
 import { serverMessage } from "@/lib/error-text";
@@ -57,7 +58,7 @@ export default function DuplicateNamesPage() {
           That was not recorded, and the pair is still waiting. {serverMessage(writeError)}
         </p>
       )}
-      <p aria-live="polite" className="sr-only">{announcement}</p>
+      <Said>{announcement}</Said>
 
       <div ref={queueRef} tabIndex={-1} role="region" aria-label="Names to settle" className="mt-6 focus-visible:outline-none">
         {error ? (
@@ -65,7 +66,7 @@ export default function DuplicateNamesPage() {
         ) : conflicts === null ? (
           <ListLoading what="duplicate names" />
         ) : conflicts.length === 0 ? (
-          <EmptyList title="No duplicate names to settle">Names that look alike appear here as you approve facts.</EmptyList>
+          <EmptyList title="No new duplicate names to settle">Names that look alike appear here as you approve facts. The ones already settled are joined in Memory.</EmptyList>
         ) : (
           <Card>
             <ul className="divide-y divide-border">

@@ -3,8 +3,8 @@ import { cn } from "@/lib/utils";
 
 export type BadgeTone = "neutral" | "accent" | "success" | "warning" | "danger" | "info" | "memory";
 
-const DOT: Record<BadgeTone, string> = {
-  neutral: "bg-border-strong",
+export const DOT: Record<BadgeTone, string> = {
+  neutral: "bg-subtle-foreground",
   accent: "bg-accent",
   success: "bg-success",
   warning: "bg-warning",

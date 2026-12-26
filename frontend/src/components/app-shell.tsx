@@ -48,7 +48,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     <div className="flex h-dvh overflow-hidden bg-surface text-foreground lg:bg-cover">
       <a
         href="#main"
-        className="sr-only z-50 rounded-(--radius-control) bg-accent px-4 py-2 text-sm font-medium text-accent-foreground focus-visible:not-sr-only focus-visible:absolute focus-visible:top-3 focus-visible:left-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
+        className="sr-only z-50 rounded-(--radius-control) bg-accent text-sm font-medium text-accent-foreground focus-visible:not-sr-only focus-visible:absolute focus-visible:px-4 focus-visible:py-2.5 focus-visible:top-3 focus-visible:left-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
       >
         Skip to the page
       </a>
@@ -57,7 +57,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       {/* The desk, set into the cover. On a small screen the desk is all there is room for. */}
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden bg-surface lg:my-2 lg:mr-2 lg:rounded-(--radius-modal)">
         <Header onMenuClick={() => setNavOpen(true)} onAskClick={() => setAskOpen((was) => !was)} askOpen={askOpen} />
-        <main id="main" tabIndex={-1} className="flex-1 overflow-y-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus"><AskContext value={ask}>{children}</AskContext></main>
+        <main id="main" tabIndex={-1} className="relative flex-1 overflow-y-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus"><AskContext value={ask}>{children}</AskContext></main>
       </div>
       <AssistantRail open={askOpen} onOpenChange={setAskOpen} sayRef={sayRef} />
     </div>

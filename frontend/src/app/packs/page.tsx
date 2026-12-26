@@ -12,7 +12,7 @@ import type { ApiError } from "@/lib/http";
 import { Card } from "@/components/ui/card";
 import {
   PACK_STATUSES,
-  PACK_STATUS_DOT,
+  PACK_STATUS_TONE,
   PACK_STATUS_LABEL,
   packsApi,
   type BoardPack,
@@ -20,6 +20,7 @@ import {
 } from "@/lib/packs";
 import { documentsApi, type Document } from "@/lib/documents";
 import { byMeetingOrder, meetingsApi, type Meeting } from "@/lib/meetings";
+import { placed, usePlace } from "@/lib/use-place";
 import { PackCard } from "./pack-card";
 import { PackBuilder } from "./pack-builder";
 import { PackCreateDialog } from "./pack-create-dialog";
@@ -65,6 +66,7 @@ export default function PacksPage() {
   }, []);
 
   const packs = data?.packs ?? null;
+  usePlace(packs !== null);
   const documents = data?.documents ?? [];
 
   const meetingById = useMemo(() => new Map((meetings ?? []).map((m) => [m.id, m])), [meetings]);
@@ -97,7 +99,7 @@ export default function PacksPage() {
       />
 
       <div className="mt-6 flex flex-wrap items-center gap-2">
-        <StatusFilter statuses={PACK_STATUSES} label={PACK_STATUS_LABEL} dot={PACK_STATUS_DOT} counts={packs && counts} active={active} onChange={setActive} />
+        <StatusFilter statuses={PACK_STATUSES} label={PACK_STATUS_LABEL} tone={PACK_STATUS_TONE} counts={packs && counts} active={active} onChange={setActive} />
         {active.size > 0 && <Button variant="ghost" size="sm" onClick={() => setActive(new Set())}>Clear</Button>}
       </div>
 
@@ -119,7 +121,7 @@ export default function PacksPage() {
             <ul className="divide-y divide-border">
               {visible.map((p) => (
                 // The id is where the links between versions land.
-                <li key={p.id} id={p.id} className="scroll-mt-8">
+                <li key={p.id} id={p.id} className={placed}>
                   <PackCard
                     pack={p}
                     all={packs ?? []}

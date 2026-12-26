@@ -1,40 +1,19 @@
 "use client";
 
-import { useState } from "react";
 import { Menu, PanelRightOpen } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { MeridianMark } from "./meridian-mark";
+import { SectionTabs } from "./section-tabs";
 import { Button } from "./ui/button";
-import { Monogram } from "./ui/monogram";
-import { useSession } from "./session-gate";
-import { ThemeToggle } from "./theme";
 
-/**
- * Who is signed in, the way to ask, and the way out. Everything here comes from the session.
- *
- * Clearance is shown because it decides what every page below returns. There is no search box and
- * no bell: neither exists yet, and a control for a missing feature is a promise.
- */
+/** The pages of this place, and the way to ask. */
 export default function Header({ onMenuClick, onAskClick, askOpen = false }: {
   onMenuClick?: () => void;
   onAskClick?: () => void;
   askOpen?: boolean;
 }) {
-  const session = useSession();
-  const [signingOut, setSigningOut] = useState(false);
-
-  async function signOut() {
-    if (!session) return;
-    setSigningOut(true);
-    try {
-      await session.signOut();
-    } finally {
-      setSigningOut(false);
-    }
-  }
-
   return (
-    <header className="flex h-16 shrink-0 items-center gap-2 px-4 sm:px-8 lg:gap-3">
+    <header className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 px-4 pt-3 sm:px-8 lg:min-h-16 lg:flex-nowrap lg:py-3">
       <button
         type="button"
         onClick={onMenuClick}
@@ -43,33 +22,14 @@ export default function Header({ onMenuClick, onAskClick, askOpen = false }: {
       >
         <Menu className="size-5" aria-hidden />
       </button>
-
-      {session && (
-        <>
-          {/* Folds away on a phone. Settings shows all three in full. */}
-          <Monogram name={session.context.name} className="max-sm:hidden" />
-          <p className="hidden min-w-0 truncate text-sm text-muted-foreground sm:block">
-            <span className="font-medium text-foreground">{session.context.name}</span>
-            {", "}
-            <span className="capitalize">{session.context.role}</span>
-            {", "}
-            <span>Clearance {session.context.clearance}</span>
-          </p>
-          <div className="ml-auto flex shrink-0 items-center gap-2">
-            {/* On a phone the theme is chosen in Settings. */}
-            <ThemeToggle className="max-sm:hidden" />
-            <Button variant="ghost" size="sm" onClick={signOut} loading={signingOut}>
-              Sign out
-            </Button>
-            {/* Gone while the panel stands beside the page: the panel has its own way to close. */}
-            <Button onClick={onAskClick} aria-expanded={askOpen} title="Ask Meridian (Ctrl+J)" className={cn(askOpen && "xl:hidden")}>
-              <MeridianMark className="size-4" />
-              Ask Meridian
-              <PanelRightOpen className="max-sm:hidden" aria-hidden />
-            </Button>
-          </div>
-        </>
-      )}
+      {/* On a line of its own where the button and the tabs do not fit side by side. */}
+      <SectionTabs className="max-lg:order-last max-lg:-mx-4 max-lg:w-screen max-lg:px-4 lg:-ml-3" />
+      {/* Gone while the panel stands beside the page: the panel has its own way to close. */}
+      <Button onClick={onAskClick} aria-expanded={askOpen} title="Ask Meridian (Ctrl+J)" className={cn("ml-auto", askOpen && "xl:hidden")}>
+        <MeridianMark className="size-4" />
+        Ask Meridian
+        <PanelRightOpen className="max-sm:hidden" aria-hidden />
+      </Button>
     </header>
   );
 }

@@ -214,7 +214,7 @@ function DocumentList({ documents, onAdd, onRevise, onRetry, expanded, onToggle 
                     History
                   </Button>
                   {/* On superseded ones too: the server says what to revise instead, which a missing button would not. */}
-                  {canEdit && <Button size="sm" variant="ghost" onClick={() => onRevise(doc)}>Revise</Button>}
+                  {canEdit && <Button size="sm" variant="ghost" onClick={() => onRevise(doc)} aria-label={`Revise: ${doc.title}`}>Revise</Button>}
                 </div>
 
                 {isOpen && (

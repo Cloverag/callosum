@@ -16,6 +16,8 @@ export interface DialogProps {
   className?: string;
   /** The dialog saves each change as it is made, so closing it loses nothing. */
   savesAsYouGo?: boolean;
+  /** The fields that must still be filled in before it can be saved. Said beside the grey button. */
+  needed?: string[];
 }
 
 /**
@@ -31,7 +33,7 @@ export interface DialogProps {
  * generated ids, so the defect is structurally impossible here rather than
  * fixed by hand.
  */
-export function Dialog({ open, onClose, title, description, children, footer, className, savesAsYouGo }: DialogProps) {
+export function Dialog({ open, onClose, title, description, children, footer, className, savesAsYouGo, needed = [] }: DialogProps) {
   const popup = React.useRef<HTMLDivElement>(null);
   const typed = React.useRef(false);
   const [asking, setAsking] = React.useState(false);
@@ -39,6 +41,16 @@ export function Dialog({ open, onClose, title, description, children, footer, cl
   React.useEffect(() => {
     typed.current = false;
   }, [open]);
+
+  // Reload, a closed tab, an address typed over this one: the browser asks, as Escape does here.
+  React.useEffect(() => {
+    if (!open || savesAsYouGo) return;
+    const leaving = (e: BeforeUnloadEvent) => {
+      if (typed.current) e.preventDefault();
+    };
+    window.addEventListener("beforeunload", leaving);
+    return () => window.removeEventListener("beforeunload", leaving);
+  }, [open, savesAsYouGo]);
 
   function discard() {
     setAsking(false);
@@ -68,7 +80,7 @@ export function Dialog({ open, onClose, title, description, children, footer, cl
           onChange={() => (typed.current = true)}
           initialFocus={() => popup.current?.querySelector<HTMLElement>("input, select, textarea") ?? true}
           className={cn(
-            "border border-border bg-surface-raised shadow-overlay fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-lg overflow-y-auto -translate-x-1/2 -translate-y-1/2",
+            "border border-border bg-surface-raised shadow-overlay fixed top-1/2 left-1/2 z-50 flex max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-lg flex-col overflow-hidden -translate-x-1/2 -translate-y-1/2",
             "rounded-(--radius-modal) p-0 text-foreground outline-none",
             "transition-[opacity,transform] duration-(--duration-state) ease-(--ease-out-quart)",
             "data-starting-style:scale-95 data-starting-style:opacity-0",
@@ -76,9 +88,9 @@ export function Dialog({ open, onClose, title, description, children, footer, cl
             className
           )}
         >
-          <div className="flex items-start justify-between gap-4 px-6 pt-6 pb-2">
+          <div className="flex shrink-0 items-start justify-between gap-4 px-6 pt-6 pb-2">
             <div className="min-w-0">
-              <DialogPrimitive.Title className="text-lg font-semibold text-foreground">
+              <DialogPrimitive.Title className="text-xl font-bold tracking-[-0.02em] text-foreground">
                 {title}
               </DialogPrimitive.Title>
               {description && (
@@ -98,15 +110,19 @@ export function Dialog({ open, onClose, title, description, children, footer, cl
             </DialogPrimitive.Close>
           </div>
 
-          {children && <div className="px-6 py-4">{children}</div>}
+          {/* This part scrolls, so the way to save is never below the edge. */}
+          {children && <div className="min-h-0 overflow-y-auto px-6 py-4">{children}</div>}
           {asking ? (
-            <div role="group" aria-label="Unsaved text" className="flex flex-wrap items-center justify-end gap-2 border-t border-border px-6 py-5">
+            <div role="group" aria-label="Unsaved text" className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-border px-6 py-5">
               <p role="alert" className="mr-auto text-sm text-foreground">Discard what you typed?</p>
               <Button variant="secondary" autoFocus onClick={() => setAsking(false)}>Keep editing</Button>
               <Button variant="danger" onClick={discard}>Discard</Button>
             </div>
           ) : footer && (
-            <div className="flex items-center justify-end gap-2 border-t border-border px-6 py-5">{footer}</div>
+            <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-border px-6 py-5">
+              {needed.length > 0 && <p className="mr-auto min-w-0 flex-[1_1_10rem] text-sm text-muted-foreground">Still needed: {needed.join(", ")}</p>}
+              {footer}
+            </div>
           )}
         </DialogPrimitive.Popup>
       </DialogPrimitive.Portal>

@@ -9,7 +9,7 @@ export default function NotesPage() {
       <NotesPanel
         heading={(addNotes) => (
           <PageHeader
-            title="Meeting notes"
+            title="Notes"
             description="The AI suggests what to record. Nothing is recorded until you approve it."
             actions={addNotes}
           />

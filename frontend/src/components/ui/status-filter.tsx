@@ -1,9 +1,10 @@
+import { DOT, type BadgeTone } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 
 /** A filter that is on or off. */
 export const filterButton = (on: boolean) =>
   cn(
-    "inline-flex h-8 items-center gap-2 rounded-(--radius-control) border px-3 text-sm transition-colors duration-(--duration-hover)",
+    "inline-flex h-8 items-center max-sm:h-11 gap-2 rounded-(--radius-control) border px-3 text-sm transition-colors duration-(--duration-hover)",
     "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-surface",
     on
       ? "border-accent bg-accent-subtle text-accent-emphasis"
@@ -16,10 +17,10 @@ export const filterButton = (on: boolean) =>
  * `counts` is null until the list has loaded, and stays null when it failed: then there is
  * nothing to filter, and a zero would be a claim about records nobody has read.
  */
-export function StatusFilter<S extends string>({ statuses, label, dot, counts, active, onChange }: {
+export function StatusFilter<S extends string>({ statuses, label, tone, counts, active, onChange }: {
   statuses: readonly S[];
   label: Record<S, string>;
-  dot: Record<S, string>;
+  tone: Record<S, BadgeTone>;
   counts: ReadonlyMap<S, number> | null;
   active: ReadonlySet<S>;
   onChange: (next: Set<S>) => void;
@@ -30,10 +31,12 @@ export function StatusFilter<S extends string>({ statuses, label, dot, counts, a
     onChange(next);
   }
 
-  // A selected status stays even at zero, so it can be switched off again.
-  return counts && statuses.filter((s) => counts.get(s) || active.has(s)).map((s) => (
+  // A selected status stays even at zero, so it can be switched off again. One alone has nothing to choose between.
+  if (!counts) return null;
+  const offered = statuses.filter((s) => counts.get(s) || active.has(s));
+  return (offered.length > 1 || active.size > 0) && offered.map((s) => (
     <button key={s} type="button" onClick={() => toggle(s)} aria-pressed={active.has(s)} className={filterButton(active.has(s))}>
-      <span className={cn("size-2 rounded-full", dot[s])} aria-hidden />
+      <span className={cn("size-2 rounded-full", DOT[tone[s]])} aria-hidden />
       {label[s]}
       <span className="tabular-nums">{counts.get(s) ?? 0}</span>
     </button>

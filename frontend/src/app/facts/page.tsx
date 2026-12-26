@@ -10,14 +10,14 @@ import { Entry } from "@/components/ui/entry";
 import { ListLoading } from "@/components/ui/list-loading";
 import { LoadFailed, asApiError } from "@/components/ui/load-failed";
 import { PageHeader } from "@/components/ui/page-header";
+import { Said } from "@/components/ui/said";
 import { Passage } from "@/components/ui/passage";
 import { serverMessage } from "@/lib/error-text";
 import { factsApi, type Fact, type FactQueue } from "@/lib/facts";
-import { nodeTypeLabel } from "@/lib/graph";
+import { nodeTypeLabel, sentence } from "@/lib/graph";
 import type { ApiError } from "@/lib/http";
 import { useSaved } from "@/lib/saved";
 import { formatDate } from "@/lib/utils";
-import { relation } from "../memory/proof";
 
 /**
  * What the AI read in the documents, one fact at a time. Nothing here is in the memory yet,
@@ -44,7 +44,7 @@ export default function FactsPage() {
       // The server sends a page at a time, so an empty page may have another behind it.
       if (left.length === 0) await load();
       else setQueue((q) => q && { ...q, facts: left, total: q.total - 1 });
-      setAnnouncement(action === "approve" ? "Fact approved." : "Fact rejected.");
+      setAnnouncement(`${action === "approve" ? "Approved" : "Rejected"}: ${fact.target ? sentence(fact.source, fact.type, fact.target) : fact.source}.`);
       // The button that had focus has gone with its fact.
       listRef.current?.focus();
     } catch (e) {
@@ -58,9 +58,9 @@ export default function FactsPage() {
     <div className="page">
       <PageHeader
         title="Facts to approve"
-        description="What the AI found in your documents. Nothing enters the memory until you approve it."
+        description="What the AI found in your documents. Nothing enters the memory until you approve it. For a name, check that it is real and spelled right. For a statement, check it against the marked words."
       />
-      <p aria-live="polite" className="sr-only">{announcement}</p>
+      <Said>{announcement}</Said>
 
       <div ref={listRef} tabIndex={-1} role="region" aria-label="Facts to approve" className="mt-6 focus-visible:outline-none">
         {error ? (
@@ -114,15 +114,35 @@ function FactEntry({ fact, busy, disabled, failed, onDecide }: {
   onDecide: (action: "approve" | "reject") => void;
 }) {
   const canEdit = useCanEdit();
-  const name = fact.target ? `${fact.source} ${relation(fact.type)} ${fact.target}` : fact.source;
+  const name = fact.target ? sentence(fact.source, fact.type, fact.target) : fact.source;
+
+  const [doubting, setDoubting] = useState(false);
 
   return (
     <Entry
       className="py-6 sm:py-7"
+      aside={canEdit && (
+        <div className="flex flex-wrap gap-2">
+          {doubting ? (
+            <>
+              <p className="w-full text-sm text-foreground">Reject it? It will not come back to this list.</p>
+              <Button size="sm" variant="danger" autoFocus loading={busy} disabled={disabled} onClick={() => onDecide("reject")} aria-label={`Yes, reject: ${name}`}>Yes, reject</Button>
+              <Button size="sm" variant="ghost" disabled={disabled} onClick={() => setDoubting(false)}>Keep it</Button>
+            </>
+          ) : (
+            <>
+              <Button size="sm" loading={busy} disabled={disabled} onClick={() => onDecide("approve")} aria-label={`Approve: ${name}`}>Approve</Button>
+              <Button size="sm" variant="secondary" disabled={disabled} onClick={() => setDoubting(true)} aria-label={`Reject: ${name}`}>Reject</Button>
+            </>
+          )}
+        </div>
+      )}
       margin={<><span>{formatDate(fact.created_at)}</span><span className="max-w-full break-words">{fact.document_title}</span></>}
     >
       <p className="text-lg font-semibold break-words text-foreground">{name}</p>
-      {!fact.target && <p className="mt-0.5 text-sm text-muted-foreground">A new name: {nodeTypeLabel(fact.type).toLowerCase()}</p>}
+      {!fact.target && (
+        <p className="mt-1 text-sm text-muted-foreground">A {nodeTypeLabel(fact.type).toLowerCase()} named in {fact.document_title}</p>
+      )}
       {/* All of it goes into the memory, so all of it is shown. */}
       {Object.entries(fact.attributes).map(([key, value]) => (
         <p key={key} className="mt-1 text-sm break-words text-muted-foreground">{key}: {String(value)}</p>
@@ -130,16 +150,6 @@ function FactEntry({ fact, busy, disabled, failed, onDecide }: {
       {!fact.in_text && <Badge tone="warning" className="mt-2">This name is not in the document</Badge>}
       {fact.quote && <Passage verified={fact.in_text} quote={fact.quote} className="mt-3 max-w-prose" />}
       {failed && <p role="alert" className="mt-3 text-sm text-danger-emphasis">That was not recorded. {failed}</p>}
-      {canEdit && (
-        <div className="mt-4 flex flex-wrap gap-2">
-          <Button size="sm" variant="secondary" loading={busy} disabled={disabled} onClick={() => onDecide("approve")} aria-label={`Approve: ${name}`}>
-            Approve
-          </Button>
-          <Button size="sm" variant="ghost" disabled={disabled} onClick={() => onDecide("reject")} aria-label={`Reject: ${name}`}>
-            Reject
-          </Button>
-        </div>
-      )}
     </Entry>
   );
 }

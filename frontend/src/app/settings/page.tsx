@@ -21,13 +21,8 @@ export default function SettingsPage() {
 
   const rows: [string, React.ReactNode][] = [
     ["Signed in as", ctx ? `${ctx.name}, ${ctx.role}` : "—"],
-    ["What you may see", ctx ? `${MAY_SEE[ctx.clearance] ?? "Set by your role"} (clearance ${ctx.clearance})` : "—"],
-    ["Workspace ID", <span key="id" className="break-all">{ctx?.workspace_id ?? "—"}</span>],
-    ["Theme", <span key="theme">
-      {/* The header has the switch, except on a phone, where there is no room for it. */}
-      <ThemeToggle className="sm:hidden" />
-      <span className="max-sm:hidden">Light, dark, or the same as your device. Choose at the top of any page.</span>
-    </span>],
+    ["What you may see", ctx ? `${MAY_SEE[ctx.clearance] ?? "Set by your role"}` : "—"],
+    ["Theme", <ThemeToggle key="theme" />],
   ];
 
   return (
@@ -43,9 +38,14 @@ export default function SettingsPage() {
           ))}
         </dl>
       </Card>
+      <details className="mt-4 text-sm text-muted-foreground">
+        <summary className="w-fit cursor-pointer py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">Details for support</summary>
+        <p className="mt-1">Clearance {ctx?.clearance ?? "—"}. Workspace ID <span className="break-all">{ctx?.workspace_id ?? "—"}</span></p>
+      </details>
       <p className="mt-4 text-sm text-muted-foreground">
         A founder or an admin sets what each person may see, under{" "}
-        <Link href="/people" className="text-accent-emphasis underline underline-offset-2">People</Link>.
+        <Link href="/people" className="text-accent-emphasis underline underline-offset-2">People</Link>.{" "}
+        <Link href="/privacy" className="text-accent-emphasis underline underline-offset-2">What Meridian stores</Link>
       </p>
     </div>
   );

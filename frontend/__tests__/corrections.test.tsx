@@ -108,7 +108,7 @@ it("shows where a decision came from and what it said before", async () => {
   serve();
   render(<DecisionsPage />);
   await screen.findByText("Adopt the plan");
-  fireEvent.click(card("x1").getByRole("button", { name: "History" }));
+  fireEvent.click(card("x1").getByRole("button", { name: /^History/ }));
   expect(await card("x1").findByText("Title changed from “Adopt the pan” to “Adopt the plan”")).toBeInTheDocument();
   expect(card("x1").getByText("Rationale added: “It is cheaper.”")).toBeInTheDocument();
   for (const said of ["Sam Roy", "Jul 1, 2026", "Reason: Typo", "Adopt the plan, then."])
@@ -119,7 +119,7 @@ it("shows people and dates, not ids, and does not invent a missing name", async 
   serve();
   render(<CommitmentsPage />);
   await screen.findByText("Send the forecast");
-  fireEvent.click(card("c1").getByRole("button", { name: "History" }));
+  fireEvent.click(card("c1").getByRole("button", { name: /^History/ }));
   expect(await card("c1").findByText("Owner changed from “Owner not in the visible directory” to “Pat Lee”")).toBeInTheDocument();
   expect(card("c1").getByText("Due date removed. It said “Jan 1, 2026”")).toBeInTheDocument();
   expect(card("c1").getByText(/Name not recorded/)).toBeInTheDocument();
@@ -129,7 +129,7 @@ it("does not call a history that failed to load empty", async () => {
   serve({ fail: ["/api/decisions/x1/history"] });
   render(<DecisionsPage />);
   await screen.findByText("Adopt the plan");
-  fireEvent.click(card("x1").getByRole("button", { name: "History" }));
+  fireEvent.click(card("x1").getByRole("button", { name: /^History/ }));
   expect(await card("x1").findByRole("alert")).toHaveTextContent("The history could not be loaded.");
   expect(screen.queryByText("No corrections on record.")).toBeNull();
 });
@@ -152,6 +152,6 @@ it.each([["decisions", DecisionsPage, "Adopt the plan"], ["commitments", Commitm
         : ordinary(input, init));
     render(<SessionGate><Page /></SessionGate>);
     await screen.findByText(title);
-    expect(screen.getAllByRole("button", { name: "History" })).not.toHaveLength(0);
+    expect(screen.getAllByRole("button", { name: /^History/ })).not.toHaveLength(0);
     expect(screen.queryByRole("button", { name: /^Correct|^Add / })).toBeNull();
   });

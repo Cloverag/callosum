@@ -54,13 +54,6 @@ export const RESOLUTION_STATUS_TONE: Record<ResolutionStatus, BadgeTone> = {
   superseded: "neutral",
 };
 
-export const RESOLUTION_STATUS_DOT: Record<ResolutionStatus, string> = {
-  draft: "bg-muted-foreground",
-  adopted: "bg-success",
-  rejected: "bg-danger",
-  superseded: "bg-subtle-foreground",
-};
-
 export const RESOLUTION_STATUSES = Object.keys(RESOLUTION_STATUS_LABEL) as ResolutionStatus[];
 
 /**

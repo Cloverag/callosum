@@ -12,6 +12,7 @@ import { Entry } from "@/components/ui/entry";
 import { ListLoading } from "@/components/ui/list-loading";
 import { LoadFailed, asApiError } from "@/components/ui/load-failed";
 import { PageHeader } from "@/components/ui/page-header";
+import { Said } from "@/components/ui/said";
 import {
   BOARD_ROLE_LABEL,
   VOTING_STATUS_LABEL,
@@ -94,7 +95,7 @@ export default function PeoplePage() {
         { name: "role", label: "Role on the board", kind: "select", required: true, value: was?.role, options: options(BOARD_ROLE_LABEL) },
         { name: "voting", label: "Voting", kind: "select", required: true, value: was?.voting, options: options(VOTING_STATUS_LABEL) },
         { name: "organization", label: "Organisation", value: was?.organization },
-        { name: "contact_email", label: "Email", value: was?.contact_email },
+        { name: "contact_email", label: "Email", kind: "email", value: was?.contact_email },
         // Whoever holds the login may vote for the seat, so only founders and admins choose it.
         ...(people
           ? [{
@@ -146,7 +147,7 @@ export default function PeoplePage() {
         // There from the start: a button that arrives with the list pushes the page down on a phone.
         actions={canEdit && !membersError && <Button disabled={!members} onClick={() => editMember()}>Add board member</Button>}
       />
-      <p aria-live="polite" className="sr-only">{announcement}</p>
+      <Said>{announcement}</Said>
       {failed && <p role="alert" className="mt-4 text-sm text-danger-emphasis">That was not saved. {failed}</p>}
 
       <h2 className="mt-8 text-lg font-semibold text-foreground">The board</h2>
@@ -187,7 +188,7 @@ export default function PeoplePage() {
                       m.active ? "Marked as having left the board." : "Back on the board.",
                     )}
                   >
-                    {m.active ? "Left the board" : "Bring back"}
+                    {m.active ? "Mark as left" : "Bring back"}
                   </Button>
                 )}
               </Row>

@@ -38,7 +38,7 @@ type Reply =
   /** `down`: the model or the server is out, so the reader is shown what their own lists hold. */
   | { kind: "error"; text: string; down: boolean }
   | { kind: "note"; text: string; href?: string; see?: string }
-  | Exclude<Command, { kind: "go" }>;
+  | Exclude<Command, { kind: "go" | "cannot" }>;
 type AssistantTurn = { id: string; said: string; reply: Reply };
 
 // Questions any board's record can be asked, naming nothing that may not be in it.
@@ -90,7 +90,7 @@ function Rail({ open = false, onOpenChange, sayRef }: Props) {
   const wide = useSyncExternalStore(watchWidth, () => window.matchMedia?.(WIDE).matches ?? false, () => false);
   const [turns, setTurns] = useState<AssistantTurn[]>([]);
   const [input, setInput] = useState("");
-  const [form, setForm] = useState<{ turn: string; form: FormId; title: string } | null>(null);
+  const [form, setForm] = useState<{ turn: string; form: FormId; title: string; rest?: string } | null>(null);
   // One question at a time. Each answer is stored on its own turn, never on "the latest".
   const waiting = turns.find((t) => t.reply.kind === "waiting");
 
@@ -127,9 +127,10 @@ function Rail({ open = false, onOpenChange, sayRef }: Props) {
     }
     if (command?.kind === "form") {
       if (!canEdit) return add({ kind: "note", text: "Your role can read the record but not add to it. A founder, an admin or an executive can." });
-      setForm({ turn: id, form: command.form, title: command.title });
+      setForm({ turn: id, form: command.form, title: command.title, rest: command.rest });
       return add(command);
     }
+    if (command?.kind === "cannot") return add({ kind: "note", text: command.why });
     if (command) return add(command);
 
     add({ kind: "waiting" });
@@ -164,7 +165,7 @@ function Rail({ open = false, onOpenChange, sayRef }: Props) {
         canEdit={canEdit}
         say={say}
         stop={() => waiting && settle(waiting.id, { kind: "note", text: "Stopped. Ask again whenever you like." })}
-        reopen={(t) => t.reply.kind === "form" && setForm({ turn: t.id, form: t.reply.form, title: t.reply.title })}
+        reopen={(t) => t.reply.kind === "form" && setForm({ turn: t.id, form: t.reply.form, title: t.reply.title, rest: t.reply.rest })}
         restart={() => setTurns([])}
         close={() => onOpenChange?.(false)}
       />
@@ -173,6 +174,7 @@ function Rail({ open = false, onOpenChange, sayRef }: Props) {
           key={form.turn}
           form={form.form}
           title={form.title}
+          rest={form.rest}
           onSaved={() => {
             settle(form.turn, { kind: "note", ...SAVED[form.form] });
             announceSaved();
@@ -208,7 +210,8 @@ function Rail({ open = false, onOpenChange, sayRef }: Props) {
           )}
         >
           <DialogPrimitive.Title className="sr-only">Ask Meridian</DialogPrimitive.Title>
-          {panel}
+          {/* Over the page, it would hide what a link in it just opened. */}
+          <div className="contents" onClick={(e) => (e.target as HTMLElement).closest("a[href]") && onOpenChange?.(false)}>{panel}</div>
         </DialogPrimitive.Popup>
       </DialogPrimitive.Portal>
     </DialogPrimitive.Root>
@@ -405,10 +408,13 @@ function ReplyBody({ turn: { said, reply }, say, reopen }: { turn: AssistantTurn
   switch (reply.kind) {
     case "waiting":
       return (
-        <p className="flex items-center gap-3 text-sm text-muted-foreground">
-          <MeridianMark className="size-5 animate-spin text-accent-emphasis" />
-          Searching your board’s record. This can take a minute.
-        </p>
+        <div className="space-y-6">
+          <p className="flex items-center gap-3 text-sm text-muted-foreground">
+            <MeridianMark className="size-5 animate-spin text-accent-emphasis" />
+            Searching your board’s record. This can take a minute.
+          </p>
+          <Matches question={said} title="While you wait, what the record says in the same words:" />
+        </div>
       );
     case "answer":
       return <Answer answer={reply.answer} />;
@@ -417,7 +423,7 @@ function ReplyBody({ turn: { said, reply }, say, reopen }: { turn: AssistantTurn
         <div className="space-y-4">
           <div role="alert" className="text-sm text-danger-emphasis">{reply.text}</div>
           <Button size="sm" variant="secondary" onClick={() => say(said)}>Ask again</Button>
-          {reply.down && <Matches question={said} />}
+          {reply.down && <Matches question={said} title="Until then, this is what the record says in the same words:" />}
         </div>
       );
     case "note":

@@ -88,7 +88,7 @@ it("opens a page it is asked for", async () => {
 it("shows matching records when the AI is down, and does not call them an answer", async () => {
   await open({ fail: ["POST /api/ask"] });
   await say("Why did we want to hire a CFO?");
-  expect(await panel().findByText("Until then, these records use the same words:")).toBeInTheDocument();
+  expect(await panel().findByText("Until then, this is what the record says in the same words:")).toBeInTheDocument();
   expect(panel().getByRole("link", { name: "Hire a CFO" })).toHaveAttribute("href", "/decisions#x2");
   expect(panel().getByRole("button", { name: "Ask again" })).toBeInTheDocument();
   expect(panel().queryByRole("button", { name: "Copy" })).toBeNull();

@@ -77,7 +77,7 @@ describe('EntityConflictsPage', () => {
     ).toBeInTheDocument();
 
     await waitFor(() => {
-      expect(screen.getByText('No duplicate names to settle')).toBeInTheDocument();
+      expect(screen.getByText('No new duplicate names to settle')).toBeInTheDocument();
     });
   });
 
@@ -90,7 +90,7 @@ describe('EntityConflictsPage', () => {
     expect(container.querySelectorAll('.animate-pulse')).not.toHaveLength(0);
 
     // Loading must not be mistakable for either of the other two states.
-    expect(screen.queryByText('No duplicate names to settle')).not.toBeInTheDocument();
+    expect(screen.queryByText('No new duplicate names to settle')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Same: merge them/ })).not.toBeInTheDocument();
   });
 
@@ -99,10 +99,10 @@ describe('EntityConflictsPage', () => {
     render(<EntityConflictsPage />);
 
     await waitFor(() => {
-      expect(screen.getByText('No duplicate names to settle')).toBeInTheDocument();
+      expect(screen.getByText('No new duplicate names to settle')).toBeInTheDocument();
     });
     expect(
-      screen.getByText('Names that look alike appear here as you approve facts.'),
+      screen.getByText(/^Names that look alike appear here as you approve facts\./),
     ).toBeInTheDocument();
     // The empty state is not a skeleton that finished loading.
     expect(document.querySelectorAll('.animate-pulse')).toHaveLength(0);
@@ -130,7 +130,7 @@ describe('EntityConflictsPage', () => {
     await waitFor(() => {
       expect(screen.getByText('Duplicate names could not be loaded.')).toBeInTheDocument();
     });
-    expect(screen.queryByText('No duplicate names to settle')).not.toBeInTheDocument();
+    expect(screen.queryByText('No new duplicate names to settle')).not.toBeInTheDocument();
     // Nor is it left sitting on skeletons, which reads as "still loading".
     expect(document.querySelectorAll('.animate-pulse')).toHaveLength(0);
   });

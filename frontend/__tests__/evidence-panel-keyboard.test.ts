@@ -17,7 +17,7 @@ describe("edge evidence has a keyboard path (#211)", () => {
 
   it("tells keyboard users the panel is the path", () => {
     const panel = read("evidence-panel.tsx");
-    expect(panel).toMatch(/Tab to an entity/);
-    expect(panel).toMatch(/this panel is the keyboard path/);
+    expect(panel).toMatch(/Tab to a name/);
+    expect(panel).toMatch(/read everything as a list/);
   });
 });

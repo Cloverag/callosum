@@ -4,7 +4,7 @@
 // harness on the sample corpus (`QUALITY`, labelled as such where it renders), or `null`
 // with the reason beside it. Nothing is estimated.
 
-import { graphApi, type GraphView } from "@/lib/graph";
+import { graphApi, type GraphView, sentence } from "@/lib/graph";
 import { provenanceOf } from "@/lib/provenance";
 
 export type MemoryHealth = {
@@ -56,6 +56,7 @@ export type DashboardInsights = {
   memory: MemoryHealth;
   quality: GraphQuality;
   approvedFacts: ApprovedFact[];
+  decidedIn: Record<string, string[]>;
   /** Institutional memory accumulating, document by document. Empty when it cannot be charted. */
   memoryGrowth: MemoryGrowthPoint[];
 };
@@ -77,24 +78,29 @@ export type MemoryGrowthPoint = {
   entities: number;
 };
 
-/** The five facts about who approved, reversed or owns something, newest source first. */
-function approvedFactsOf(view: GraphView): ApprovedFact[] {
-  const ACTIONS: Record<string, string> = {
-    APPROVED: "approved",
-    SUPERSEDES: "supersedes",
-    OWNS: "owns",
-  };
+/** Somebody speaking for themselves: "I", "we", "my call". */
+const FIRST_PERSON = /\b(?:I|I[’']\w+|we|we[’']\w+|my|our)\b/;
 
+/** Up to five facts about who approved, opposed or owns something: people's own words first, then the newest. */
+function approvedFactsOf(view: GraphView): ApprovedFact[] {
   return view.edges
-    .filter((e) => e.relation in ACTIONS)
-    .slice(-5)
+    .filter((e) => e.quote && ["APPROVED", "OPPOSED", "SUPPORTED", "SUPERSEDES", "OWNS"].includes(e.relation))
     .reverse()
+    .sort((a, b) => Number(FIRST_PERSON.test(b.quote)) - Number(FIRST_PERSON.test(a.quote)))
+    .slice(0, 5)
     .map((e) => ({
       id: e.id,
-      statement: `${e.sourceLabel} ${ACTIONS[e.relation]} ${e.targetLabel}.`,
+      statement: `${sentence(e.sourceLabel, e.relation, e.targetLabel)}.`,
       quote: e.quote,
       source: e.document,
     }));
+}
+
+/** What the memory says each meeting decided, by the meeting's title. The board's own record may not hold it yet. */
+function decidedInOf(view: GraphView): Record<string, string[]> {
+  const found: Record<string, string[]> = {};
+  for (const e of view.edges) if (e.relation === "MADE_IN") (found[e.targetLabel] ??= []).push(e.sourceLabel);
+  return found;
 }
 
 function memoryHealthOf(view: GraphView): MemoryHealth {
@@ -145,6 +151,7 @@ export function insightsOf(view: GraphView): DashboardInsights {
     memory: memoryHealthOf(view),
     quality: QUALITY,
     approvedFacts: approvedFactsOf(view),
+    decidedIn: decidedInOf(view),
     memoryGrowth: memoryGrowthOf(view),
   };
 }

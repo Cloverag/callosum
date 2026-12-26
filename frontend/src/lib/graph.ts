@@ -1,4 +1,5 @@
 import { apiGet } from "@/lib/http";
+import { readableTitle } from "@/lib/utils";
 
 /**
  * The institutional-memory graph, from `GET /api/graph`.
@@ -76,15 +77,50 @@ export function nodeTypeLabel(type: string): string {
   return NODE_TYPE_LABEL[type] ?? type;
 }
 
+/** Relations that do not read as English once the underscores are gone. */
+const VERB: Record<string, string> = {
+  ABOUT: "is about",
+  ALIAS_OF: "is another name for",
+  DERIVED_FROM: "comes from",
+  EVIDENCE_FOR: "is evidence for",
+  MADE_IN: "was made in",
+  PRESENTED_AT: "was presented at",
+  REPORTED_IN: "was reported in",
+};
+
+/** `ASSIGNED_TO` reads as "assigned to". */
+export const relation = (type: string) => VERB[type] ?? type.toLowerCase().replaceAll("_", " ");
+
+// These join a title rather than a name. "Raj approved Approve the deploy" needs its quotation marks.
+const TITLE_FIRST = new Set(["ABOUT", "DERIVED_FROM", "MADE_IN", "SUPERSEDES"]);
+const TITLE_LAST = new Set(["APPROVED", "DERIVED_FROM", "OPPOSED", "OWNS", "SUPERSEDES", "SUPPORTED"]);
+
+/** A connection as a sentence, without its full stop. */
+export const sentence = (from: string, type: string, to: string) =>
+  `${TITLE_FIRST.has(type) ? `“${from}”` : from} ${relation(type)} ${TITLE_LAST.has(type) ? `“${to}”` : to}`;
+
+const flat = (s: string) => s.toLowerCase().replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/\s+/g, " ").trim();
+
+/** Every approved connection of one decision that keeps its words. Matched by its whole title, never by a part of it. */
+export const proofsOf = (view: GraphView | null, title: string): GraphEdgeData[] =>
+  (view?.edges ?? []).filter((e) => e.quote && flat(e.quote) !== flat(e.targetLabel) && [e.sourceLabel, e.targetLabel].some((name) => flat(name) === flat(title)));
+
+/** Whether these words stand in one of those quotes, letter for letter but for spaces, capitals and curly marks. */
+export const isProved = (proofs: GraphEdgeData[], words: string) => {
+  const said = flat(words).replace(/[.]$/, "");
+  return said !== "" && proofs.some((e) => flat(e.quote).includes(said));
+};
+
 export function toGraphView(response: GraphResponse): GraphView {
-  const titles = new Map(response.documents.map((d) => [d.id, d.title]));
+  const documents = response.documents.map((d) => ({ ...d, title: readableTitle(d.title) }));
+  const titles = new Map(documents.map((d) => [d.id, d.title]));
   const names = new Map(response.entities.map((e) => [e.id, e.name]));
   const degree = new Map<string, number>();
   for (const { source, target } of response.relationships) {
     for (const id of new Set([source, target])) degree.set(id, (degree.get(id) ?? 0) + 1);
   }
   return {
-    documents: response.documents,
+    documents,
     nodes: response.entities.map((e) => ({
       id: e.id,
       label: e.name,

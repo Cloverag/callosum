@@ -1,10 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { placed, usePlace } from "@/lib/use-place";
 import { RecordDialog, type RecordField } from "@/components/record-dialog";
 import { useCanEdit, useSession } from "@/components/session-gate";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page-header";
+import { Said } from "@/components/ui/said";
 import { ListLoading } from "@/components/ui/list-loading";
 import { LoadFailed, asApiError } from "@/components/ui/load-failed";
 import { StatusFilter } from "@/components/ui/status-filter";
@@ -12,7 +14,7 @@ import { Card } from "@/components/ui/card";
 import { EmptyList } from "@/components/ui/empty-list";
 import {
   RESOLUTION_STATUSES,
-  RESOLUTION_STATUS_DOT,
+  RESOLUTION_STATUS_TONE,
   RESOLUTION_STATUS_LABEL,
   VOTE_LABEL,
   VOTE_ORDER,
@@ -91,6 +93,7 @@ export default function ResolutionsPage() {
     ]);
   }, []);
   useEffect(() => void load(), [load]);
+  usePlace(resolutions !== null);
 
   const activeMembers = (members ?? []).filter((m) => m.active);
   // An editor records anybody's vote; a director only their own.
@@ -156,10 +159,10 @@ export default function ResolutionsPage() {
           </Button>
         )}
       />
-      <p aria-live="polite" className="sr-only">{announcement}</p>
+      <Said>{announcement}</Said>
 
       <div className="mt-6 flex min-h-8 flex-wrap items-center gap-2">
-        <StatusFilter statuses={RESOLUTION_STATUSES} label={RESOLUTION_STATUS_LABEL} dot={RESOLUTION_STATUS_DOT} counts={resolutions && counts} active={active} onChange={setActive} />
+        <StatusFilter statuses={RESOLUTION_STATUSES} label={RESOLUTION_STATUS_LABEL} tone={RESOLUTION_STATUS_TONE} counts={resolutions && counts} active={active} onChange={setActive} />
         {active.size > 0 && (
           <Button size="sm" variant="ghost" onClick={() => setActive(new Set())}>Clear</Button>
         )}
@@ -191,7 +194,7 @@ export default function ResolutionsPage() {
             <ul className="divide-y divide-border">
               {visible.map((r) => (
                 // An amended resolution links to the new version by id.
-                <li key={r.id} id={r.id} className="scroll-mt-8">
+                <li key={r.id} id={r.id} className={placed}>
                   <ResolutionCard resolution={r} all={resolutions ?? []} members={members} actions={actionsFor(r)} />
                 </li>
               ))}

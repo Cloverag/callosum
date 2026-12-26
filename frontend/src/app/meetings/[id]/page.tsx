@@ -22,9 +22,10 @@ import { DECISION_STATUS_LABEL, DECISION_STATUS_TONE, decisionsApi, stanceCount 
 import { loadFailedText, serverMessage } from "@/lib/error-text";
 import { withheld as withheldState } from "@/lib/field-state";
 import type { ApiError } from "@/lib/http";
-import { MEETING_STATUS_LABEL, MEETING_STATUS_TONE, isScheduled, meetingsApi, type Meeting } from "@/lib/meetings";
+import { meetingState, isScheduled, meetingsApi, type Meeting } from "@/lib/meetings";
 import { MINUTES_STATUS_LABEL, MINUTES_STATUS_TONE, minutesApi } from "@/lib/minutes";
 import { packsApi, resolveItems } from "@/lib/packs";
+import { MaterialList } from "../material-list";
 import { cn, formatDay } from "@/lib/utils";
 import { NotesPanel } from "../../notes/notes-panel";
 
@@ -69,12 +70,13 @@ function MeetingView({ id }: { id: string }) {
   const [recorded, setRecorded] = useState(0);
   const meeting = changed ?? loaded.data;
 
+  // An address that is no meeting's id is refused rather than not found, and means the same here.
   if (!meeting) {
     return (
       <div className="page">
-        {loaded.error ? (
+        {loaded.error && loaded.error.status !== 422 ? (
           <LoadFailed what="This meeting" error={loaded.error} />
-        ) : meeting === null ? (
+        ) : meeting === null || loaded.error ? (
           <>
             <PageHeader title="Meeting not found" description="The link may be wrong, or the meeting was removed." />
             <Link href="/meetings" className={buttonVariants({ variant: "secondary", className: "mt-6" })}>See all meetings</Link>
@@ -98,7 +100,7 @@ function MeetingView({ id }: { id: string }) {
         actions={
           <>
             <span role="status">
-              <Badge tone={MEETING_STATUS_TONE[meeting.status]}>{MEETING_STATUS_LABEL[meeting.status]}</Badge>
+              <Badge tone={meetingState(meeting).tone}>{meetingState(meeting).label}</Badge>
             </span>
             <StatusControl meeting={meeting} onChange={setChanged} />
           </>
@@ -303,6 +305,10 @@ function AgendaAndPack({ meetingId }: { meetingId: string }) {
           </div>
         )}
       </div>
+      <div className={cn(inset, "border-t border-border pt-4")}>
+        <h3 className="font-semibold text-foreground">Other material</h3>
+        <MaterialList meetingId={meetingId} besides={new Set(rows.map((r) => r.item.document_id))} />
+      </div>
     </Panel>
   );
 }
@@ -399,7 +405,7 @@ function OpenActions({ meetingId }: { meetingId: string }) {
                       Due {formatDay(c.due_date)}{c.overdue && ", overdue"}
                     </span>
                   ) : (
-                    "No deadline set"
+                    "No due date"
                   )}
                 </p>
                 </div>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useCanEdit } from "@/components/session-gate";
@@ -10,20 +10,21 @@ import { EmptyList } from "@/components/ui/empty-list";
 import { Entry } from "@/components/ui/entry";
 import { LoadFailed, asApiError } from "@/components/ui/load-failed";
 import { PageHeader } from "@/components/ui/page-header";
+import { Segmented } from "@/components/ui/segmented";
 import { Skeleton } from "@/components/vendor/skeleton";
 import { documentsApi } from "@/lib/documents";
 import { factsApi } from "@/lib/facts";
-import { graphApi, type GraphView } from "@/lib/graph";
+import { graphApi, relation, type GraphView } from "@/lib/graph";
 import { entityTypeDistribution, relationTypeDistribution } from "@/lib/graph-stats";
 import type { ApiError } from "@/lib/http";
 import { insightsOf } from "@/lib/insights";
 import { provenanceOf } from "@/lib/provenance";
 import { EvidencePanel } from "./evidence-panel";
 import { GraphQualityPanel } from "./graph-quality";
-import type { GraphFocus } from "./knowledge-graph";
+import type { GraphFocus, LayoutMode } from "./knowledge-graph";
 import { MemoryGrowth } from "./memory-growth";
 import { MemoryHealth } from "./memory-health";
-import { Proof, relation } from "./proof";
+import { Proof } from "./proof";
 
 /** The graph library is most of this page's weight. Loaded here, no other page prefetches it. */
 const KnowledgeGraph = dynamic(() => import("./knowledge-graph").then((m) => m.KnowledgeGraph), {
@@ -33,6 +34,21 @@ const KnowledgeGraph = dynamic(() => import("./knowledge-graph").then((m) => m.K
 
 const names = (n: number) => `${n} name${n === 1 ? "" : "s"}`;
 const connections = (n: number) => `${n} connection${n === 1 ? "" : "s"}`;
+type View = "list" | LayoutMode;
+const VIEWS = [["list", "List"], ["force", "Map"], ["hierarchy", "Tree"]] as const;
+
+/** A map needs room. On a phone the page opens on the words themselves. */
+const ROOM = "(min-width: 768px)";
+const watchRoom = (changed: () => void) => {
+  const query = window.matchMedia?.(ROOM);
+  query?.addEventListener("change", changed);
+  return () => query?.removeEventListener("change", changed);
+};
+
+/** The decision with the most behind it: opened on that, the map shows at once what it is for. */
+const richest = (view: GraphView) =>
+  view.nodes.filter((n) => n.type === "Decision").reduce<GraphView["nodes"][number] | null>((a, b) => (a && a.degree >= b.degree ? a : b), null)?.id ?? null;
+
 const summary =
   "cursor-pointer text-sm font-medium text-accent-emphasis underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus";
 
@@ -48,11 +64,18 @@ export default function MemoryPage() {
   const [focus, setFocus] = useState<GraphFocus | null>(null);
   const [checking, setChecking] = useState(false);
   const panel = useRef<HTMLDivElement>(null);
+  const roomy = useSyncExternalStore(watchRoom, () => window.matchMedia?.(ROOM).matches ?? false, () => false);
+  const [chosen, setChosen] = useState<View | null>(null);
+  const shown = chosen ?? (roomy ? "force" : "list");
 
   useEffect(() => {
     let live = true;
     graphApi.get().then(
-      (v) => live && setView(v),
+      (v) => {
+        if (!live) return;
+        setView(v);
+        setSelected(richest(v));
+      },
       (e) => live && setError(asApiError(e))
     );
     return () => {
@@ -77,7 +100,7 @@ export default function MemoryPage() {
   );
   const header = (
     <PageHeader
-      title="Institutional Memory"
+      title="Memory"
       description="What the board has on record, and how it connects. Every connection keeps the words that prove it."
     />
   );
@@ -109,9 +132,9 @@ export default function MemoryPage() {
       <div className="mt-6 flex min-h-10 flex-wrap items-center justify-between gap-x-6 gap-y-3 text-sm text-muted-foreground">
         {view ? (
           <>
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-              <span>{names(view.nodes.length)}</span>
-              <span>{connections(view.edges.length)}</span>
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
+              <Segmented label="Show as" options={VIEWS} value={shown} onChange={setChosen} />
+              <span>{names(view.nodes.length)}, {connections(view.edges.length)}</span>
               {withheldBadge}
             </div>
             <label className="flex min-w-0 max-w-full items-center gap-2">
@@ -151,37 +174,35 @@ export default function MemoryPage() {
         </p>
       )}
 
-      <Card className="mt-4 overflow-hidden @4xl:grid @4xl:h-[max(34rem,calc(100dvh-18rem))] @4xl:grid-cols-[minmax(0,1fr)_21rem] @4xl:grid-rows-[minmax(0,1fr)]">
-        <div className="h-[28rem] @4xl:h-full">
-          {view ? (
-            <KnowledgeGraph view={view} selected={selected} onSelect={select} focus={focus} />
-          ) : (
-            <Skeleton className="h-full w-full rounded-none" />
-          )}
-        </div>
-        <div
-          ref={panel}
-          role="region"
-          aria-label="The words behind it"
-          tabIndex={0}
-          className="min-h-56 border-t border-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus @4xl:overflow-y-auto @4xl:border-t-0 @4xl:border-l"
-        >
-          {view && <EvidencePanel view={view} selected={selected} />}
-        </div>
-      </Card>
+      {view && shown === "list" ? (
+        <Card className="mt-4">
+          <ul aria-label="Every connection, with its words" className="grid divide-y divide-border @4xl:grid-cols-2 @4xl:divide-y-0">
+            {listed(view, focus).map((e) => <li key={e.id} className="border-border p-5 sm:px-6 @4xl:border-b @4xl:odd:border-r"><Proof edge={e} /></li>)}
+          </ul>
+        </Card>
+      ) : (
+        <Card className="mt-4 overflow-hidden @4xl:grid @4xl:h-[max(34rem,calc(100dvh-18rem))] @4xl:grid-cols-[minmax(0,1fr)_23rem] @4xl:grid-rows-[minmax(0,1fr)]">
+          <div className="h-[28rem] @4xl:h-full">
+            {view ? (
+              <KnowledgeGraph view={view} selected={selected} onSelect={select} focus={focus} mode={shown === "hierarchy" ? "hierarchy" : "force"} />
+            ) : (
+              <Skeleton className="h-full w-full rounded-none" />
+            )}
+          </div>
+          <div
+            ref={panel}
+            role="region"
+            aria-label="The words behind it"
+            tabIndex={0}
+            className="min-h-56 border-t border-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus @4xl:overflow-y-auto @4xl:border-t-0 @4xl:border-l"
+          >
+            {view && <EvidencePanel view={view} selected={selected} />}
+          </div>
+        </Card>
+      )}
 
       {view && (
         <>
-          {/* A canvas needs sight and a pointer. The same facts, as text. */}
-          <details className="mt-4">
-            <summary className={summary}>View the graph as a list</summary>
-            <Card className="mt-3">
-              <ul aria-label="Every connection, with its words" className="divide-y divide-border">
-                {view.edges.map((e) => <li key={e.id} className="p-5 sm:px-6"><Proof edge={e} /></li>)}
-              </ul>
-            </Card>
-          </details>
-
           <Card className="mt-8">
             <h2 className="px-5 pt-5 text-sm font-semibold text-foreground sm:px-6">Where it came from</h2>
             <ul className="mt-1 divide-y divide-border">
@@ -195,7 +216,9 @@ export default function MemoryPage() {
                         type="button"
                         onClick={() => {
                           select(d.id);
-                          panel.current?.focus(); // the words are further up the page
+                          if (shown === "list") setChosen("force");
+                          // The words are further up the page, and may have only just been put there.
+                          setTimeout(() => panel.current?.focus());
                         }}
                         className="mt-1 block py-0.5 text-left text-sm break-words text-accent-emphasis underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
                       >
@@ -215,6 +238,17 @@ export default function MemoryPage() {
         </>
       )}
     </div>
+  );
+}
+
+/** The list keeps to the same filter as the map. */
+function listed(view: GraphView, focus: GraphFocus | null) {
+  // Two words that only name a meeting prove little, so they come after what somebody said.
+  const edges = [...view.edges].sort((a, b) => Number(b.quote.split(" ").length > 3) - Number(a.quote.split(" ").length > 3));
+  if (!focus) return edges;
+  const ofKind = new Set(view.nodes.filter((n) => n.type === focus.value).map((n) => n.id));
+  return edges.filter((e) =>
+    focus.kind === "document" ? e.documentId === focus.value : focus.kind === "relation" ? e.relation === focus.value : ofKind.has(e.source) || ofKind.has(e.target),
   );
 }
 

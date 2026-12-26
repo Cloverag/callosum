@@ -68,7 +68,7 @@ export function PackCard({
     >
       <h2
         className={cn(
-          "text-base font-semibold break-words text-foreground",
+          "text-lg leading-snug font-semibold break-words text-foreground",
           // Replaced: history, and not what anyone should read from.
           pack.superseded_by_id && !drafted && "text-muted-foreground",
         )}

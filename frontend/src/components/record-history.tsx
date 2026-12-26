@@ -15,10 +15,13 @@ const flush = "p-0 sm:p-0";
 
 /** Where a record came from and every correction since, read only when somebody asks. */
 export function RecordHistory({
+  of,
   load,
   labels,
   show = (_field, value) => value,
 }: {
+  /** The record's title, so that a list of these buttons can be told apart by ear. */
+  of: string;
   load: () => Promise<History>;
   /** Field name to the word a reader knows it by. */
   labels: Record<string, string>;
@@ -38,7 +41,7 @@ export function RecordHistory({
 
   return (
     <>
-      <Button size="sm" variant="ghost" className="first:-ml-3" onClick={toggle} aria-expanded={open}>
+      <Button size="sm" variant="ghost" className="first:-ml-3" onClick={toggle} aria-expanded={open} aria-label={`History: ${of}`}>
         History
       </Button>
       {open && (

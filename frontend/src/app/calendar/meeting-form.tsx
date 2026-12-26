@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { readWhen } from "@/lib/read-work";
 import { Dialog } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -40,6 +41,9 @@ const toTimeInput = (iso: string) => {
   return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 };
 
+/** Stops at the end of the day rather than running into the next one. */
+const anHourAfter = (time: string) => (time >= "23:00" ? "23:59" : `${String(Number(time.slice(0, 2)) + 1).padStart(2, "0")}${time.slice(2)}`);
+
 function todayInput(): string {
   const now = new Date();
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
@@ -50,6 +54,7 @@ export function MeetingForm({
   editing,
   defaultDate,
   defaultTitle = "",
+  said,
   onClose,
   onSaved,
 }: {
@@ -58,6 +63,8 @@ export function MeetingForm({
   /** Pre-fills the date field when creating (e.g. the day the user pressed Enter on). */
   defaultDate?: Date | null;
   defaultTitle?: string;
+  /** What was said about it in the panel. A day or an hour in it is filled in; without one the day is left empty, never guessed. */
+  said?: string;
   onClose: () => void;
   /** Called after a successful create, update or transition, so the caller can refetch. */
   onSaved?: () => void;
@@ -92,16 +99,20 @@ export function MeetingForm({
       setStatus(editing.status);
     } else {
       setTitle(defaultTitle);
-      setDate(dayKey(defaultDate ?? new Date()));
-      setStart("09:00");
-      setEnd("10:00");
+      const when = readWhen(said ?? "");
+      setDate(when.date ?? (said ? "" : dayKey(defaultDate ?? new Date())));
+      setStart(when.start ?? "09:00");
+      setEnd(when.start ? anHourAfter(when.start) : "10:00");
       setLocation("");
       setStatus("draft");
     }
     setSaveError(null);
     setConflict(null);
     setNewer(null);
-  }, [open, editing, defaultDate, defaultTitle]);
+  }, [open, editing, defaultDate, defaultTitle, said]);
+
+  const backwards = start !== "" && end !== "" && end <= start;
+  const needed = [title.trim() === "" && "title", date === "" && "date", start === "" && "start", end === "" && "end"].filter((n) => n !== false);
 
   /** Local date + time inputs to the ISO instant the API stores. */
   function isoAt(time: string): string {
@@ -192,12 +203,13 @@ export function MeetingForm({
       open={open}
       onClose={onClose}
       title={editing ? "Edit meeting" : "New meeting"}
+      needed={needed}
       footer={
         <>
-          <Button variant="ghost" type="button" onClick={onClose}>
+          <Button variant="secondary" type="button" onClick={onClose}>
             Cancel
           </Button>
-          <Button type="submit" form="meeting-form" disabled={saving || conflict !== null}>
+          <Button type="submit" form="meeting-form" disabled={saving || conflict !== null || backwards || needed.length > 0}>
             {saving ? "Saving…" : editing ? "Save changes" : "Create meeting"}
           </Button>
         </>
@@ -297,6 +309,9 @@ export function MeetingForm({
             <input id="mtg-end" type="time" required value={end} onChange={(e) => setEnd(e.target.value)} className={field} />
           </div>
         </div>
+
+        {backwards && <p role="alert" className="text-sm text-danger-emphasis">It ends before it starts.</p>}
+        {!editing && date !== "" && date < todayInput() && <p role="status" className="text-sm text-muted-foreground">That day has passed.</p>}
 
         <div className="space-y-1.5">
           <label htmlFor="mtg-loc" className="text-sm font-medium text-foreground">

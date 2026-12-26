@@ -61,12 +61,13 @@ it("puts the agenda, the pack, open actions and this meeting's notes on one page
   expect((await agenda.findByText("Runway")).closest("li")).toHaveTextContent("Board deck");
   expect(agenda.getByText("Runway").closest("li")).not.toHaveTextContent("CFO memo");
   expect(agenda.getByText(/CFO memo/)).toBeInTheDocument();
-  expect(agenda.getByText("1 withheld")).toBeInTheDocument();
+  // One in the pack, one in the material assigned beside it.
+  expect(await agenda.findAllByText("1 withheld")).toHaveLength(2);
 
   const actions = await panel("Open actions");
   expect((await actions.findAllByRole("listitem")).map((li) => li.textContent)).toEqual([
     "Send the forecastOwner not in the visible directory · Due Jan 1, 2026, overdue",
-    "SRHire a CFOSam Roy · No deadline set",
+    "SRHire a CFOSam Roy · No due date",
   ]);
   expect(actions.getByText("2 withheld")).toBeInTheDocument();
 

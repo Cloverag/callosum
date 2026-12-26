@@ -6,7 +6,7 @@ import { ListLoading } from "@/components/ui/list-loading";
 import { Passage } from "@/components/ui/passage";
 import { FAILURE_REASON_LABEL, type QuarantineItem } from "@/lib/documents";
 import { formatDate } from "@/lib/utils";
-import { relation } from "../memory/proof";
+import { relation } from "@/lib/graph";
 
 /**
  * What the AI claimed and could not prove, kept with the reason. The words it offered are shown,

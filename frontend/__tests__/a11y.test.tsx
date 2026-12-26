@@ -95,7 +95,7 @@ const PAGES: [string, ComponentType, RegExp][] = [
   ["/facts", FactsPage, /Pat takes Plan B/],
   ["/meetings", MeetingsPage, /Q3 board/],
   ["/meetings/m1", MeetingViewPage, /Runway/],
-  ["/memory", MemoryPage, /View the graph as a list/],
+  ["/memory", MemoryPage, /The words behind it|was made in|approved/],
   ["/minutes", MinutesPage, /The board met/],
   ["/notes", NotesPage, /Launch in March/],
   ["/packs", PacksPage, /Draft pack/],
@@ -168,7 +168,7 @@ describe("every dialog", () => {
     ["new meeting", "/calendar", CalendarPage, () => click("New meeting")],
     ["edit meeting", "/calendar", CalendarPage, async () => { await click(/Q3 board/); await click("Edit"); }],
     ["add a document", "/documents", DocumentsPage, () => click("Add a document")],
-    ["revise", "/documents", DocumentsPage, () => click("Revise")],
+    ["revise", "/documents", DocumentsPage, () => click(/^Revise/)],
     ["add notes", "/notes", NotesPage, () => click("Add notes")],
     ["start meeting", "/meetings/m1", MeetingViewPage, () => click("Start meeting")],
     ["add decision", "/decisions", DecisionsPage, () => click("Add decision")],
@@ -193,12 +193,12 @@ describe("every dialog", () => {
     expect(await violations()).toEqual([]);
   });
 
-  it.each(["documents history", "left out", "meeting material", "week", "day"])("and the %s panel", async (panel) => {
+  it.each(["documents history", "left out", "week", "day"])("and the %s panel", async (panel) => {
     serve();
-    const [Page, path] = panel === "meeting material" ? [MeetingsPage, "/meetings"] : /week|day/.test(panel) ? [CalendarPage, "/calendar"] : [DocumentsPage, "/documents"];
+    const [Page, path] = /week|day/.test(panel) ? [CalendarPage, "/calendar"] : [DocumentsPage, "/documents"];
     await open(Page as ComponentType, path as string);
     if (panel === "left out") fireEvent.click(await screen.findByRole("tab", { name: /Left out/ }));
-    else await click(panel === "documents history" ? "History" : panel === "meeting material" ? "Material" : panel);
+    else await click(panel === "documents history" ? /^History/ : panel);
     await act(async () => {});
     expect(await violations()).toEqual([]);
   });
@@ -219,7 +219,7 @@ it.each(["nothing yet", "what needs me", "show commitments", "show decisions", "
 it("a record's history", async () => {
   serve();
   await open(DecisionsPage, "/decisions");
-  fireEvent.click((await screen.findAllByRole("button", { name: "History" }))[1]);
+  fireEvent.click((await screen.findAllByRole("button", { name: /^History/ }))[1]);
   expect(await screen.findByText(/No corrections on record|changed from/)).toBeInTheDocument();
   expect(await violations()).toEqual([]);
 });

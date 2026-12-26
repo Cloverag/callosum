@@ -5,6 +5,7 @@ import { RecordDialog, type RecordField } from "@/components/record-dialog";
 import { useCanEdit } from "@/components/session-gate";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page-header";
+import { Said } from "@/components/ui/said";
 import { ListLoading } from "@/components/ui/list-loading";
 import { LoadFailed, asApiError } from "@/components/ui/load-failed";
 import { StatusFilter } from "@/components/ui/status-filter";
@@ -13,7 +14,7 @@ import { Card } from "@/components/ui/card";
 import { EmptyList } from "@/components/ui/empty-list";
 import {
   DECISION_STATUSES,
-  DECISION_STATUS_DOT,
+  DECISION_STATUS_TONE,
   DECISION_STATUS_LABEL,
   decisionsApi,
   type Decision,
@@ -26,6 +27,8 @@ import {
 import { meetingsApi, type Meeting } from "@/lib/meetings";
 import { decisionFields, meetingField, openMeetingsOf, outcomeFields } from "@/lib/record-fields";
 import { useSaved } from "@/lib/saved";
+import { useMemory } from "@/lib/use-memory";
+import { placed, usePlace } from "@/lib/use-place";
 import { DecisionCard } from "./decision-card";
 
 /** What the open form is for, and the decision it is about. */
@@ -78,6 +81,8 @@ export default function DecisionsPage() {
   );
   useEffect(() => void load(), [load]);
   useSaved(load);
+  const memory = useMemory();
+  usePlace(decisions !== null);
 
   const openMeetings = openMeetingsOf(meetings ?? []);
   const mayCorrect = (d: Decision) =>
@@ -122,10 +127,10 @@ export default function DecisionsPage() {
           </Button>
         )}
       />
-      <p aria-live="polite" className="sr-only">{announcement}</p>
+      <Said>{announcement}</Said>
 
       <div className="mt-6 flex min-h-8 flex-wrap items-center gap-2">
-        <StatusFilter statuses={DECISION_STATUSES} label={DECISION_STATUS_LABEL} dot={DECISION_STATUS_DOT} counts={decisions && counts} active={active} onChange={setActive} />
+        <StatusFilter statuses={DECISION_STATUSES} label={DECISION_STATUS_LABEL} tone={DECISION_STATUS_TONE} counts={decisions && counts} active={active} onChange={setActive} />
         {active.size > 0 && (
           <Button size="sm" variant="ghost" onClick={() => setActive(new Set())}>Clear</Button>
         )}
@@ -145,10 +150,11 @@ export default function DecisionsPage() {
             <ul className="divide-y divide-border">
               {visible.map((d) => (
                 // A replaced decision links to its replacement by id.
-                <li key={d.id} id={d.id} className="scroll-mt-8">
+                <li key={d.id} id={d.id} className={placed}>
                   <DecisionCard
                     decision={d}
                     all={decisions ?? []}
+                    memory={memory}
                     meetingTitle={meetingById.get(d.meeting_id)?.title}
                     meetingDate={meetingById.get(d.meeting_id)?.scheduled_start}
                     onCorrect={mayCorrect(d) ? () => setEditing({ to: "correct", was: d }) : undefined}

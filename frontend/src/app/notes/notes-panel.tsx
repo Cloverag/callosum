@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { useCanEdit } from "@/components/session-gate";
 import { Badge } from "@/components/ui/badge";
+import { Said } from "@/components/ui/said";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { EmptyList } from "@/components/ui/empty-list";
@@ -107,7 +108,7 @@ export function NotesPanel({
           Add notes
         </Button>
       ) : null)}
-      <p aria-live="polite" className="sr-only">{announcement}</p>
+      <Said>{announcement}</Said>
       {writeError && (
         <p role="alert" className="mt-6 text-sm text-danger-emphasis">{serverMessage(writeError)}</p>
       )}

@@ -1,3 +1,5 @@
+import { ApiError } from "../src/lib/http";
+import { serverMessage } from "../src/lib/error-text";
 import type { ComponentType } from "react";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
@@ -29,7 +31,7 @@ const LISTS: [string, ComponentType, string, string | null][] = [
   ["commitments", CommitmentsPage, "/api/commitments", "No commitments yet."],
   ["decisions", DecisionsPage, "/api/decisions", "No decisions yet."],
   ["documents", DocumentsPage, "/api/documents", "No documents yet"],
-  ["duplicate names", EntityConflictsPage, "/api/conflicts", "No duplicate names to settle"],
+  ["duplicate names", EntityConflictsPage, "/api/conflicts", "No new duplicate names to settle"],
   ["people", PeoplePage, "/api/board-members", "No board members yet"],
   ["facts", FactsPage, "/api/facts", "No facts are waiting yet."],
   ["meetings", MeetingsPage, "/api/meetings", "No upcoming meetings."],
@@ -101,7 +103,7 @@ it("meetings: one with no date is listed, not dropped", async () => {
   serve();
   render(<MeetingsPage />);
   expect(await screen.findByText("Undated draft")).toBeInTheDocument();
-  expect(screen.getByRole("heading", { name: /Not scheduled · 1/ })).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: /Not scheduled, 1/ })).toBeInTheDocument();
 });
 
 describe("a second request that fails is not passed off as an answer", () => {
@@ -283,4 +285,10 @@ describe("saving a meeting", () => {
     fireEvent.submit(form);
     await waitFor(() => expect(versions(server)).toEqual([1, 5]));
   });
+});
+
+it("says a server fault in plain words, and keeps the words the server meant for the reader", () => {
+  expect(serverMessage(new ApiError(500, "internal", "An internal error occurred."))).toBe("Something went wrong on our side. Try again in a minute.");
+  expect(serverMessage(new ApiError(422, "invalid", "path.meeting_id: Input should be a valid UUID"))).toBe("The link may be wrong, or the record was removed.");
+  expect(serverMessage(new ApiError(503, "answers_unavailable", "Answers are not available right now."))).toBe("Answers are not available right now.");
 });

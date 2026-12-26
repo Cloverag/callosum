@@ -134,7 +134,7 @@ export default function DashboardPage() {
 
       {!errors.Meetings && (
         <div className="rise-in mt-6" style={{ "--rise-index": 1 } as CSSProperties}>
-          <BoardTimeline meetings={meetings} decisions={decisions} />
+          <BoardTimeline meetings={meetings} decisions={decisions} inMemory={insights?.decidedIn} />
         </div>
       )}
     </div>

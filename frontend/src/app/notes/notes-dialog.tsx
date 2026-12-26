@@ -7,6 +7,7 @@ import { Dialog } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { INTAKE_SENSITIVITIES, SENSITIVITY_HINT, SENSITIVITY_LABEL, type Sensitivity } from "@/lib/documents";
 import { serverMessage } from "@/lib/error-text";
+import { useKept } from "@/lib/kept";
 import type { ApiError } from "@/lib/http";
 import type { Meeting } from "@/lib/meetings";
 import { NOTES_CLOSED_MEETING_STATUSES, notesApi } from "@/lib/notes";
@@ -38,20 +39,33 @@ export function NotesDialog({
   onClose: () => void;
 }) {
   const [meetingId, setMeetingId] = useState(initialMeetingId);
-  const [title, setTitle] = useState("");
-  const [text, setText] = useState("");
+  const { value: title, set: setTitle, forget: forgetTitle } = useKept("notes-title", "");
+  const { value: text, set: setText, forget: forgetText } = useKept("notes-text", "");
   const [sensitivity, setSensitivity] = useState("");
   const [consented, setConsented] = useState(false);
   const [consentNote, setConsentNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ApiError | null>(null);
 
-  const ready =
-    meetingId !== "" && sensitivity !== "" && consented &&
-    title.trim() !== "" && text.trim() !== "" && consentNote.trim() !== "";
+  const needed = [
+    meetingId === "" && "meeting",
+    title.trim() === "" && "title",
+    sensitivity === "" && "who may read them",
+    text.trim() === "" && "the notes",
+    (!consented || consentNote.trim() === "") && "consent, and how it was given",
+  ].filter((n) => n !== false);
+
+  function forget() {
+    forgetTitle();
+    forgetText();
+  }
+  function close() {
+    forget();
+    onClose();
+  }
 
   async function submit() {
-    if (!ready) return;
+    if (needed.length > 0) return;
     setBusy(true);
     setError(null);
     try {
@@ -63,6 +77,7 @@ export function NotesDialog({
         consent_confirmed: true,
         consent_note: consentNote.trim(),
       });
+      forget();
       onAdded();
     } catch (e) {
       setError(asApiError(e));
@@ -74,16 +89,16 @@ export function NotesDialog({
   return (
     <Dialog
       open
-      onClose={onClose}
-      className="max-h-[calc(100dvh-2rem)] overflow-y-auto"
+      onClose={close}
+      needed={needed}
       title="Add meeting notes"
       description="The AI suggests decisions, actions and positions from them. You approve each one before it is recorded."
       footer={
         <>
-          <Button variant="secondary" onClick={onClose} disabled={busy}>
+          <Button variant="secondary" onClick={close} disabled={busy}>
             Cancel
           </Button>
-          <Button onClick={submit} disabled={!ready} loading={busy}>
+          <Button onClick={submit} disabled={needed.length > 0} loading={busy}>
             Add notes
           </Button>
         </>

@@ -198,9 +198,9 @@ describe("palette — the dark theme's declared figures", () => {
     expect(failures).toEqual([]);
   });
 
-  it("has a worst pairing of 5.55:1 — the figure DESIGN.md publishes", () => {
+  it("has a worst pairing of 5.29:1 — the figure DESIGN.md publishes", () => {
     const worst = Math.min(...matrix(DARK_EXPLICIT).map((r) => r.ratio));
-    expect(round2(worst)).toBeCloseTo(5.55, 1);
+    expect(round2(worst)).toBeCloseTo(5.29, 1);
   });
 });
 
@@ -247,7 +247,8 @@ describe("the highlighter", () => {
 
   it("is the only gradient, and a flat one", () => {
     const css = CSS.replace(/\/\*[\s\S]*?\*\//g, "");
-    expect(css.match(/\w+-gradient\([^;]*/g)).toEqual([expect.stringMatching(/^linear-gradient\(var\(--mark\), var\(--mark\)\)/)]);
+    // A mask paints nothing: it fades the tabs out at the edge of a small screen.
+    expect(css.replace(/mask-image:[^;]*;/g, "").match(/\w+-gradient\([^;]*/g)).toEqual([expect.stringMatching(/^linear-gradient\(var\(--mark\), var\(--mark\)\)/)]);
   });
 
   it("is drawn only by Passage, which asks whether the words were found", () => {

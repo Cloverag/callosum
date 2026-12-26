@@ -12,7 +12,7 @@ export function EvidencePanel({ view, selected }: { view: GraphView; selected: s
       <div aria-live="polite">
         {node ? (
           <>
-            <h3 className="mt-3 text-lg font-semibold break-words text-foreground">{node.label}</h3>
+            <h3 className="mt-3 text-xl leading-snug font-bold tracking-[-0.02em] break-words text-foreground">{node.label}</h3>
             <p className="mt-0.5 text-xs text-muted-foreground">
               {nodeTypeLabel(node.type)}, {edges.length} connection{edges.length === 1 ? "" : "s"}
             </p>
@@ -20,11 +20,7 @@ export function EvidencePanel({ view, selected }: { view: GraphView; selected: s
         ) : (
           <div className="mt-3 space-y-3 text-sm text-muted-foreground">
             <p>Choose a name to read what the board said about it, word for word.</p>
-            <p>Drag to move around. The square button shows the whole graph.</p>
-            <p>
-              Without a mouse: Tab to an entity and press Enter. Lines cannot be reached that way;
-              this panel is the keyboard path to their words.
-            </p>
+            <p>You can also Tab to a name and press Enter, or read everything as a list.</p>
           </div>
         )}
       </div>

@@ -10,6 +10,7 @@ import type { ApiError } from "@/lib/http";
 import { useCanEdit } from "@/components/session-gate";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { DOT } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import {
   addDays,
@@ -30,7 +31,7 @@ import {
   type ScheduledMeeting,
   meetingsApi,
   MEETING_STATUSES,
-  MEETING_STATUS_DOT,
+  MEETING_STATUS_TONE,
   MEETING_STATUS_LABEL,
   type Meeting,
   type MeetingStatus,
@@ -233,7 +234,7 @@ export default function CalendarPage() {
             aria-pressed={statuses.has(s)}
             className={cn(filterButton(statuses.has(s)), "px-2", !statuses.has(s) && "border-transparent")}
           >
-            <span className={cn("size-2 rounded-full", MEETING_STATUS_DOT[s])} aria-hidden />
+            <span className={cn("size-2 rounded-full", DOT[MEETING_STATUS_TONE[s]])} aria-hidden />
             {MEETING_STATUS_LABEL[s]}
           </button>
         ))}

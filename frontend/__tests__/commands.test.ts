@@ -6,8 +6,8 @@ describe("what the panel does without the AI", () => {
     ["please record a decision: raise the price", { kind: "form", form: "decision", title: "Raise the price" }],
     ["new task", { kind: "form", form: "commitment", title: "" }],
     ["Add meeting notes", { kind: "form", form: "notes", title: "" }],
-    ["Schedule the next board meeting for 14 March", { kind: "form", form: "meeting", title: "" }],
-    ["schedule a meeting called Q2 board", { kind: "form", form: "meeting", title: "Q2 board" }],
+    ["Schedule the next board meeting for 14 March", { kind: "form", form: "meeting", title: "", rest: "for 14 March" }],
+    ["schedule a meeting called Q2 board", { kind: "form", form: "meeting", title: "Q2 board", rest: "called Q2 board" }],
     ["Upload a document", { kind: "form", form: "document", title: "" }],
     ["draft a resolution", { kind: "go", href: "/resolutions", label: "Resolutions" }],
     ["What needs me?", { kind: "view", view: "needs" }],
@@ -37,3 +37,15 @@ it("finds records by the words that matter, best first", () => {
   expect(matching("What did the board decide about pricing model B?", records).map((r) => r.words)).toEqual(["Reject Pricing Model B", "Pricing"]);
   expect(matching("What has the board decided?", records)).toEqual([]);
 });
+
+it.each([
+  ["prepare for the next board meeting", { kind: "go", href: "/prepare", label: "Prepare" }],
+  ["mark the forecast commitment as done", { kind: "view", view: "commitments" }],
+  ["take me to my board packs", { kind: "go", href: "/packs", label: "Board packs" }],
+])("%s", (said, command) => expect(readCommand(said)).toEqual(command));
+
+it.each(["email the board the agenda", "Remind Priya about the forecast", "delete the pricing decision"])("says it cannot: %s", (said) =>
+  expect(readCommand(said)?.kind).toBe("cannot"));
+
+it.each(["Who sent the forecast?", "Did we mark the deal as won?", "What did Priya send?"])("leaves a question alone: %s", (said) =>
+  expect(readCommand(said)).toBeNull());

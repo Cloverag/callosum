@@ -9,21 +9,23 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { asApiError } from "@/components/ui/load-failed";
 import { Monogram } from "@/components/ui/monogram";
 import { Passage } from "@/components/ui/passage";
+import { RecordText } from "@/components/ui/record-text";
+import { CopyReminder } from "@/components/copy-reminder";
 import { boardMembersApi, nameOf } from "@/lib/board-members";
 import { formatDayFull, formatTime, startOfDay } from "@/lib/calendar";
 import { matching, type ViewId } from "@/lib/commands";
 import { COMMITMENT_STATUS_LABEL, COMMITMENT_STATUS_TONE, commitmentsApi, isOverdue, todayLocal, type Commitment, type CommitmentProgress } from "@/lib/commitments";
-import { DECISION_STATUS_LABEL, DECISION_STATUS_TONE, decisionsApi, type Decision, type DecisionOutcome } from "@/lib/decisions";
+import { DECISION_STATUS_LABEL, DECISION_STATUS_TONE, STANCE_LABEL, decisionsApi, type Decision, type DecisionOutcome } from "@/lib/decisions";
 import { documentsApi } from "@/lib/documents";
 import { loadFailedText, serverMessage } from "@/lib/error-text";
 import { factsApi } from "@/lib/facts";
-import { nodeTypeLabel } from "@/lib/graph";
+import { graphApi, isProved, nodeTypeLabel, proofsOf, sentence, type GraphView } from "@/lib/graph";
 import type { ApiError } from "@/lib/http";
 import { meetingsApi, scheduledOnly } from "@/lib/meetings";
 import { outcomeFields, progressFields } from "@/lib/record-fields";
 import { announceSaved, useSaved } from "@/lib/saved";
 import { cn, formatDate, formatDay } from "@/lib/utils";
-import { relation } from "@/app/memory/proof";
+import { Proof } from "@/app/memory/proof";
 
 /** Reads a list now, and again whenever something is saved. `read` must be stable. */
 function useLive<T>(read: () => Promise<T>): { data?: T; error?: ApiError } {
@@ -97,7 +99,12 @@ function Commitments() {
                   </p>
                   <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
                     <Badge tone={COMMITMENT_STATUS_TONE[c.status]}>{COMMITMENT_STATUS_LABEL[c.status]}</Badge>
-                    {canEdit && <Button size="sm" variant="secondary" onClick={() => setUpdating(c)} aria-label={`Record update: ${c.title}`}>Record update</Button>}
+                    {canEdit && (
+                      <span className="flex flex-wrap gap-2">
+                        {overdue && owner && c.due_date && <CopyReminder title={c.title} owner={owner} due={c.due_date} />}
+                        <Button size="sm" variant="secondary" onClick={() => setUpdating(c)} aria-label={`Record update: ${c.title}`}>Record update</Button>
+                      </span>
+                    )}
                   </div>
                 </div>
               </li>
@@ -182,7 +189,7 @@ function Facts() {
   const [failed, setFailed] = useState<string | null>(null);
   const total = read.data?.total ?? 0;
   const fact = read.data?.facts[0];
-  const name = fact && (fact.target ? `${fact.source} ${relation(fact.type)} ${fact.target}` : fact.source);
+  const name = fact && (fact.target ? sentence(fact.source, fact.type, fact.target) : fact.source);
 
   async function decide(action: "approve" | "reject") {
     if (!fact) return;
@@ -209,7 +216,7 @@ function Facts() {
         <div className="rounded-(--radius-card) border border-border bg-surface-raised p-4">
           <p className="font-semibold break-words text-foreground">{name}</p>
           <p className="mt-0.5 text-xs break-words text-muted-foreground">
-            {!fact.target && `A new name: ${nodeTypeLabel(fact.type).toLowerCase()}. `}From {fact.document_title}, {formatDate(fact.created_at)}
+            {!fact.target && `A ${nodeTypeLabel(fact.type).toLowerCase()}. `}From {fact.document_title}, {formatDate(fact.created_at)}
           </p>
           {/* All of it goes into the memory, so all of it is shown. */}
           {Object.entries(fact.attributes).map(([key, value]) => (
@@ -318,32 +325,79 @@ export function AssistantView({ view, say }: { view: ViewId; say: (text: string)
   return <Help say={say} />;
 }
 
+const orNone = <T,>(read: Promise<T[]>) => read.catch((): T[] => []);
+
+/** One list failing must not hide what the others hold. */
 const readAll = async () => {
-  const [decisions, commitments, meetings, documents] = await Promise.all([decisionsApi.list(), commitmentsApi.list(), meetingsApi.list(), documentsApi.list()]);
-  return [
-    ...decisions.map((d) => ({ id: d.id, kind: "Decision", title: d.title, href: `/decisions#${d.id}`, words: `${d.title} ${d.rationale ?? ""}` })),
-    ...commitments.map((c) => ({ id: c.id, kind: "Commitment", title: c.title, href: `/commitments#${c.id}`, words: `${c.title} ${c.detail ?? ""}` })),
-    ...meetings.map((m) => ({ id: m.id, kind: "Meeting", title: m.title, href: `/meetings/${m.id}`, words: m.title })),
-    ...documents.map((d) => ({ id: d.id, kind: "Document", title: d.title, href: "/documents", words: d.title })),
-  ];
+  const [graph, decisions, commitments, meetings, documents] = await Promise.all([
+    graphApi.get().catch(() => null), orNone(decisionsApi.list()), orNone(commitmentsApi.list()), orNone(meetingsApi.list()), orNone(documentsApi.list()),
+  ]);
+  return {
+    graph,
+    decisions: decisions.map((d) => ({ d, words: `${d.title} ${d.rationale ?? ""}` })),
+    // A merged name is a person's choice, not something the board said, and a quote that is only a name says nothing.
+    proofs: (graph?.edges ?? []).filter((e) => e.quote.split(" ").length > 3 && e.relation !== "ALIAS_OF").map((edge) => ({ edge, words: `${sentence(edge.sourceLabel, edge.relation, edge.targetLabel)} ${edge.quote}` })),
+    records: [
+      ...commitments.map((c) => ({ id: c.id, kind: "Commitment", title: c.title, href: `/commitments#${c.id}`, words: `${c.title} ${c.detail ?? ""}` })),
+      ...meetings.map((m) => ({ id: m.id, kind: "Meeting", title: m.title, href: `/meetings/${m.id}`, words: m.title })),
+      ...documents.map((d) => ({ id: d.id, kind: "Document", title: d.title, href: "/documents", words: d.title })),
+    ],
+  };
 };
 
-/** When the AI is down: the records that share words with the question. Says so, and never poses as an answer. */
-export function Matches({ question }: { question: string }) {
+/**
+ * What the record itself says in the words of the question: the decision with its reason and who stood
+ * where, then approved facts with their proof, then the rest. Found by matching words, not by the AI,
+ * and it says so. It is here at once, and it is all there is when the AI is down.
+ */
+export function Matches({ question, title }: { question: string; title: string }) {
   const { data } = useLive(readAll);
-  const found = data ? matching(question, data) : [];
-  if (found.length === 0) return null;
+  if (!data) return null;
+  const decisions = matching(question, data.decisions, 2);
+  // Said already under the decision it belongs to.
+  const shown = new Set(decisions.flatMap(({ d }) => proofsOf(data.graph, d.title).map((e) => e.id)));
+  const proofs = matching(question, data.proofs.filter(({ edge }) => !shown.has(edge.id)), decisions.length > 0 ? 1 : 3);
+  const records = matching(question, data.records, 3);
+  if (decisions.length + proofs.length + records.length === 0) return null;
   return (
-    <div className="space-y-2">
-      <p className="text-sm text-foreground">Until then, these records use the same words:</p>
-      <Rows>
-        {found.map((r) => (
-          <li key={r.id} className="p-3 text-sm">
-            <Link href={r.href} className={link}>{r.title}</Link>
-            <p className="mt-0.5 text-xs text-muted-foreground">{r.kind}</p>
-          </li>
-        ))}
-      </Rows>
+    <div className="space-y-5">
+      <p className="text-sm text-muted-foreground">{title}</p>
+      {decisions.map(({ d }) => <DecisionAnswer key={d.id} decision={d} graph={data.graph} />)}
+      {proofs.map(({ edge }) => <Proof key={edge.id} edge={edge} />)}
+      {records.length > 0 && (
+        <Rows>
+          {records.map((r) => (
+            <li key={r.id} className="p-3 text-sm">
+              <Link href={r.href} className={link}>{r.title}</Link>
+              <p className="mt-0.5 text-xs text-muted-foreground">{r.kind}</p>
+            </li>
+          ))}
+        </Rows>
+      )}
     </div>
+  );
+}
+
+function DecisionAnswer({ decision: d, graph }: { decision: Decision; graph: GraphView | null }) {
+  const proofs = proofsOf(graph, d.title);
+  return (
+    <article className="rounded-(--radius-card) border border-border bg-surface-raised p-4 text-sm">
+      <Link href={`/decisions#${d.id}`} className={link}>{d.title}</Link>
+      <p className="mt-1 text-xs"><Badge tone={DECISION_STATUS_TONE[d.status]}>{DECISION_STATUS_LABEL[d.status]}</Badge></p>
+      {d.rationale && <RecordText className="mt-3">{d.rationale}</RecordText>}
+      {d.stances.length > 0 && (
+        <ul className="mt-4 space-y-4 border-t border-border pt-4">
+          {d.stances.map((s) => {
+            const who = <><span className="font-medium text-foreground">{s.person_name}</span>, {STANCE_LABEL[s.stance].toLowerCase()}</>;
+            return (
+              <li key={s.id} className="flex gap-3">
+                <Monogram name={s.person_name} />
+                {s.comment ? <Passage verified={isProved(proofs, s.comment)} quote={s.comment} source={who} className="min-w-0" /> : <p className="self-center text-xs text-muted-foreground">{who}</p>}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </article>
   );
 }

@@ -37,9 +37,9 @@ export const MEETING_STATUS_LABEL: Record<MeetingStatus, string> = {
 };
 
 export const MEETING_STATUS_TONE: Record<MeetingStatus, BadgeTone> = {
-  draft: "neutral",
+  draft: "warning",
   scheduled: "info",
-  in_progress: "warning",
+  in_progress: "accent",
   completed: "success",
   // Neutral rather than danger: a cancelled meeting is a closed record, not a
   // failure, and colouring it as an error would misreport a routine outcome.
@@ -47,13 +47,11 @@ export const MEETING_STATUS_TONE: Record<MeetingStatus, BadgeTone> = {
 };
 
 // Tailwind bg-* token classes for the small status dot in calendar cells.
-export const MEETING_STATUS_DOT: Record<MeetingStatus, string> = {
-  draft: "bg-muted-foreground",
-  scheduled: "bg-info",
-  in_progress: "bg-warning",
-  completed: "bg-success",
-  cancelled: "bg-subtle-foreground",
-};
+/** What a list says about a meeting. One whose day has gone by was never closed, and "Scheduled" would be wrong. */
+export function meetingState(m: Meeting): { label: string; tone: BadgeTone } {
+  const gone = m.status === "scheduled" && isScheduled(m) && new Date(m.scheduled_end) < new Date();
+  return gone ? { label: "Not closed", tone: "warning" } : { label: MEETING_STATUS_LABEL[m.status], tone: MEETING_STATUS_TONE[m.status] };
+}
 
 export const MEETING_STATUSES = Object.keys(MEETING_STATUS_LABEL) as MeetingStatus[];
 

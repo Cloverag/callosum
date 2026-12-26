@@ -1,8 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Monitor, Moon, Sun } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { Segmented } from "@/components/ui/segmented";
 
 export type Theme = "light" | "dark" | "system";
 
@@ -34,11 +33,7 @@ function apply(theme: Theme) {
   }
 }
 
-const OPTIONS: { value: Theme; label: string; icon: typeof Sun }[] = [
-  { value: "light", label: "Light", icon: Sun },
-  { value: "dark", label: "Dark", icon: Moon },
-  { value: "system", label: "System", icon: Monitor },
-];
+const OPTIONS = [["light", "Light"], ["dark", "Dark"], ["system", "Same as this device"]] as const;
 
 /**
  * Three states, not two — "system" is a real choice and has to be reachable, or
@@ -52,7 +47,7 @@ const OPTIONS: { value: Theme; label: string; icon: typeof Sun }[] = [
  * and rarely, and cross-fading thousands of elements is both expensive and the
  * kind of motion that reads as lag rather than polish.
  */
-export function ThemeToggle({ className }: { className?: string }) {
+export function ThemeToggle() {
   const [theme, setTheme] = React.useState<Theme>("system");
 
   React.useEffect(() => {
@@ -71,36 +66,6 @@ export function ThemeToggle({ className }: { className?: string }) {
   }
 
   return (
-    <div
-      role="group"
-      aria-label="Colour theme"
-      className={cn(
-        "inline-flex items-center gap-0.5 rounded-full bg-surface-sunken p-0.5",
-        className
-      )}
-    >
-      {OPTIONS.map(({ value, label, icon: Icon }) => {
-        const active = theme === value;
-        return (
-          <button
-            key={value}
-            type="button"
-            aria-pressed={active}
-            aria-label={label}
-            title={label}
-            onClick={() => choose(value)}
-            className={cn(
-              "flex size-7 items-center justify-center rounded-full transition-colors duration-(--duration-hover)",
-              "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-surface-elevated",
-              active
-                ? "bg-surface-raised text-foreground"
-                : "text-subtle-foreground hover:text-foreground"
-            )}
-          >
-            <Icon className="size-3.5" aria-hidden />
-          </button>
-        );
-      })}
-    </div>
+    <Segmented label="Colour theme" options={OPTIONS} value={theme} onChange={choose} />
   );
 }

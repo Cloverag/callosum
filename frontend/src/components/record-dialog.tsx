@@ -6,13 +6,14 @@ import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { serverMessage } from "@/lib/error-text";
+import { useKept } from "@/lib/kept";
 import { cn } from "@/lib/utils";
 import { control, field, label, writing } from "../app/notes/notes-dialog";
 
 export type RecordField = {
   name: string;
   label: string;
-  kind?: "text" | "long" | "date" | "select";
+  kind?: "text" | "email" | "long" | "date" | "select";
   /** What the record says now. Empty when adding one. */
   value?: string | null;
   required?: boolean;
@@ -47,21 +48,32 @@ export function RecordDialog({
   onClose: () => void;
 }) {
   const id = useId();
-  const [values, setValues] = useState(() => Object.fromEntries(fields.map((f) => [f.name, f.value ?? ""])));
-  const [reason, setReason] = useState("");
+  const start = Object.fromEntries(fields.map((f) => [f.name, f.value ?? ""]));
+  // Named by what the record says now, so a draft never lands on another record, or on a newer version of this one.
+  const { value: draft, set: setDraft, forget, wasKept } = useKept(`${title}:${JSON.stringify(start)}`, { values: start, reason: "" });
+  const { values, reason } = draft;
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
 
   const sent = fields.filter((f) => !correcting || values[f.name].trim() !== (f.value ?? ""));
-  const ready =
-    fields.every((f) => !f.required || values[f.name].trim() !== "") &&
-    (!correcting || (sent.length > 0 && reason.trim() !== ""));
+  const badEmail = fields.some((f) => f.kind === "email" && values[f.name].trim() !== "" && !/^\S+@\S+\.\S+$/.test(values[f.name].trim()));
+  const needed = [
+    ...fields.filter((f) => f.required && values[f.name].trim() === "").map((f) => f.label.toLowerCase()),
+    ...(correcting && sent.length === 0 ? ["a change"] : []),
+    ...(correcting && reason.trim() === "" ? ["why you are changing it"] : []),
+  ];
+
+  function close() {
+    forget();
+    onClose();
+  }
 
   async function save() {
     setBusy(true);
     setFailed(null);
     try {
       await onSave(Object.fromEntries(sent.map((f) => [f.name, values[f.name].trim() || null])), reason.trim());
+      forget();
     } catch (e) {
       const error = asApiError(e);
       if (error.isStale) onStale?.();
@@ -79,27 +91,28 @@ export function RecordDialog({
   return (
     <Dialog
       open
-      onClose={onClose}
-      className="max-h-[calc(100dvh-2rem)] overflow-y-auto"
+      onClose={close}
+      needed={needed}
       title={title}
       description={description}
       footer={
         <>
-          <Button variant="secondary" onClick={onClose} disabled={busy}>
+          <Button variant="secondary" onClick={close} disabled={busy}>
             Cancel
           </Button>
-          <Button onClick={save} disabled={!ready} loading={busy}>
+          <Button onClick={save} disabled={needed.length > 0 || badEmail} loading={busy}>
             {saveLabel}
           </Button>
         </>
       }
     >
       <div className="flex flex-col gap-4">
+        {wasKept && <p role="status" className="text-sm text-muted-foreground">What you typed before you left is still here.</p>}
         {fields.map((f) => {
           const props = {
             id: `${id}-${f.name}`,
             value: values[f.name],
-            onChange: (e: { target: { value: string } }) => setValues((v) => ({ ...v, [f.name]: e.target.value })),
+            onChange: (e: { target: { value: string } }) => setDraft({ ...draft, values: { ...values, [f.name]: e.target.value } }),
           };
           return (
             <div key={f.name} className={field}>
@@ -117,8 +130,9 @@ export function RecordDialog({
               ) : f.kind === "long" ? (
                 <textarea {...props} rows={f.rows ?? 3} className={area} />
               ) : (
-                <Input {...props} type={f.kind === "date" ? "date" : "text"} />
+                <Input {...props} type={f.kind === "date" || f.kind === "email" ? f.kind : "text"} />
               )}
+              {f.kind === "email" && badEmail && <p role="alert" className="text-sm text-danger-emphasis">This is not a whole email address.</p>}
             </div>
           );
         })}
@@ -130,7 +144,7 @@ export function RecordDialog({
               rows={2}
               maxLength={1000}
               value={reason}
-              onChange={(e) => setReason(e.target.value)}
+              onChange={(e) => setDraft({ ...draft, reason: e.target.value })}
               className={area}
             />
             <p className="text-xs text-muted-foreground">Your name, the time and the old text are kept with it.</p>

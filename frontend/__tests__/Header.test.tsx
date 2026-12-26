@@ -1,5 +1,6 @@
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import Header from '../src/components/Header';
+import Sidebar from '../src/components/Sidebar';
 import { SessionGate } from '../src/components/session-gate';
 import { authApi, type AuthContext } from '../src/lib/auth';
 import { ApiError } from '../src/lib/http';
@@ -15,6 +16,8 @@ import { ApiError } from '../src/lib/http';
  * reason — a test seeded with one principal cannot tell "reads the session" from
  * "prints a hard-coded name".
  */
+
+jest.mock('next/navigation', () => ({ usePathname: () => '/settings' }));
 
 jest.mock('../src/lib/auth', () => {
   const actual = jest.requireActual('../src/lib/auth');
@@ -47,10 +50,11 @@ const MARCUS: AuthContext = {
   workspace_id: '00000000-0000-0000-0000-000000000001',
 };
 
-/** Renders the header inside the gate, which is the only thing that supplies a session. */
+/** Renders the header, and the menu that names who is signed in, inside the gate, which is the only thing that supplies a session. */
 function renderInGate() {
   return render(
     <SessionGate>
+      <Sidebar />
       <Header />
     </SessionGate>,
   );
@@ -67,7 +71,7 @@ describe('identity comes from the session', () => {
 
     expect(await screen.findByText('Raj Malhotra')).toBeInTheDocument();
     expect(screen.getByText(/Founder/)).toBeInTheDocument();
-    expect(screen.getByText(/Clearance 4/)).toBeInTheDocument();
+    expect(screen.getByText(/sees everything/)).toBeInTheDocument();
   });
 
   it('renders a different principal entirely from the session, not a fixed one', async () => {
@@ -78,7 +82,7 @@ describe('identity comes from the session', () => {
 
     expect(await screen.findByText('Marcus Webb')).toBeInTheDocument();
     expect(screen.getByText(/Investor/)).toBeInTheDocument();
-    expect(screen.getByText(/Clearance 1/)).toBeInTheDocument();
+    expect(screen.getByText(/sees investor records/)).toBeInTheDocument();
     expect(screen.queryByText('Raj Malhotra')).not.toBeInTheDocument();
   });
 });

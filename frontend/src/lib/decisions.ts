@@ -46,14 +46,6 @@ export const DECISION_STATUS_TONE: Record<DecisionStatus, BadgeTone> = {
   deferred: "warning",
 };
 
-export const DECISION_STATUS_DOT: Record<DecisionStatus, string> = {
-  proposed: "bg-info",
-  approved: "bg-success",
-  rejected: "bg-danger",
-  superseded: "bg-subtle-foreground",
-  deferred: "bg-warning",
-};
-
 export const DECISION_STATUSES = Object.keys(DECISION_STATUS_LABEL) as DecisionStatus[];
 
 /**

@@ -34,6 +34,9 @@ export function serverMessage(error: ApiError): string {
   // without consulting the server's string at all, because neither is about this call.
   if (error.needsWorkspace) return "Select a workspace to continue.";
   if (error.isUnauthenticated) return "Your session has ended. Sign in again.";
+  // These two were written by the framework, not by anybody who knew what the reader was doing.
+  if (error.code === "internal" || (error.code === "http_error" && error.status >= 500)) return "Something went wrong on our side. Try again in a minute.";
+  if (/^(?:path|query)\./.test(error.message)) return "The link may be wrong, or the record was removed.";
   return error.message;
 }
 

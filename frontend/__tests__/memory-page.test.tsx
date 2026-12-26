@@ -44,7 +44,7 @@ describe("/memory reads the live graph", () => {
     const list = screen.getByRole("list", { name: "Every connection, with its words", hidden: true });
     expect(within(list).getByText("Ana signed the lease.")).toHaveClass("mark-found");
     // Names, never the ids the API uses to join rows.
-    expect(within(list).getByText("Ana approved Sign the lease.")).toBeInTheDocument();
+    expect(within(list).getByText("Ana approved “Sign the lease”.")).toBeInTheDocument();
     expect(list).not.toHaveTextContent("Person:Ana");
     expect(screen.queryByText(/withheld/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/Sample data/)).not.toBeInTheDocument();
@@ -84,6 +84,7 @@ describe("/memory reads the live graph", () => {
     get.mockResolvedValue(response());
     render(<MemoryPage />);
     expect(await screen.findByRole("option", { name: "Widget (1)" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Map" }));
     expect(await screen.findByText("Widget", { selector: ".shadow-card > div" })).toBeInTheDocument();
     expect(screen.getByRole("option", { name: "frobnicated (1)" })).toBeInTheDocument();
   });
@@ -100,13 +101,14 @@ describe("/memory reads the live graph", () => {
     expect(screen.getByRole("heading", { level: 3, name: "Sign the lease" })).toBeInTheDocument();
     expect(show).toHaveValue(""); // one question at a time
     const words = screen.getByRole("region", { name: "The words behind it" });
-    expect(words).toHaveFocus(); // it is further up the page than the button
+    await waitFor(() => expect(words).toHaveFocus()); // it is further up the page than the button
     expect(within(words).getByText("It frobnicated.")).toBeInTheDocument();
   });
 
   it("opens a name's words from the keyboard, which React Flow does not report", async () => {
     get.mockResolvedValue(response());
     render(<MemoryPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Map" }));
     const node = await screen.findByText("Widget", { selector: ".shadow-card > div" });
     const wrapper = node.closest<HTMLElement>(".react-flow__node")!;
     fireEvent.keyDown(wrapper, { key: "Enter" });

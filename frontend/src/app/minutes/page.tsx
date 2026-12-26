@@ -1,10 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { placed, usePlace } from "@/lib/use-place";
 import { RecordDialog } from "@/components/record-dialog";
 import { useCanEdit } from "@/components/session-gate";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page-header";
+import { Said } from "@/components/ui/said";
 import { ListLoading } from "@/components/ui/list-loading";
 import { LoadFailed, asApiError } from "@/components/ui/load-failed";
 import { StatusFilter } from "@/components/ui/status-filter";
@@ -14,7 +16,7 @@ import { EmptyList } from "@/components/ui/empty-list";
 import {
   MINUTES_LOCKED_MEETING_STATUSES,
   MINUTES_STATUSES,
-  MINUTES_STATUS_DOT,
+  MINUTES_STATUS_TONE,
   MINUTES_STATUS_LABEL,
   current,
   isEditable,
@@ -64,6 +66,7 @@ export default function MinutesPage() {
       // A failed request is not an empty list.
       .catch((e) => setError(asApiError(e))), []);
   useEffect(() => void load(), [load]);
+  usePlace(minutes !== null);
 
   async function save({ meeting_id, body }: Record<string, string | null>) {
     if (!editing) return;
@@ -108,10 +111,10 @@ export default function MinutesPage() {
           </Button>
         )}
       />
-      <p aria-live="polite" className="sr-only">{announcement}</p>
+      <Said>{announcement}</Said>
 
       <div className="mt-6 flex min-h-8 flex-wrap items-center gap-2">
-        <StatusFilter statuses={MINUTES_STATUSES} label={MINUTES_STATUS_LABEL} dot={MINUTES_STATUS_DOT} counts={minutes && counts} active={active} onChange={setActive} />
+        <StatusFilter statuses={MINUTES_STATUSES} label={MINUTES_STATUS_LABEL} tone={MINUTES_STATUS_TONE} counts={minutes && counts} active={active} onChange={setActive} />
         {active.size > 0 && (
           <Button size="sm" variant="ghost" onClick={() => setActive(new Set())}>Clear</Button>
         )}
@@ -133,7 +136,7 @@ export default function MinutesPage() {
                 const meeting = meetingOf.get(m.meeting_id);
                 return (
                   // Corrected minutes link to the new version by id.
-                  <li key={m.id} id={m.id} className="scroll-mt-8">
+                  <li key={m.id} id={m.id} className={placed}>
                     <MinutesCard
                       minutes={m}
                       all={minutes ?? []}

@@ -44,13 +44,8 @@ export const MINUTES_STATUS_LABEL: Record<MinutesStatus, string> = {
 };
 
 export const MINUTES_STATUS_TONE: Record<MinutesStatus, BadgeTone> = {
-  draft: "neutral",
+  draft: "warning",
   final: "success",
-};
-
-export const MINUTES_STATUS_DOT: Record<MinutesStatus, string> = {
-  draft: "bg-muted-foreground",
-  final: "bg-success",
 };
 
 export const MINUTES_STATUSES = Object.keys(MINUTES_STATUS_LABEL) as MinutesStatus[];

@@ -1,8 +1,10 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { ChevronDown } from "lucide-react";
+import { MeetingForm } from "@/app/calendar/meeting-form";
+import { useCanEdit } from "@/components/session-gate";
+import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page-header";
 import { ListLoading } from "@/components/ui/list-loading";
 import { LoadFailed, asApiError } from "@/components/ui/load-failed";
@@ -14,17 +16,31 @@ import {
   isScheduled,
   meetingsApi,
   scheduledOnly,
-  MEETING_STATUS_LABEL,
-  MEETING_STATUS_TONE,
+  meetingState,
   type Meeting,
 } from "@/lib/meetings";
 import { formatTime, startOfDay } from "@/lib/calendar";
-import { MaterialList } from "./material-list";
+import { DECISION_STATUS_LABEL, DECISION_STATUS_TONE, decisionsApi, type Decision } from "@/lib/decisions";
+import { minutesApi, type Minutes } from "@/lib/minutes";
+import { packsApi, type BoardPack } from "@/lib/packs";
+import { useSaved } from "@/lib/saved";
 import { cn, formatDate } from "@/lib/utils";
 
-function MeetingEntry({ m }: { m: Meeting }) {
-  // Material is read only once opened: one request a meeting is too many for a list.
-  const [open, setOpen] = useState(false);
+const link = "underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus";
+
+/** What each meeting left behind. A list that could not be read is left out, never shown as none. */
+type Outcome = { decisions?: Decision[]; minutes?: Minutes[]; packs?: BoardPack[] };
+
+function MeetingEntry({ m, outcome }: { m: Meeting; outcome: Outcome }) {
+  const state = meetingState(m);
+  const ahead = m.status === "draft" || (m.status === "scheduled" && state.label !== "Not closed");
+  const decided = outcome.decisions?.filter((d) => d.meeting_id === m.id);
+  const minutes = outcome.minutes?.filter((x) => x.meeting_id === m.id);
+  const packs = outcome.packs?.filter((p) => p.meeting_id === m.id);
+  const lines = [
+    packs && ["Board pack", packs.some((p) => p.status === "published") ? "Published" : packs.length ? "Draft" : "None yet", "/packs"],
+    !ahead && minutes && ["Minutes", minutes.some((x) => x.status === "final") ? "Final" : minutes.length ? "Draft" : "None yet", "/minutes"],
+  ].filter((l) => !!l);
 
   return (
     <Entry
@@ -36,43 +52,51 @@ function MeetingEntry({ m }: { m: Meeting }) {
               <span>{formatTime(m.scheduled_start)} – {formatTime(m.scheduled_end)}</span>
             </>
           )}
-          <Badge tone={MEETING_STATUS_TONE[m.status]}>{MEETING_STATUS_LABEL[m.status]}</Badge>
+          <Badge tone={state.tone}>{state.label}</Badge>
         </>
       }
+      aside={lines.length > 0 && (
+        <dl className="grid grid-cols-[6.5rem_1fr] gap-y-1.5 text-sm">
+          {lines.map(([what, how, href]) => (
+            <Fragment key={what}>
+              <dt className="text-muted-foreground">{what}</dt>
+              <dd>{how === "None yet" ? <span className="text-muted-foreground">{how}</span> : <Link href={href} className={cn(link, "text-accent-emphasis")}>{how}</Link>}</dd>
+            </Fragment>
+          ))}
+        </dl>
+      )}
     >
-      <Link
-        href={`/meetings/${m.id}`}
-        className="inline-block max-w-full py-0.5 font-semibold break-words text-foreground underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
-      >
+      <Link href={`/meetings/${m.id}`} className={cn(link, "inline-block max-w-full py-0.5 text-lg leading-snug font-semibold break-words text-foreground")}>
         {m.title}
       </Link>
       {m.location && <p className="text-sm break-words text-muted-foreground">{m.location}</p>}
-      <button
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        aria-expanded={open}
-        className="mt-1 flex items-center gap-1 rounded py-1 text-sm text-accent-emphasis underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
-      >
-        Material
-        <ChevronDown className={cn("size-4 transition-transform duration-(--duration-hover)", open && "rotate-180")} aria-hidden />
-      </button>
-      {open && <MaterialList meetingId={m.id} />}
+      {decided && decided.length > 0 && (
+        <ul className="mt-3 space-y-1.5">
+          {decided.map((d) => (
+            <li key={d.id} className="flex flex-wrap items-center gap-x-3 text-sm">
+              <Link href={`/decisions#${d.id}`} className={cn(link, "min-w-0 break-words text-foreground")}>{d.title}</Link>
+              <Badge tone={DECISION_STATUS_TONE[d.status]}>{DECISION_STATUS_LABEL[d.status]}</Badge>
+            </li>
+          ))}
+        </ul>
+      )}
+      {decided?.length === 0 && !ahead && m.status !== "cancelled" && <p className="mt-2 text-sm text-muted-foreground">No decision recorded</p>}
     </Entry>
   );
 }
 
-function Section({ title, meetings, children }: { title: string; meetings: Meeting[]; children?: React.ReactNode }) {
+function Section({ title, meetings, outcome, children }: { title: string; meetings: Meeting[]; outcome: Outcome; children?: React.ReactNode }) {
   return (
     <section>
-      <h2 className="px-5 pt-5 text-sm font-semibold text-foreground sm:px-6">
-        {title} · {meetings.length}
+      <h2 className="px-5 pt-6 text-sm font-semibold text-muted-foreground sm:px-6">
+        {title}, {meetings.length}
       </h2>
       {meetings.length === 0 ? (
         children
       ) : (
         <ul className="divide-y divide-border">
           {meetings.map((m) => (
-            <li key={m.id}><MeetingEntry m={m} /></li>
+            <li key={m.id}><MeetingEntry m={m} outcome={outcome} /></li>
           ))}
         </ul>
       )}
@@ -84,9 +108,18 @@ export default function MeetingsPage() {
   const [meetings, setMeetings] = useState<Meeting[] | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
 
-  useEffect(() => {
+  const [outcome, setOutcome] = useState<Outcome>({});
+  const [adding, setAdding] = useState(false);
+  const canEdit = useCanEdit();
+
+  const load = useCallback(() => {
     meetingsApi.list().then(setMeetings).catch((e) => setError(asApiError(e)));
+    decisionsApi.list().then((decisions) => setOutcome((o) => ({ ...o, decisions })), () => {});
+    minutesApi.list().then((minutes) => setOutcome((o) => ({ ...o, minutes })), () => {});
+    packsApi.list().then((packs) => setOutcome((o) => ({ ...o, packs })), () => {});
   }, []);
+  useEffect(load, [load]);
+  useSaved(load);
 
   const { upcoming, past, unscheduled } = useMemo(() => {
     const now = startOfDay(new Date());
@@ -99,7 +132,11 @@ export default function MeetingsPage() {
 
   return (
     <div className="page">
-      <PageHeader title="Meetings" />
+      <PageHeader
+        title="Meetings"
+        description="Every board meeting, and what came out of it."
+        actions={canEdit && <Button onClick={() => setAdding(true)}>New meeting</Button>}
+      />
       <div className="mt-6">
         {error ? (
           <LoadFailed what="Meetings" error={error} />
@@ -107,7 +144,7 @@ export default function MeetingsPage() {
           <ListLoading what="meetings" />
         ) : (
           <Card className="divide-y divide-border">
-            <Section title="Upcoming" meetings={upcoming}>
+            <Section title="Upcoming" meetings={upcoming} outcome={outcome}>
               <div className="px-5 pt-3 pb-6 text-sm text-muted-foreground sm:px-6">
                 <p>No upcoming meetings.</p>
                 <Link href="/calendar" className="mt-1 inline-block py-0.5 text-accent-emphasis underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">
@@ -115,11 +152,12 @@ export default function MeetingsPage() {
                 </Link>
               </div>
             </Section>
-            {past.length > 0 && <Section title="Past" meetings={past} />}
-            {unscheduled.length > 0 && <Section title="Not scheduled" meetings={unscheduled} />}
+            {past.length > 0 && <Section title="Past" meetings={past} outcome={outcome} />}
+            {unscheduled.length > 0 && <Section title="Not scheduled" meetings={unscheduled} outcome={outcome} />}
           </Card>
         )}
       </div>
+      <MeetingForm open={adding} editing={null} onClose={() => setAdding(false)} onSaved={load} />
     </div>
   );
 }

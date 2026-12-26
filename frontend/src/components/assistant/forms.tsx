@@ -13,11 +13,13 @@ import { decisionsApi, takesWork, type Decision, type DecisionCreate } from "@/l
 import { loadFailedText } from "@/lib/error-text";
 import { meetingsApi, type Meeting } from "@/lib/meetings";
 import { NOTES_CLOSED_MEETING_STATUSES } from "@/lib/notes";
+import { readWork } from "@/lib/read-work";
 import { commitmentFields, decisionFields, decisionsForWork, meetingField, openMeetingsOf } from "@/lib/record-fields";
 
 type Props = {
   form: FormId;
   title: string;
+  rest?: string;
   onSaved: () => void;
   onClose: () => void;
   /** Why the form cannot be filled in: something it needs is missing, or did not load. */
@@ -25,8 +27,8 @@ type Props = {
 };
 
 /** The same forms the pages use. The panel opens one; a person fills it in and saves it. */
-export function AssistantForm({ form, title, onSaved, onClose, onBlocked }: Props) {
-  if (form === "meeting") return <MeetingForm open editing={null} defaultTitle={title} onSaved={onSaved} onClose={onClose} />;
+export function AssistantForm({ form, title, rest, onSaved, onClose, onBlocked }: Props) {
+  if (form === "meeting") return <MeetingForm open editing={null} defaultTitle={title} said={rest} onSaved={onSaved} onClose={onClose} />;
   if (form === "document") return <IntakeDialog open onIngested={onSaved} onClose={onClose} />;
   return <NeedsLists form={form} title={title} onSaved={onSaved} onClose={onClose} onBlocked={onBlocked} />;
 }
@@ -64,7 +66,7 @@ function NeedsLists({ form, title, onSaved, onClose, onBlocked }: Props) {
       title={commitment ? "Add a commitment" : "Add a decision"}
       description={commitment ? "Whoever can read the decision can read this." : "It is recorded as proposed. Everyone in this workspace can read it."}
       fields={commitment
-        ? [decisionsForWork(lists.decisions), ...commitmentFields(lists.members, { title })]
+        ? [...commitmentFields(lists.members, readWork(title, lists.members.filter((m) => m.active))), decisionsForWork(lists.decisions)]
         : [meetingField(openMeetingsOf(lists.meetings)), ...decisionFields({ title })]}
       onSave={async (values) => {
         if (commitment) await commitmentsApi.create(values as CommitmentCreate);

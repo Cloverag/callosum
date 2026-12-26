@@ -31,16 +31,18 @@ export type Positioned = { x: number; y: number };
  * Tuned for about 40 names. COLLIDE matters most: these are boxes up to 192px wide, not the dots
  * d3 assumes, and a smaller radius lets them overlap while the layout reports itself settled.
  */
-const CHARGE = -680;
-const LINK_DISTANCE = 120;
-const COLLIDE_RADIUS = 86;
+const CHARGE = -420;
+const LINK_DISTANCE = 130;
+const COLLIDE_RADIUS = 104;
+/** A name is some four times as wide as it is tall, so the layout is worked out in circles and then pressed flat. */
+const FLAT = 0.55;
 /** Gentle pull to origin so disconnected components cannot drift off-screen. */
 const GRAVITY = 0.11;
 
 export function useForceLayout(
   nodes: GraphNodeData[],
   edges: GraphEdgeData[],
-  /** Fired once, when the layout first comes to rest: only then is its size known. */
+  /** Fired once for each graph, when its layout has settled: only then is its size known. */
   onFirstSettle?: () => void,
   /** False while the hierarchy layout owns the positions. */
   enabled = true
@@ -56,15 +58,9 @@ export function useForceLayout(
   const settleCb = useRef(onFirstSettle);
   // eslint-disable-next-line react-hooks/refs -- pre-existing, left as-is: latest-callback ref, so an inline arrow does not restart the simulation.
   settleCb.current = onFirstSettle;
-  const hasSettled = useRef(false);
 
   useEffect(() => {
     if (!enabled || nodes.length === 0) return;
-    // Reset per simulation, not per mount: switching back from the layered layout
-    // rebuilds the sim from the seed ring, and without this the viewport keeps the
-    // zoom dagre needed and opens on a handful of nodes.
-    hasSettled.current = false;
-
     // Seed on a ring rather than at the origin. d3 seeds in a phyllotaxis spiral
     // when x/y are undefined, which is fine, but an explicit deterministic ring
     // means the first painted frame is already legible instead of a single blob
@@ -111,12 +107,14 @@ export function useForceLayout(
       .force("y", forceY(0).strength(GRAVITY))
       .alpha(1)
       .alphaDecay(0.022)
-      .on("tick", () => setTick((t) => t + 1))
-      .on("end", () => {
-        if (hasSettled.current) return;
-        hasSettled.current = true;
-        settleCb.current?.();
-      });
+      .stop();
+    // Settled before it is shown: a graph still flying apart cannot be read, or framed.
+    // shortcut: runs in one go, some 50 ms for 40 names; move it to a worker if a graph of hundreds stutters.
+    sim.tick(300);
+    sim.alpha(0).on("tick", () => setTick((t) => t + 1));
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the positions live outside React; this is how it hears of them.
+    setTick((t) => t + 1);
+    settleCb.current?.();
 
     simRef.current = sim;
     return () => {
@@ -127,7 +125,7 @@ export function useForceLayout(
 
   const positionOf = useCallback((id: string): Positioned => {
     const n = byId.current.get(id);
-    return { x: n?.x ?? 0, y: n?.y ?? 0 };
+    return { x: n?.x ?? 0, y: (n?.y ?? 0) * FLAT };
   }, []);
 
   /** Pin under the cursor and keep the simulation warm while dragging. */
@@ -143,7 +141,7 @@ export function useForceLayout(
     const n = byId.current.get(id);
     if (!n) return;
     n.fx = p.x;
-    n.fy = p.y;
+    n.fy = p.y / FLAT;
   }, []);
 
   const onDragStop = useCallback((id: string) => {

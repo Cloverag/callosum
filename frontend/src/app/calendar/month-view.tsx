@@ -1,7 +1,8 @@
 import { Card } from "@/components/ui/card";
+import { DOT } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { WEEKDAYS, monthGrid, isSameMonth, isToday, dayKey, formatDayFull } from "@/lib/calendar";
-import { MEETING_STATUS_DOT, type ScheduledMeeting } from "@/lib/meetings";
+import { MEETING_STATUS_TONE, type ScheduledMeeting } from "@/lib/meetings";
 import { MeetingChip } from "./meeting-chip";
 import { useDayGridKeys } from "./use-day-keys";
 
@@ -72,7 +73,7 @@ export function MonthView({
                   className="flex h-6 w-full items-center justify-center gap-1 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus @xl:hidden"
                 >
                   {list.slice(0, 3).map((m) => (
-                    <span key={m.id} className={cn("size-2 rounded-full", MEETING_STATUS_DOT[m.status])} aria-hidden />
+                    <span key={m.id} className={cn("size-2 rounded-full", DOT[MEETING_STATUS_TONE[m.status]])} aria-hidden />
                   ))}
                 </button>
               )}

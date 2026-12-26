@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+import { CopyReminder } from "@/components/copy-reminder";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Entry } from "@/components/ui/entry";
@@ -28,6 +30,7 @@ export function CommitmentCard({
   commitment,
   members,
   today,
+  decisionTitle,
   onCorrect,
   onUpdate,
 }: {
@@ -36,6 +39,8 @@ export function CommitmentCard({
   members: BoardMember[] | null;
   /** The page decides what "today" is, once. */
   today: string;
+  /** What it came from, where the reader may read that. */
+  decisionTitle?: string;
   /** Absent when the reader may not change it, or the work is closed. */
   onCorrect?: () => void;
   onUpdate?: () => void;
@@ -70,6 +75,42 @@ export function CommitmentCard({
           {commitment.sensitivity > 0 && <Badge>{SENSITIVITY_LABEL[commitment.sensitivity]}</Badge>}
         </>
       }
+      actions={
+        <>
+          {onUpdate && overdue && owner && commitment.due_date && <CopyReminder title={commitment.title} owner={owner} due={commitment.due_date} />}
+          {onUpdate && <Button size="sm" variant="secondary" onClick={onUpdate}>Record update</Button>}
+          {onCorrect && <Button size="sm" variant="ghost" onClick={onCorrect}>Correct</Button>}
+          <RecordHistory
+            of={commitment.title}
+            key={commitment.version}
+            load={() => commitmentsApi.history(commitment.id)}
+            labels={{ title: "Title", owner_board_member_id: "Owner", due_date: "Due date", accountable_team: "Team", detail: "Detail" }}
+            show={(name, value) =>
+              name === "due_date" ? formatDay(value)
+              : name === "owner_board_member_id" ? nameOf(value, members ?? []) ?? "Owner not in the visible directory"
+              : value
+            }
+          />
+        </>
+      }
+      aside={
+        <>
+          <p className="flex items-center gap-3 text-sm break-words">
+            {owner && <Monogram name={owner} />}
+            <span className="min-w-0">
+              {/* A name the reader cannot see is said to be missing, never made up. */}
+              <span className="font-medium text-foreground">{owner ?? (members ? "Owner not in the visible directory" : "Owner name not loaded")}</span>
+              {commitment.accountable_team && <span className="block text-xs text-muted-foreground">{commitment.accountable_team}</span>}
+            </span>
+          </p>
+          {decisionTitle && (
+            <p className="mt-3 text-sm text-muted-foreground">
+              From the decision{" "}
+              <Link href={`/decisions#${commitment.decision_id}`} className="break-words text-accent-emphasis underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">{decisionTitle}</Link>
+            </p>
+          )}
+        </>
+      }
     >
       <h2
         className={cn(
@@ -79,14 +120,6 @@ export function CommitmentCard({
       >
         {commitment.title}
       </h2>
-      <p className="mt-1.5 flex items-center gap-2 text-sm break-words text-muted-foreground">
-        {owner && <Monogram name={owner} size="sm" />}
-        <span className="min-w-0">
-          {/* A name the reader cannot see is said to be missing, never made up. */}
-          <span>{owner ?? (members ? "Owner not in the visible directory" : "Owner name not loaded")}</span>
-          {commitment.accountable_team && `, ${commitment.accountable_team}`}
-        </span>
-      </p>
       {commitment.detail && <RecordText className="mt-2">{commitment.detail}</RecordText>}
 
       {latest && (
@@ -105,21 +138,6 @@ export function CommitmentCard({
           </ol>
         </details>
       )}
-
-      <div className="mt-4 flex flex-wrap gap-2">
-        {onUpdate && <Button size="sm" variant="secondary" onClick={onUpdate}>Record update</Button>}
-        {onCorrect && <Button size="sm" variant="ghost" onClick={onCorrect}>Correct</Button>}
-        <RecordHistory
-          key={commitment.version}
-          load={() => commitmentsApi.history(commitment.id)}
-          labels={{ title: "Title", owner_board_member_id: "Owner", due_date: "Due date", accountable_team: "Team", detail: "Detail" }}
-          show={(name, value) =>
-            name === "due_date" ? formatDay(value)
-            : name === "owner_board_member_id" ? nameOf(value, members ?? []) ?? "Owner not in the visible directory"
-            : value
-          }
-        />
-      </div>
     </Entry>
   );
 }

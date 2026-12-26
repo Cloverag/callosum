@@ -65,8 +65,9 @@ describe("the header carries the drawer trigger below lg", () => {
     expect(header).toMatch(/onClick={onMenuClick}/);
   });
 
-  it("folds the identity block away below sm", () => {
-    expect(header).toMatch(/hidden text-right leading-tight sm:block|hidden[^"'`]*sm:block/);
+  it("gives the tabs a line of their own, which scrolls by itself", () => {
+    expect(header).toMatch(/<SectionTabs className="[^"]*max-lg:order-last/);
+    expect(read("components/section-tabs.tsx")).toMatch(/overflow-x-auto/);
   });
 });
 

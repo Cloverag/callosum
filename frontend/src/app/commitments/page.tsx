@@ -5,6 +5,7 @@ import { RecordDialog } from "@/components/record-dialog";
 import { useCanEdit } from "@/components/session-gate";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page-header";
+import { Said } from "@/components/ui/said";
 import { ListLoading } from "@/components/ui/list-loading";
 import { LoadFailed, asApiError } from "@/components/ui/load-failed";
 import { StatusFilter, filterButton } from "@/components/ui/status-filter";
@@ -13,7 +14,7 @@ import { Card } from "@/components/ui/card";
 import { EmptyList } from "@/components/ui/empty-list";
 import {
   COMMITMENT_STATUSES,
-  COMMITMENT_STATUS_DOT,
+  COMMITMENT_STATUS_TONE,
   COMMITMENT_STATUS_LABEL,
   commitmentsApi,
   isOpen,
@@ -31,12 +32,14 @@ import { decisionsApi, type Decision } from "@/lib/decisions";
 import { loadFailedText } from "@/lib/error-text";
 import { commitmentFields, decisionsForWork, progressFields } from "@/lib/record-fields";
 import { useSaved } from "@/lib/saved";
+import { placed, usePlace } from "@/lib/use-place";
 import { CommitmentCard } from "./commitment-card";
 
 export default function CommitmentsPage() {
   const [commitments, setCommitments] = useState<Commitment[] | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
   const [members, setMembers] = useState<BoardMember[] | null>(null);
+  const [titles, setTitles] = useState<ReadonlyMap<string, string>>(new Map());
   const [membersError, setMembersError] = useState<ApiError | null>(null);
   const [active, setActive] = useState<Set<CommitmentStatus>>(new Set());
   const [openOnly, setOpenOnly] = useState(false);
@@ -58,6 +61,7 @@ export default function CommitmentsPage() {
   );
 
   useSaved(load);
+  usePlace(commitments !== null);
 
   function add() {
     setDecisionsError(null);
@@ -83,6 +87,8 @@ export default function CommitmentsPage() {
   useEffect(() => {
     void load();
     // Including people who have left: they may still own something here.
+    // Only for the link to where each one came from, so the page stands without it.
+    decisionsApi.list().then((all) => setTitles(new Map(all.map((d) => [d.id, d.title]))), () => {});
     boardMembersApi.list({ active: "all" }).then(setMembers).catch((e) => setMembersError(asApiError(e)));
   }, [load]);
 
@@ -118,7 +124,7 @@ export default function CommitmentsPage() {
           </Button>
         )}
       />
-      <p aria-live="polite" className="sr-only">{announcement}</p>
+      <Said>{announcement}</Said>
       {decisionsError && (
         <p role="alert" className="mt-4 text-sm text-danger-emphasis">{loadFailedText("Decisions", decisionsError)}</p>
       )}
@@ -130,7 +136,7 @@ export default function CommitmentsPage() {
             Outstanding only
           </button>
         )}
-        <StatusFilter statuses={COMMITMENT_STATUSES} label={COMMITMENT_STATUS_LABEL} dot={COMMITMENT_STATUS_DOT} counts={commitments && counts} active={active} onChange={setActive} />
+        <StatusFilter statuses={COMMITMENT_STATUSES} label={COMMITMENT_STATUS_LABEL} tone={COMMITMENT_STATUS_TONE} counts={commitments && counts} active={active} onChange={setActive} />
 
         {filtersActive && (
           <Button size="sm" variant="ghost" onClick={() => { setActive(new Set()); setOpenOnly(false); }}>Clear</Button>
@@ -162,11 +168,12 @@ export default function CommitmentsPage() {
           <Card>
             <ul className="divide-y divide-border">
               {visible.map((c) => (
-                <li key={c.id} id={c.id} className="scroll-mt-8">
+                <li key={c.id} id={c.id} className={placed}>
                   <CommitmentCard
                     commitment={c}
                     members={members}
                     today={today}
+                    decisionTitle={titles.get(c.decision_id)}
                     onCorrect={canEdit && members && !isTerminal(c.status) ? () => setEditing({ was: c }) : undefined}
                     onUpdate={canEdit && !isTerminal(c.status) ? () => setUpdating(c) : undefined}
                   />
@@ -193,7 +200,7 @@ export default function CommitmentsPage() {
           title={was ? "Correct this commitment" : "Add a commitment"}
           description={was ? "For a change of status, record an update instead." : "Whoever can read the decision can read this."}
           correcting={was !== null}
-          fields={[...("decisions" in editing ? [decisionsForWork(editing.decisions)] : []), ...commitmentFields(members ?? [], was)]}
+          fields={[...commitmentFields(members ?? [], was), ...("decisions" in editing ? [decisionsForWork(editing.decisions)] : [])]}
           onSave={save}
           onStale={load}
           onClose={() => setEditing(null)}

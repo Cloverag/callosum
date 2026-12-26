@@ -382,7 +382,10 @@ it("approves and rejects facts one at a time, and shows all of each", async () =
 
   fireEvent.click(screen.getByRole("button", { name: "Approve: Pat Lee" }));
   await waitFor(() => expect(screen.queryByText("role: CFO")).toBeNull());
+  // Turned down for good, so it asks first.
   fireEvent.click(screen.getByRole("button", { name: "Reject: Pat Lee assigned to Plan B" }));
+  expect(posts(server)).toHaveLength(1);
+  fireEvent.click(screen.getByRole("button", { name: "Yes, reject: Pat Lee assigned to Plan B" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("That was not recorded. Somebody already decided this one.");
   expect(screen.getByText("Pat takes Plan B.")).toBeInTheDocument();
   expect(posts(server).map(([url]) => url)).toEqual(["/api/facts/f1/approve", "/api/facts/f2/reject"]);

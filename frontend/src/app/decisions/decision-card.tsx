@@ -7,6 +7,7 @@ import { Monogram } from "@/components/ui/monogram";
 import { Passage } from "@/components/ui/passage";
 import { RecordText } from "@/components/ui/record-text";
 import { RecordHistory } from "@/components/record-history";
+import { isProved, proofsOf, sentence, type GraphView } from "@/lib/graph";
 import { SENSITIVITY_LABEL } from "@/lib/documents";
 import { cn, formatDate } from "@/lib/utils";
 import {
@@ -40,6 +41,7 @@ export function DecisionCard({
   all,
   meetingTitle,
   meetingDate,
+  memory,
   onCorrect,
   onSettle,
   onReplace,
@@ -50,6 +52,8 @@ export function DecisionCard({
   meetingTitle?: string;
   /** When the board met. The day the record was typed in is not when it was decided. */
   meetingDate?: string | null;
+  /** The approved facts, where they could be read. A stance they prove wears the highlighter. */
+  memory: GraphView | null;
   /** Absent when the reader may not change it, or nobody may any more. */
   onCorrect?: () => void;
   onSettle?: () => void;
@@ -57,6 +61,10 @@ export function DecisionCard({
   onRevisit?: () => void;
 }) {
   const replacement = supersededBy(decision, all);
+  const proofs = proofsOf(memory, decision.title);
+  const onRecord = new Set(decision.stances.map((s) => s.person_name));
+  // Somebody spoke for or against it in a document, and the board's own record does not say so.
+  const alsoSaid = proofs.filter((e) => ["SUPPORTED", "OPPOSED", "APPROVED"].includes(e.relation) && !onRecord.has(e.sourceLabel));
 
   return (
     <Entry
@@ -67,6 +75,46 @@ export function DecisionCard({
           {decision.sensitivity > 0 && <Badge>{SENSITIVITY_LABEL[decision.sensitivity]}</Badge>}
           <span className="max-w-full break-words">{meetingTitle ?? "Meeting not found"}</span>
         </>
+      }
+      actions={
+        <>
+          {onSettle && <Button size="sm" variant="secondary" onClick={onSettle}>Record outcome</Button>}
+          {onReplace && <Button size="sm" variant="secondary" onClick={onReplace}>Replace</Button>}
+          {onRevisit && <Button size="sm" variant="secondary" onClick={onRevisit}>Take up again</Button>}
+          {onCorrect && <Button size="sm" variant="ghost" onClick={onCorrect}>Correct</Button>}
+          <RecordHistory
+            of={decision.title}
+            key={decision.version}
+            load={() => decisionsApi.history(decision.id)}
+            labels={{ title: "Title", rationale: "Rationale" }}
+          />
+        </>
+      }
+      aside={
+        <div>
+          <h3 className="text-sm font-semibold text-foreground">{whereTheyStood(decision)}</h3>
+          {decision.stances.length > 0 && (
+            <ul className="mt-3 space-y-5">
+              {decision.stances.map((s) => {
+                // The name as it was minuted, even where the directory now spells it another way.
+                const who = (
+                  <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                    <span className="font-medium text-foreground">{s.person_name}</span>
+                    <Badge tone={STANCE_TONE[s.stance]}>{STANCE_LABEL[s.stance]}</Badge>
+                  </span>
+                );
+                return (
+                  <li key={s.id} className="flex max-w-[36rem] gap-3">
+                    <Monogram name={s.person_name} />
+                    {s.comment
+                      ? <Passage verified={isProved(proofs, s.comment)} quote={s.comment} source={who} className="min-w-0" />
+                      : <p className="self-center text-xs">{who}</p>}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
       }
     >
       <h2
@@ -88,40 +136,18 @@ export function DecisionCard({
       )}
       {decision.rationale && <RecordText className="mt-2">{decision.rationale}</RecordText>}
 
-      <p className="mt-3 text-sm text-muted-foreground">{whereTheyStood(decision)}</p>
-      {decision.stances.length > 0 && (
-        <ul className="mt-3 space-y-4">
-          {decision.stances.map((s) => {
-            // The name as it was minuted, even where the directory now spells it another way.
-            const who = (
-              <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                <span className="font-medium text-foreground">{s.person_name}</span>
-                <Badge tone={STANCE_TONE[s.stance]}>{STANCE_LABEL[s.stance]}</Badge>
-              </span>
-            );
-            return (
-              <li key={s.id} className="flex max-w-[36rem] gap-3">
-                <Monogram name={s.person_name} />
-                {s.comment
-                  ? <Passage verified={false} quote={s.comment} source={who} className="min-w-0" />
-                  : <p className="self-center text-xs">{who}</p>}
-              </li>
-            );
-          })}
-        </ul>
+      {alsoSaid.length > 0 && (
+        <details className="mt-3">
+          <summary className="w-fit cursor-pointer py-1 text-sm font-medium text-accent-emphasis underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">
+            {alsoSaid.length} more {alsoSaid.length === 1 ? "person" : "people"} in the transcript, not on this record
+          </summary>
+          <ul className="mt-3 space-y-5">
+            {alsoSaid.map((e) => (
+              <li key={e.id}><Passage verified quote={e.quote} source={<>{sentence(e.sourceLabel, e.relation, e.targetLabel)}. From {e.document}.</>} /></li>
+            ))}
+          </ul>
+        </details>
       )}
-
-      <div className="mt-4 flex flex-wrap gap-2">
-        {onSettle && <Button size="sm" variant="secondary" onClick={onSettle}>Record outcome</Button>}
-        {onReplace && <Button size="sm" variant="secondary" onClick={onReplace}>Replace</Button>}
-        {onRevisit && <Button size="sm" variant="secondary" onClick={onRevisit}>Take up again</Button>}
-        {onCorrect && <Button size="sm" variant="ghost" onClick={onCorrect}>Correct</Button>}
-        <RecordHistory
-          key={decision.version}
-          load={() => decisionsApi.history(decision.id)}
-          labels={{ title: "Title", rationale: "Rationale" }}
-        />
-      </div>
     </Entry>
   );
 }

@@ -16,8 +16,8 @@ import { serverMessage } from "@/lib/error-text";
 import { formatDay } from "@/lib/utils";
 import { formatDayFull } from "@/lib/calendar";
 import { meetingsApi, type Meeting } from "@/lib/meetings";
-import { commitmentsApi, isOverdue, todayLocal, type Commitment } from "@/lib/commitments";
-import { decisionsApi, type Decision } from "@/lib/decisions";
+import { COMMITMENT_STATUS_LABEL, COMMITMENT_STATUS_TONE, commitmentsApi, isOverdue, todayLocal, type Commitment } from "@/lib/commitments";
+import { DECISION_STATUS_LABEL, DECISION_STATUS_TONE, decisionsApi, type Decision } from "@/lib/decisions";
 import { agendaApi, type AgendaItem } from "@/lib/agenda";
 import { PACK_STATUS_LABEL, PACK_STATUS_TONE, packsApi, type BoardPack } from "@/lib/packs";
 import {
@@ -82,7 +82,7 @@ export default function PreparePage() {
   return (
     <div className="page">
       <PageHeader
-        title="Prepare meeting"
+        title="Prepare"
         description={
           data
             ? `${data.meeting.title}${data.meeting.scheduled_start ? `, ${formatDayFull(new Date(data.meeting.scheduled_start))}` : ", no date yet"}`
@@ -277,7 +277,11 @@ function UnfinishedRow({
         className="py-4"
         margin={
           <>
-            <Badge tone={late ? "danger" : "warning"}>{late ? "Overdue" : commitment ? "Open" : "Not settled"}</Badge>
+            {late
+              ? <Badge tone="danger">Overdue</Badge>
+              : commitment
+                ? <Badge tone={COMMITMENT_STATUS_TONE[commitment.status]}>{COMMITMENT_STATUS_LABEL[commitment.status]}</Badge>
+                : <Badge tone={DECISION_STATUS_TONE.proposed}>{DECISION_STATUS_LABEL.proposed}</Badge>}
             {commitment?.due_date && <span>Due {formatDay(commitment.due_date)}</span>}
           </>
         }

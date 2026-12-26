@@ -1,4 +1,5 @@
 import { apiPost } from "@/lib/http";
+import { readableTitle } from "@/lib/utils";
 
 /**
  * "Ask Meridian", over `POST /api/ask`.
@@ -43,7 +44,8 @@ export type Source = { title: string; replaced: boolean; numbers: number[] };
  */
 export function sourcesOf(answer: AssistantAnswer): Source[] {
   const sources: Source[] = [];
-  answer.evidence.forEach(({ document_title: title, replaced }, i) => {
+  answer.evidence.forEach(({ document_title, replaced }, i) => {
+    const title = readableTitle(document_title);
     const known = sources.find((s) => s.title === title && s.replaced === replaced);
     if (known) known.numbers.push(i + 1);
     else sources.push({ title, replaced, numbers: [i + 1] });

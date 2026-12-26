@@ -17,18 +17,18 @@ import {
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { X } from "lucide-react";
-import { nodeTypeLabel, type GraphNodeData, type GraphView } from "@/lib/graph";
+import { nodeTypeLabel, relation, type GraphNodeData, type GraphView } from "@/lib/graph";
 import { cn } from "@/lib/utils";
 import { useForceLayout } from "./force-layout";
 import { hierarchyLayout } from "./hierarchy-layout";
-import { Proof, relation } from "./proof";
+import { Proof } from "./proof";
 
 /**
- * How the graph is framed. It never opens smaller than full size, so every name can be read;
- * a graph larger than the pane is moved around instead, and the controls show all of it.
+ * How the graph is framed. It never opens so small that a name cannot be read; a graph larger than
+ * that is moved around instead, and the controls show all of it.
  * The padding is a string because a bare number is pixels since React Flow 13.
  */
-const FIT = { padding: "8%", minZoom: 1, maxZoom: 1.25 } as const;
+const FIT = { padding: "8%", minZoom: 0.8, maxZoom: 1.1 } as const;
 
 export type LayoutMode = "force" | "hierarchy";
 
@@ -50,7 +50,7 @@ function MemoryNode({ data }: NodeProps<Node<NodePayload>>) {
     <div
       className={cn(
         "rounded-(--radius-control) border bg-surface-raised px-3 py-1.5 text-center shadow-card",
-        state === "dim" && "opacity-25",
+        state === "dim" && "opacity-40",
         state === "focus"
           ? "border-accent ring-2 ring-accent-border"
           : isDecision
@@ -100,11 +100,13 @@ export function KnowledgeGraph({
   onSelect,
   selected,
   focus = null,
+  mode,
 }: {
   view: GraphView;
   onSelect: (id: string | null) => void;
   selected: string | null;
   focus?: GraphFocus | null;
+  mode: LayoutMode;
 }) {
   /** Which edges the active filter is about — drives both lighting and labels. */
   const focusEdges = useMemo(() => {
@@ -155,13 +157,21 @@ export function KnowledgeGraph({
 
   // Positions come from a live simulation or from dagre; the data carries none.
   const rf = useRef<ReactFlowInstance<Node<NodePayload>, Edge> | null>(null);
-  const [mode, setMode] = useState<LayoutMode>("force");
   /** The line under the cursor, or the one that was tapped. */
   const [hovered, setHovered] = useState<string | null>(null);
 
+  // What is chosen, with all it is joined to; or everything. A name picked by hand on the canvas is
+  // in sight already, and moving the graph under the pointer would lose the reader's place.
+  const pickedHere = useRef<string | null>(null);
+  const wanted = useRef<Set<string> | null>(null);
   const refit = useCallback(() => {
-    rf.current?.fitView(FIT);
+    const nodes = wanted.current && [...wanted.current].map((id) => ({ id }));
+    rf.current?.fitView(nodes ? { ...FIT, nodes } : FIT);
   }, []);
+  useEffect(() => {
+    wanted.current = neighbours;
+    if (selected === null || selected !== pickedHere.current) refit();
+  }, [neighbours, selected, refit]);
 
   const layout = useForceLayout(view.nodes, view.edges, refit, mode === "force");
 
@@ -192,21 +202,15 @@ export function KnowledgeGraph({
     [mode, view.nodes, view.edges]
   );
 
-  // Dagre lands in one shot. The simulation has to spread first, and keeps the old zoom until it has.
+  // Framed again once React Flow has measured the names, which takes it a moment. Hidden until then.
+  const [framed, setFramed] = useState(false);
   useEffect(() => {
-    const timers =
-      mode === "hierarchy"
-        ? [setTimeout(refit, 60)]
-        : [setTimeout(refit, 900), setTimeout(refit, 2200)];
-    return () => timers.forEach(clearTimeout);
+    const t = setTimeout(() => {
+      refit();
+      setFramed(true);
+    }, 120);
+    return () => clearTimeout(t);
   }, [mode, ranked, refit]);
-
-  // Something chosen outside the canvas may lie outside the pane too.
-  const pickedHere = useRef<string | null>(null);
-  useEffect(() => {
-    if (!neighbours || (selected && selected === pickedHere.current)) return;
-    rf.current?.fitView({ ...FIT, nodes: (selected ? [selected] : [...neighbours]).map((id) => ({ id })) });
-  }, [neighbours, selected]);
 
   // React Flow owns the nodes and measures them through `onNodesChange`; the layouts write only
   // `position`. Dropping its changes leaves every node unmeasured, and the graph off screen.
@@ -218,6 +222,7 @@ export function KnowledgeGraph({
         id: n.id,
         type: "memory",
         position: { x: 0, y: 0 },
+        zIndex: 1,
         data: { node: n, state: "normal" } as NodePayload,
       }))
     );
@@ -261,6 +266,7 @@ export function KnowledgeGraph({
           source: e.source,
           target: e.target,
           type: "straight",
+          zIndex: 0, // under the names, chosen or not
           interactionWidth: 30, // a thin line is hard to point at
           markerEnd: {
             type: MarkerType.ArrowClosed,
@@ -296,7 +302,7 @@ export function KnowledgeGraph({
   return (
     <div
       ref={containerRef}
-      className="h-full w-full"
+      className={cn("h-full w-full transition-opacity duration-(--duration-state)", !framed && "opacity-0")}
       // React Flow marks a node on Enter and does not call `onNodeClick`.
       onKeyDown={(e) => {
         const id = (e.target as HTMLElement).closest<HTMLElement>(".react-flow__node")?.dataset.id;
@@ -363,35 +369,6 @@ export function KnowledgeGraph({
             </div>
           </Panel>
         )}
-        <Panel position="top-right" className="!m-2">
-          <div
-            role="group"
-            aria-label="Graph layout"
-            className="flex overflow-hidden rounded-(--radius-control) border border-border-strong bg-surface-raised text-xs"
-          >
-            {(
-              [
-                ["force", "Clusters"],
-                ["hierarchy", "Hierarchy"],
-              ] as [LayoutMode, string][]
-            ).map(([value, label]) => (
-              <button
-                key={value}
-                type="button"
-                onClick={() => setMode(value)}
-                aria-pressed={mode === value}
-                className={cn(
-                  "px-3 py-1.5 transition-colors duration-(--duration-hover) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus",
-                  mode === value
-                    ? "bg-accent-subtle font-medium text-foreground"
-                    : "text-muted-foreground hover:text-foreground"
-                )}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-        </Panel>
         <Background gap={22} size={1} color="var(--border)" />
         {/* Its last button shows the whole graph, however small. */}
         <Controls showInteractive={false} fitViewOptions={{ padding: FIT.padding }} />

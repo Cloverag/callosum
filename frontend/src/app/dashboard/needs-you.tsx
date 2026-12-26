@@ -20,7 +20,7 @@ const ROWS: { key: keyof ActionCounts; label: string; href: string; icon: Lucide
   { key: "facts", label: "Approve facts", href: "/facts", icon: Highlighter },
   { key: "requests", label: "Answer access requests", href: "/people", icon: UserPlus },
   { key: "conflicts", label: "Settle duplicate names", href: "/entity-conflicts", icon: Combine },
-  { key: "meetings", label: "Prepare meetings", href: "/calendar", icon: CalendarDays },
+  { key: "meetings", label: "Prepare meetings", href: "/prepare", icon: CalendarDays },
 ];
 
 /** Only what is waiting, or could not be counted. A row that says 0 is one more line to read past. */

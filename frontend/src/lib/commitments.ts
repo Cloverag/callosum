@@ -58,14 +58,6 @@ export const COMMITMENT_STATUS_TONE: Record<CommitmentStatus, BadgeTone> = {
   cancelled: "neutral",
 };
 
-export const COMMITMENT_STATUS_DOT: Record<CommitmentStatus, string> = {
-  open: "bg-info",
-  in_progress: "bg-accent",
-  blocked: "bg-warning",
-  completed: "bg-success",
-  cancelled: "bg-subtle-foreground",
-};
-
 export const COMMITMENT_STATUSES = Object.keys(
   COMMITMENT_STATUS_LABEL,
 ) as CommitmentStatus[];

@@ -4,7 +4,7 @@ import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/vendor/skeleton";
-import { formatDayFull, formatTime, startOfDay } from "@/lib/calendar";
+import { formatTime, startOfDay } from "@/lib/calendar";
 import { DECISION_STATUS_LABEL, DECISION_STATUS_TONE, type Decision } from "@/lib/decisions";
 import { scheduledOnly, type Meeting, type ScheduledMeeting } from "@/lib/meetings";
 import { cn, formatDate } from "@/lib/utils";
@@ -27,7 +27,12 @@ const stop =
 const link = "break-words underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus";
 
 /** The board's meetings in order, what each one decided, and where today falls between them. */
-export function BoardTimeline({ meetings, decisions }: { meetings: Meeting[] | null; decisions: Decision[] | null }) {
+export function BoardTimeline({ meetings, decisions, inMemory = {} }: {
+  meetings: Meeting[] | null;
+  decisions: Decision[] | null;
+  /** What the approved facts say each meeting decided, by title: more than the board has recorded, sometimes. */
+  inMemory?: Record<string, string[]>;
+}) {
   const canEdit = useCanEdit();
   const now = startOfDay(new Date());
   const held = scheduledOnly(meetings ?? [])
@@ -71,7 +76,12 @@ export function BoardTimeline({ meetings, decisions }: { meetings: Meeting[] | n
                     {made.length > 3 && <li className="text-xs text-muted-foreground">and {made.length - 3} more</li>}
                   </ul>
                 ) : (
-                  decisions && <p className="mt-3 text-sm text-muted-foreground">No decision recorded</p>
+                  decisions && (
+                    <p className="mt-3 text-sm text-muted-foreground">
+                      No decision recorded
+                      {inMemory[m.title] && <>, but <Link href="/memory" className={cn(link, "text-accent-emphasis")}>{inMemory[m.title].length} in the transcript</Link></>}
+                    </p>
+                  )
                 )}
               </li>
             );
@@ -85,8 +95,9 @@ export function BoardTimeline({ meetings, decisions }: { meetings: Meeting[] | n
           {ahead.map((m, i) => (
             <li key={m.id} className={cn(stop, "before:bg-border-strong @3xl:flex-1")}>
               <span className="absolute top-0 left-0 size-4 rounded-full border-2 border-accent bg-surface-raised" aria-hidden />
-              <p className="text-xs text-muted-foreground">{relativeDay(new Date(m.scheduled_start))}, {formatDayFull(new Date(m.scheduled_start))}, {formatTime(m.scheduled_start)}</p>
+              <p className="text-xs text-muted-foreground">{formatDate(m.scheduled_start)}, {formatTime(m.scheduled_start)}</p>
               <Link href={`/meetings/${m.id}`} className={cn(link, "font-semibold text-foreground")}>{m.title}</Link>
+              <p className="mt-3 text-sm text-muted-foreground">{relativeDay(new Date(m.scheduled_start))}</p>
               {i === 0 && canEdit && (
                 <div className="mt-3"><Link href="/prepare" className={buttonVariants({ size: "sm" })}>Prepare meeting</Link></div>
               )}

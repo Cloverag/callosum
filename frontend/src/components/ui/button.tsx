@@ -38,8 +38,8 @@ const buttonVariants = cva(
         danger: "bg-danger text-danger-foreground hover:bg-danger-emphasis active:translate-y-px",
       },
       size: {
-        sm: "h-8 px-3 text-sm",
-        md: "h-10 px-4 text-sm",
+        sm: "h-8 px-3 text-sm max-sm:h-11 max-sm:px-4",
+        md: "h-10 px-4 text-sm max-sm:h-11",
       },
     },
     defaultVariants: {

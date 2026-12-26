@@ -109,6 +109,10 @@
   --font-sans: var(--font-app), ui-sans-serif, system-ui, sans-serif;
   --font-record: var(--font-literata), ui-serif, Georgia, serif;
 
+  /* A step up from Tailwind's 12 and 14px: this is read, not glanced at. */
+  --text-xs: 0.8125rem;  --text-xs--line-height: 1.45;
+  --text-sm: 0.9375rem;  --text-sm--line-height: 1.5;
+
   --radius-control: 8px;
   --radius-card: 10px;
   --radius-modal: 14px;
@@ -198,7 +202,7 @@
 
       --accent: #7caae5;                 --accent-foreground: #0a1113;
       --accent-hover: #96bdee;           --accent-emphasis: #7caae5;
-      --accent-subtle: #1f2e47;          --accent-border: #354d76;
+      --accent-subtle: #1c3354;          --accent-border: #354d76;
 
       --success: #21954a;                --success-foreground: #040b05;
       --success-emphasis: #5dba7a;       --success-subtle: #1a3520;
@@ -207,7 +211,7 @@
       --danger: #d35e56;                 --danger-foreground: #100605;
       --danger-emphasis: #f38a82;        --danger-subtle: #442320;
       --info: #7caae5;                   --info-foreground: #0a1113;
-      --info-emphasis: #7caae5;          --info-subtle: #1f2e47;
+      --info-emphasis: #7caae5;          --info-subtle: #1c3354;
 
       --memory: #8e71d6;                 --memory-foreground: #0a0811;
       --memory-emphasis: #b998f2;        --memory-soft: #9d85de;
@@ -217,21 +221,21 @@
       --chart-3: #8e71d6;                --chart-4: #7358c4;
       --chart-5: #7b8491;
 
-      --foreground: #e1e9ed;
-      --muted-foreground: #9dabb1;
-      --subtle-foreground: #88969c;
+      --foreground: #e4ebf5;
+      --muted-foreground: #a6b4c9;
+      --subtle-foreground: #93a2b9;
 
-      --border: #2c373c;
-      --border-strong: #47545a;
+      --border: #2c3b54;
+      --border-strong: #4a5d7c;
       --focus: #7caae5;
 
-      --surface: #11181b;
-      --surface-elevated: #1b2327;
-      --surface-raised: #1b2327;
-      --surface-alt: #232d31;
-      --surface-sunken: #0a1113;
+      --surface: #131e30;
+      --surface-elevated: #1b2a41;
+      --surface-raised: #1b2a41;
+      --surface-alt: #22334d;
+      --surface-sunken: #0d1626;
 
-      --cover: #0c1c37;                  --cover-raised: #1c3358;
+      --cover: #070f1e;                  --cover-raised: #1a2d4d;
       --cover-foreground: #f1f6fd;       --cover-muted: #aabfdd;
       --ribbon: #ffc247;                 --person-foreground: #ffffff;
       --person-1: #1f6f78; --person-2: #a4502b; --person-3: #55702a; --person-4: #2f62a8; --person-5: #a83e63;
@@ -247,7 +251,7 @@
 
     --accent: #7caae5;                 --accent-foreground: #0a1113;
     --accent-hover: #96bdee;           --accent-emphasis: #7caae5;
-    --accent-subtle: #1f2e47;          --accent-border: #354d76;
+    --accent-subtle: #1c3354;          --accent-border: #354d76;
 
     --success: #21954a;                --success-foreground: #040b05;
     --success-emphasis: #5dba7a;       --success-subtle: #1a3520;
@@ -256,7 +260,7 @@
     --danger: #d35e56;                 --danger-foreground: #100605;
     --danger-emphasis: #f38a82;        --danger-subtle: #442320;
     --info: #7caae5;                   --info-foreground: #0a1113;
-    --info-emphasis: #7caae5;          --info-subtle: #1f2e47;
+    --info-emphasis: #7caae5;          --info-subtle: #1c3354;
 
     --memory: #8e71d6;                 --memory-foreground: #0a0811;
     --memory-emphasis: #b998f2;        --memory-soft: #9d85de;
@@ -266,21 +270,21 @@
     --chart-3: #8e71d6;                --chart-4: #7358c4;
     --chart-5: #7b8491;
 
-    --foreground: #e1e9ed;
-    --muted-foreground: #9dabb1;
-    --subtle-foreground: #88969c;
+    --foreground: #e4ebf5;
+    --muted-foreground: #a6b4c9;
+    --subtle-foreground: #93a2b9;
 
-    --border: #2c373c;
-    --border-strong: #47545a;
+    --border: #2c3b54;
+    --border-strong: #4a5d7c;
     --focus: #7caae5;
 
-    --surface: #11181b;
-    --surface-elevated: #1b2327;
-    --surface-raised: #1b2327;
-    --surface-alt: #232d31;
-    --surface-sunken: #0a1113;
+    --surface: #131e30;
+    --surface-elevated: #1b2a41;
+    --surface-raised: #1b2a41;
+    --surface-alt: #22334d;
+    --surface-sunken: #0d1626;
 
-    --cover: #0c1c37;                  --cover-raised: #1c3358;
+    --cover: #070f1e;                  --cover-raised: #1a2d4d;
     --cover-foreground: #f1f6fd;       --cover-muted: #aabfdd;
     --ribbon: #ffc247;                 --person-foreground: #ffffff;
     --person-1: #1f6f78; --person-2: #a4502b; --person-3: #55702a; --person-4: #2f62a8; --person-5: #a83e63;
@@ -460,5 +464,14 @@
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
+  }
+}
+
+/* The tabs run past the edge of a small screen, and fade there so that it shows. */
+@media (width < 64rem) {
+  .tabs-fade {
+    mask-image: linear-gradient(to right, black calc(100% - 3rem), transparent);
+    padding-right: 3rem;
+    scrollbar-width: none;
   }
 }
