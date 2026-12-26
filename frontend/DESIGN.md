@@ -203,7 +203,11 @@ Nothing loops but a loading sign. The highlighter is drawn at most once per page
 - A decision named in the documents says who took a side on it, in their words, and whether they are on the People list.
 - An order the panel cannot carry out is answered as an order. Records that only share its words are never offered as the answer to a question without saying so.
 - "Who was against it?" goes with the question before it.
-- A link inside a sentence is underlined.
+- A link inside a sentence is underlined. One that stands alone, such as "See the source", is not.
+- "Nothing on record" never stands alone: only facts are searched, so the line says that a document may still say it.
+- A quote is shown under a question only when it shares more than one word with it. A highlight reads as proof.
+- A passed decision reads "Checking…" until the memory has answered, and "Passed when recorded" when it cannot.
+- "By decision" has three columns: people, decisions, and all that belongs to them. No drawing opens too small to read.
 - The panel never brings up what few may read unless the question is about it.
 - The last button of a form repeats the one that opened it ("Add decision", "Record update"). Enter in a line of text presses it.
 - A button says what happens, and the result uses the same verb: "Approve" gives "Approved: …", said on the page (`ui/said.tsx`).

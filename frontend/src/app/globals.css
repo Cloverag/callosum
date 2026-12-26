@@ -531,8 +531,8 @@
 /* A heading holds the place of the keyboard after a link has been followed. */
 h1[tabindex="-1"]:focus-visible { outline: 2px solid var(--focus); outline-offset: 4px; }
 
-/* A link inside a sentence is not told by its colour alone. */
-:is(main, aside, [role="dialog"]) p > a.text-accent-emphasis {
+/* A link inside a sentence is not told by its colour alone. One that stands by itself is plain. */
+:is(main, aside, [role="dialog"]) :is(p, figcaption) > a.text-accent-emphasis:not([data-alone]) {
   text-decoration: underline;
   text-decoration-thickness: 1px;
   text-underline-offset: 3px;

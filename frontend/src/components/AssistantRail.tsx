@@ -367,7 +367,7 @@ function Panel({ turns, input, setInput, waiting, canEdit, say, stop, reopen, re
             )}
           </div>
         </div>
-        <p className="mt-2 text-center text-xs text-muted-foreground">{waiting && input.trim() ? "Press stop to ask this now, or send it once the answer is in." : "AI can be wrong. Check the marked words."}</p>
+        <p role="status" className={cn("mt-2 text-center text-xs text-muted-foreground", waiting && input.trim() && "font-medium text-foreground")}>{waiting && input.trim() ? "Press stop to ask this now, or send it once the answer is in." : "AI can be wrong. Check the marked words."}</p>
       </form>
     </>
   );

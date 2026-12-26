@@ -139,7 +139,7 @@ export function Dialog({ open, onClose, title, description, children, footer, cl
           {children && <div className="min-h-0 overflow-y-auto px-6 py-4 [@media(max-height:30rem)]:overflow-visible">{children}</div>}
           {asking ? (
             <div role="group" aria-label="Unsaved text" className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-border px-6 py-5">
-              <p role="alert" className="mr-auto text-sm text-foreground">Discard what you typed?</p>
+              <p role="alert" className="mr-auto text-sm text-foreground max-sm:basis-full">Discard what you typed?</p>
               <Button variant="secondary" autoFocus onClick={leave}>Keep editing</Button>
               <Button variant="danger" onClick={discard}>Discard</Button>
             </div>

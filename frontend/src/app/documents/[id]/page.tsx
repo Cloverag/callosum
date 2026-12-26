@@ -192,7 +192,7 @@ function DocumentView({ id }: { id: string }) {
           {/* Stays in view, or a reader who lands on a quote does not see whose words they are. */}
           <div className="sticky top-0 z-10 -mx-5 flex items-baseline justify-between gap-4 rounded-t-(--radius-card) border-b border-border bg-surface-raised px-5 py-3 sm:-mx-6 sm:px-6">
             <h2 className="min-w-0 truncate font-semibold text-foreground">{doc.title}, in full</h2>
-            {proofs.length > 0 && <a href="#passages" className={`${link} shrink-0 py-1 text-sm`}>Back to passages</a>}
+            {proofs.length > 0 && <a href="#passages" className={`${link} shrink-0 py-1 text-sm`}><span className="max-sm:hidden">Back to passages</span><span className="sm:hidden">Passages</span></a>}
           </div>
           <p className="pt-4 pb-5 text-sm text-pretty text-muted-foreground">
             {text === null ? "Its text could not be loaded. Reload the page to try again." : marks.length > 0 ? "Its own words. The marked ones are on record." : "Its own words."}

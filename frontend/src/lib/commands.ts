@@ -69,6 +69,7 @@ export function readCommand(text: string): Command | null {
   }
 
   if (/^(?:prepare|get (?:me |us )?ready|prep|help me (?:prepare|get ready))(?: me| us)? (?:for )?(?:(?!.*\b(?:packs?|minutes|agenda|deck|notes)\b).*\b(?:meeting|board|q[1-4])\b.*|(?:(?:the|our|my|a) )?(?:next )?(?:board )?meeting)$/i.test(said)) return go("/prepare");
+  if (/^(?:what|how) (?:should|do|must|can|shall) (?:i|we) .*\b(?:ready|prepare|prep)\b/i.test(said)) return go("/prepare");
   // "Close Board Meeting 14", "start the Q1 board": done on the meeting's own page, where what it lacks is listed first.
   const run = /^(?:close|end|finish|complete|start|begin|cancel|postpone|reschedule|move|edit|rename) (?:the |our |my )?(.*\b(?:meeting|board)\b.*)$/i.exec(said);
   if (run && !/\b(?:packs?|minutes|members?|agenda|notes)\b/i.test(run[1])) return { kind: "view", view: "run", about: run[1] };
@@ -86,6 +87,10 @@ export function readCommand(text: string): Command | null {
 
   if (/^(?:who(?:'s| is| are)? (?:is |are )?(?:on|in) (?:the|my|our) board|(?:show|list)(?: me)? (?:the |my |our )?board members)$/i.test(said)) return go("/people");
 
+  // Before "what came of it", which is about a decision.
+  const cameOut = /^what (?:came out of|came of|happened (?:in|at|during)|did (?:we|the board|our board) do (?:in|at)|was (?:said|discussed|agreed) (?:in|at|during)) (.*\b(?:meeting|board)\b.*)$/i.exec(said);
+  if (cameOut) return { kind: "view", view: "met", about: cameOut[1] };
+
   const outcome = /^what (?:came of|followed(?: from)?|happened (?:after|with|to)) (.+)$/i.exec(said);
   if (outcome) return { kind: "view", view: "outcome", about: outcome[1] };
 
@@ -94,12 +99,12 @@ export function readCommand(text: string): Command | null {
 
   // "Is Priya behind on anything?", "Priya's commitments": what one person owes.
   const theirs = /^(?:is|has) (.+?) (?:(?:behind|late|overdue|slipping|on track|fallen behind)(?: (?:on|with) .+)?)$/i.exec(said) ?? /^(?:(?:show|list|see)(?: me)? )?(.+?)'s (?:open |overdue |late )?(?:commitments|promises|tasks|actions|action items|to-?dos?)$/i.exec(said) ?? /^what(?:'s| is) on (.+?)'s (?:plate|list)$/i.exec(said);
-  if (theirs && !NOBODY.test(theirs[1])) return { kind: "view", view: "owes", about: theirs[1] };
+  if (theirs && !NOBODY.test(theirs[1])) return { kind: "view", view: "owes", about: justTheName(theirs[1]) };
 
   // "Is anything overdue?", "Which promises are late?": asked in any words, it is the list of what is late.
   if (/^(?:is|are|do|does|has|have|any|anything|which|what|who|whose|show|list|tell me|give me)\b/i.test(said) && (/\b(?:overdue|past due|behind schedule)\b/i.test(said) || /\b(?:promises?|commitments?|tasks?|actions?|action items?|anything|anyone|anybody|things)\b.*\blate\b/i.test(said))) return { kind: "view", view: "late" };
   const owes = /^what (?:does|did|has|is) (.+?) (?:owe|owes|promised?|commit(?:ted)? to|working on|have to do|need to do|on the hook for)(?: (?:us|me|the board))?$/i.exec(said);
-  if (owes && !/^(?:we|i|they|the board|our board)$/i.test(owes[1])) return { kind: "view", view: "owes", about: owes[1] };
+  if (owes && !/^(?:we|i|they|the board|our board)$/i.test(owes[1])) return { kind: "view", view: "owes", about: justTheName(owes[1]) };
 
   const view = VIEWS.find(([, phrase]) => phrase.test(said))?.[0];
   if (view) return { kind: "view", view };
@@ -128,6 +133,9 @@ export function readCommand(text: string): Command | null {
 /** What stands where a person's name would, and is not one. */
 const NOBODY = /^(?:any|every|some|no|what|who)|^(?:it|this|that|they|we|i)$|\b(?:the|our|my|board|commitments?|work|tasks?|promises?|things?)\b/i;
 
+/** "What does Priya still owe us?" asks about Priya, and nobody is called "Priya still". */
+const justTheName = (who: string) => who.replace(/\s+(?:still|now|currently|actually|also|already|really|even)\b/gi, "").trim();
+
 /** What starts a sentence with a capital and is nobody. */
 const NOT_A_NAME = /^(?:What|Who|When|Why|Where|Which|How|We|I|It|This|That|There|They|The|Our|My)\b/;
 
@@ -138,7 +146,7 @@ const OTHER_NAMES: Record<string, string> = {
 const go = (href: string): Command => ({ kind: "go", href, label: PAGES.find((p) => p.href === href)?.label ?? href });
 
 // Words in every question about a board, which would match every record.
-const COMMON = new Set("what when where which that this with from have does were they them their there about board meeting decision decided decide approved who's into been than then your ours said says think thinks thought words quote quotes opinion".split(" "));
+const COMMON = new Set("what when where which that this with from have does were they them their there about board meeting decision decided decide approved who's into been than then your ours said says think thinks thought words quote quotes opinion last next year month week still much many about should would could tell show know happened".split(" "));
 
 /** "Pricing" and "price" are one word here, as are "rejected" and "reject". */
 const stem = (word: string) => word.replace(/(?:ing|ed|es|e|s)$/, "");
@@ -155,7 +163,7 @@ export const leansOnLast = (text: string) => /\b(?:it|he|she|they|him|them)\b|\b
 export const topicOf = (question: string) => [...new Set(question.toLowerCase().match(/[\p{L}\p{N}]{4,}/gu) ?? [])].filter((w) => !COMMON.has(w));
 
 /** The records that share the most words with a question, best first. For when there is no AI to ask. */
-export function matching<T extends { words: string; title?: string }>(question: string, records: T[], most = 5): T[] {
+export function matching<T extends { words: string; title?: string }>(question: string, records: T[], most = 5, /** Words they must share. One is often a coincidence. */ least = 1): T[] {
   const said = question.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
   const asked = topicOf(said);
   const scored = records.map((r) => {
@@ -168,7 +176,7 @@ export function matching<T extends { words: string; title?: string }>(question: 
   const best = Math.max(0, ...scored.map(({ hits }) => hits));
   return scored
     // One word in common is a coincidence beside a record that has them all.
-    .filter(({ hits }) => hits > 0 && hits * 2 >= best)
+    .filter(({ hits }) => hits >= least && hits * 2 >= best)
     .sort((a, b) => b.hits - a.hits)
     .slice(0, most)
     .map(({ r }) => r);

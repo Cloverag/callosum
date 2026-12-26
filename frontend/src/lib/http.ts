@@ -160,11 +160,17 @@ export async function toApiError(response: Response): Promise<ApiError> {
  * rather than as misconfigured.
  */
 export async function apiGet<T>(path: string, params?: Params): Promise<T> {
-  const response = await fetch(`${API_BASE}${path}${query(params)}`, {
+  const read = () => fetch(`${API_BASE}${path}${query(params)}`, {
     method: "GET",
     credentials: "same-origin",
     headers: { Accept: "application/json" },
   });
+  let response = await read();
+  // A busy server often answers the second time, and a read can be asked again safely.
+  if (response.status >= 500) {
+    await new Promise((later) => setTimeout(later, 400));
+    response = await read();
+  }
 
   if (!response.ok) throw await toApiError(response);
   return (await response.json()) as T;

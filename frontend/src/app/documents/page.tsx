@@ -11,7 +11,7 @@ import { DocumentLink } from "@/components/ui/document-link";
 import { Entry } from "@/components/ui/entry";
 import { ListLoading } from "@/components/ui/list-loading";
 import { useCanEdit } from "@/components/session-gate";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
 import { LoadFailed, asApiError } from "@/components/ui/load-failed";
 import { useSaved } from "@/lib/saved";
@@ -118,7 +118,7 @@ export default function DocumentsPage() {
               key={key}
               value={key}
               className={({ active }) =>
-                "rounded-(--radius-control) px-3 py-1 text-sm font-medium transition-colors duration-(--duration-hover) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus " +
+                "rounded-(--radius-control) px-3 py-1 text-sm max-sm:min-h-11 font-medium transition-colors duration-(--duration-hover) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus " +
                 (active ? "bg-surface-raised text-foreground" : "text-muted-foreground hover:text-foreground")
               }
             >
@@ -225,7 +225,8 @@ function DocumentList({ documents, onAdd, onRevise, onRetry, expanded, onToggle 
                   {canEdit && doc.extraction === "failed" && (
                     <Button size="sm" variant="secondary" onClick={() => onRetry(doc)}>Read again</Button>
                   )}
-                  <Button size="sm" variant={canEdit && doc.extraction === "failed" ? "ghost" : "secondary"} onClick={() => onToggle(doc.id)} aria-label={`History: ${doc.title}`} aria-expanded={isOpen} aria-controls={isOpen ? `chain-${doc.id}` : undefined}>
+                  <Link href={`/documents/${doc.id}`} aria-label={`Open: ${doc.title}`} className={buttonVariants({ size: "sm", variant: "secondary" })}>Open</Link>
+                  <Button size="sm" variant="ghost" onClick={() => onToggle(doc.id)} aria-label={`History: ${doc.title}`} aria-expanded={isOpen} aria-controls={isOpen ? `chain-${doc.id}` : undefined}>
                     History
                   </Button>
                   {/* On superseded ones too: the server says what to revise instead, which a missing button would not. */}
@@ -251,7 +252,7 @@ function DocumentList({ documents, onAdd, onRevise, onRetry, expanded, onToggle 
                   {/* A list is read over a shoulder. What few may read is a click away. */}
                   {best && doc.sensitivity >= 3 && <span className="text-muted-foreground">Not shown in the list, because few may read it</span>}
                   {doc.extraction !== "done" && <Badge tone={tone}>{reading}</Badge>}
-                  {!!waiting?.[doc.id] && <Link href="/facts" className="font-medium text-accent-emphasis underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">{waiting[doc.id]} {waiting[doc.id] === 1 ? "fact" : "facts"} to approve</Link>}
+                  {!!waiting?.[doc.id] && <Link href="/facts" className="max-sm:inline-block max-sm:-my-2 max-sm:py-3 text-accent-emphasis focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">{waiting[doc.id]} {waiting[doc.id] === 1 ? "fact" : "facts"} to approve</Link>}
                 </p>
 
                 {isOpen && (

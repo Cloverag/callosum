@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from "react";
 import { useMemoLook } from "@/lib/look";
 import { cn } from "@/lib/utils";
 
@@ -53,7 +53,7 @@ export function MemoFlat({ className, face = false }: { className?: string; face
 type Block = [x: number, y: number, z: number, w: number, h: number, d: number, colour?: string, turn?: number];
 const BODY: Block[] = [
   [0, 1, -5, 9, 8, 10],
-  [0, 0.4, -5.6, 9.6, 7.6, 4.4, "var(--memo-cloth)"],
+  [0, 0.2, -5.9, 9.7, 8.4, 5.6, "var(--memo-cloth)"],
   ...[-2.8, 2.8].flatMap((x) => [-1.8, -8.2].map((z): Block => [x, 6.6, z, 2.8, 3.4, 2.8])),
   [0, 0.6, -10.3, 0.8, 4, 0.6],
 ];
@@ -106,7 +106,7 @@ function Blocks({ of }: { of: Block[] }) {
 }
 
 const FRONT = -34;
-const TRICKS = ["memo-hop", "memo-spin", "memo-nod"];
+const TRICKS = ["memo-nod", "memo-hop", "memo-spin"];
 /** What Memo can say, and what pressing "Show me" asks the panel. */
 export type MemoLine = { text: string; ask?: string };
 
@@ -133,6 +133,8 @@ export function Memo({ lines = [], say, className, figure, small = false, bubble
   const [quiet, setQuiet] = useState(true);
   const drag = useRef<{ x: number; from: number } | null>(null);
   const dragged = useRef(false);
+  const back = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(back.current), []);
   if (look === "off") return null;
 
   const trick = presses ? TRICKS[(presses - 1) % TRICKS.length] : undefined;
@@ -149,6 +151,11 @@ export function Memo({ lines = [], say, className, figure, small = false, bubble
     if (!d || look !== "3d") return;
     if (Math.abs(e.clientX - d.x) > 4) dragged.current = true;
     if (dragged.current) setTurn(d.from + (e.clientX - d.x) * 0.8);
+  }
+  /** Let go: it looks away for a moment, then turns to the reader again. */
+  function release() {
+    drag.current = null;
+    if (dragged.current) back.current = setTimeout(() => setTurn(FRONT), 2000);
   }
   function key(e: KeyboardEvent) {
     if (e.key === "Escape" && line) {
@@ -170,13 +177,14 @@ export function Memo({ lines = [], say, className, figure, small = false, bubble
         onClick={press}
         onPointerDown={(e) => {
           dragged.current = false;
+          clearTimeout(back.current);
           drag.current = { x: e.clientX, from: turn };
           e.currentTarget.setPointerCapture?.(e.pointerId);
         }}
         data-memo
         onPointerMove={move}
-        onPointerUp={() => (drag.current = null)}
-        onPointerCancel={() => (drag.current = null)}
+        onPointerUp={release}
+        onPointerCancel={release}
         className={cn("relative block h-[18em] w-[20em] cursor-pointer touch-pan-y rounded-(--radius-card) select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current", figure)}
       >
         {look === "2d" && <span className="absolute inset-x-[4em] bottom-0 h-[1.4em] rounded-full bg-black/20 blur-[0.3em]" aria-hidden />}
@@ -188,7 +196,7 @@ export function Memo({ lines = [], say, className, figure, small = false, bubble
             <>
             {small && <MemoFlat className="absolute inset-x-[1em] bottom-[0.8em] h-[16.2em] w-[18em] @3xl:hidden" />}
             <span className={cn("absolute inset-0 perspective-[60em]", small && "@max-3xl:hidden")}>
-              <span className="absolute top-[8.6em] left-1/2 transform-3d" style={{ transform: `rotateX(-14deg) rotateY(${turn}deg) scale(0.92)` }}>
+              <span className={cn("absolute top-[8.6em] left-1/2 transform-3d", turn === FRONT && "transition-transform duration-(--duration-reveal) ease-(--ease-out-quart)")} style={{ transform: `rotateX(-14deg) rotateY(${turn}deg) scale(0.92)` }}>
                 {/* On the ground under all four feet, so it turns with them. */}
                 <span className="absolute h-[15em] w-[11em] rounded-[4em] bg-black/30 blur-[0.8em]" style={{ transform: "translate3d(-5.5em, 0.8em, -4em) rotateX(90deg)" }} />
                 <Blocks of={BODY} />

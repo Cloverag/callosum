@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCanEdit } from "@/components/session-gate";
@@ -394,12 +394,15 @@ const readRecorded = (meetingId: string) =>
 /** What came out of the meeting: each decision, who stood where, and the minutes in force. */
 function Recorded({ meeting }: { meeting: Meeting }) {
   const { data, error } = useRead(readRecorded, meeting.id);
-  const memory = useMemory() ?? null;
+  const read = useMemory();
+  const memory = read ?? null;
   const [decisions, versions, commitments] = data ?? [[], [], null];
   // Unread commitments could make recorded work look forgotten, so then no work is named.
   const all = unrecorded(memory, meeting.title, decisions.map((d) => d.title), commitments?.map((c) => c.title) ?? []);
   const left = commitments ? all : { ...all, work: [] };
   const named = countLeftOut(left);
+  const from = new Set(memory?.edges.filter((e) => e.relation === "MADE_IN" && e.targetLabel.toLowerCase() === meeting.title.toLowerCase()).map((e) => e.documentId));
+  const sources = memory?.documents.filter((d) => from.has(d.id)) ?? [];
   // The newest version that is final, or the draft if none is yet.
   const newest = [...versions].sort((a, b) => b.version_no - a.version_no);
   const minutes = newest.find((m) => m.status === "final") ?? newest[0];
@@ -418,7 +421,7 @@ function Recorded({ meeting }: { meeting: Meeting }) {
             <ul className="divide-y divide-border">
               {decisions.map((d) => (
                 <li key={d.id}>
-                  <Entry className="py-4" margin={<DecisionBadge decision={d} memory={memory} />}>
+                  <Entry className="py-4" margin={<DecisionBadge decision={d} memory={read} />}>
                     <Link href={`/decisions#${d.id}`} className="font-semibold break-words text-foreground underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">{d.title}</Link>
                     {d.rationale && <RecordText className="mt-1">{d.rationale}</RecordText>}
                     <Stances decision={d} memory={memory} />
@@ -432,6 +435,12 @@ function Recorded({ meeting }: { meeting: Meeting }) {
               <h3 className="text-sm font-semibold text-foreground">Not recorded yet: {named} in its documents</h3>
               <Unrecorded left={left} closed={meeting.status === "completed" || meeting.status === "cancelled"} />
             </div>
+          )}
+          {sources.length > 0 && (
+            <p className="border-t border-border px-5 py-4 text-sm text-muted-foreground sm:px-6">
+              Only what somebody approved or recorded is shown here. The documents may hold more:{" "}
+              {sources.map((d, i) => <Fragment key={d.id}>{i > 0 && ", "}<DocumentLink id={d.id}>{d.title}</DocumentLink></Fragment>)}.
+            </p>
           )}
           <div className="border-t border-border">
             {minutes ? (

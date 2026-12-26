@@ -69,7 +69,7 @@ export function AskHero({ brief, date, lines }: { brief: { lead: string; rest?: 
             <button
               type="button"
               onClick={() => ask(q)}
-              className="min-h-8 rounded-(--radius-control) bg-cover-raised px-3 py-1.5 text-left text-sm text-cover-foreground transition-colors duration-(--duration-hover) hover:bg-cover-foreground hover:text-cover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ribbon"
+              className="min-h-8 max-sm:min-h-11 rounded-(--radius-control) bg-cover-raised px-3 py-1.5 text-left text-sm text-cover-foreground transition-colors duration-(--duration-hover) hover:bg-cover-foreground hover:text-cover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ribbon"
             >
               {q}
             </button>

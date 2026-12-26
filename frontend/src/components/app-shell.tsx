@@ -36,13 +36,17 @@ export function AppShell({ children }: { children: ReactNode }) {
   const first = useRef(true);
   useEffect(() => {
     if (first.current) return void (first.current = false);
-    const t = setTimeout(() => {
+    let tries = 0;
+    // A page that is still loading has no title yet.
+    const t = setInterval(() => {
       const title = document.querySelector<HTMLElement>("#main h1");
+      if (!title && ++tries < 100) return;
+      clearInterval(t);
       if (!title || document.activeElement !== document.body) return;
       title.tabIndex = -1;
       title.focus({ preventScroll: true });
     }, 100);
-    return () => clearTimeout(t);
+    return () => clearInterval(t);
   }, [pathname]);
 
   // Close the drawer when the route changes. Tapping a link inside it should not

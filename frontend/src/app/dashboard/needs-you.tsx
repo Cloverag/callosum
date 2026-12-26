@@ -30,8 +30,8 @@ const ROWS: { key: keyof ActionCounts; label: string; href: string; icon: Lucide
 export type FirstOf = Partial<Record<keyof ActionCounts, { what: string; href: string }>>;
 
 /** Only what is waiting, or could not be counted. A row that says 0 is one more line to read past. */
-export function NeedsYou({ counts, first = {}, urgent }: { counts: ActionCounts | null; first?: FirstOf; /** What the day turns on, which goes to the top. */ urgent?: keyof ActionCounts }) {
-  const waiting = counts && ROWS.filter((r) => counts[r.key] !== undefined && counts[r.key] !== 0).sort((a, b) => Number(b.key === urgent) - Number(a.key === urgent));
+export function NeedsYou({ counts, first = {} }: { counts: ActionCounts | null; first?: FirstOf }) {
+  const waiting = counts && ROWS.filter((r) => counts[r.key] !== undefined && counts[r.key] !== 0);
   return (
     <Card className="flex flex-col overflow-hidden">
       <h2 className="px-5 pt-5 pb-3 text-lg sm:pt-6 font-semibold text-foreground sm:px-6">Needs you</h2>

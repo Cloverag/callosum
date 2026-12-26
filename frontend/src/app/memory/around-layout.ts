@@ -2,9 +2,9 @@ import type { GraphNodeData } from "@/lib/graph";
 import type { Positions } from "./hierarchy-layout";
 
 /** Room for a name of two lines and its kind, and for the word on the line that leads to it. */
-const WIDE = 192;
+const WIDE = 176;
 const TALL = 68;
-const ACROSS = 330;
+const ACROSS = 320;
 
 /**
  * One name in the middle and what it is joined to round it, on a ring as wide as a page. Placed by

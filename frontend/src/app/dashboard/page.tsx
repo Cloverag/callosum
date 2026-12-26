@@ -11,7 +11,8 @@ import {
   scheduledOnly,
 } from "@/lib/meetings";
 import { apiClient, type EntityConflict } from "@/lib/api";
-import { sentence } from "@/lib/graph";
+import { sentence, unrecorded } from "@/lib/graph";
+import { useMemory } from "@/lib/use-memory";
 import { insightsApi, type DashboardInsights } from "@/lib/insights";
 import { commitmentsApi, isOverdue, todayLocal, type Commitment } from "@/lib/commitments";
 import { boardMembersApi, nameOf, type BoardMember } from "@/lib/board-members";
@@ -46,6 +47,7 @@ export default function DashboardPage() {
   const [members, setMembers] = useState<BoardMember[]>([]);
   const overdue = late?.length ?? null;
   const canEdit = useCanEdit();
+  const memory = useMemory();
   const role = useSession()?.context.role;
   const seesAccess = role === "founder" || role === "admin";
 
@@ -126,6 +128,7 @@ export default function DashboardPage() {
     const fact = queue?.facts[0];
     const [pair] = conflicts ?? [];
     const past = (meetings ?? []).filter(isPast);
+    const forgotten = past[0] && decisions ? unrecorded(memory ?? null, past[0].title, decisions.map((d) => d.title), []).decisions.length : 0;
     const next = upcoming.filter((m) => m.status === "draft" || m.status === "scheduled");
     return {
       ...(work && { overdue: { what: `${work.title}${owner ? `, ${owner}` : ""}, ${days} ${days === 1 ? "day" : "days"} late${more(late!.length)}`, href: `/commitments#${work.id}` } }),
@@ -133,9 +136,9 @@ export default function DashboardPage() {
       ...(fact && { facts: { what: (fact.target ? sentence(fact.source, fact.type, fact.target) : fact.source) + more(queue!.total), href: "/facts" } }),
       ...(pair && { conflicts: { what: `${pair.name_a} and ${pair.name_b}${more(conflicts!.length)}`, href: "/entity-conflicts" } }),
       ...(next[0] && { meetings: { what: `${next[0].title}, ${relativeDay(new Date(next[0].scheduled_start)).toLowerCase()}${packMissing ? ", no board pack yet" : ""}${more(next.length)}`, href: `/prepare?meeting=${next[0].id}` } }),
-      ...(past[0] && { unclosed: { what: past[0].title + more(past.length), href: `/meetings/${past[0].id}` } }),
+      ...(past[0] && { unclosed: { what: `${past[0].title}${forgotten ? `, ${forgotten} ${forgotten === 1 ? "decision" : "decisions"} in its documents not recorded` : ""}${more(past.length)}`, href: `/meetings/${past[0].id}` } }),
     };
-  }, [late, members, decisions, queue, conflicts, upcoming, meetings, packMissing]);
+  }, [late, members, decisions, queue, conflicts, upcoming, meetings, packMissing, memory]);
 
   /**
    * The orientation line, assembled here rather than stored as prose.
@@ -194,7 +197,7 @@ export default function DashboardPage() {
 
       {/* What to do on the left, what is proved on the right. */}
       <div className="rise-in mt-6 grid gap-6 *:only:col-span-full @4xl:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
-        <NeedsYou counts={counts} first={first} urgent={packMissing ? "meetings" : undefined} />
+        <NeedsYou counts={counts} first={first} />
         {!errors["Memory"] && <OwnWords facts={insights?.approvedFacts ?? null} />}
       </div>
 

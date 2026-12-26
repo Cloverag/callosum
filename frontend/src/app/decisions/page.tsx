@@ -29,7 +29,7 @@ import { decisionFields, meetingField, openMeetingsOf, outcomeFields, settledFie
 import { useAddDecision } from "@/lib/use-add-decision";
 import { unrecorded } from "@/lib/graph";
 import { Unrecorded } from "@/components/unrecorded";
-import { useSaved } from "@/lib/saved";
+import { announceSaved, useSaved } from "@/lib/saved";
 import { useMemory } from "@/lib/use-memory";
 import { placed, usePlace } from "@/lib/use-place";
 import { DecisionCard } from "./decision-card";
@@ -146,6 +146,13 @@ export default function DecisionsPage() {
           <Button size="sm" variant="ghost" onClick={() => setActive(new Set())}>Clear</Button>
         )}
       </div>
+
+      {memory === null && !error && (
+        <p role="alert" className="mt-4 text-sm text-foreground">
+          The memory could not be loaded. A decision here may have been replaced since, and some quotes are missing.{" "}
+          <Button size="sm" variant="ghost" className="-my-1" onClick={announceSaved}>Try again</Button>
+        </p>
+      )}
 
       <div className="mt-6">
         {error ? (

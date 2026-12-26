@@ -30,6 +30,7 @@ async function fill(page: Page, fields: Record<string, string>, selects: Record<
 }
 
 test("a board meeting, from the calendar to work in progress", async ({ page }) => {
+  test.setTimeout(90_000); // five pages, one after the other
   await page.goto("/calendar");
   await page.getByRole("button", { name: "New meeting" }).click();
   const form = page.getByRole("dialog");

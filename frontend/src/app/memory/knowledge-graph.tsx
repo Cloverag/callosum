@@ -18,7 +18,7 @@ import {
 import "@xyflow/react/dist/style.css";
 import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { nodeTypeLabel, relation, relationBack, type GraphNodeData, type GraphView } from "@/lib/graph";
+import { nodeTypeLabel, relation, relationBack, sentence, type GraphNodeData, type GraphView } from "@/lib/graph";
 import { cn } from "@/lib/utils";
 import { useForceLayout } from "./force-layout";
 import { aroundLayout } from "./around-layout";
@@ -31,8 +31,8 @@ import { Proof } from "./proof";
  * The padding is a string because a bare number is pixels since React Flow 13.
  */
 const FIT = { padding: "8%", minZoom: 0.85, maxZoom: 1.1 } as const;
-/** Every name at once: smaller, so that none is cut, and clear of the zoom buttons. */
-const FIT_ALL = { padding: { top: "8%", right: "5%", bottom: "5%", left: "64px" }, minZoom: 0.55, maxZoom: 1.1 } as const;
+/** Every name at once, still at a size that can be read: a large memory is moved around. */
+const FIT_ALL = { padding: { top: "8%", right: "5%", bottom: "5%", left: "64px" }, minZoom: 0.85, maxZoom: 1.1 } as const;
 
 export type LayoutMode = "force" | "hierarchy";
 
@@ -61,7 +61,7 @@ function MemoryNode({ data }: NodeProps<Node<NodePayload>>) {
             ? "border-memory-emphasis/45 bg-memory-subtle"
             : "border-border"
       )}
-      style={{ maxWidth: 192 }}
+      style={{ maxWidth: 176 }}
     >
       {/* Both handles sit at the node's centre and are invisible, so edges are
           drawn centre-to-centre like a proper node-link diagram. */}
@@ -162,7 +162,7 @@ export function KnowledgeGraph({
     return set;
   }, [selected, focus, focusEdges, view.edges, view.nodes]);
 
-  // Positions come from a live simulation or from dagre; the data carries none.
+  // Positions come from a live simulation or from a fixed layout; the data carries none.
   const rf = useRef<ReactFlowInstance<Node<NodePayload>, Edge> | null>(null);
   /** The line under the cursor, or the one that was tapped. */
   const [hovered, setHovered] = useState<string | null>(null);
@@ -202,8 +202,8 @@ export function KnowledgeGraph({
     };
   }, [refit]);
 
-  // Recomputed only when the graph or the mode changes: dagre is deterministic,
-  // so the layered picture is stable across renders without being baked anywhere.
+  // Recomputed only when the graph or the mode changes: the layout is deterministic,
+  // so the picture is stable across renders without being baked anywhere.
   const ranked = useMemo(
     () => (mode === "hierarchy" ? hierarchyLayout(shownNodes, shownEdges, selected ? 96 : 48) : selected ? aroundLayout(selected, shownNodes) : null),
     [mode, selected, shownNodes, shownEdges]
@@ -272,6 +272,7 @@ export function KnowledgeGraph({
           id: e.id,
           source: e.source,
           target: e.target,
+          ariaLabel: sentence(e.sourceLabel, e.relation, e.targetLabel),
           type: "straight",
           zIndex: 0, // under the names, chosen or not
           interactionWidth: 30, // a thin line is hard to point at

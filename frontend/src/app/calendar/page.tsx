@@ -162,6 +162,7 @@ export default function CalendarPage() {
 
   // The dots of a narrow month open their day. The button goes with the month, so focus moves on.
   const dayButton = useRef<HTMLButtonElement>(null);
+  const [filtering, setFiltering] = useState(false);
   function openDay(d: Date) {
     setView("day");
     setCursor(d);
@@ -197,17 +198,20 @@ export default function CalendarPage() {
 
       <div className="mt-4 flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
         <div className="flex min-w-0 items-center gap-1">
-          <Button variant="ghost" size="sm" aria-label="Previous" className="-ml-2 px-2" onClick={() => shift(-1)}>
+          <Button variant="ghost" size="sm" aria-label="Previous" className="-ml-2 px-2 max-sm:px-3" onClick={() => shift(-1)}>
             <ChevronLeft />
           </Button>
-          <Button variant="ghost" size="sm" aria-label="Next" className="px-2" onClick={() => shift(1)}>
+          <Button variant="ghost" size="sm" aria-label="Next" className="px-2 max-sm:px-3" onClick={() => shift(1)}>
             <ChevronRight />
           </Button>
           <h2 className="ml-1 min-h-7 text-lg font-semibold text-foreground">{label}</h2>
         </div>
         <div className="flex items-center gap-1">
-          <Button variant="secondary" size="sm" className="mr-2" onClick={() => goToDate(new Date())}>
+          <Button variant="secondary" size="sm" className="sm:mr-2" onClick={() => goToDate(new Date())}>
             Today
+          </Button>
+          <Button variant="ghost" size="sm" className="mr-1 px-2 sm:hidden" aria-expanded={filtering || filtersActive} onClick={() => setFiltering(!filtering)}>
+            Filter
           </Button>
           <div role="group" aria-label="Show a" className="flex rounded-(--radius-control) bg-surface-sunken p-1">
           {VIEWS.map((v) => (
@@ -227,7 +231,7 @@ export default function CalendarPage() {
         </div>
       </div>
 
-      <div className="mt-3 flex flex-wrap items-center gap-2">
+      <div className={cn("mt-3 flex flex-wrap items-center gap-2", !filtering && !filtersActive && "max-sm:hidden")}>
         <div className="w-full sm:mr-2 sm:w-52">
           <Input
             icon={<Search />}

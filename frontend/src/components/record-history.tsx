@@ -52,8 +52,7 @@ export function RecordHistory({
             <p role="status" className="text-muted-foreground">Loading the history…</p>
           ) : (
             <ol className="space-y-5">
-              <li>
-                {data.source ? (
+              {data.source && <li>
                   <Entry className={flush} margin={data.source.approved_by ? `Approved by ${data.source.approved_by}` : "Name not recorded"}>
                     {/* Marked: approved notes keep only words the server found in them. */}
                     <Passage
@@ -62,11 +61,8 @@ export function RecordHistory({
                       source={`From the notes “${data.source.notes_title}”. The AI wrote: ${data.source.suggested_text}`}
                     />
                   </Entry>
-                ) : (
-                  <p className="text-muted-foreground">No meeting notes you can read are linked to this.</p>
-                )}
-              </li>
-              {data.corrections.length === 0 && <li className="text-muted-foreground">No corrections on record.</li>}
+              </li>}
+              {data.corrections.length === 0 && <li className="text-muted-foreground">{data.source ? "No corrections on record." : "No corrections on record, and no meeting notes you can read are linked to it."}</li>}
               {data.corrections.map((c) => (
                 <li key={c.id}>
                   <Entry

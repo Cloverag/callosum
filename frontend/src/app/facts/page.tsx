@@ -15,6 +15,7 @@ import { Said, useSaid } from "@/components/ui/said";
 import { LinesAround, SourceLine } from "@/components/source-text";
 import { Passage } from "@/components/ui/passage";
 import { SaveFailed } from "@/components/ui/save-failed";
+import { boardMembersApi } from "@/lib/board-members";
 import { serverMessage } from "@/lib/error-text";
 import { factsApi, type Fact, type FactQueue } from "@/lib/facts";
 import { nodeTypeLabel, sentence } from "@/lib/graph";
@@ -40,6 +41,8 @@ export default function FactsPage() {
   const load = useCallback(() => factsApi.list().then(setQueue).catch((e) => setError(asApiError(e))), []);
   useEffect(() => void load(), [load]);
   useSaved(load);
+  const [people, setPeople] = useState(new Set<string>());
+  useEffect(() => void boardMembersApi.list({ active: "all" }).then((all) => setPeople(new Set(all.map((m) => m.full_name.toLowerCase()))), () => {}), []);
 
   async function decide(fact: Fact, action: "approve" | "reject") {
     if (busy) return; // one at a time, without greying out the others
@@ -111,6 +114,7 @@ export default function FactsPage() {
                     <li key={f.id} id={`fact-${f.id}`}>
                       <FactEntry
                         fact={f}
+                        onBoard={f.type === "Person" && people.has(f.source.toLowerCase())}
                         decided={decided[f.id]}
                         busy={busy === f.id}
                         disabled={busy === f.id}
@@ -131,8 +135,9 @@ export default function FactsPage() {
 
 const nameOf = (fact: Fact) => (fact.target ? sentence(fact.source, fact.type, fact.target) : fact.source);
 
-function FactEntry({ fact, decided, busy, disabled, failed, onDecide }: {
+function FactEntry({ fact, onBoard, decided, busy, disabled, failed, onDecide }: {
   fact: Fact;
+  onBoard: boolean;
   decided?: "approve" | "reject";
   busy: boolean;
   disabled: boolean;
@@ -145,14 +150,14 @@ function FactEntry({ fact, decided, busy, disabled, failed, onDecide }: {
   return (
     <Entry
       className="py-6 sm:py-7"
-      aside={decided
+      actions={decided
         ? <div className="flex min-h-8 items-center max-sm:min-h-11"><Badge tone={decided === "approve" ? "success" : "neutral"}>{decided === "approve" ? "Approved" : "Rejected"}</Badge></div>
-        : canEdit && <div className="@4xl:text-right @4xl:[&>div]:justify-end"><DecideFact name={name} busy={busy} disabled={disabled} onDecide={onDecide} /></div>}
+        : canEdit && <DecideFact name={name} busy={busy} disabled={disabled} onDecide={onDecide} />}
       margin={<><span>{formatDate(fact.created_at)}</span><DocumentLink id={fact.document_id}>{fact.document_title}</DocumentLink></>}
     >
       <p className="text-lg font-semibold break-words text-foreground">{name}</p>
       {!fact.target && (
-        <p className="mt-1 text-sm text-muted-foreground">{nodeTypeLabel(fact.type)}. {fact.in_text && "Its name is in the document, spelled this way:"}</p>
+        <p className="mt-1 text-sm text-muted-foreground">{nodeTypeLabel(fact.type)}{onBoard && ", and the same name is on your People list"}. {fact.in_text && "Its name is in the document, spelled this way:"}</p>
       )}
       {/* All of it goes into the memory, so all of it is shown. */}
       {Object.entries(fact.attributes).map(([key, value]) => (

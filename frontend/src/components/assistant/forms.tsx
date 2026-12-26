@@ -52,7 +52,7 @@ function NeedsLists({ form, title, onSaved, onClose, onBlocked }: Props) {
         else if (form === "notes" && meetings.every((m) => NOTES_CLOSED_MEETING_STATUSES.has(m.status))) onBlocked("Notes belong to a meeting, and every meeting has ended. Schedule one first.");
         else {
           const said = graph?.edges.find((e) => e.relation === "MADE_IN" && e.sourceLabel.toLowerCase() === title.toLowerCase())?.targetLabel;
-          const sides = sidesOn(graph, [title]).map((e) => `${e.sourceLabel} ${relation(e.relation)} it: “${e.quote}”`).join(" ");
+          const sides = sidesOn(graph, [title]).map((e) => `${e.sourceLabel} ${relation(e.relation)} it: “${e.quote}”.`).join(" ");
           setLists({ meetings, decisions, members, said: sides, madeIn: openMeetingsOf(meetings).find((m) => m.title === said)?.id });
         }
       },
@@ -83,7 +83,7 @@ function NeedsLists({ form, title, onSaved, onClose, onBlocked }: Props) {
       title="Add a decision"
       saveLabel="Add decision"
       description={`${lists.said ? `In the documents, ${lists.said} ` : ""}Everyone in this workspace can read it.`}
-      fields={[meetingField(openMeetingsOf(lists.meetings), lists.madeIn), ...decisionFields({ title }), settledField]}
+      fields={[meetingField(openMeetingsOf(lists.meetings), lists.madeIn), ...decisionFields({ title }), lists.said ? { ...settledField, required: true, hint: "A document names it as decided. Say how the board settled it: an outcome cannot be undone." } : settledField]}
       onSave={async (values) => {
         await addDecision(values);
         onSaved();

@@ -107,3 +107,17 @@ it("takes an order as an order, and never as a question about its words", () => 
   for (const text of ["export the graph", "Change the owner of the forecast"]) expect([text, readCommand(text)?.kind]).toEqual([text, "cannot"]);
   for (const text of ["Change in churn since March?", "What closed the round?"]) expect([text, readCommand(text)]).toEqual([text, null]);
 });
+
+it("knows a person, a meeting and getting ready in the words people use", () => {
+  expect(readCommand("What does Priya still owe us?")).toEqual({ kind: "view", view: "owes", about: "Priya" });
+  for (const text of ["what came out of board meeting 14?", "What happened in board meeting 14?", "what was discussed at board meeting 14"]) {
+    expect([text, readCommand(text)]).toEqual([text, { kind: "view", view: "met", about: "board meeting 14" }]);
+  }
+  expect(readCommand("What came of the pricing decision?")).toMatchObject({ view: "outcome" });
+  for (const text of ["what should I get ready for next week's board meeting?", "How do we prepare for the Q1 board?"]) expect([text, readCommand(text)]).toEqual([text, expect.objectContaining({ kind: "go", href: "/prepare" })]);
+});
+
+it("does not take one shared word for an answer when more are asked for", () => {
+  const records = [{ words: "Finance signed the contract last year" }, { words: "churn fell once onboarding moved" }];
+  expect(matching("Did churn fall once onboarding was signed?", records, 3, 2)).toEqual([records[1]]);
+});

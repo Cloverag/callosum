@@ -119,7 +119,7 @@ it("shows matching records when the AI is down, and does not call them an answer
 it("offers what can be asked when the AI is down and nothing matches", async () => {
   await open({ fail: ["POST /api/ask"] });
   await say("Zebra umbrella?");
-  expect(await panel().findByText(/No record I could read uses these words/)).toBeInTheDocument();
+  expect(await panel().findByText(/No approved record uses these words/)).toBeInTheDocument();
   expect(within(await panel().findByRole("list", { name: "Ask next" })).getAllByRole("button")).toHaveLength(3);
 });
 

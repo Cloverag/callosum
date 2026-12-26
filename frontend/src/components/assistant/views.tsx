@@ -26,7 +26,7 @@ import { documentsApi } from "@/lib/documents";
 import { SaveFailed } from "@/components/ui/save-failed";
 import { loadFailedText } from "@/lib/error-text";
 import { factsApi } from "@/lib/facts";
-import { graphApi, joinAliases, nodeTypeLabel, proofsOf, replacedBy, unrecorded, saidBy, sentence, type GraphView } from "@/lib/graph";
+import { graphApi, joinAliases, nodeTypeLabel, proofsOf, replacedBy, unrecorded, saidBy, sidesOn, sentence, type GraphView } from "@/lib/graph";
 import type { ApiError } from "@/lib/http";
 import { isPast, meetingsApi, scheduledOnly } from "@/lib/meetings";
 import { nextQuestions } from "@/lib/next-questions";
@@ -333,16 +333,16 @@ function Needs({ say }: { say: (text: string) => void }) {
     <View what="What needs you" read={read} says={rows.length + unclosed.length === 0 ? "Nothing is waiting for you." : "This is waiting for you:"}>
       {rows.length + unclosed.length > 0 && (
         <Rows>
-          {unclosed.map((m) => (
-            <li key={m.id} className="flex items-center justify-between gap-3 p-3 text-sm">
-              <span className="min-w-0 break-words text-foreground">{m.title} is over and was never closed</span>
-              <Link href={`/meetings/${m.id}`} aria-label={`Close: ${m.title}`} className={buttonVariants({ size: "sm", variant: "secondary" })}>Close</Link>
-            </li>
-          ))}
           {rows.map((r) => (
             <li key={r.ask} className="flex items-center justify-between gap-3 p-3 text-sm">
               <span className="min-w-0 break-words text-foreground">{r.text}</span>
               <Button size="sm" variant="secondary" onClick={() => say(r.ask)} aria-label={`${r.go}: ${r.text}`}>{r.go}</Button>
+            </li>
+          ))}
+          {unclosed.map((m) => (
+            <li key={m.id} className="flex items-center justify-between gap-3 p-3 text-sm">
+              <span className="min-w-0 break-words text-foreground">{m.title} is over and was never closed</span>
+              <Link href={`/meetings/${m.id}`} aria-label={`Close: ${m.title}`} className={buttonVariants({ size: "sm", variant: "secondary" })}>Close</Link>
             </li>
           ))}
         </Rows>
@@ -409,11 +409,13 @@ const orNone = <T,>(read: Promise<T[]>) => read.catch((): T[] => []);
 
 /** One list failing must not hide what the others hold. */
 const readAll = async () => {
-  const [graph, decisions, commitments, meetings, documents] = await Promise.all([
-    graphApi.get().then(joinAliases).catch(() => null), orNone(decisionsApi.list()), orNone(commitmentsApi.list()), orNone(meetingsApi.list()), orNone(documentsApi.list()),
+  const [graph, decisions, commitments, meetings, documents, members] = await Promise.all([
+    graphApi.get().then(joinAliases).catch(() => null), orNone(decisionsApi.list()), orNone(commitmentsApi.list()), orNone(meetingsApi.list()), orNone(documentsApi.list()), orNone(boardMembersApi.list({ active: "all" })),
   ]);
   return {
     graph,
+    meetings,
+    people: [...new Set([...members.map((m) => m.full_name), ...(graph?.nodes ?? []).filter((n) => n.type === "Person").map((n) => n.label)])],
     decisions: decisions.map((d) => ({ d, title: d.title, words: `${d.title} ${d.rationale ?? ""}` })),
     // A merged name is a person's choice, not something the board said, and a quote that is only a name says nothing.
     proofs: (graph?.edges ?? []).filter((e) => e.quote.split(" ").length > 3 && e.relation !== "ALIAS_OF" && e.relation !== "ABOUT").map((edge) => ({ edge, words: `${sentence(edge.sourceLabel, edge.relation, edge.targetLabel)} ${edge.quote}` })),
@@ -436,7 +438,8 @@ export function Matches({ question: asked, after, title = "Here is what is on re
   // "What did Marcus say about pricing" wants Marcus, and nobody else.
   const question = after ? `${after} ${asked}` : asked;
   const said = (after && /\b(?:he|she|him)\b/i.test(asked) ? question : asked).toLowerCase();
-  const speaker = data.graph?.nodes.find((n) => n.type === "Person" && n.label.toLowerCase().split(" ").some((part) => part.length > 2 && new RegExp(`\\b${RegExp.escape?.(part) ?? part.replace(/[^\p{L}\p{N}]/gu, ".")}\\b`, "u").test(said)));
+  const person = data.people.find((name) => name.toLowerCase().split(" ").some((part) => part.length > 2 && new RegExp(`\\b${RegExp.escape?.(part) ?? part.replace(/[^\p{L}\p{N}]/gu, ".")}\\b`, "u").test(said)));
+  const speaker = data.graph?.nodes.find((n) => n.type === "Person" && n.label === person);
   if (speaker) {
     const own = data.proofs.filter(({ edge }) => edge.source === speaker.id);
     const best = matching(question.replace(new RegExp(speaker.label.split(" ").join("|"), "giu"), " "), own, 4);
@@ -453,21 +456,44 @@ export function Matches({ question: asked, after, title = "Here is what is on re
       </div>
     );
   }
-  const decisions = matching(question, data.decisions, 2);
-  // "Why" has an answer when somebody wrote the reason down.
-  const reason = /^(?:and |but )?why\b/i.test(asked.trim()) ? decisions[0]?.d.rationale : null;
+  // Named in the question by its title: that is the record it is about. Words shared with its reason are not enough.
   const against = /\b(?:oppos|object|against|disagree)/i.test(asked);
+  // "Who opposed it?" wants those names, and not the people who were for it.
+  const wantsNames = against && /^(?:and |but )?who\b/i.test(asked.trim());
+  const titled = matching(question, data.decisions.map(({ d, title }) => ({ d, title, words: title })), 2);
+  const fought = titled.filter(({ d }) => d.stances.some((s) => s.stance === "OPPOSED"));
+  const meant = wantsNames && fought.length > 0 ? fought : titled;
+  const decisions = meant.length > 0 ? meant : matching(question, data.decisions, 1);
+  const meeting = data.meetings.find((m) => said.includes(m.title.toLowerCase()));
+  if (meant.length === 0 && meeting) return <div className="space-y-5"><Met about={meeting.title} />{down}</div>;
+  const why = /^(?:and |but )?why\b/i.test(asked.trim());
+  const reason = why ? meant[0]?.d.rationale : null;
   // Said already under the decision it belongs to.
   const shown = new Set(decisions.flatMap(({ d }) => proofsOf(data.graph, d.title).map((e) => e.id)));
-  const proofs = matching(question, data.proofs.filter(({ edge }) => !shown.has(edge.id)), decisions.length > 0 ? 1 : 3);
+  // Highlighted words read as proof, so beside a question they do not answer they mislead.
+  const topics = topicOf(question);
+  const proofs = meant.length > 0 ? [] : matching(question, data.proofs.filter(({ edge }) => !shown.has(edge.id)), 3, Math.min(2, topics.length));
   // Beside a decision that answers, other records only distract.
   const records = decisions.length > 0 ? [] : matching(question, data.records, 3);
-  if (decisions.length + proofs.length + records.length === 0) return down && <><p className="text-sm text-foreground">No record I could read uses these words. Try a name, or the title of a decision.</p>{down}</>;
+  const found = decisions.length + proofs.length + records.length > 0;
+  // Somebody asked about by name, of whom the record says nothing: said, or three other people would pass for the answer.
+  const [about] = meant;
+  const silent = about && person && !about.d.stances.some((s) => s.person_name === person) && !sidesOn(data.graph, [about.title]).some((e) => e.sourceLabel === person);
+  const who = wantsNames && about ? about.d.stances.filter((s) => s.stance === "OPPOSED") : null;
   return (
     <div className="space-y-5">
       {/* Words in common are not an answer, and are not passed off as one. */}
-      {(reason || title || decisions.length === 0) && <p className="text-sm text-foreground">{reason ? `The reason on record: ${reason}` : title || "I did not find an answer. These use the same words:"}</p>}
-      {decisions.map(({ d }) => <DecisionAnswer key={d.id} decision={against ? opponentsFirst(d) : d} opposed={against || !!reason} all={data.decisions.map((x) => x.d)} graph={data.graph} />)}
+      {silent && <p className="text-sm font-medium text-foreground">Nothing on record says where {person} stood on “{about.title}”.</p>}
+      {(found || down) && (reason || !silent) && (reason || who || title || meant.length === 0) && (
+        <p className="text-sm text-foreground">
+          {reason ? `The reason on record: ${reason}`
+            : who ? (who.length ? `${sentence(new Intl.ListFormat("en").format(who.map((s) => s.person_name)), "OPPOSED", about.title)}.` : `Nobody is on record as opposing “${about.title}”.`)
+            : meant.length > 0 ? title
+            : found ? `${why ? "The record does not say why." : "The record does not answer that."} These use the same words:`
+            : "No approved record uses these words."}
+        </p>
+      )}
+      {decisions.map(({ d }) => <DecisionAnswer key={d.id} decision={who?.length ? { ...d, stances: d.stances.filter((s) => s.stance === "OPPOSED") } : against ? opponentsFirst(d) : d} opposed={against || !!reason} all={data.decisions.map((x) => x.d)} graph={data.graph} />)}
       {proofs.map(({ edge }) => <Proof key={edge.id} edge={edge} />)}
       {records.length > 0 && (
         <Rows>
@@ -479,6 +505,7 @@ export function Matches({ question: asked, after, title = "Here is what is on re
           ))}
         </Rows>
       )}
+      {down && meant.length === 0 && <p className="text-sm text-muted-foreground">I looked only in what is approved or recorded. A <Link href="/documents" className="text-accent-emphasis">document</Link> may still say it.</p>}
       {down}
     </div>
   );

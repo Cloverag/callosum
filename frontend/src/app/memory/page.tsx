@@ -38,7 +38,7 @@ const KnowledgeGraph = dynamic(() => import("./knowledge-graph").then((m) => m.K
 const names = (n: number) => `${n} name${n === 1 ? "" : "s"}`;
 const connections = (n: number) => `${n} connection${n === 1 ? "" : "s"}`;
 type View = "list" | LayoutMode;
-const VIEWS = [["list", "List"], ["force", "Map"], ["hierarchy", "Tree"]] as const;
+const VIEWS = [["list", "List"], ["force", "Map"], ["hierarchy", "By decision"]] as const;
 
 /** A map needs room. A phone would cut every name on it, so there the page is the words themselves. */
 const ROOM = "(min-width: 768px)";
@@ -54,6 +54,12 @@ const richest = (view: GraphView) =>
 
 const summary =
   "cursor-pointer text-sm font-medium text-accent-emphasis underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus";
+
+/** "document:…" from the list of filters, or from the address. */
+const focusOf = (value: string) => {
+  const colon = value.indexOf(":");
+  return colon > 0 ? ({ kind: value.slice(0, colon), value: value.slice(colon + 1) } as GraphFocus) : null;
+};
 
 /**
  * Institutional Memory: every approved fact, and the words that prove it. The server filters it
@@ -78,7 +84,12 @@ export default function MemoryPage() {
         if (!live) return;
         const v = joinAliases(all);
         setView(v);
-        setSelected(richest(v));
+        // As it was left, when the reader comes back to it.
+        const left = new URLSearchParams(window.location.search);
+        const [name, as, only] = [left.get("name"), left.get("as"), left.get("only")];
+        if (VIEWS.some(([id]) => id === as)) setChosen(as as View);
+        if (only) setFocus(focusOf(only));
+        else setSelected(name === "all" ? null : v.nodes.some((n) => n.id === name) ? name : richest(v));
       },
       (e) => live && setError(asApiError(e))
     );
@@ -87,15 +98,28 @@ export default function MemoryPage() {
     };
   }, []);
 
+  /** What is shown is kept in the address, so that Back brings it back. */
+  function keep(change: Record<string, string | null>) {
+    const address = new URLSearchParams(window.location.search);
+    for (const [key, value] of Object.entries(change)) if (value) address.set(key, value); else address.delete(key);
+    window.history.replaceState(null, "", `${window.location.pathname}${address.size ? `?${address}` : ""}`);
+  }
+
+  function show(as: View) {
+    setChosen(as);
+    keep({ as });
+  }
+
   function select(id: string | null) {
     setSelected(id);
     if (id) setFocus(null);
+    keep({ name: id ?? "all", ...(id && { only: null }) });
   }
 
   function narrow(value: string) {
-    const colon = value.indexOf(":");
-    setFocus(value ? ({ kind: value.slice(0, colon), value: value.slice(colon + 1) } as GraphFocus) : null);
+    setFocus(focusOf(value));
     setSelected(null);
+    keep({ only: value || null, name: "all" });
   }
 
   const withheld = view !== null && view.withheldNodes + view.withheldEdges > 0;
@@ -137,7 +161,7 @@ export default function MemoryPage() {
         {view ? (
           <>
             <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
-              {roomy && <Segmented label="Show as" options={VIEWS} value={shown} onChange={setChosen} />}
+              {roomy && <Segmented label="Show as" options={VIEWS} value={shown} onChange={show} />}
               <span>{names(view.nodes.length)}, {connections(view.edges.length)}</span>
               {withheldBadge}
             </div>
@@ -183,8 +207,8 @@ export default function MemoryPage() {
       ) : (
         <Card
           // Every name of the tree at a size that can be read is taller than a window, so the page scrolls instead.
-          style={{ "--tall": shown === "hierarchy" && !selected && view ? `${view.nodes.length * 2.4}rem` : "0rem" } as React.CSSProperties}
-          className="mt-4 overflow-hidden @4xl:grid @4xl:h-[max(34rem,calc(100dvh-18rem),var(--tall))] @4xl:grid-cols-[minmax(0,1fr)_23rem] @4xl:grid-rows-[minmax(0,1fr)]">
+          style={{ "--tall": shown === "hierarchy" && !selected && view ? `${view.nodes.length * 2.8}rem` : "0rem" } as React.CSSProperties}
+          className="mt-4 overflow-hidden @4xl:grid @4xl:h-[max(34rem,calc(100dvh-18rem),var(--tall))] @4xl:grid-cols-[minmax(0,1fr)_21rem] @4xl:grid-rows-[minmax(0,1fr)]">
           <div className="h-[28rem] @4xl:h-full">
             {view ? (
               <KnowledgeGraph view={view} selected={selected} onSelect={select} focus={focus} home={richest(view)} mode={shown === "hierarchy" ? "hierarchy" : "force"} />
@@ -220,7 +244,7 @@ export default function MemoryPage() {
                         type="button"
                         onClick={() => {
                           select(d.id);
-                          if (shown === "list") setChosen("force");
+                          if (shown === "list") show("force");
                           // The words are further up the page, and may have only just been put there.
                           setTimeout(() => panel.current?.focus());
                         }}
@@ -255,7 +279,7 @@ function WordList({ edges }: { edges: GraphEdgeData[] }) {
   return (
     <div className="mt-4 space-y-4">
       <Input icon={<Search />} type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Find a name or a word" aria-label="Find a name or a word in the memory" className="max-w-md" />
-      {found.length === 0 && <p role="status" className="text-sm text-muted-foreground">{asked ? `Nothing on record says “${query.trim()}”.` : "Nothing on record fits this filter."}</p>}
+      {found.length === 0 && <p role="status" className="text-sm text-muted-foreground">{asked ? <>No approved fact says “{query.trim()}”. Only facts are searched here, so a <Link href="/documents" className="text-accent-emphasis">document</Link> may still say it.</> : "Nothing on record fits this filter."}</p>}
       {[...groups].map(([id, own], i) => (
         // A new key while searching, so every group that holds the word is open.
         <Card key={`${id}${asked && "-found"}`}>

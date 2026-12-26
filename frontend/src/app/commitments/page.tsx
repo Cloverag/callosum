@@ -64,9 +64,11 @@ export default function CommitmentsPage() {
   useSaved(load);
   usePlace(commitments !== null);
 
+  const [opening, setOpening] = useState(false);
   function add() {
     setDecisionsError(null);
-    decisionsApi.list().then((decisions) => setEditing({ decisions })).catch((e) => setDecisionsError(asApiError(e)));
+    setOpening(true);
+    decisionsApi.list().then((decisions) => setEditing({ decisions })).catch((e) => setDecisionsError(asApiError(e))).finally(() => setOpening(false));
   }
 
   async function save(values: Record<string, string | null>, reason: string) {
@@ -128,7 +130,7 @@ export default function CommitmentsPage() {
         title="Commitments"
         description="What the board asked for, who owes it, and by when."
         actions={canEdit && (
-          <Button disabled={!members} onClick={add}>
+          <Button disabled={!members} loading={opening} onClick={add}>
             Add commitment
           </Button>
         )}
@@ -153,7 +155,7 @@ export default function CommitmentsPage() {
       </div>
 
       {overdueCount > 0 && (
-        <p className="mt-4 text-sm font-medium text-danger-emphasis">
+        <p className="mt-4 w-fit rounded-(--radius-control) bg-danger-subtle px-3 py-1.5 text-sm font-medium text-danger-emphasis">
           {overdueCount} {overdueCount === 1 ? "commitment is" : "commitments are"} overdue.
         </p>
       )}
