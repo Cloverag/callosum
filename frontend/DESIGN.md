@@ -4,6 +4,8 @@ description: A board's record, kept with two instruments. A pen for what you do,
 colors:
   desk: "#ecf0f2"
   sheet: "#ffffff"
+  cover: "#12294b"
+  ribbon: "#ffc247"
   ink: "#102127"
   pen: "#184684"
   mark: "#dbcaff"
@@ -16,7 +18,8 @@ rounded: { control: "8px", card: "10px", modal: "14px" }
 
 # Design system: the pen and the highlighter
 
-*Replaces "The Calm Desk", 2026-12-26 (Devguru). Written with Anthropic's frontend-design guide.*
+*Replaces "The Calm Desk", 2026-12-26 (Devguru). Written with Anthropic's frontend-design guide. The cover, the
+people, the timeline and the assistant's place were added the same day, after the owner found the first version dull.*
 
 ## 1. The brief
 
@@ -41,6 +44,14 @@ in a source. This is the signature of the product, and it is a claim:
 - Never highlight for emphasis, for selection or for decoration.
 - Violet stays reserved for Institutional Memory: the mark, the graph, its charts.
 
+### The cover, the ribbon and the people
+
+- **The cover** (`cover`) is the bound book the work lies in: the sidebar, the frame round the page, and the one
+  band that opens Today. Nothing else is filled with it.
+- **The ribbon** (`ribbon`) marks your place: the page you are on, and today on the board's timeline. It is never a
+  status and never a button.
+- **People** have a face: `Monogram`, their initials in a shade that stays theirs. The name is always written beside it.
+
 Everything else is neutral, with green, amber and red for status only.
 
 ## 3. Two voices
@@ -55,7 +66,7 @@ record face, and never set a quotation in the app face.
 
 | Step | Class | For |
 |---|---|---|
-| Page | `text-[2rem] font-semibold tracking-[-0.02em]` | the one `h1`, from `PageHeader` |
+| Page | `text-4xl font-bold tracking-[-0.03em]` | the one `h1`, from `PageHeader` |
 | Section | `text-lg font-semibold` | `h2` |
 | Entry | `text-base font-semibold` | the title of a record in a list |
 | Body | `text-sm` | |
@@ -86,10 +97,22 @@ the record. `Entry` (`components/ui/entry.tsx`) draws it, by the width it has an
 
 - On a phone the margin becomes a line above the title.
 - Never put a card inside a card. Inside a sheet, separate with space or one hairline.
-- Icons only where they do a job a word cannot: a search field, a close button, a file type. Never a
-  decorative icon beside a heading or in a tile.
-- The sidebar is words on the desk. The page you are on is a tab of sheet.
-- The assistant is closed until asked for. The record gets the width.
+- Icons help the eye find a line in a list of places or actions: the sidebar, what needs you, the assistant's
+  actions. Never beside a heading, and never without its word.
+- The page and the assistant are two sheets of desk, side by side in the cover.
+
+### The assistant
+
+"Ask Meridian" is the blue button at the top right of every page, and the field that opens Today. It opens a panel on
+the right: a column from 1280px, a drawer below. The button, the panel's own button and Ctrl+J close it. The
+conversation stays while the reader moves between pages, and is never stored.
+
+- **It asks and it does.** Plain requests ("What needs me?", "Add a commitment to…", "Open Board packs") are read by
+  fixed phrases in `lib/commands.ts`, so they work when the AI does not. Everything else is a question for the AI.
+- **It opens; a person saves.** A request to add something opens the same form the page uses. Only a click on Save or
+  Approve writes, and facts are approved one at a time.
+- Lists in the panel are live records, not AI writing. When the AI is down the panel says so, and shows the records
+  that share words with the question, never as an answer.
 
 ## 5. Status
 
@@ -103,7 +126,7 @@ CSS only. There is no animation library, so the one reduced-motion rule in `glob
 | Token | Time | For |
 |---|---|---|
 | `--duration-hover` | 120ms | hover, press |
-| `--duration-state` | 200ms | a dialog or drawer opening |
+| `--duration-state` | 200ms | a dialog, a drawer or the assistant opening |
 | `--duration-entrance` | 400ms | a page's bands arriving once (`rise-in`) |
 | `--duration-reveal` | 1100ms | the highlighter being drawn, a chart drawing itself |
 
@@ -118,6 +141,7 @@ Nothing loops but a loading sign. The highlighter is drawn at most once per page
 - Dark: the worst is 5.55:1. Ink on the mark is 6.92:1. Raised sheets are lighter than the desk, and the pen
   is pale with a dark label.
 - `subtle-foreground` is for neutral surfaces only, at 4.5:1 or more. No ink but `foreground` goes on the mark.
+- On the cover: its words are at least 7:1, its quieter words and the ribbon 5.5:1. Initials are 4.5:1 or more on every shade.
 - No gradients. The one `linear-gradient` in the stylesheet is a flat colour, there so the mark can be drawn
   along the line.
 - Semantic tokens only: no raw hex, no palette steps. Tailwind v4 spelling: `rounded-(--radius-card)`.

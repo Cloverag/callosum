@@ -1,28 +1,59 @@
 "use client";
 
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent as Pressed, type RefObject } from "react";
+import dynamic from "next/dynamic";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
-import { ArrowUp, X } from "lucide-react";
+import { Menu } from "@base-ui/react/menu";
+import { ArrowUp, CalendarPlus, Check, Copy, FileText, Gavel, ListChecks, ListTodo, NotebookPen, PanelRightClose, Plus, Square, SquarePen } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { MeridianMark } from "@/components/meridian-mark";
+import { Button } from "@/components/ui/button";
 import { asApiError } from "@/components/ui/load-failed";
 import { Passage } from "@/components/ui/passage";
 import { serverMessage } from "@/lib/error-text";
 import { assistantApi, citationsOf, sourcesOf, type AssistantAnswer } from "@/lib/assistant";
-import { useSession } from "@/components/session-gate";
+import { readCommand, type Command, type FormId } from "@/lib/commands";
+import { announceSaved } from "@/lib/saved";
+import { useCanEdit, useSession } from "@/components/session-gate";
 
-type AssistantTurn = {
-  id: string;
-  question: string;
-  answer: AssistantAnswer | null; // both null while waiting
-  error: string | null;
+// Every page carries the panel, so what it opens comes only when it is asked for.
+const AssistantForm = dynamic(() => import("@/components/assistant/forms").then((m) => m.AssistantForm));
+const AssistantView = dynamic(() => import("@/components/assistant/views").then((m) => m.AssistantView));
+const Matches = dynamic(() => import("@/components/assistant/views").then((m) => m.Matches));
+
+/** What each form says once it has saved, and where the record now is. */
+const SAVED: Record<FormId, { text: string; href: string; see: string }> = {
+  commitment: { text: "Commitment added.", href: "/commitments", see: "See commitments" },
+  decision: { text: "Decision added as proposed.", href: "/decisions", see: "See decisions" },
+  meeting: { text: "Meeting saved.", href: "/calendar", see: "See the calendar" },
+  notes: { text: "Notes added. The AI is reading them, and you approve what it suggests.", href: "/notes", see: "See meeting notes" },
+  document: { text: "Document added. The AI is reading it, and you approve what it finds.", href: "/documents", see: "See documents" },
 };
+
+type Reply =
+  | { kind: "waiting" }
+  | { kind: "answer"; answer: AssistantAnswer }
+  /** `down`: the model or the server is out, so the reader is shown what their own lists hold. */
+  | { kind: "error"; text: string; down: boolean }
+  | { kind: "note"; text: string; href?: string; see?: string }
+  | Exclude<Command, { kind: "go" }>;
+type AssistantTurn = { id: string; said: string; reply: Reply };
 
 // Questions any board's record can be asked, naming nothing that may not be in it.
 const STARTERS = [
   "What has the board decided, and who approved it?",
   "Who opposed a decision, and what was their reason?",
   "Which earlier decisions were later reversed, and why?",
-  "Which action items are recorded, and who owns them?",
+];
+
+const ACTIONS: { say: string; form: FormId; icon: typeof Plus }[] = [
+  { say: "Add a commitment", form: "commitment", icon: ListTodo },
+  { say: "Record a decision", form: "decision", icon: Gavel },
+  { say: "Schedule a meeting", form: "meeting", icon: CalendarPlus },
+  { say: "Add meeting notes", form: "notes", icon: NotebookPen },
+  { say: "Add a document", form: "document", icon: FileText },
 ];
 
 const WIDE = "(min-width: 1280px)";
@@ -32,7 +63,12 @@ const watchWidth = (changed: () => void) => {
   return () => query?.removeEventListener("change", changed);
 };
 
-type Props = { open?: boolean; onOpenChange?: (open: boolean) => void };
+type Props = {
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  /** Filled in here, so the rest of the app can say something in the panel (`useAsk`). */
+  sayRef?: RefObject<((text: string) => void) | null>;
+};
 
 /**
  * Keyed by who is asking and where, so a change of either starts an empty panel. An answer
@@ -43,13 +79,20 @@ export function AssistantRail(props: Props) {
   return <Rail key={`${context?.principal_id}:${context?.workspace_id}`} {...props} />;
 }
 
-/** Closed until asked for. A column where there is room for one, and a drawer over the page elsewhere. */
-function Rail({ open = false, onOpenChange }: Props) {
+/**
+ * The way to ask the record and to do the work, beside every page. A column where there is room,
+ * and a drawer over the page elsewhere. The conversation stays while the reader moves about, and
+ * is never stored: it holds what only they may read.
+ */
+function Rail({ open = false, onOpenChange, sayRef }: Props) {
+  const router = useRouter();
+  const canEdit = useCanEdit();
   const wide = useSyncExternalStore(watchWidth, () => window.matchMedia?.(WIDE).matches ?? false, () => false);
   const [turns, setTurns] = useState<AssistantTurn[]>([]);
   const [input, setInput] = useState("");
+  const [form, setForm] = useState<{ turn: string; form: FormId; title: string } | null>(null);
   // One question at a time. Each answer is stored on its own turn, never on "the latest".
-  const busy = turns.some((t) => t.answer === null && t.error === null);
+  const waiting = turns.find((t) => t.reply.kind === "waiting");
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -63,20 +106,41 @@ function Rail({ open = false, onOpenChange }: Props) {
     return () => window.removeEventListener("keydown", onKey);
   }, [open, onOpenChange]);
 
-  async function ask(q: string) {
-    const question = q.trim();
-    if (!question || busy) return;
+  const settle = (id: string, reply: Reply) => setTurns((all) => all.map((t) => (t.id === id ? { ...t, reply } : t)));
+  // An answer that lands after "Stop", or after a new chat, is dropped.
+  const settleWaiting = (id: string, reply: Reply) =>
+    setTurns((all) => all.map((t) => (t.id === id && t.reply.kind === "waiting" ? { ...t, reply } : t)));
+
+  async function say(text: string) {
+    const said = text.trim();
+    if (!said) return;
+    if (waiting) return setInput(said); // kept for when the answer is in
     const id = crypto.randomUUID();
-    const settle = (result: Partial<AssistantTurn>) =>
-      setTurns((t) => t.map((x) => (x.id === id ? { ...x, ...result } : x)));
-    setTurns((t) => [...t, { id, question, answer: null, error: null }]);
+    const add = (reply: Reply) => setTurns((all) => [...all, { id, said, reply }]);
     setInput("");
+
+    const command = readCommand(said);
+    if (command?.kind === "go") {
+      router.push(command.href);
+      if (!wide) onOpenChange?.(false); // the drawer would hide the page it just opened
+      return add({ kind: "note", text: `${command.label} is open.` });
+    }
+    if (command?.kind === "form") {
+      if (!canEdit) return add({ kind: "note", text: "Your role can read the record but not add to it. A founder, an admin or an executive can." });
+      setForm({ turn: id, form: command.form, title: command.title });
+      return add(command);
+    }
+    if (command) return add(command);
+
+    add({ kind: "waiting" });
     try {
-      settle({ answer: await assistantApi.ask(question) });
+      settleWaiting(id, { kind: "answer", answer: await assistantApi.ask(said) });
     } catch (e) {
       const error = asApiError(e);
-      settle({
-        error:
+      settleWaiting(id, {
+        kind: "error",
+        down: error.status === 0 || error.status >= 500,
+        text:
           error.status === 429
             ? "Too many questions in a short time. Wait a minute, then ask again."
             : error.code === "http_error" && error.status >= 500
@@ -86,7 +150,42 @@ function Rail({ open = false, onOpenChange }: Props) {
     }
   }
 
-  const panel = <Panel turns={turns} input={input} setInput={setInput} busy={busy} ask={ask} close={() => onOpenChange?.(false)} />;
+  useEffect(() => {
+    if (sayRef) sayRef.current = say;
+  });
+
+  const panel = (
+    <>
+      <Panel
+        turns={turns}
+        input={input}
+        setInput={setInput}
+        waiting={waiting !== undefined}
+        canEdit={canEdit}
+        say={say}
+        stop={() => waiting && settle(waiting.id, { kind: "note", text: "Stopped. Ask again whenever you like." })}
+        reopen={(t) => t.reply.kind === "form" && setForm({ turn: t.id, form: t.reply.form, title: t.reply.title })}
+        restart={() => setTurns([])}
+        close={() => onOpenChange?.(false)}
+      />
+      {form && (
+        <AssistantForm
+          key={form.turn}
+          form={form.form}
+          title={form.title}
+          onSaved={() => {
+            settle(form.turn, { kind: "note", ...SAVED[form.form] });
+            announceSaved();
+          }}
+          onClose={() => setForm(null)}
+          onBlocked={(why) => {
+            settle(form.turn, { kind: "note", text: why });
+            setForm(null);
+          }}
+        />
+      )}
+    </>
+  );
 
   if (wide) return open && <Column>{panel}</Column>;
 
@@ -103,12 +202,12 @@ function Rail({ open = false, onOpenChange }: Props) {
         <DialogPrimitive.Popup
           aria-modal="true"
           className={cn(
-            "fixed inset-y-0 right-0 z-50 flex w-[400px] max-w-full flex-col bg-surface-elevated shadow-overlay outline-none",
+            "fixed inset-y-0 right-0 z-50 flex w-[440px] max-w-full flex-col bg-surface-elevated shadow-overlay outline-none",
             "transition-transform duration-(--duration-state) ease-(--ease-out-quart)",
             "data-starting-style:translate-x-full data-ending-style:translate-x-full",
           )}
         >
-          <DialogPrimitive.Title className="sr-only">Ask the record</DialogPrimitive.Title>
+          <DialogPrimitive.Title className="sr-only">Ask Meridian</DialogPrimitive.Title>
           {panel}
         </DialogPrimitive.Popup>
       </DialogPrimitive.Portal>
@@ -121,122 +220,241 @@ function Column({ children }: { children: React.ReactNode }) {
   const ref = useRef<HTMLElement>(null);
   useEffect(() => {
     const before = document.activeElement;
-    ref.current?.querySelector("input")?.focus();
+    ref.current?.querySelector("textarea")?.focus();
     return () => {
       if (before instanceof HTMLElement) before.focus();
     };
   }, []);
   return (
-    <aside ref={ref} aria-label="Ask the record" className="flex w-[380px] shrink-0 flex-col border-l border-border bg-surface-elevated">
+    <aside ref={ref} aria-label="Ask Meridian" className="panel-in my-2 mr-2 flex w-[400px] shrink-0 flex-col overflow-hidden rounded-(--radius-modal) bg-surface-elevated">
       {children}
     </aside>
   );
 }
 
-function Panel({ turns, input, setInput, busy, ask, close }: {
+const iconButton =
+  "grid size-9 place-items-center rounded-(--radius-control) text-muted-foreground transition-colors duration-(--duration-hover) hover:bg-surface-sunken hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus";
+
+function Panel({ turns, input, setInput, waiting, canEdit, say, stop, reopen, restart, close }: {
   turns: AssistantTurn[];
   input: string;
   setInput: (value: string) => void;
-  busy: boolean;
-  ask: (question: string) => void;
+  waiting: boolean;
+  canEdit: boolean;
+  say: (text: string) => void;
+  stop: () => void;
+  reopen: (turn: AssistantTurn) => void;
+  restart: () => void;
   close: () => void;
 }) {
   const scrollRef = useRef<HTMLDivElement>(null);
 
+  // To the newest question, not to the end: an answer is read from its first line.
+  const newest = turns.at(-1)?.id;
   useEffect(() => {
-    scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight });
-  }, [turns]);
+    const box = scrollRef.current;
+    const last = box?.lastElementChild;
+    if (newest && box && last instanceof HTMLElement) box.scrollTo({ top: last.offsetTop - box.offsetTop - 16 });
+  }, [newest]);
+
+  function onKeyDown(e: Pressed<HTMLTextAreaElement>) {
+    // Enter while an accent or a character is being composed belongs to the composition.
+    if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing) return;
+    e.preventDefault();
+    say(input);
+  }
 
   return (
     <>
-      <div className="flex h-16 shrink-0 items-center justify-between gap-2 px-5">
-        <p className="text-base font-semibold text-foreground">Ask the record</p>
-        <button
-          type="button"
-          onClick={close}
-          aria-label="Close"
-          title="Close (Ctrl+J)"
-          className="-mr-2 grid size-9 place-items-center rounded-(--radius-control) text-muted-foreground transition-colors duration-(--duration-hover) hover:bg-surface-sunken hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
-        >
-          <X className="size-4" aria-hidden />
+      <div className="flex h-14 shrink-0 items-center gap-2 border-b border-border pr-2 pl-5">
+        <MeridianMark className="size-5 text-accent-emphasis" />
+        <p className="mr-auto text-base font-semibold text-foreground">Ask Meridian</p>
+        {turns.length > 0 && (
+          <button type="button" onClick={restart} aria-label="New chat" title="New chat" className={iconButton}>
+            <SquarePen className="size-4" aria-hidden />
+          </button>
+        )}
+        <button type="button" onClick={close} aria-label="Close" title="Close (Ctrl+J)" className={iconButton}>
+          <PanelRightClose className="size-4" aria-hidden />
         </button>
       </div>
 
-      <div ref={scrollRef} aria-live={turns.length > 0 ? "polite" : "off"} className="flex-1 space-y-8 overflow-y-auto px-5 pt-1 pb-5">
-        {turns.length === 0 ? (
-          <>
-            <p className="text-sm text-muted-foreground">
-              An answer is written only from documents and approved facts you may read, and lists them.
-            </p>
-            <ul className="divide-y divide-border border-y border-border">
-              {STARTERS.map((q) => (
-                <li key={q}>
-                  <button
-                    type="button"
-                    onClick={() => ask(q)}
-                    className="w-full py-3 text-left text-sm font-medium text-accent-emphasis underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
-                  >
-                    {q}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </>
-        ) : (
-          turns.map((t) => <Turn key={t.id} turn={t} />)
-        )}
+      <div ref={scrollRef} aria-live={turns.length > 0 ? "polite" : "off"} className="flex-1 space-y-8 overflow-y-auto px-5 py-5">
+        {turns.length === 0 ? <Welcome canEdit={canEdit} say={say} /> : turns.map((t) => <Turn key={t.id} turn={t} say={say} reopen={() => reopen(t)} />)}
       </div>
 
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          ask(input);
+          say(input);
         }}
-        className="border-t border-border p-4"
+        className="shrink-0 px-4 pb-4"
       >
-        <div className="flex items-center gap-2">
-          <input
+        <div className="rounded-(--radius-modal) border border-border-strong bg-surface-raised p-2 has-[textarea:focus-visible]:border-focus has-[textarea:focus-visible]:ring-1 has-[textarea:focus-visible]:ring-focus">
+          <textarea
             value={input}
+            rows={1}
             maxLength={4000}
             onChange={(e) => setInput(e.target.value)}
-            placeholder="What did we agree about…"
+            onKeyDown={onKeyDown}
+            placeholder="Ask a question, or say what to do"
             aria-label="Ask Meridian anything"
-            className="h-10 min-w-0 flex-1 rounded-(--radius-control) border border-border-strong bg-surface-raised px-3 text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+            // The box around it wears the ring.
+            className="block field-sizing-content max-h-40 min-h-9 w-full resize-none bg-transparent px-2 py-1.5 text-sm text-foreground outline-0 placeholder:text-muted-foreground"
           />
-          <button
-            type="submit"
-            disabled={!input.trim() || busy}
-            aria-label="Send"
-            className="grid size-10 shrink-0 place-items-center rounded-(--radius-control) bg-accent text-accent-foreground transition-colors duration-(--duration-hover) hover:bg-accent-hover disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-surface-elevated"
-          >
-            <ArrowUp className="size-4" aria-hidden />
-          </button>
+          <div className="mt-1 flex items-center justify-between">
+            {canEdit ? <AddMenu say={say} /> : <span />}
+            {waiting ? (
+              <button type="button" onClick={stop} aria-label="Stop" title="Stop" className={cn(iconButton, "bg-foreground text-surface-raised hover:bg-foreground hover:text-surface-raised")}>
+                <Square className="size-3 fill-current" aria-hidden />
+              </button>
+            ) : (
+              <button
+                type="submit"
+                disabled={!input.trim()}
+                aria-label="Send"
+                className={cn(iconButton, "bg-accent text-accent-foreground hover:bg-accent-hover hover:text-accent-foreground disabled:opacity-40 focus-visible:ring-offset-2 focus-visible:ring-offset-surface-raised")}
+              >
+                <ArrowUp className="size-4" aria-hidden />
+              </button>
+            )}
+          </div>
         </div>
-        <p className="mt-2 text-xs text-muted-foreground">Written by AI. Check the marked words before you rely on it.</p>
+        <p className="mt-2 text-center text-xs text-muted-foreground">AI can be wrong. Check the marked words before you rely on it.</p>
       </form>
     </>
   );
 }
 
-/** Facts shown before the rest are folded into a count; the panel is narrow. */
-const MAX_CITATIONS = 4;
-
-function Turn({ turn }: { turn: AssistantTurn }) {
+function AddMenu({ say }: { say: (text: string) => void }) {
   return (
-    <div className="rise-in space-y-3">
-      <p className="text-base font-semibold break-words text-foreground">{turn.question}</p>
-      {turn.error !== null ? (
-        <p role="alert" className="text-sm text-danger-emphasis">
-          {turn.error}
-        </p>
-      ) : turn.answer === null ? (
-        <p className="text-sm text-muted-foreground">Searching your board’s record. This can take a minute.</p>
-      ) : (
-        <Answer answer={turn.answer} />
-      )}
+    <Menu.Root>
+      <Menu.Trigger aria-label="Add something" title="Add something" className={iconButton}>
+        <Plus className="size-4" aria-hidden />
+      </Menu.Trigger>
+      <Menu.Portal>
+        <Menu.Positioner side="top" align="start" sideOffset={8} className="z-50">
+          <Menu.Popup className="min-w-52 rounded-(--radius-card) border border-border bg-surface-raised p-1 shadow-overlay focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">
+            {ACTIONS.map(({ say: words, icon: Icon }) => (
+              <Menu.Item
+                key={words}
+                onClick={() => say(words)}
+                className="flex cursor-default items-center gap-3 rounded-(--radius-control) px-3 py-2 text-sm text-foreground select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus data-highlighted:bg-surface-sunken"
+              >
+                <Icon className="size-4 text-accent-emphasis" aria-hidden />
+                {words}
+              </Menu.Item>
+            ))}
+          </Menu.Popup>
+        </Menu.Positioner>
+      </Menu.Portal>
+    </Menu.Root>
+  );
+}
+
+const pick =
+  "flex w-full items-center gap-3 rounded-(--radius-control) px-3 py-2.5 text-left text-sm font-medium text-foreground transition-colors duration-(--duration-hover) hover:bg-surface-sunken focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus";
+
+function Welcome({ canEdit, say }: { canEdit: boolean; say: (text: string) => void }) {
+  const name = useSession()?.context.name.split(" ")[0];
+  return (
+    <div>
+      <p className="text-2xl leading-tight font-bold tracking-[-0.02em] text-balance text-foreground">{name ? `What do you need, ${name}?` : "What do you need?"}</p>
+      <p className="mt-2 text-sm text-pretty text-muted-foreground">Answers come only from documents and approved facts you may read, and they show their sources.</p>
+
+      <h2 className="mt-7 text-sm font-semibold text-foreground">Ask</h2>
+      <ul className="mt-2 space-y-2">
+        {STARTERS.map((q) => (
+          <li key={q}>
+            <button type="button" onClick={() => say(q)} className={cn(pick, "bg-accent-subtle hover:bg-accent-subtle hover:text-accent-emphasis")}>{q}</button>
+          </li>
+        ))}
+      </ul>
+
+      <h2 className="mt-7 text-sm font-semibold text-foreground">Do</h2>
+      <ul className="-mx-3 mt-1">
+        <li>
+          <button type="button" onClick={() => say("What needs me?")} className={pick}>
+            <ListChecks className="size-4 text-accent-emphasis" aria-hidden />
+            See what needs me
+          </button>
+        </li>
+        {canEdit && ACTIONS.map(({ say: words, icon: Icon }) => (
+          <li key={words}>
+            <button type="button" onClick={() => say(words)} className={pick}>
+              <Icon className="size-4 text-accent-emphasis" aria-hidden />
+              {words}
+            </button>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }
+
+function Turn({ turn, say, reopen }: { turn: AssistantTurn; say: (text: string) => void; reopen: () => void }) {
+  return (
+    <div className="rise-in space-y-4">
+      <p className="ml-auto w-fit max-w-[88%] rounded-(--radius-modal) rounded-br-sm bg-accent px-4 py-2.5 text-sm break-words whitespace-pre-wrap text-accent-foreground">{turn.said}</p>
+      <ReplyBody turn={turn} say={say} reopen={reopen} />
+    </div>
+  );
+}
+
+function ReplyBody({ turn: { said, reply }, say, reopen }: { turn: AssistantTurn; say: (text: string) => void; reopen: () => void }) {
+  switch (reply.kind) {
+    case "waiting":
+      return (
+        <p className="flex items-center gap-3 text-sm text-muted-foreground">
+          <MeridianMark className="size-5 animate-spin text-accent-emphasis" />
+          Searching your board’s record. This can take a minute.
+        </p>
+      );
+    case "answer":
+      return <Answer answer={reply.answer} />;
+    case "error":
+      return (
+        <div className="space-y-4">
+          <div role="alert" className="text-sm text-danger-emphasis">{reply.text}</div>
+          <Button size="sm" variant="secondary" onClick={() => say(said)}>Ask again</Button>
+          {reply.down && <Matches question={said} />}
+        </div>
+      );
+    case "note":
+      return (
+        <p className="text-sm text-foreground">
+          {reply.text}{" "}
+          {reply.href && <Link href={reply.href} className="font-medium text-accent-emphasis underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">{reply.see}</Link>}
+        </p>
+      );
+    case "form":
+      return (
+        <div className="space-y-3">
+          <p className="text-sm text-foreground">The form is open. Nothing is recorded until you save it.</p>
+          <Button size="sm" variant="secondary" onClick={reopen}>Open the form again</Button>
+        </div>
+      );
+    case "view":
+      return <AssistantView view={reply.view} say={say} />;
+  }
+}
+
+function CopyAnswer({ text }: { text: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <button
+      type="button"
+      onClick={() => navigator.clipboard?.writeText(text).then(() => setCopied(true), () => {})}
+      className="-ml-2 inline-flex h-8 items-center gap-2 rounded-(--radius-control) px-2 text-xs font-medium text-muted-foreground transition-colors duration-(--duration-hover) hover:bg-surface-sunken hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+    >
+      {copied ? <Check className="size-3.5" aria-hidden /> : <Copy className="size-3.5" aria-hidden />}
+      {copied ? "Copied" : "Copy"}
+    </button>
+  );
+}
+
+/** Facts shown before the rest are folded into a count; the panel is narrow. */
+const MAX_CITATIONS = 4;
 
 function Answer({ answer }: { answer: AssistantAnswer }) {
   const citations = citationsOf(answer);
@@ -278,6 +496,7 @@ function Answer({ answer }: { answer: AssistantAnswer }) {
           </ul>
         </div>
       )}
+      {!answer.abstained && <CopyAnswer text={answer.text} />}
     </div>
   );
 }

@@ -15,7 +15,6 @@ import {
   COMMITMENT_STATUSES,
   COMMITMENT_STATUS_DOT,
   COMMITMENT_STATUS_LABEL,
-  COMMITMENT_TRANSITIONS,
   commitmentsApi,
   isOpen,
   isOverdue,
@@ -28,8 +27,10 @@ import {
   type CommitmentStatus,
 } from "@/lib/commitments";
 import { boardMembersApi, type BoardMember } from "@/lib/board-members";
-import { decisionsApi, takesWork, type Decision } from "@/lib/decisions";
+import { decisionsApi, type Decision } from "@/lib/decisions";
 import { loadFailedText } from "@/lib/error-text";
+import { commitmentFields, decisionsForWork, progressFields } from "@/lib/record-fields";
+import { useSaved } from "@/lib/saved";
 import { CommitmentCard } from "./commitment-card";
 
 export default function CommitmentsPage() {
@@ -55,6 +56,8 @@ export default function CommitmentsPage() {
     () => commitmentsApi.list().then(setCommitments).catch((e) => setError(asApiError(e))),
     [],
   );
+
+  useSaved(load);
 
   function add() {
     setDecisionsError(null);
@@ -178,13 +181,7 @@ export default function CommitmentsPage() {
         <RecordDialog
           title="Record an update"
           description="It is added to the trail and cannot be edited afterwards."
-          fields={[
-            { name: "note", label: "What happened", kind: "long", required: true },
-            {
-              name: "new_status", label: "New status", kind: "select",
-              options: COMMITMENT_TRANSITIONS[updating.status].map((s) => ({ id: s, label: COMMITMENT_STATUS_LABEL[s] })),
-            },
-          ]}
+          fields={progressFields(updating)}
           onSave={saveUpdate}
           onStale={load}
           onClose={() => setUpdating(null)}
@@ -196,20 +193,7 @@ export default function CommitmentsPage() {
           title={was ? "Correct this commitment" : "Add a commitment"}
           description={was ? "For a change of status, record an update instead." : "Whoever can read the decision can read this."}
           correcting={was !== null}
-          fields={[
-            ...("decisions" in editing
-              ? [{ name: "decision_id", label: "Decision it belongs to", kind: "select" as const, required: true, options: editing.decisions.filter(takesWork).map((d) => ({ id: d.id, label: d.title })) }]
-              : []),
-            { name: "title", label: "What will be done", required: true, value: was?.title },
-            {
-              name: "owner_board_member_id", label: "Owner", kind: "select", required: true, value: was?.owner_board_member_id,
-              // Someone who has left cannot take on work, but still shows as the owner they were.
-              options: (members ?? []).filter((m) => m.active || m.id === was?.owner_board_member_id).map((m) => ({ id: m.id, label: m.full_name })),
-            },
-            { name: "due_date", label: "Due date", kind: "date", value: was?.due_date },
-            { name: "accountable_team", label: "Team", value: was?.accountable_team },
-            { name: "detail", label: "Detail", kind: "long", value: was?.detail },
-          ]}
+          fields={[...("decisions" in editing ? [decisionsForWork(editing.decisions)] : []), ...commitmentFields(members ?? [], was)]}
           onSave={save}
           onStale={load}
           onClose={() => setEditing(null)}

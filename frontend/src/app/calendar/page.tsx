@@ -40,6 +40,7 @@ import { WeekView } from "./week-view";
 import { DayView } from "./day-view";
 import { MeetingDetail } from "./meeting-detail";
 import { MeetingForm } from "./meeting-form";
+import { useSaved } from "@/lib/saved";
 
 type View = "month" | "week" | "day";
 const VIEWS: View[] = ["month", "week", "day"];
@@ -72,6 +73,7 @@ export default function CalendarPage() {
   useEffect(() => {
     load();
   }, [load]);
+  useSaved(load);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();

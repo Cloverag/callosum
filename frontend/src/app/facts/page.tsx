@@ -15,6 +15,7 @@ import { serverMessage } from "@/lib/error-text";
 import { factsApi, type Fact, type FactQueue } from "@/lib/facts";
 import { nodeTypeLabel } from "@/lib/graph";
 import type { ApiError } from "@/lib/http";
+import { useSaved } from "@/lib/saved";
 import { formatDate } from "@/lib/utils";
 import { relation } from "../memory/proof";
 
@@ -32,6 +33,7 @@ export default function FactsPage() {
 
   const load = useCallback(() => factsApi.list().then(setQueue).catch((e) => setError(asApiError(e))), []);
   useEffect(() => void load(), [load]);
+  useSaved(load);
 
   async function decide(fact: Fact, action: "approve" | "reject") {
     setBusy(fact.id);

@@ -11,6 +11,7 @@ import { useCanEdit } from "@/components/session-gate";
 import { Button } from "@/components/ui/button";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
 import { LoadFailed, asApiError } from "@/components/ui/load-failed";
+import { useSaved } from "@/lib/saved";
 import type { ApiError } from "@/lib/http";
 import { serverMessage } from "@/lib/error-text";
 import { cn, formatDate } from "@/lib/utils";
@@ -62,6 +63,7 @@ export default function DocumentsPage() {
   }, [loadQuarantine]);
 
   useEffect(load, [load]);
+  useSaved(load);
 
   const onIngested = useCallback((doc: Document, supersededId: string | null) => {
     setDocuments((prev) => {

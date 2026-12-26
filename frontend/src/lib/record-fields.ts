@@ -1,0 +1,49 @@
+import type { RecordField } from "@/components/record-dialog";
+import type { BoardMember } from "@/lib/board-members";
+import { COMMITMENT_STATUS_LABEL, COMMITMENT_TRANSITIONS, type Commitment } from "@/lib/commitments";
+import { DECISION_LOCKED_MEETING_STATUSES, DECISION_STATUS_LABEL, DECISION_TRANSITIONS, takesWork, type Decision } from "@/lib/decisions";
+import type { Meeting } from "@/lib/meetings";
+
+/** What each form asks. Shared by the pages and the assistant panel, so both ask the same. */
+
+export const openMeetingsOf = (meetings: Meeting[]) => meetings.filter((m) => !DECISION_LOCKED_MEETING_STATUSES.has(m.status));
+
+export const decisionsForWork = (decisions: Decision[]): RecordField => ({
+  name: "decision_id", label: "Decision it belongs to", kind: "select", required: true,
+  options: decisions.filter(takesWork).map((d) => ({ id: d.id, label: d.title })),
+});
+
+export const commitmentFields = (members: BoardMember[], was?: Partial<Commitment> | null): RecordField[] => [
+  { name: "title", label: "What will be done", required: true, value: was?.title },
+  {
+    name: "owner_board_member_id", label: "Owner", kind: "select", required: true, value: was?.owner_board_member_id,
+    // Someone who has left cannot take on work, but still shows as the owner they were.
+    options: members.filter((m) => m.active || m.id === was?.owner_board_member_id).map((m) => ({ id: m.id, label: m.full_name })),
+  },
+  { name: "due_date", label: "Due date", kind: "date", value: was?.due_date },
+  { name: "accountable_team", label: "Team", value: was?.accountable_team },
+  { name: "detail", label: "Detail", kind: "long", value: was?.detail },
+];
+
+export const progressFields = (commitment: Commitment): RecordField[] => [
+  { name: "note", label: "What happened", kind: "long", required: true },
+  {
+    name: "new_status", label: "New status", kind: "select",
+    options: COMMITMENT_TRANSITIONS[commitment.status].map((s) => ({ id: s, label: COMMITMENT_STATUS_LABEL[s] })),
+  },
+];
+
+export const outcomeFields: RecordField[] = [{
+  name: "new_status", label: "What did the board decide?", kind: "select", required: true,
+  options: DECISION_TRANSITIONS.proposed.map((s) => ({ id: s, label: DECISION_STATUS_LABEL[s] })),
+}];
+
+export const meetingField = (openMeetings: Meeting[]): RecordField => ({
+  name: "meeting_id", label: "Meeting", kind: "select", required: true,
+  options: openMeetings.map((m) => ({ id: m.id, label: m.title })),
+});
+
+export const decisionFields = (was?: { title?: string; rationale?: string | null } | null, titleName = "title", titleLabel = "Decision"): RecordField[] => [
+  { name: titleName, label: titleLabel, required: true, value: was?.title },
+  { name: "rationale", label: "Rationale", kind: "long", value: was?.rationale },
+];

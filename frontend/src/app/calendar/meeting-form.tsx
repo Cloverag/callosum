@@ -49,6 +49,7 @@ export function MeetingForm({
   open,
   editing,
   defaultDate,
+  defaultTitle = "",
   onClose,
   onSaved,
 }: {
@@ -56,6 +57,7 @@ export function MeetingForm({
   editing: Meeting | null;
   /** Pre-fills the date field when creating (e.g. the day the user pressed Enter on). */
   defaultDate?: Date | null;
+  defaultTitle?: string;
   onClose: () => void;
   /** Called after a successful create, update or transition, so the caller can refetch. */
   onSaved?: () => void;
@@ -89,7 +91,7 @@ export function MeetingForm({
       setLocation(editing.location ?? "");
       setStatus(editing.status);
     } else {
-      setTitle("");
+      setTitle(defaultTitle);
       setDate(dayKey(defaultDate ?? new Date()));
       setStart("09:00");
       setEnd("10:00");
@@ -99,7 +101,7 @@ export function MeetingForm({
     setSaveError(null);
     setConflict(null);
     setNewer(null);
-  }, [open, editing, defaultDate]);
+  }, [open, editing, defaultDate, defaultTitle]);
 
   /** Local date + time inputs to the ISO instant the API stores. */
   function isoAt(time: string): string {

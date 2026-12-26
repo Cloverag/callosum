@@ -86,7 +86,8 @@ test("a founder adds a board member and sees who can sign in", async ({ page }) 
 
 test("a fact reaches the memory only once somebody approves it", async ({ page }) => {
   await page.goto("/memory");
-  await expect(page.getByText("No approved facts yet.")).toBeVisible();
+  // A graph database that has just started takes seconds over its first question.
+  await expect(page.getByText("No approved facts yet.")).toBeVisible({ timeout: 25_000 });
   await page.goto("/facts");
   await page.getByRole("button", { name: "Approve: Ana Ito" }).click();
   await expect(page.getByText("Fact approved.")).toBeAttached();
@@ -108,9 +109,21 @@ test("every page loads its data", async ({ page }) => {
 test("the assistant opens on a small screen", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 800 });
   await page.goto("/dashboard");
-  await page.getByRole("button", { name: "Ask the record" }).click();
-  const drawer = page.getByRole("dialog", { name: "Ask the record" });
+  await page.getByRole("button", { name: "Ask Meridian" }).click();
+  const drawer = page.getByRole("dialog", { name: "Ask Meridian" });
   await expect(drawer.getByLabel("Ask Meridian anything")).toBeInViewport();
   await page.keyboard.press("Escape");
   await expect(drawer).toBeHidden();
+});
+
+test("the assistant does the work, once a person has saved the form", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/commitments");
+  await page.getByRole("button", { name: "Ask Meridian" }).click();
+  await page.getByLabel("Ask Meridian anything").fill("Add a commitment to print the badges");
+  await page.keyboard.press("Enter");
+  await fill(page, {}, { "Decision it belongs to": "Raise the price", Owner: "Ana Ito" });
+  await expect(page.getByText("Commitment added.")).toBeVisible();
+  // The page behind it has the new row without a reload.
+  await expect(page.getByRole("main").getByText("Print the badges")).toBeVisible();
 });

@@ -1,8 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { Menu } from "lucide-react";
+import { Menu, PanelRightOpen } from "lucide-react";
+import { cn } from "@/lib/utils";
+import { MeridianMark } from "./meridian-mark";
 import { Button } from "./ui/button";
+import { Monogram } from "./ui/monogram";
 import { useSession } from "./session-gate";
 import { ThemeToggle } from "./theme";
 
@@ -44,6 +47,7 @@ export default function Header({ onMenuClick, onAskClick, askOpen = false }: {
       {session && (
         <>
           {/* Folds away on a phone. Settings shows all three in full. */}
+          <Monogram name={session.context.name} className="max-sm:hidden" />
           <p className="hidden min-w-0 truncate text-sm text-muted-foreground sm:block">
             <span className="font-medium text-foreground">{session.context.name}</span>
             {", "}
@@ -52,13 +56,16 @@ export default function Header({ onMenuClick, onAskClick, askOpen = false }: {
             <span>Clearance {session.context.clearance}</span>
           </p>
           <div className="ml-auto flex shrink-0 items-center gap-2">
-            <Button variant="secondary" size="sm" onClick={onAskClick} aria-expanded={askOpen}>
-              Ask the record
-            </Button>
             {/* On a phone the theme is chosen in Settings. */}
             <ThemeToggle className="max-sm:hidden" />
             <Button variant="ghost" size="sm" onClick={signOut} loading={signingOut}>
               Sign out
+            </Button>
+            {/* Gone while the panel stands beside the page: the panel has its own way to close. */}
+            <Button onClick={onAskClick} aria-expanded={askOpen} title="Ask Meridian (Ctrl+J)" className={cn(askOpen && "xl:hidden")}>
+              <MeridianMark className="size-4" />
+              Ask Meridian
+              <PanelRightOpen className="max-sm:hidden" aria-hidden />
             </Button>
           </div>
         </>

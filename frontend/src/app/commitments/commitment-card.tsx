@@ -3,6 +3,7 @@
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Entry } from "@/components/ui/entry";
+import { Monogram } from "@/components/ui/monogram";
 import { RecordText } from "@/components/ui/record-text";
 import { RecordHistory } from "@/components/record-history";
 import { SENSITIVITY_LABEL } from "@/lib/documents";
@@ -40,6 +41,7 @@ export function CommitmentCard({
   onUpdate?: () => void;
 }) {
   const overdue = isOverdue(commitment, today);
+  const owner = nameOf(commitment.owner_board_member_id, members ?? []);
   const latest = commitment.updates.at(-1);
   const earlier = commitment.updates.slice(0, -1).reverse();
   const update = (u: CommitmentUpdate) => (
@@ -71,16 +73,19 @@ export function CommitmentCard({
     >
       <h2
         className={cn(
-          "text-base font-semibold break-words text-foreground",
+          "text-lg font-semibold leading-snug break-words text-foreground",
           commitment.status === "cancelled" && "text-muted-foreground line-through decoration-1",
         )}
       >
         {commitment.title}
       </h2>
-      <p className="mt-0.5 text-sm break-words text-muted-foreground">
-        {/* A name the reader cannot see is said to be missing, never made up. */}
-        <span>{nameOf(commitment.owner_board_member_id, members ?? []) ?? (members ? "Owner not in the visible directory" : "Owner name not loaded")}</span>
-        {commitment.accountable_team && `, ${commitment.accountable_team}`}
+      <p className="mt-1.5 flex items-center gap-2 text-sm break-words text-muted-foreground">
+        {owner && <Monogram name={owner} size="sm" />}
+        <span className="min-w-0">
+          {/* A name the reader cannot see is said to be missing, never made up. */}
+          <span>{owner ?? (members ? "Owner not in the visible directory" : "Owner name not loaded")}</span>
+          {commitment.accountable_team && `, ${commitment.accountable_team}`}
+        </span>
       </p>
       {commitment.detail && <RecordText className="mt-2">{commitment.detail}</RecordText>}
 

@@ -10,7 +10,7 @@ export function OwnWords({ facts }: { facts: ApprovedFact[] | null }) {
   return (
     <Card className="p-6 sm:p-8">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <h2 className="text-sm font-semibold text-foreground">In the board’s own words</h2>
+        <h2 className="text-lg font-semibold text-foreground">In the board’s own words</h2>
         {lead && <p className="text-xs text-muted-foreground">Marked words were found, letter for letter, in the source.</p>}
       </div>
       {facts === null ? (
@@ -29,7 +29,7 @@ export function OwnWords({ facts }: { facts: ApprovedFact[] | null }) {
           <Passage verified drawn size="lead" className="mt-5" quote={lead.quote} source={<Fact {...lead} />} />
           {rest.length > 0 && (
             <ul className="mt-8 space-y-6 border-t border-border pt-6">
-              {rest.slice(0, 2).map((f) => (
+              {rest.slice(0, 1).map((f) => (
                 <li key={f.id}><Passage verified quote={f.quote} source={<Fact {...f} />} /></li>
               ))}
             </ul>

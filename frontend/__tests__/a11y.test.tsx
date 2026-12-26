@@ -1,6 +1,6 @@
 import type { ComponentType } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import axe from "axe-core";
 
 import { EVERYTHING, serve, stubBrowser } from "../test-support/server";
@@ -63,6 +63,11 @@ async function violations(node: Element | Document = document): Promise<string[]
   return found
     .flatMap((v) => v.nodes.map((n) => `${v.id}: ${n.html.slice(0, 160)}`));
 }
+
+beforeAll(() => {
+  let n = 0;
+  Object.defineProperty(globalThis, "crypto", { value: { randomUUID: () => `t${n++}` }, configurable: true });
+});
 
 async function open(Page: ComponentType, path: string) {
   mockPathname = path;
@@ -197,6 +202,18 @@ describe("every dialog", () => {
     await act(async () => {});
     expect(await violations()).toEqual([]);
   });
+});
+
+it.each(["nothing yet", "what needs me", "show commitments", "show decisions", "approve facts", "next meeting", "help", "who opposed it?"])("the assistant, saying: %s", async (said) => {
+  serve({ fail: ["POST /api/ask"] });
+  await open(SettingsPage, "/settings");
+  fireEvent.click(await screen.findByRole("button", { name: "Ask Meridian" }));
+  if (said !== "nothing yet") {
+    fireEvent.change(await screen.findByLabelText("Ask Meridian anything"), { target: { value: said } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(screen.queryByText(/Reading your record|Searching your board/)).toBeNull());
+  }
+  expect(await violations()).toEqual([]);
 });
 
 it("a record's history", async () => {

@@ -145,9 +145,9 @@ describe("a second request that fails is not passed off as an answer", () => {
 
 describe("dashboard", () => {
   it.each([
-    ["/api/meetings", "Meetings could not be loaded.", ["Needs you", "Next meeting"], "Recent decisions"],
-    ["/api/conflicts", "Duplicate names could not be loaded.", ["Needs you"], "Recent decisions"],
-    ["/api/decisions", "Decisions could not be loaded.", ["Recent decisions"], "Needs you"],
+    ["/api/meetings", "Meetings could not be loaded.", ["Needs you", "Your board, meeting by meeting"], "In the board’s own words"],
+    ["/api/conflicts", "Duplicate names could not be loaded.", ["Needs you"], "Your board, meeting by meeting"],
+    ["/api/decisions", "Decisions could not be loaded.", ["No decisions yet.", "No decision recorded"], "Q3 board"],
     ["/api/graph", "Institutional memory could not be loaded.", ["In the board’s own words"], "Needs you"],
   ])("%s failing names it and leaves out only the cards that need it", async (path, said, gone, kept) => {
     serve({ fail: [path] });

@@ -444,8 +444,8 @@ it("the assistant can be opened from the header, where its column does not fit",
   stubBrowser();
   start();
   render(<SessionGate><AppShell><SettingsPage /></AppShell></SessionGate>);
-  fireEvent.click(await screen.findByRole("button", { name: "Ask the record" }));
-  expect(await screen.findByRole("dialog", { name: "Ask the record" })).toBeInTheDocument();
+  fireEvent.click(await screen.findByRole("button", { name: "Ask Meridian" }));
+  expect(await screen.findByRole("dialog", { name: "Ask Meridian" })).toBeInTheDocument();
   fireEvent.keyDown(window, { key: "j", ctrlKey: true });
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 });

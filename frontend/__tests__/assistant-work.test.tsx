@@ -1,0 +1,116 @@
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+
+import { serve, stubBrowser, type Switches } from "../test-support/server";
+import { AppShell } from "../src/components/app-shell";
+import { SessionGate } from "../src/components/session-gate";
+import CommitmentsPage from "../src/app/commitments/page";
+import DashboardPage from "../src/app/dashboard/page";
+
+/** The panel opens forms and lists. Only a person's click on "Save" or "Approve" may write. */
+
+const push = jest.fn();
+jest.mock("next/navigation", () => ({ usePathname: () => "/commitments", useRouter: () => ({ push }) }));
+
+beforeAll(() => {
+  let n = 0;
+  Object.defineProperty(globalThis, "crypto", { value: { randomUUID: () => `t${n++}` }, configurable: true });
+});
+beforeEach(() => {
+  push.mockReset();
+  stubBrowser((query) => /1280|1024/.test(query)); // wide: the panel is a column
+});
+
+const writes = (server: ReturnType<typeof serve>) => server.mock.calls.filter(([, init]) => init?.method && init.method !== "GET").map(([url, init]) => `${init!.method} ${url}`);
+const panel = () => within(screen.getByRole("complementary", { name: "Ask Meridian" }));
+const say = async (text: string) => {
+  fireEvent.change(panel().getByLabelText("Ask Meridian anything"), { target: { value: text } });
+  await act(async () => fireEvent.keyDown(panel().getByLabelText("Ask Meridian anything"), { key: "Enter" }));
+};
+
+async function open(switches: Switches = {}, Page = CommitmentsPage, as: object = {}) {
+  const server = serve(switches);
+  const ordinary = server.getMockImplementation()!;
+  server.mockImplementation(async (input, init) => {
+    const reply = await ordinary(input, init);
+    if (String(input) !== "/auth/context") return reply;
+    const context = await reply.json();
+    return { ...reply, json: async () => ({ ...context, ...as }) } as Response;
+  });
+  render(<SessionGate><AppShell><Page /></AppShell></SessionGate>);
+  fireEvent.click(await screen.findByRole("button", { name: "Ask Meridian" }));
+  return server;
+}
+
+it("adds a commitment only when the person saves the form, and refreshes the page beside it", async () => {
+  const server = await open();
+  await say("Add a commitment to print the badges");
+  const form = within(await screen.findByRole("dialog"));
+  expect(form.getByLabelText("What will be done")).toHaveValue("Print the badges");
+  expect(writes(server)).toEqual([]);
+
+  fireEvent.change(form.getByLabelText("Decision it belongs to"), { target: { value: "x2" } });
+  fireEvent.change(form.getByLabelText("Owner"), { target: { value: "b1" } });
+  const reads = () => server.mock.calls.filter(([url]) => String(url) === "/api/commitments").length;
+  const before = reads();
+  await act(async () => fireEvent.click(form.getByRole("button", { name: "Save" })));
+  expect(writes(server)).toEqual(["POST /api/commitments"]);
+  expect(await screen.findByText(/Commitment added\./)).toBeInTheDocument();
+  await waitFor(() => expect(reads()).toBeGreaterThan(before));
+});
+
+it("shows one fact at a time and approves only the one that was clicked", async () => {
+  const server = await open();
+  await say("approve facts");
+  fireEvent.click(await panel().findByRole("button", { name: "Approve: Pat Lee" }));
+  await waitFor(() => expect(writes(server)).toEqual(["POST /api/facts/f1/approve"]));
+  expect(panel().queryByRole("button", { name: /Plan B/ })).toBeNull();
+});
+
+it("offers a reader no way to add, and says why", async () => {
+  const server = await open({}, CommitmentsPage, { role: "observer", clearance: 0, can_edit: false });
+  expect(panel().queryByRole("button", { name: "Add a commitment" })).toBeNull();
+  expect(panel().queryByRole("button", { name: "Add something" })).toBeNull();
+  await say("add a commitment");
+  expect(await panel().findByText(/Your role can read the record but not add to it/)).toBeInTheDocument();
+  expect(screen.queryByRole("dialog")).toBeNull();
+  await say("show commitments");
+  expect(await panel().findByText("Send the forecast")).toBeInTheDocument();
+  expect(panel().queryByRole("button", { name: /Record update/ })).toBeNull();
+  expect(writes(server)).toEqual([]);
+});
+
+it("opens a page it is asked for", async () => {
+  await open();
+  await say("open board packs");
+  expect(push).toHaveBeenCalledWith("/packs");
+});
+
+it("shows matching records when the AI is down, and does not call them an answer", async () => {
+  await open({ fail: ["POST /api/ask"] });
+  await say("Why did we want to hire a CFO?");
+  expect(await panel().findByText("Until then, these records use the same words:")).toBeInTheDocument();
+  expect(panel().getByRole("link", { name: "Hire a CFO" })).toHaveAttribute("href", "/decisions#x2");
+  expect(panel().getByRole("button", { name: "Ask again" })).toBeInTheDocument();
+  expect(panel().queryByRole("button", { name: "Copy" })).toBeNull();
+});
+
+it("drops an answer that lands after Stop", async () => {
+  const server = await open();
+  const ordinary = server.getMockImplementation()!;
+  let land: (r: Response) => void = () => {};
+  server.mockImplementation((input, init) => (String(input) === "/api/ask" ? new Promise((r) => (land = r)) : ordinary(input, init)));
+  await say("Who approved the lease?");
+  fireEvent.click(panel().getByRole("button", { name: "Stop" }));
+  await act(async () => land({ ok: true, status: 200, json: async () => ({ text: "Late.", abstained: false, withheld: 0, graph_facts: [], evidence: [] }) } as Response));
+  expect(panel().getByText(/Stopped/)).toBeInTheDocument();
+  expect(panel().queryByText("Late.")).toBeNull();
+});
+
+it("is asked from the first page too", async () => {
+  serve();
+  render(<SessionGate><AppShell><DashboardPage /></AppShell></SessionGate>);
+  fireEvent.change(await screen.findByLabelText("Ask about your board, or say what to do"), { target: { value: "What needs me?" } });
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Ask" })));
+  expect(await panel().findByText("1 commitment overdue")).toBeInTheDocument();
+  expect(panel().getByText("3 facts to approve")).toBeInTheDocument();
+});

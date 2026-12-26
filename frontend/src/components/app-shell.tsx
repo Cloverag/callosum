@@ -1,18 +1,24 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
 import Sidebar, { MobileNav } from "@/components/Sidebar";
 import Header from "@/components/Header";
 import { AssistantRail } from "@/components/AssistantRail";
+import { AskContext } from "@/components/assistant/ask-context";
 
 /**
- * The sidebar, the header, the page, and the panel for asking. `children` arrives already
+ * The cover (sidebar), the desk (header and page), and the assistant beside them. `children` arrives already
  * rendered and passes straight through, so the page stays a Server Component.
  */
 export function AppShell({ children }: { children: ReactNode }) {
   const [navOpen, setNavOpen] = useState(false);
   const [askOpen, setAskOpen] = useState(false);
+  const sayRef = useRef<((text: string) => void) | null>(null);
+  const ask = useCallback((text: string) => {
+    setAskOpen(true);
+    sayRef.current?.(text);
+  }, []);
   const pathname = usePathname();
 
   // Close the drawer when the route changes. Tapping a link inside it should not
@@ -39,7 +45,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   }, []);
 
   return (
-    <div className="flex h-dvh overflow-hidden bg-surface text-foreground">
+    <div className="flex h-dvh overflow-hidden bg-surface text-foreground lg:bg-cover">
       <a
         href="#main"
         className="sr-only z-50 rounded-(--radius-control) bg-accent px-4 py-2 text-sm font-medium text-accent-foreground focus-visible:not-sr-only focus-visible:absolute focus-visible:top-3 focus-visible:left-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
@@ -48,11 +54,12 @@ export function AppShell({ children }: { children: ReactNode }) {
       </a>
       <Sidebar />
       <MobileNav open={navOpen} onOpenChange={setNavOpen} />
-      <div className="flex min-w-0 flex-1 flex-col">
+      {/* The desk, set into the cover. On a small screen the desk is all there is room for. */}
+      <div className="flex min-w-0 flex-1 flex-col overflow-hidden bg-surface lg:my-2 lg:mr-2 lg:rounded-(--radius-modal)">
         <Header onMenuClick={() => setNavOpen(true)} onAskClick={() => setAskOpen((was) => !was)} askOpen={askOpen} />
-        <main id="main" tabIndex={-1} className="flex-1 overflow-y-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus">{children}</main>
+        <main id="main" tabIndex={-1} className="flex-1 overflow-y-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus"><AskContext value={ask}>{children}</AskContext></main>
       </div>
-      <AssistantRail open={askOpen} onOpenChange={setAskOpen} />
+      <AssistantRail open={askOpen} onOpenChange={setAskOpen} sayRef={sayRef} />
     </div>
   );
 }

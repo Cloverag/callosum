@@ -12,14 +12,18 @@ import { Entry } from "@/components/ui/entry";
 import { FieldValue } from "@/components/ui/field-value";
 import { ListLoading } from "@/components/ui/list-loading";
 import { LoadFailed, asApiError } from "@/components/ui/load-failed";
+import { Monogram } from "@/components/ui/monogram";
 import { PageHeader } from "@/components/ui/page-header";
+import { RecordText } from "@/components/ui/record-text";
 import { agendaApi, type AgendaItem } from "@/lib/agenda";
 import { formatDayFull, formatTime } from "@/lib/calendar";
 import { SENSITIVITY_LABEL, documentsApi } from "@/lib/documents";
+import { DECISION_STATUS_LABEL, DECISION_STATUS_TONE, decisionsApi, stanceCount } from "@/lib/decisions";
 import { loadFailedText, serverMessage } from "@/lib/error-text";
 import { withheld as withheldState } from "@/lib/field-state";
 import type { ApiError } from "@/lib/http";
 import { MEETING_STATUS_LABEL, MEETING_STATUS_TONE, isScheduled, meetingsApi, type Meeting } from "@/lib/meetings";
+import { MINUTES_STATUS_LABEL, MINUTES_STATUS_TONE, minutesApi } from "@/lib/minutes";
 import { packsApi, resolveItems } from "@/lib/packs";
 import { cn, formatDay } from "@/lib/utils";
 import { NotesPanel } from "../../notes/notes-panel";
@@ -108,6 +112,10 @@ function MeetingView({ id }: { id: string }) {
           {/* Read again when a suggestion is approved: it may have been an action. */}
           <OpenActions key={recorded} meetingId={id} />
         </div>
+      </Card>
+
+      <Card className="mt-6">
+        <Recorded key={recorded} meetingId={id} />
       </Card>
 
       <div className="mt-10">
@@ -314,6 +322,56 @@ function Documents({ rows }: { rows: PackRow[] }) {
   );
 }
 
+const readRecorded = (meetingId: string) =>
+  Promise.all([decisionsApi.list({ meeting_id: meetingId }), minutesApi.list({ meeting_id: meetingId })]);
+
+/** What came out of the meeting: each decision, who stood where, and the minutes in force. */
+function Recorded({ meetingId }: { meetingId: string }) {
+  const { data, error } = useRead(readRecorded, meetingId);
+  const [decisions, versions] = data ?? [[], []];
+  // The newest version that is final, or the draft if none is yet.
+  const newest = [...versions].sort((a, b) => b.version_no - a.version_no);
+  const minutes = newest.find((m) => m.status === "final") ?? newest[0];
+
+  return (
+    <Panel id="recorded-heading" title="Decisions and minutes">
+      {error ? (
+        <Failed what="Decisions and minutes" error={error} />
+      ) : !data ? (
+        <p role="status" className={inset}>Loading decisions and minutes…</p>
+      ) : (
+        <>
+          {decisions.length === 0 ? (
+            <p className={inset}>No decision is recorded for this meeting.</p>
+          ) : (
+            <ul className="divide-y divide-border">
+              {decisions.map((d) => (
+                <li key={d.id}>
+                  <Entry className="py-4" margin={<Badge tone={DECISION_STATUS_TONE[d.status]}>{DECISION_STATUS_LABEL[d.status]}</Badge>}>
+                    <Link href={`/decisions#${d.id}`} className="font-semibold break-words text-foreground underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">{d.title}</Link>
+                    {d.rationale && <RecordText className="mt-1">{d.rationale}</RecordText>}
+                    <p className="mt-1.5 text-sm text-muted-foreground">{stanceCount(d)}</p>
+                  </Entry>
+                </li>
+              ))}
+            </ul>
+          )}
+          <div className="border-t border-border">
+            {minutes ? (
+              <Entry className="py-4" margin={<Badge tone={MINUTES_STATUS_TONE[minutes.status]}>{MINUTES_STATUS_LABEL[minutes.status]}</Badge>}>
+                <h3 className="font-semibold text-foreground">Minutes, version {minutes.version_no}</h3>
+                <RecordText className="mt-1">{minutes.body}</RecordText>
+              </Entry>
+            ) : (
+              <p className={cn(inset, "pt-4")}>No minutes are written for this meeting.</p>
+            )}
+          </div>
+        </>
+      )}
+    </Panel>
+  );
+}
+
 function OpenActions({ meetingId }: { meetingId: string }) {
   const { data, error } = useRead(packsApi.review, meetingId);
   // Overdue first; the sort is stable, so the server's order holds within each group.
@@ -329,7 +387,9 @@ function OpenActions({ meetingId }: { meetingId: string }) {
         <div className={inset}>
           {open.length > 0 && <ul className="space-y-4">
             {open.map((c) => (
-              <li key={c.id}>
+              <li key={c.id} className="flex gap-3">
+                {c.owner_name && <Monogram name={c.owner_name} />}
+                <div className="min-w-0">
                 <p className="break-words text-foreground">{c.title}</p>
                 <p className="mt-0.5 text-xs">
                   {c.owner_name ?? "Owner not in the visible directory"}
@@ -342,6 +402,7 @@ function OpenActions({ meetingId }: { meetingId: string }) {
                     "No deadline set"
                   )}
                 </p>
+                </div>
               </li>
             ))}
           </ul>}

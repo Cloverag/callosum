@@ -91,6 +91,21 @@
   /* The highlighter: only over words found in a source. See components/ui/passage.tsx. */
   --color-mark: var(--mark);
 
+  /* The cover: the bound book the desk and the panel are set into. Its ribbon marks your place. */
+  --color-cover: var(--cover);
+  --color-cover-raised: var(--cover-raised);          /* hovered or current line, wells on the cover */
+  --color-cover-foreground: var(--cover-foreground);
+  --color-cover-muted: var(--cover-muted);
+  --color-ribbon: var(--ribbon);                      /* you are here; today. Never a status */
+
+  /* People: one shade each, always behind white initials. */
+  --color-person-1: var(--person-1);
+  --color-person-2: var(--person-2);
+  --color-person-3: var(--person-3);
+  --color-person-4: var(--person-4);
+  --color-person-5: var(--person-5);
+  --color-person-foreground: var(--person-foreground);
+
   --font-sans: var(--font-app), ui-sans-serif, system-ui, sans-serif;
   --font-record: var(--font-literata), ui-serif, Georgia, serif;
 
@@ -165,6 +180,11 @@
     --surface-alt: #f5f7f8;            /* a hovered row on a sheet */
     --surface-sunken: #e2e8eb;         /* wells, hover on the desk */
 
+    --cover: #12294b;                  --cover-raised: #223e69;
+    --cover-foreground: #f1f6fd;       --cover-muted: #aabfdd;
+    --ribbon: #ffc247;                 --person-foreground: #ffffff;
+    --person-1: #1f6f78; --person-2: #a4502b; --person-3: #55702a; --person-4: #2f62a8; --person-5: #a83e63;
+
     --sh-card: 0 0 0 0 transparent;
     --sh-raised: 0 8px 24px -12px rgba(16, 33, 39, 0.18);
     --sh-overlay: 0 24px 60px -16px rgba(16, 33, 39, 0.32);
@@ -211,6 +231,11 @@
       --surface-alt: #232d31;
       --surface-sunken: #0a1113;
 
+      --cover: #0c1c37;                  --cover-raised: #1c3358;
+      --cover-foreground: #f1f6fd;       --cover-muted: #aabfdd;
+      --ribbon: #ffc247;                 --person-foreground: #ffffff;
+      --person-1: #1f6f78; --person-2: #a4502b; --person-3: #55702a; --person-4: #2f62a8; --person-5: #a83e63;
+
       --sh-card: 0 0 0 0 transparent;
       --sh-raised: 0 8px 24px -12px rgba(0, 0, 0, 0.6);
       --sh-overlay: 0 24px 60px -16px rgba(0, 0, 0, 0.75);
@@ -254,6 +279,11 @@
     --surface-raised: #1b2327;
     --surface-alt: #232d31;
     --surface-sunken: #0a1113;
+
+    --cover: #0c1c37;                  --cover-raised: #1c3358;
+    --cover-foreground: #f1f6fd;       --cover-muted: #aabfdd;
+    --ribbon: #ffc247;                 --person-foreground: #ffffff;
+    --person-1: #1f6f78; --person-2: #a4502b; --person-3: #55702a; --person-4: #2f62a8; --person-5: #a83e63;
 
     --sh-card: 0 0 0 0 transparent;
     --sh-raised: 0 8px 24px -12px rgba(0, 0, 0, 0.6);
@@ -309,6 +339,12 @@
   to   { background-size: 100% 82%; }
 }
 
+/* L2: the assistant's column arrives from the edge it lives on. */
+@keyframes panel-in {
+  from { opacity: 0; transform: translateX(24px); }
+  to   { opacity: 1; transform: none; }
+}
+
 @keyframes fade-in {
   from { opacity: 0; }
   to   { opacity: 1; }
@@ -335,6 +371,10 @@
     background: linear-gradient(var(--mark), var(--mark)) no-repeat 0 58% / 100% 82%;
     padding-inline: 0.12em;
     margin-inline: -0.12em;
+  }
+
+  .panel-in {
+    animation: panel-in var(--duration-state) var(--ease-out-quart) both;
   }
 
   .mark-drawn {
@@ -397,6 +437,7 @@
      delay and then pop it in — motion replaced by a flash, which is worse. */
   @media (prefers-reduced-motion: reduce) {
     .rise-in,
+    .panel-in,
     .mark-drawn,
     .reveal-fade,
     .reveal-grow,

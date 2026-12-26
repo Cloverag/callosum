@@ -1,0 +1,39 @@
+import { matching, readCommand } from "../src/lib/commands";
+
+describe("what the panel does without the AI", () => {
+  it.each([
+    ["Add a commitment to send the forecast", { kind: "form", form: "commitment", title: "Send the forecast" }],
+    ["please record a decision: raise the price", { kind: "form", form: "decision", title: "Raise the price" }],
+    ["new task", { kind: "form", form: "commitment", title: "" }],
+    ["Add meeting notes", { kind: "form", form: "notes", title: "" }],
+    ["Schedule the next board meeting for 14 March", { kind: "form", form: "meeting", title: "" }],
+    ["schedule a meeting called Q2 board", { kind: "form", form: "meeting", title: "Q2 board" }],
+    ["Upload a document", { kind: "form", form: "document", title: "" }],
+    ["draft a resolution", { kind: "go", href: "/resolutions", label: "Resolutions" }],
+    ["What needs me?", { kind: "view", view: "needs" }],
+    ["What’s overdue?", { kind: "view", view: "commitments" }],
+    ["show me our latest decisions", { kind: "view", view: "decisions" }],
+    ["approve facts", { kind: "view", view: "facts" }],
+    ["When is the next board meeting?", { kind: "view", view: "meeting" }],
+    ["go to people", { kind: "go", href: "/people", label: "People" }],
+    ["open Board packs", { kind: "go", href: "/packs", label: "Board packs" }],
+  ])("%s", (said, command) => expect(readCommand(said)).toEqual(command));
+
+  // A question taken for a command is an answer the reader never gets.
+  it.each([
+    "What has the board decided, and who approved it?",
+    "Which decisions were later reversed, and why?",
+    "Who opposed the pricing decision?",
+    "Which action items are recorded, and who owns them?",
+    "Why did we make a decision on pricing?",
+    "Plan for the German launch",
+    "What did we commit to at the last meeting?",
+    "Show me why we rejected Model B",
+  ])("leaves a question to the AI: %s", (said) => expect(readCommand(said)).toBeNull());
+});
+
+it("finds records by the words that matter, best first", () => {
+  const records = ["Reject Pricing Model B", "Hire a CFO", "Pricing"].map((words) => ({ words }));
+  expect(matching("What did the board decide about pricing model B?", records).map((r) => r.words)).toEqual(["Reject Pricing Model B", "Pricing"]);
+  expect(matching("What has the board decided?", records)).toEqual([]);
+});

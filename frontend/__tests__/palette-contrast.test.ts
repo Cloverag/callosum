@@ -229,6 +229,17 @@ describe("palette — the two dark blocks cannot drift apart", () => {
   });
 });
 
+describe("the cover and the people", () => {
+  it.each([["light", LIGHT], ["dark", DARK_EXPLICIT]])("keep their words readable (%s)", (_theme, t) => {
+    for (const ground of ["cover", "cover-raised"]) {
+      expect(contrast(t["cover-foreground"], t[ground])).toBeGreaterThanOrEqual(7);
+      expect(contrast(t["cover-muted"], t[ground])).toBeGreaterThanOrEqual(5.5);
+      expect(contrast(t["ribbon"], t[ground])).toBeGreaterThanOrEqual(5.5);
+    }
+    for (const n of [1, 2, 3, 4, 5]) expect(contrast(t["person-foreground"], t[`person-${n}`])).toBeGreaterThanOrEqual(4.5);
+  });
+});
+
 describe("the highlighter", () => {
   it.each([["light", LIGHT], ["dark", DARK_EXPLICIT]])("keeps the words under it easy to read (%s)", (_theme, t) => {
     expect(contrast(t["foreground"], t["mark"])).toBeGreaterThanOrEqual(6.9);

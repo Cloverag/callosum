@@ -1,8 +1,9 @@
 "use client";
 
-import { Badge } from "@/components/ui/badge";
+import { Badge, type BadgeTone } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Entry } from "@/components/ui/entry";
+import { Monogram } from "@/components/ui/monogram";
 import { Passage } from "@/components/ui/passage";
 import { RecordText } from "@/components/ui/record-text";
 import { RecordHistory } from "@/components/record-history";
@@ -18,6 +19,8 @@ import {
   type Decision,
   type Stance,
 } from "@/lib/decisions";
+
+const STANCE_TONE: Record<Stance, BadgeTone> = { SUPPORTED: "success", APPROVED: "success", OPPOSED: "danger", REQUESTED: "warning" };
 
 /** "2 for, 1 against". Each person's own position is listed under it. */
 function whereTheyStood(d: Decision): string {
@@ -68,7 +71,7 @@ export function DecisionCard({
     >
       <h2
         className={cn(
-          "text-base font-semibold break-words text-foreground",
+          "text-lg font-semibold leading-snug break-words text-foreground",
           // History, not what the board holds today.
           decision.status === "superseded" && "text-muted-foreground line-through decoration-1",
         )}
@@ -90,12 +93,18 @@ export function DecisionCard({
         <ul className="mt-3 space-y-4">
           {decision.stances.map((s) => {
             // The name as it was minuted, even where the directory now spells it another way.
-            const who = <><span className="font-medium text-foreground">{s.person_name}</span>, {STANCE_LABEL[s.stance].toLowerCase()}</>;
+            const who = (
+              <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <span className="font-medium text-foreground">{s.person_name}</span>
+                <Badge tone={STANCE_TONE[s.stance]}>{STANCE_LABEL[s.stance]}</Badge>
+              </span>
+            );
             return (
-              <li key={s.id} className="max-w-[34rem]">
+              <li key={s.id} className="flex max-w-[36rem] gap-3">
+                <Monogram name={s.person_name} />
                 {s.comment
-                  ? <Passage verified={false} quote={s.comment} source={who} />
-                  : <p className="text-xs text-muted-foreground">{who}</p>}
+                  ? <Passage verified={false} quote={s.comment} source={who} className="min-w-0" />
+                  : <p className="self-center text-xs">{who}</p>}
               </li>
             );
           })}

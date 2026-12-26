@@ -1,0 +1,349 @@
+"use client";
+
+import { useCallback, useEffect, useState, type ReactNode } from "react";
+import Link from "next/link";
+import { RecordDialog } from "@/components/record-dialog";
+import { useCanEdit } from "@/components/session-gate";
+import { Badge } from "@/components/ui/badge";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { asApiError } from "@/components/ui/load-failed";
+import { Monogram } from "@/components/ui/monogram";
+import { Passage } from "@/components/ui/passage";
+import { boardMembersApi, nameOf } from "@/lib/board-members";
+import { formatDayFull, formatTime, startOfDay } from "@/lib/calendar";
+import { matching, type ViewId } from "@/lib/commands";
+import { COMMITMENT_STATUS_LABEL, COMMITMENT_STATUS_TONE, commitmentsApi, isOverdue, todayLocal, type Commitment, type CommitmentProgress } from "@/lib/commitments";
+import { DECISION_STATUS_LABEL, DECISION_STATUS_TONE, decisionsApi, type Decision, type DecisionOutcome } from "@/lib/decisions";
+import { documentsApi } from "@/lib/documents";
+import { loadFailedText, serverMessage } from "@/lib/error-text";
+import { factsApi } from "@/lib/facts";
+import { nodeTypeLabel } from "@/lib/graph";
+import type { ApiError } from "@/lib/http";
+import { meetingsApi, scheduledOnly } from "@/lib/meetings";
+import { outcomeFields, progressFields } from "@/lib/record-fields";
+import { announceSaved, useSaved } from "@/lib/saved";
+import { cn, formatDate, formatDay } from "@/lib/utils";
+import { relation } from "@/app/memory/proof";
+
+/** Reads a list now, and again whenever something is saved. `read` must be stable. */
+function useLive<T>(read: () => Promise<T>): { data?: T; error?: ApiError } {
+  const [state, setState] = useState<{ data?: T; error?: ApiError }>({});
+  const load = useCallback(() => read().then((data) => setState({ data }), (e) => setState({ error: asApiError(e) })), [read]);
+  useEffect(() => void load(), [load]);
+  useSaved(load);
+  return state;
+}
+
+const MOST = 5;
+const link = "font-medium text-foreground underline-offset-4 break-words hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus";
+const textLink = "inline-block py-0.5 text-sm font-medium text-accent-emphasis underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus";
+
+/** Every view says how many there are in a sentence, lists the first few, and links to the rest. */
+function View({ what, read, says, more, children }: {
+  what: string;
+  read: { data?: unknown; error?: ApiError };
+  says: string;
+  more?: { href: string; label: string };
+  children?: ReactNode;
+}) {
+  if (read.error) return <p role="alert" className="text-sm text-danger-emphasis">{loadFailedText(what, read.error)}</p>;
+  if (!read.data) return <p className="text-sm text-muted-foreground">Reading your record…</p>;
+  return (
+    <div className="space-y-3">
+      <p className="text-sm text-foreground">{says}</p>
+      {children}
+      {more && <Link href={more.href} className={textLink}>{more.label}</Link>}
+    </div>
+  );
+}
+
+const Rows = ({ children }: { children: ReactNode }) => (
+  <ul className="divide-y divide-border overflow-hidden rounded-(--radius-card) border border-border bg-surface-raised">{children}</ul>
+);
+
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+const readCommitments = () => Promise.all([commitmentsApi.list({ open_only: true }), boardMembersApi.list({ active: "all" })]);
+
+function Commitments() {
+  const read = useLive(readCommitments);
+  const canEdit = useCanEdit();
+  const [updating, setUpdating] = useState<Commitment | null>(null);
+  const [all, members] = read.data ?? [[], []];
+  const today = todayLocal();
+  const late = all.filter((c) => isOverdue(c, today)).length;
+  // Soonest first, so what is late leads. No date sorts last.
+  const rows = [...all].sort((a, b) => (a.due_date ?? "9999").localeCompare(b.due_date ?? "9999")).slice(0, MOST);
+
+  return (
+    <View
+      what="Commitments"
+      read={read}
+      says={all.length === 0 ? "Nothing is outstanding. Every commitment is done." : `${plural(all.length, "commitment")} still open${late ? `, and ${late} overdue` : ", none overdue"}.`}
+      more={{ href: "/commitments", label: "All commitments" }}
+    >
+      {rows.length > 0 && (
+        <Rows>
+          {rows.map((c) => {
+            const owner = nameOf(c.owner_board_member_id, members);
+            const overdue = isOverdue(c, today);
+            return (
+              <li key={c.id} className="flex gap-3 p-3">
+                {owner && <Monogram name={owner} />}
+                <div className="min-w-0 flex-1 text-sm">
+                  <Link href={`/commitments#${c.id}`} className={link}>{c.title}</Link>
+                  <p className={cn("mt-0.5 text-xs text-muted-foreground", overdue && "font-medium text-danger-emphasis")}>
+                    {owner ?? "Owner not in the visible directory"}, {c.due_date ? `${overdue ? "was due" : "due"} ${formatDay(c.due_date)}` : "no due date"}
+                  </p>
+                  <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                    <Badge tone={COMMITMENT_STATUS_TONE[c.status]}>{COMMITMENT_STATUS_LABEL[c.status]}</Badge>
+                    {canEdit && <Button size="sm" variant="secondary" onClick={() => setUpdating(c)} aria-label={`Record update: ${c.title}`}>Record update</Button>}
+                  </div>
+                </div>
+              </li>
+            );
+          })}
+        </Rows>
+      )}
+      {updating && (
+        <RecordDialog
+          title="Record an update"
+          description="It is added to the trail and cannot be edited afterwards."
+          fields={progressFields(updating)}
+          onSave={async (values) => {
+            await commitmentsApi.update(updating.id, { expected_version: updating.version, ...values } as CommitmentProgress);
+            setUpdating(null);
+            announceSaved();
+          }}
+          onStale={announceSaved}
+          onClose={() => setUpdating(null)}
+        />
+      )}
+    </View>
+  );
+}
+
+const readDecisions = () => decisionsApi.list();
+
+function Decisions() {
+  const read = useLive(readDecisions);
+  const canEdit = useCanEdit();
+  const [settling, setSettling] = useState<Decision | null>(null);
+  const all = read.data ?? [];
+  const waiting = all.filter((d) => d.status === "proposed").length;
+  // What still needs an outcome first; the sort is stable, so newest first holds within each group.
+  const rows = [...all].sort((a, b) => Number(b.status === "proposed") - Number(a.status === "proposed")).slice(0, MOST);
+
+  return (
+    <View
+      what="Decisions"
+      read={read}
+      says={all.length === 0 ? "No decisions are on record yet." : `${plural(all.length, "decision")} on record${waiting ? `, and ${waiting} waiting for an outcome` : ", all of them settled"}.`}
+      more={{ href: "/decisions", label: "All decisions" }}
+    >
+      {rows.length > 0 && (
+        <Rows>
+          {rows.map((d) => (
+            <li key={d.id} className="p-3 text-sm">
+              <Link href={`/decisions#${d.id}`} className={link}>{d.title}</Link>
+              <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2">
+                <Badge tone={DECISION_STATUS_TONE[d.status]}>{DECISION_STATUS_LABEL[d.status]}</Badge>
+                {canEdit && d.status === "proposed" && <Button size="sm" variant="secondary" onClick={() => setSettling(d)} aria-label={`Record outcome: ${d.title}`}>Record outcome</Button>}
+              </div>
+            </li>
+          ))}
+        </Rows>
+      )}
+      {settling && (
+        <RecordDialog
+          title="Record the outcome"
+          description="This cannot be undone. An approved decision can only be replaced by a new one."
+          fields={outcomeFields}
+          onSave={async (values) => {
+            await decisionsApi.settle(settling.id, values.new_status as DecisionOutcome, settling.version);
+            setSettling(null);
+            announceSaved();
+          }}
+          onStale={announceSaved}
+          onClose={() => setSettling(null)}
+        />
+      )}
+    </View>
+  );
+}
+
+const readFacts = () => factsApi.list();
+
+/** One at a time, as on the page: each is a judgement somebody signs. */
+function Facts() {
+  const read = useLive(readFacts);
+  const canEdit = useCanEdit();
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
+  const total = read.data?.total ?? 0;
+  const fact = read.data?.facts[0];
+  const name = fact && (fact.target ? `${fact.source} ${relation(fact.type)} ${fact.target}` : fact.source);
+
+  async function decide(action: "approve" | "reject") {
+    if (!fact) return;
+    setBusy(true);
+    setFailed(null);
+    try {
+      await factsApi.decide(fact.id, action);
+      announceSaved();
+    } catch (e) {
+      setFailed(`That was not recorded. ${serverMessage(asApiError(e))}`);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <View
+      what="Facts"
+      read={read}
+      says={total === 0 ? (read.data?.withheld ? "Nothing you can read is waiting." : "No facts are waiting for approval.") : `${plural(total, "fact")} waiting. ${total === 1 ? "Here it is" : "Here is the first"}.`}
+      more={{ href: "/facts", label: "All facts to approve" }}
+    >
+      {fact && (
+        <div className="rounded-(--radius-card) border border-border bg-surface-raised p-4">
+          <p className="font-semibold break-words text-foreground">{name}</p>
+          <p className="mt-0.5 text-xs break-words text-muted-foreground">
+            {!fact.target && `A new name: ${nodeTypeLabel(fact.type).toLowerCase()}. `}From {fact.document_title}, {formatDate(fact.created_at)}
+          </p>
+          {/* All of it goes into the memory, so all of it is shown. */}
+          {Object.entries(fact.attributes).map(([key, value]) => (
+            <p key={key} className="mt-1 text-sm break-words text-muted-foreground">{key}: {String(value)}</p>
+          ))}
+          {!fact.in_text && <Badge tone="warning" className="mt-2">This name is not in the document</Badge>}
+          {fact.quote && <Passage verified={fact.in_text} quote={fact.quote} className="mt-3" />}
+          {canEdit && (
+            <div className="mt-4 flex gap-2">
+              <Button size="sm" loading={busy} onClick={() => decide("approve")} aria-label={`Approve: ${name}`}>Approve</Button>
+              <Button size="sm" variant="secondary" disabled={busy} onClick={() => decide("reject")} aria-label={`Reject: ${name}`}>Reject</Button>
+            </div>
+          )}
+        </div>
+      )}
+      {failed && <p role="alert" className="text-sm text-danger-emphasis">{failed}</p>}
+    </View>
+  );
+}
+
+const readNext = async () => {
+  const now = startOfDay(new Date());
+  const ahead = scheduledOnly(await meetingsApi.list()).filter((m) => new Date(m.scheduled_start) >= now && m.status !== "cancelled" && m.status !== "completed");
+  return { next: ahead.sort((a, b) => a.scheduled_start.localeCompare(b.scheduled_start))[0] };
+};
+
+function NextMeeting() {
+  const read = useLive(readNext);
+  const canEdit = useCanEdit();
+  const m = read.data?.next;
+  return (
+    <View
+      what="Meetings"
+      read={read}
+      says={m ? `${m.title} is next: ${formatDayFull(new Date(m.scheduled_start))}, ${formatTime(m.scheduled_start)} – ${formatTime(m.scheduled_end)}${m.location ? `, ${m.location}` : ""}.` : "No meeting is planned."}
+      more={m ? undefined : { href: "/calendar", label: "Open the calendar" }}
+    >
+      {m && (
+        <div className="flex flex-wrap gap-2">
+          {canEdit && <Link href="/prepare" className={buttonVariants({ size: "sm" })}>Prepare meeting</Link>}
+          <Link href={`/meetings/${m.id}`} className={buttonVariants({ size: "sm", variant: "secondary" })}>Open meeting</Link>
+        </div>
+      )}
+    </View>
+  );
+}
+
+const readNeeds = async (canEdit: boolean) => {
+  const [commitments, decisions, facts, { next }] = await Promise.all([
+    commitmentsApi.list({ open_only: true }), decisionsApi.list(), canEdit ? factsApi.list() : null, readNext(),
+  ]);
+  return {
+    late: commitments.filter((c) => isOverdue(c, todayLocal())).length,
+    waiting: decisions.filter((d) => d.status === "proposed").length,
+    facts: facts?.total ?? 0,
+    next,
+  };
+};
+
+function Needs({ say }: { say: (text: string) => void }) {
+  const canEdit = useCanEdit();
+  const read = useLive(useCallback(() => readNeeds(canEdit), [canEdit]));
+  const n = read.data;
+  const rows = n ? [
+    n.late && { text: `${plural(n.late, "commitment")} overdue`, ask: "Show overdue commitments", go: "Chase" },
+    n.waiting && { text: `${plural(n.waiting, "decision")} waiting for an outcome`, ask: "Show decisions", go: "Settle" },
+    n.facts && { text: `${plural(n.facts, "fact")} to approve`, ask: "Approve facts", go: "Review" },
+    n.next && { text: `${n.next.title}, ${formatDate(n.next.scheduled_start)}`, ask: "Show the next meeting", go: "Prepare" },
+  ].filter((r) => !!r) : [];
+  return (
+    <View what="What needs you" read={read} says={rows.length === 0 ? "Nothing is waiting for you." : "This is waiting for you:"}>
+      {rows.length > 0 && (
+        <Rows>
+          {rows.map((r) => (
+            <li key={r.ask} className="flex items-center justify-between gap-3 p-3 text-sm">
+              <span className="min-w-0 break-words text-foreground">{r.text}</span>
+              <Button size="sm" variant="secondary" onClick={() => say(r.ask)} aria-label={`${r.go}: ${r.text}`}>{r.go}</Button>
+            </li>
+          ))}
+        </Rows>
+      )}
+    </View>
+  );
+}
+
+const HELP = ["What needs me?", "Show overdue commitments", "Approve facts", "Add a commitment to send the forecast", "Schedule a meeting", "Open Board packs"];
+
+function Help({ say }: { say: (text: string) => void }) {
+  return (
+    <div className="space-y-3 text-sm">
+      <p className="text-foreground">Ask anything about your board’s record, or say what to do. For example:</p>
+      <ul className="space-y-1">
+        {HELP.map((h) => <li key={h}><button type="button" onClick={() => say(h)} className={cn(textLink, "text-left")}>{h}</button></li>)}
+      </ul>
+    </div>
+  );
+}
+
+/** Live lists from the record, with their actions. No AI writes any of this. */
+export function AssistantView({ view, say }: { view: ViewId; say: (text: string) => void }) {
+  if (view === "commitments") return <Commitments />;
+  if (view === "decisions") return <Decisions />;
+  if (view === "facts") return <Facts />;
+  if (view === "meeting") return <NextMeeting />;
+  if (view === "needs") return <Needs say={say} />;
+  return <Help say={say} />;
+}
+
+const readAll = async () => {
+  const [decisions, commitments, meetings, documents] = await Promise.all([decisionsApi.list(), commitmentsApi.list(), meetingsApi.list(), documentsApi.list()]);
+  return [
+    ...decisions.map((d) => ({ id: d.id, kind: "Decision", title: d.title, href: `/decisions#${d.id}`, words: `${d.title} ${d.rationale ?? ""}` })),
+    ...commitments.map((c) => ({ id: c.id, kind: "Commitment", title: c.title, href: `/commitments#${c.id}`, words: `${c.title} ${c.detail ?? ""}` })),
+    ...meetings.map((m) => ({ id: m.id, kind: "Meeting", title: m.title, href: `/meetings/${m.id}`, words: m.title })),
+    ...documents.map((d) => ({ id: d.id, kind: "Document", title: d.title, href: "/documents", words: d.title })),
+  ];
+};
+
+/** When the AI is down: the records that share words with the question. Says so, and never poses as an answer. */
+export function Matches({ question }: { question: string }) {
+  const { data } = useLive(readAll);
+  const found = data ? matching(question, data) : [];
+  if (found.length === 0) return null;
+  return (
+    <div className="space-y-2">
+      <p className="text-sm text-foreground">Until then, these records use the same words:</p>
+      <Rows>
+        {found.map((r) => (
+          <li key={r.id} className="p-3 text-sm">
+            <Link href={r.href} className={link}>{r.title}</Link>
+            <p className="mt-0.5 text-xs text-muted-foreground">{r.kind}</p>
+          </li>
+        ))}
+      </Rows>
+    </div>
+  );
+}

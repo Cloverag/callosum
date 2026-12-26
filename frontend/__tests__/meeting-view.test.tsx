@@ -66,7 +66,7 @@ it("puts the agenda, the pack, open actions and this meeting's notes on one page
   const actions = await panel("Open actions");
   expect((await actions.findAllByRole("listitem")).map((li) => li.textContent)).toEqual([
     "Send the forecastOwner not in the visible directory · Due Jan 1, 2026, overdue",
-    "Hire a CFOSam Roy · No deadline set",
+    "SRHire a CFOSam Roy · No deadline set",
   ]);
   expect(actions.getByText("2 withheld")).toBeInTheDocument();
 

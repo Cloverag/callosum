@@ -9,7 +9,8 @@ jest.mock("../src/lib/http", () => ({
   apiPost: jest.fn(),
 }));
 let context = { principal_id: "p1", workspace_id: "w1", name: "Ana Ito" };
-jest.mock("../src/components/session-gate", () => ({ useSession: () => ({ context }) }));
+jest.mock("../src/components/session-gate", () => ({ useSession: () => ({ context }), useCanEdit: () => true }));
+jest.mock("next/navigation", () => ({ useRouter: () => ({ push: jest.fn() }) }));
 
 const post = apiPost as jest.Mock;
 const answer = (over: object = {}) => ({
@@ -33,7 +34,7 @@ beforeEach(() => {
 
 async function ask(question = "Who approved the lease?") {
   fireEvent.change(screen.getByLabelText("Ask Meridian anything"), { target: { value: question } });
-  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Send" })));
+  await act(async () => fireEvent.keyDown(screen.getByLabelText("Ask Meridian anything"), { key: "Enter" }));
 }
 
 describe("the assistant rail asks the live engine", () => {
@@ -123,7 +124,7 @@ it("is a column on a wide screen, which takes the keyboard and gives it back", (
   const { rerender } = render(button(false));
   screen.getByRole("button", { name: "Ask" }).focus();
   rerender(button(true));
-  expect(screen.getByRole("complementary", { name: "Ask the record" })).toBeInTheDocument();
+  expect(screen.getByRole("complementary", { name: "Ask Meridian" })).toBeInTheDocument();
   expect(screen.getByLabelText("Ask Meridian anything")).toHaveFocus();
   rerender(button(false));
   expect(screen.getByRole("button", { name: "Ask" })).toHaveFocus();
@@ -134,7 +135,7 @@ it("opens as a drawer on a small screen, and keeps the conversation when it clos
   post.mockResolvedValue(answer());
   const onOpenChange = jest.fn();
   const { rerender } = render(<AssistantRail open onOpenChange={onOpenChange} />);
-  const drawer = within(await screen.findByRole("dialog", { name: "Ask the record" }));
+  const drawer = within(await screen.findByRole("dialog", { name: "Ask Meridian" }));
   fireEvent.change(drawer.getByLabelText("Ask Meridian anything"), { target: { value: "Who approved it?" } });
   await act(async () => fireEvent.click(drawer.getByRole("button", { name: "Send" })));
   expect(drawer.getByText("Ana approved it [1].")).toBeInTheDocument();
@@ -143,6 +144,6 @@ it("opens as a drawer on a small screen, and keeps the conversation when it clos
 
   rerender(<AssistantRail open={false} onOpenChange={onOpenChange} />);
   rerender(<AssistantRail open onOpenChange={onOpenChange} />);
-  const again = within(await screen.findByRole("dialog", { name: "Ask the record" }));
+  const again = within(await screen.findByRole("dialog", { name: "Ask Meridian" }));
   expect(again.getByText("Who approved it?")).toBeInTheDocument();
 });

@@ -12,11 +12,9 @@ import type { ApiError } from "@/lib/http";
 import { Card } from "@/components/ui/card";
 import { EmptyList } from "@/components/ui/empty-list";
 import {
-  DECISION_LOCKED_MEETING_STATUSES,
   DECISION_STATUSES,
   DECISION_STATUS_DOT,
   DECISION_STATUS_LABEL,
-  DECISION_TRANSITIONS,
   decisionsApi,
   type Decision,
   type DecisionCorrection,
@@ -26,6 +24,8 @@ import {
   type DecisionStatus,
 } from "@/lib/decisions";
 import { meetingsApi, type Meeting } from "@/lib/meetings";
+import { decisionFields, meetingField, openMeetingsOf, outcomeFields } from "@/lib/record-fields";
+import { useSaved } from "@/lib/saved";
 import { DecisionCard } from "./decision-card";
 
 /** What the open form is for, and the decision it is about. */
@@ -77,8 +77,9 @@ export default function DecisionsPage() {
     [],
   );
   useEffect(() => void load(), [load]);
+  useSaved(load);
 
-  const openMeetings = (meetings ?? []).filter((m) => !DECISION_LOCKED_MEETING_STATUSES.has(m.status));
+  const openMeetings = openMeetingsOf(meetings ?? []);
   const mayCorrect = (d: Decision) =>
     canEdit && d.status === "proposed" && openMeetings.some((m) => m.id === d.meeting_id);
 
@@ -186,21 +187,11 @@ export default function DecisionsPage() {
 }
 
 function fieldsFor(editing: Editing, openMeetings: Meeting[]): RecordField[] {
-  if (editing.to === "settle") {
-    return [{
-      name: "new_status", label: "What did the board decide?", kind: "select", required: true,
-      options: DECISION_TRANSITIONS.proposed.map((s) => ({ id: s, label: DECISION_STATUS_LABEL[s] })),
-    }];
-  }
-  const meeting: RecordField = {
-    name: "meeting_id", label: "Meeting", kind: "select", required: true,
-    options: openMeetings.map((m) => ({ id: m.id, label: m.title })),
-  };
-  const was = editing.to === "correct" || editing.to === "revisit" ? editing.was : null;
-  const isNew = editing.to === "replace" || editing.to === "revisit";
+  if (editing.to === "settle") return outcomeFields;
+  if (editing.to === "correct") return decisionFields(editing.was);
+  const isNew = editing.to !== "add";
   return [
-    ...(editing.to === "correct" ? [] : [meeting]),
-    { name: isNew ? "new_title" : "title", label: isNew ? "New decision" : "Decision", required: true, value: was?.title },
-    { name: "rationale", label: "Rationale", kind: "long", value: was?.rationale },
+    meetingField(openMeetings),
+    ...decisionFields(editing.to === "revisit" ? editing.was : null, isNew ? "new_title" : "title", isNew ? "New decision" : "Decision"),
   ];
 }

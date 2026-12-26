@@ -1,7 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, type CSSProperties } from "react";
-import { PageHeader } from "@/components/ui/page-header";
+import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
 import { LoadFailed, asApiError } from "@/components/ui/load-failed";
 import type { ApiError } from "@/lib/http";
 import {
@@ -16,11 +15,12 @@ import { factsApi } from "@/lib/facts";
 import { peopleApi } from "@/lib/people";
 import { useCanEdit, useSession } from "@/components/session-gate";
 import { decisionsApi, type Decision } from "@/lib/decisions";
+import { useSaved } from "@/lib/saved";
 import { addDays, formatDayFull, startOfDay, startOfWeek } from "@/lib/calendar";
+import { AskHero } from "./ask-hero";
+import { BoardTimeline } from "./board-timeline";
 import { NeedsYou, type ActionCounts } from "./needs-you";
-import { NextMeeting } from "./next-meeting";
 import { OwnWords } from "./own-words";
-import { RecentDecisions } from "./recent-decisions";
 
 type Source = "Commitments" | "Meetings" | "Decisions" | "Facts to approve" | "Access requests" | "Duplicate names" | "Institutional memory";
 
@@ -41,7 +41,7 @@ export default function DashboardPage() {
   const role = useSession()?.context.role;
   const seesAccess = role === "founder" || role === "admin";
 
-  useEffect(() => {
+  const load = useCallback(() => {
     const failed = (source: Source) => (e: unknown) =>
       setErrors((prev) => ({ ...prev, [source]: asApiError(e) }));
     meetingsApi.list().then(setMeetings).catch(failed("Meetings"));
@@ -60,6 +60,8 @@ export default function DashboardPage() {
     if (canEdit) factsApi.list().then((queue) => setFacts(queue.total)).catch(failed("Facts to approve"));
     if (seesAccess) peopleApi.requests().then((list) => setRequests(list.length)).catch(failed("Access requests"));
   }, [canEdit, seesAccess]);
+  useEffect(load, [load]);
+  useSaved(load);
 
   const upcoming = useMemo(() => {
     const now = startOfDay(new Date());
@@ -115,10 +117,7 @@ export default function DashboardPage() {
 
   return (
     <div className="page @container">
-      {/* Tall enough for the sentence and the date from the start, so nothing below jumps when they arrive. */}
-      <div className="min-h-22 sm:min-h-17">
-        <PageHeader title={brief ?? "Today"} tab="Today" description={brief ? formatDayFull(new Date()) : undefined} />
-      </div>
+      <AskHero brief={brief} date={formatDayFull(new Date())} />
 
       {/* Said once, by name. What needs the missing data is left out, not left loading. */}
       {firstError && (
@@ -128,17 +127,14 @@ export default function DashboardPage() {
       )}
 
       {/* What to do on the left, what is proved on the right. */}
-      <div className="rise-in mt-8 grid gap-6 @4xl:grid-cols-[minmax(0,5fr)_minmax(0,8fr)] @4xl:items-start">
-        <div className="space-y-6">
-          {!noCounts && <NeedsYou counts={counts} />}
-          {!errors.Meetings && <NextMeeting meeting={upcoming[0] ?? null} loading={meetings === null} />}
-        </div>
+      <div className="rise-in mt-6 grid gap-6 @4xl:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
+        {!noCounts && <NeedsYou counts={counts} />}
         {!errors["Institutional memory"] && <OwnWords facts={insights?.approvedFacts ?? null} />}
       </div>
 
-      {!errors.Decisions && (
+      {!errors.Meetings && (
         <div className="rise-in mt-6" style={{ "--rise-index": 1 } as CSSProperties}>
-          <RecentDecisions decisions={decisions?.slice(0, 5) ?? null} meetings={meetings} />
+          <BoardTimeline meetings={meetings} decisions={decisions} />
         </div>
       )}
     </div>

@@ -6,6 +6,7 @@ import { useCanEdit, useSession } from "@/components/session-gate";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { Monogram } from "@/components/ui/monogram";
 import { EmptyList } from "@/components/ui/empty-list";
 import { Entry } from "@/components/ui/entry";
 import { ListLoading } from "@/components/ui/list-loading";
@@ -296,9 +297,12 @@ function Row({ margin, name, detail, children }: { margin: React.ReactNode; name
     <li>
       <Entry className="py-4" margin={margin}>
         <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
-          <div className="min-w-0 flex-[1_1_12rem]">
+          <div className="flex min-w-0 flex-[1_1_12rem] gap-3">
+            <Monogram name={name} />
+            <div className="min-w-0">
             <span className="block font-semibold break-words text-foreground">{name}</span>
             {detail && <p className="mt-0.5 text-sm break-words text-muted-foreground">{detail}</p>}
+            </div>
           </div>
           <div className="flex flex-wrap gap-2">{children}</div>
         </div>

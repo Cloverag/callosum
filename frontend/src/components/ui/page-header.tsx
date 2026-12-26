@@ -13,7 +13,7 @@ export function PageHeader({ title, tab = title, description, actions }: {
     <div className="flex flex-wrap items-start justify-between gap-4">
       <title>{`${tab} · Meridian`}</title>
       <div className="min-w-0 flex-[1_1_18rem]">
-        <h1 className="text-2xl font-semibold leading-tight tracking-[-0.02em] text-balance text-foreground sm:text-[2rem]">{title}</h1>
+        <h1 className="text-[1.75rem] font-bold leading-tight tracking-[-0.03em] text-balance text-foreground sm:text-4xl">{title}</h1>
         {description && <p className="mt-2 max-w-prose text-sm text-pretty text-muted-foreground">{description}</p>}
       </div>
       {actions && (

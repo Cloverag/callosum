@@ -57,6 +57,8 @@ Full system: [frontend/DESIGN.md](./frontend/DESIGN.md). Token syntax, palette c
 - Semantic tokens only — no raw hex, no palette steps. Tailwind v4 spelling `utility-(--token)`.
 - Mostly neutral. Ink blue = what a person does · green = settled · amber = waiting · red = needs help · **violet = Institutional Memory only**.
 - The highlighter (`<Passage verified>`) goes only over words found, letter for letter, in a source. Never for emphasis.
+- The cover (deep blue frame) holds the sidebar and opens Today, nothing else; the ribbon (yellow) marks your place, never a status.
+- The assistant panel opens forms and lists; only a person's click on Save or Approve writes.
 - The app speaks in `font-sans`; the board's words are set in `font-record`. No gradients.
 - Motion: one ease, four tiers (120 / 200 / 400 / 1100 ms); pick a tier, never a number; nothing loops; CSS only (no animation library), so the one reduced-motion rule reaches all of it.
 - A list of records is one sheet of entries with a margin (`Entry`), never a stack of cards. No card inside a card.

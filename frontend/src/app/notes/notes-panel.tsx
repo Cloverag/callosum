@@ -9,6 +9,7 @@ import { EmptyList } from "@/components/ui/empty-list";
 import { Entry } from "@/components/ui/entry";
 import { ListLoading } from "@/components/ui/list-loading";
 import { LoadFailed, asApiError } from "@/components/ui/load-failed";
+import { useSaved } from "@/lib/saved";
 import { boardMembersApi, type BoardMember } from "@/lib/board-members";
 import { decisionsApi, type Decision } from "@/lib/decisions";
 import { SENSITIVITY_LABEL } from "@/lib/documents";
@@ -62,6 +63,7 @@ export function NotesPanel({
   );
 
   useEffect(() => void load(), [load]);
+  useSaved(load);
 
   // Only the notes, only while the AI is still reading some, and a missed turn is not an error.
   useEffect(() => {
