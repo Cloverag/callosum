@@ -7,6 +7,7 @@ have before requiring founder approval?"): none, for writes.
 """
 
 import json
+import re
 from dataclasses import dataclass, field
 
 from callosum.config import Provider, settings
@@ -257,6 +258,32 @@ def extract(chunk_text: str) -> VerifiedExtraction:
     return verify(raw, chunk_text)
 
 
+_SPEAKER = r"[^\W\d_][\w.' -]{0,40}"
+_ADDED_SPEAKER = re.compile(rf"\s*({_SPEAKER}):\s+(.+)", re.DOTALL)
+_TURN = re.compile(rf"^[ \t]*({_SPEAKER}):[ \t]", re.MULTILINE)
+
+
+def _locate_without_speaker(quote: str, chunk_text: str) -> tuple[int, int] | None:
+    """Find a quote the model put a speaker's name in front of: "RAJ: We're not doing it."
+
+    In the transcript that sentence stands later in Raj's turn, so the name is not beside it. The
+    name must still be true: the words count only where that person is the one speaking. Dots that
+    mark a cut at either end go too. Words from two places stay a failure.
+    """
+    named = _ADDED_SPEAKER.fullmatch(quote)
+    if not named:
+        return None
+    words = re.sub(r"^(?:\.{3}|…)\s*|\s*(?:\.{3}|…)$", "", named[2].strip())
+    start = 0
+    while found := locate(words, chunk_text[start:]):
+        span = (start + found[0], start + found[1])
+        turns = _TURN.findall(chunk_text[: span[0]])
+        if turns and turns[-1].casefold() == named[1].casefold():
+            return span
+        start = span[1]
+    return None
+
+
 def verify(extraction: Extraction, chunk_text: str) -> VerifiedExtraction:
     """Check every proposed edge against the source. Survivors get a span; the rest
     get quarantined with a reason.
@@ -271,8 +298,8 @@ def verify(extraction: Extraction, chunk_text: str) -> VerifiedExtraction:
     dataset — you cannot report "Kimi fabricates quotes on 8% of APPROVED edges" if
     you threw the 8% away.
 
-    Matching tolerates reflowed whitespace and case (models rewrap text) but nothing
-    more. A paraphrase is a fabrication and it does not get located.
+    Matching tolerates reflowed whitespace and case (models rewrap text), and the true
+    speaker's name put in front of a sentence, but nothing more. A paraphrase is a fabrication and it does not get located.
     """
     names = {e.name for e in extraction.entities}
 
@@ -300,8 +327,12 @@ def verify(extraction: Extraction, chunk_text: str) -> VerifiedExtraction:
 
         span = locate(rel.evidence, chunk_text)
         if span is None:
-            out.failures.append(_fail(rel, FailureReason.QUOTE_NOT_FOUND))
-            continue
+            span = _locate_without_speaker(rel.evidence, chunk_text)
+            if span is None:
+                out.failures.append(_fail(rel, FailureReason.QUOTE_NOT_FOUND))
+                continue
+            # Keep the document's words, not the model's: the quote is looked up again later.
+            rel = rel.model_copy(update={"evidence": chunk_text[span[0]:span[1]]})
 
         out.spans[len(out.relationships)] = span
         out.relationships.append(rel)

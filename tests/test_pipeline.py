@@ -7,6 +7,8 @@ regardless of how good the model is.
 
 import time
 
+import pytest
+
 from callosum.extract import verify
 from callosum.ingest import chunk, locate
 from callosum.retrieve import Plan, _render_chain
@@ -368,6 +370,54 @@ def test_verifier_quarantines_fabricated_quote():
     assert v.failures[0].reason == FailureReason.QUOTE_NOT_FOUND
     # Quarantined, not dropped — the claim and its (false) confidence are preserved.
     assert v.failures[0].confidence == 0.9
+
+
+_TURNS = """PRIYA: It costs us margin. I can't recommend it.
+
+RAJ: I read the analysis. We're not doing Model B. Yes.
+
+MARCUS: I still like it. Yes."""
+
+
+def _quoted(evidence):
+    rel = Relationship(
+        source="Raj", type=RelationType.APPROVED, target="Reject Model B",
+        evidence=evidence, confidence=0.9,
+    )
+    return verify(_ext([rel]), _TURNS)
+
+
+@pytest.mark.parametrize(
+    ("evidence", "kept"),
+    [
+        ("RAJ: We're not doing Model B.", "We're not doing Model B."),
+        ("Raj: … We're not doing Model B...", "We're not doing Model B."),
+        ("MARCUS: Yes.", "Yes."),
+    ],
+)
+def test_verifier_takes_off_a_true_speakers_name_and_keeps_the_documents_words(evidence, kept):
+    v = _quoted(evidence)
+    assert [r.evidence for r in v.relationships] == [kept]
+    start, end = v.spans[0]
+    assert _TURNS[start:end] == kept
+    # "Yes." is said twice; the span must be Marcus's.
+    assert not evidence.startswith("MARCUS") or start > _TURNS.index("MARCUS")
+
+
+@pytest.mark.parametrize(
+    "evidence",
+    [
+        "MARCUS: We're not doing Model B.",  # said by Raj
+        "ELENA: We're not doing Model B.",  # nobody here
+        "RAJ: I read the analysis. ... Yes.",  # two places joined
+        "RAJ: We will not do Model B.",  # other words
+        "RAJ: ...",
+    ],
+)
+def test_verifier_still_refuses_a_wrong_speaker_or_other_words(evidence):
+    v = _quoted(evidence)
+    assert not v.relationships
+    assert v.failures[0].reason == FailureReason.QUOTE_NOT_FOUND
 
 
 def test_verifier_quarantines_edge_to_unextracted_entity():
