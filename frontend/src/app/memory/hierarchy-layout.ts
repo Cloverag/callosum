@@ -17,14 +17,16 @@ export type Positions = Map<string, { x: number; y: number }>;
 
 export function hierarchyLayout(
   nodes: GraphNodeData[],
-  edges: GraphEdgeData[]
+  edges: GraphEdgeData[],
+  /** Between the columns. A line that says what it means needs room for its words. */
+  gap = 96
 ): Positions {
   const g = new dagre.graphlib.Graph();
   g.setDefaultEdgeLabel(() => ({}));
   g.setGraph({
     // Top-down collapses this graph into a few very wide rows; sideways it reads as a chain.
     rankdir: "LR",
-    ranksep: 96,
+    ranksep: gap,
     nodesep: 22,
     edgesep: 12,
     marginx: 40,

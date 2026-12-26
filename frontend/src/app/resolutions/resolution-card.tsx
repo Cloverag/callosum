@@ -18,6 +18,8 @@ import {
   type Vote,
 } from "@/lib/resolutions";
 import type { Decision } from "@/lib/decisions";
+import { DocumentLink } from "@/components/ui/document-link";
+import { saidOtherwise, type GraphView } from "@/lib/graph";
 import { nameOf, type BoardMember } from "@/lib/board-members";
 
 const VOTE_TONE: Record<Vote, BadgeTone> = { for: "success", against: "danger", abstain: "neutral", recused: "neutral" };
@@ -33,6 +35,7 @@ export function ResolutionCard({
   all,
   members,
   decision,
+  memory,
   actions = [],
 }: {
   resolution: Resolution;
@@ -41,6 +44,8 @@ export function ResolutionCard({
   members: BoardMember[] | null;
   /** The decision it carries out, where the reader may see it. */
   decision?: Decision;
+  /** The approved facts, where they could be read. */
+  memory?: GraphView | null;
   /** What this reader may do with it now, most likely first. */
   actions?: { label: string; onClick: () => void }[];
 }) {
@@ -70,11 +75,13 @@ export function ResolutionCard({
               {votes.flatMap(({ vote, cast }) => cast.map((v) => {
                 // A name the reader cannot see is said to be missing, never made up.
                 const name = nameOf(v.board_member_id, members ?? []);
+                const other = name && decision && saidOtherwise(memory, decision.title, name, vote);
                 return (
-                  <li key={v.board_member_id} className="flex items-center gap-3">
+                  <li key={v.board_member_id} className="flex flex-wrap items-center gap-x-3 gap-y-1">
                     {name && <Monogram name={name} />}
-                    <span className="min-w-0 break-words text-foreground">{name ?? (members ? "Director not in the visible directory" : "Director name not loaded")}</span>
+                    <span className="min-w-0 flex-1 break-words text-foreground">{name ?? (members ? "Director not in the visible directory" : "Director name not loaded")}</span>
                     <Badge tone={VOTE_TONE[vote]} className="ml-auto">{VOTE_LABEL[vote]}</Badge>
+                    {other && <p className="w-full pl-11 text-xs text-warning-emphasis">Their words were {other.side === "for" ? "in favour" : "against"}. <DocumentLink id={other.edge.documentId} at={other.edge.id} of={name}>See the source</DocumentLink></p>}
                   </li>
                 );
               }))}

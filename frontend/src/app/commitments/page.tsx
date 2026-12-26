@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { AddCommitment } from "@/components/add-commitment";
 import { RecordDialog } from "@/components/record-dialog";
 import { useCanEdit } from "@/components/session-gate";
 import { Button } from "@/components/ui/button";
@@ -23,7 +24,6 @@ import {
   todayLocal,
   type Commitment,
   type CommitmentCorrection,
-  type CommitmentCreate,
   type CommitmentProgress,
   type CommitmentStatus,
 } from "@/lib/commitments";
@@ -70,11 +70,11 @@ export default function CommitmentsPage() {
   }
 
   async function save(values: Record<string, string | null>, reason: string) {
-    if (was) await commitmentsApi.correct(was.id, { expected_version: was.version, reason, ...values } as CommitmentCorrection);
-    else await commitmentsApi.create(values as CommitmentCreate);
+    if (!was) return;
+    await commitmentsApi.correct(was.id, { expected_version: was.version, reason, ...values } as CommitmentCorrection);
     await load(); // before the form closes, or the next click sends a version that is gone
     setEditing(null);
-    setAnnouncement(was ? "Correction saved." : "Commitment added.");
+    setAnnouncement("Correction saved.");
   }
 
   async function saveUpdate(values: Record<string, string | null>) {
@@ -85,6 +85,11 @@ export default function CommitmentsPage() {
     setAnnouncement("Update recorded.");
   }
 
+  const loadTitles = useCallback(() => {
+    // Only for the link to where each one came from, so the page stands without it.
+    decisionsApi.list().then((all) => setTitles(new Map(all.map((d) => [d.id, d.title]))), () => {});
+  }, []);
+
   const loadMembers = useCallback(() => {
     // Including people who have left: they may still own something here.
     boardMembersApi.list({ active: "all" }).then((all) => { setMembers(all); setMembersError(null); }).catch((e) => setMembersError(asApiError(e)));
@@ -92,10 +97,9 @@ export default function CommitmentsPage() {
 
   useEffect(() => {
     void load();
-    // Only for the link to where each one came from, so the page stands without it.
-    decisionsApi.list().then((all) => setTitles(new Map(all.map((d) => [d.id, d.title]))), () => {});
+    loadTitles();
     loadMembers();
-  }, [load, loadMembers]);
+  }, [load, loadMembers, loadTitles]);
 
   // Of every commitment, not of what the filter leaves.
   const counts = useMemo(() => {
@@ -203,13 +207,27 @@ export default function CommitmentsPage() {
         />
       )}
 
-      {editing && (
+      {editing && "decisions" in editing && (
+        <AddCommitment
+          members={members ?? []}
+          decisions={editing.decisions}
+          onAdded={async () => {
+            await load();
+            loadTitles();
+            setEditing(null);
+            setAnnouncement("Commitment added.");
+          }}
+          onStale={load}
+          onClose={() => setEditing(null)}
+        />
+      )}
+
+      {was && (
         <RecordDialog
-          title={was ? "Correct this commitment" : "Add a commitment"}
-          saveLabel={was ? undefined : "Add commitment"}
-          description={was ? "For a change of status, record an update instead." : "Whoever can read the decision can read this."}
-          correcting={was !== null}
-          fields={commitmentFields(members ?? [], was, "decisions" in editing ? editing.decisions : undefined)}
+          title="Correct this commitment"
+          description="For a change of status, record an update instead."
+          correcting
+          fields={commitmentFields(members ?? [], was)}
           onSave={save}
           onStale={load}
           onClose={() => setEditing(null)}

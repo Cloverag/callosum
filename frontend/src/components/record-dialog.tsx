@@ -10,6 +10,9 @@ import { useKept } from "@/lib/kept";
 import { cn } from "@/lib/utils";
 import { control, field, label, writing } from "../app/notes/notes-dialog";
 
+/** Leaves the form for something it needs. It is handed what was typed, to bring back. */
+export type RecordFieldAction = { label: string; onPress: (values: Record<string, string>) => void };
+
 export type RecordField = {
   name: string;
   label: string;
@@ -20,6 +23,7 @@ export type RecordField = {
   options?: { id: string; label: string }[];
   /** Said under the field, for what the label cannot say. */
   hint?: string;
+  action?: RecordFieldAction;
   /** What to look at again in what was typed. It does not stop anybody. */
   warn?: (value: string) => string | false | undefined;
   /** Height of a "long" field. */
@@ -40,6 +44,7 @@ export function RecordDialog({
   mustChange = correcting,
   saveLabel = "Save",
   danger = false,
+  unsaved = false,
   onSave,
   onStale,
   onClose,
@@ -55,6 +60,8 @@ export function RecordDialog({
   saveLabel?: string;
   /** Takes something away from somebody. */
   danger?: boolean;
+  /** It opens with text from before, which closing it would lose. */
+  unsaved?: boolean;
   /** An empty optional field arrives as `null`. */
   onSave: (values: Record<string, string | null>, reason: string) => Promise<void>;
   /** Somebody else saved first, so what is on the page is out of date. */
@@ -110,7 +117,7 @@ export function RecordDialog({
       onClose={close}
       needed={needed}
       failed={failed}
-      unsaved={wasKept}
+      unsaved={wasKept || unsaved}
       title={title}
       description={about ? <><p className="mt-1 mb-1 font-semibold break-words text-foreground">{about}</p>{description}</> : description}
       footer={
@@ -155,6 +162,7 @@ export function RecordDialog({
                 <Input {...props} type={f.kind === "date" || f.kind === "email" ? f.kind : "text"} />
               )}
               {f.hint && <p id={`${id}-${f.name}-hint`} className="text-xs text-muted-foreground">{f.hint}</p>}
+              {f.action && <Button size="sm" variant="ghost" className="-my-1 -ml-3 self-start max-sm:-ml-2" disabled={busy} onClick={() => { forget(); f.action!.onPress(values); }}>{f.action.label}</Button>}
               {f.warn?.(values[f.name]) && <p role="status" className="text-sm text-warning-emphasis">{f.warn(values[f.name])}</p>}
               {wrong && <p id={`${id}-${f.name}-wrong`} role="alert" className="text-sm text-danger-emphasis">This is not a whole email address.</p>}
             </div>

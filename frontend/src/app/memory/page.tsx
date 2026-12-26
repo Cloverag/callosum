@@ -181,7 +181,10 @@ export default function MemoryPage() {
       {view && shown === "list" ? (
         <WordList edges={listed(view, focus)} />
       ) : (
-        <Card className="mt-4 overflow-hidden @4xl:grid @4xl:h-[max(34rem,calc(100dvh-18rem))] @4xl:grid-cols-[minmax(0,1fr)_23rem] @4xl:grid-rows-[minmax(0,1fr)]">
+        <Card
+          // Every name of the tree at a size that can be read is taller than a window, so the page scrolls instead.
+          style={{ "--tall": shown === "hierarchy" && !selected && view ? `${view.nodes.length * 2.4}rem` : "0rem" } as React.CSSProperties}
+          className="mt-4 overflow-hidden @4xl:grid @4xl:h-[max(34rem,calc(100dvh-18rem),var(--tall))] @4xl:grid-cols-[minmax(0,1fr)_23rem] @4xl:grid-rows-[minmax(0,1fr)]">
           <div className="h-[28rem] @4xl:h-full">
             {view ? (
               <KnowledgeGraph view={view} selected={selected} onSelect={select} focus={focus} home={richest(view)} mode={shown === "hierarchy" ? "hierarchy" : "force"} />

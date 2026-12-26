@@ -4,18 +4,18 @@ import { useEffect, useState } from "react";
 import { MeetingForm } from "@/app/calendar/meeting-form";
 import { IntakeDialog } from "@/app/documents/intake-dialog";
 import { NotesDialog } from "@/app/notes/notes-dialog";
+import { AddCommitment } from "@/components/add-commitment";
 import { RecordDialog } from "@/components/record-dialog";
 import { asApiError } from "@/components/ui/load-failed";
 import { boardMembersApi, type BoardMember } from "@/lib/board-members";
 import type { FormId } from "@/lib/commands";
-import { commitmentsApi, type CommitmentCreate } from "@/lib/commitments";
 import { decisionsApi, takesWork, type Decision, type DecisionCreate } from "@/lib/decisions";
 import { graphApi } from "@/lib/graph";
 import { loadFailedText } from "@/lib/error-text";
 import { meetingsApi, type Meeting } from "@/lib/meetings";
 import { NOTES_CLOSED_MEETING_STATUSES } from "@/lib/notes";
 import { readWork } from "@/lib/read-work";
-import { commitmentFields, decisionFields, meetingField, openMeetingsOf } from "@/lib/record-fields";
+import { decisionFields, meetingField, openMeetingsOf } from "@/lib/record-fields";
 
 type Props = {
   form: FormId;
@@ -44,7 +44,7 @@ function NeedsLists({ form, title, onSaved, onClose, onBlocked }: Props) {
     Promise.all([meetingsApi.list(), decisionsApi.list(), boardMembersApi.list(), form === "decision" && title ? graphApi.get().catch(() => null) : null]).then(
       ([meetings, decisions, members, graph]) => {
         if (!live) return;
-        if (form === "commitment" && !decisions.some(takesWork)) onBlocked("A commitment belongs to a decision, and there is none to hang it on yet. Record the decision first.");
+        if (form === "commitment" && !decisions.some(takesWork) && openMeetingsOf(meetings).length === 0) onBlocked("A commitment belongs to a decision, a decision belongs to a meeting, and every meeting has ended. Schedule one first.");
         else if (form === "commitment" && members.length === 0) onBlocked("A commitment needs an owner. Add the board’s members under People first.");
         else if (form === "decision" && openMeetingsOf(meetings).length === 0) onBlocked("A decision belongs to a meeting, and every meeting has ended. Schedule one first.");
         else if (form === "notes" && meetings.every((m) => NOTES_CLOSED_MEETING_STATUSES.has(m.status))) onBlocked("Notes belong to a meeting, and every meeting has ended. Schedule one first.");
@@ -64,18 +64,25 @@ function NeedsLists({ form, title, onSaved, onClose, onBlocked }: Props) {
   if (!lists) return null;
   if (form === "notes") return <NotesDialog meetings={lists.meetings} onAdded={() => { onSaved(); onClose(); }} onClose={onClose} />;
 
-  const commitment = form === "commitment";
+  if (form === "commitment") {
+    return (
+      <AddCommitment
+        members={lists.members}
+        decisions={lists.decisions}
+        start={readWork(title, lists.members.filter((m) => m.active))}
+        onAdded={() => { onSaved(); onClose(); }}
+        onClose={onClose}
+      />
+    );
+  }
   return (
     <RecordDialog
-      title={commitment ? "Add a commitment" : "Add a decision"}
-      saveLabel={commitment ? "Add commitment" : "Add decision"}
-      description={commitment ? "Whoever can read the decision can read this." : "It is recorded as proposed. Everyone in this workspace can read it."}
-      fields={commitment
-        ? commitmentFields(lists.members, readWork(title, lists.members.filter((m) => m.active)), lists.decisions)
-        : [meetingField(openMeetingsOf(lists.meetings), lists.madeIn), ...decisionFields({ title })]}
+      title="Add a decision"
+      saveLabel="Add decision"
+      description="It is recorded as proposed. Everyone in this workspace can read it."
+      fields={[meetingField(openMeetingsOf(lists.meetings), lists.madeIn), ...decisionFields({ title })]}
       onSave={async (values) => {
-        if (commitment) await commitmentsApi.create(values as CommitmentCreate);
-        else await decisionsApi.create(values as DecisionCreate);
+        await decisionsApi.create(values as DecisionCreate);
         onSaved();
         onClose();
       }}

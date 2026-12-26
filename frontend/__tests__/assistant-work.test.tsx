@@ -151,3 +151,26 @@ it("is asked from the first page too", async () => {
   expect(await panel().findByText("1 commitment overdue")).toBeInTheDocument();
   expect(panel().getByText("3 facts to approve")).toBeInTheDocument();
 });
+
+/** A commitment always belongs to a decision, so the way to a missing one starts in the form and ends back in it. */
+it("adds the decision a promise needs, and comes back to the promise as it was left", async () => {
+  const made = { id: "x9", title: "Hire two people", status: "proposed", stances: [], withheld_stances: 0 };
+  const server = await open({ writes: { "POST /api/decisions": made } });
+  await say("Pat will send the hiring plan by Friday");
+  fireEvent.click(within(await screen.findByRole("dialog", { name: "Add a commitment" })).getByRole("button", { name: /Add the decision/ }));
+
+  const decision = within(await screen.findByRole("dialog", { name: "Add the decision first" }));
+  fireEvent.change(decision.getByLabelText("Meeting"), { target: { value: "m1" } });
+  fireEvent.change(decision.getByLabelText("Decision"), { target: { value: "Hire two people" } });
+  await act(async () => fireEvent.click(decision.getByRole("button", { name: "Add decision" })));
+
+  const back = within(await screen.findByRole("dialog", { name: "Add a commitment" }));
+  expect(back.getByLabelText("What will be done")).toHaveValue("Send the hiring plan");
+  expect(back.getByLabelText("Owner")).toHaveValue("b1");
+  expect(back.getByLabelText(/Due date/)).not.toHaveValue("");
+  expect(back.getByLabelText("Decision it belongs to")).toHaveValue("x9");
+  expect(writes(server)).toEqual(["POST /api/decisions"]);
+  // Two answers later, it would still be lost by a stray Escape without this.
+  fireEvent.click(back.getByRole("button", { name: "Cancel" }));
+  expect(await screen.findByText("Discard what you typed?")).toBeInTheDocument();
+});

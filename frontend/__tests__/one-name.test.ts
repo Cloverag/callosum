@@ -1,5 +1,5 @@
 import { awaitsOutcome, decisionState, stanceLabel, type Decision } from "@/lib/decisions";
-import { joinAliases, sentence, unrecorded, type GraphView } from "@/lib/graph";
+import { joinAliases, saidOtherwise, sentence, unrecorded, type GraphView } from "@/lib/graph";
 
 const node = (id: string, label: string) => ({ id, label, type: "Person", documentId: "d", document: "", degree: 1 });
 const edge = (id: string, source: string, relation: string, target: string) => ({ id, source, target, sourceLabel: source, targetLabel: target, relation, quote: "q", documentId: "d", document: "" });
@@ -47,4 +47,11 @@ it("names what a meeting's documents hold and nobody recorded", () => {
   expect(left.work).toEqual([expect.objectContaining({ task: "Reconcile", owner: "Ana" })]);
   const none = unrecorded(view, "Board 14", ["ship it"], ["reconcile"]);
   expect(none.decisions.length + none.work.length).toBe(0);
+});
+
+it("notices when a vote is not what the person said, and nothing more", () => {
+  const all = view([edge("1", "Marcus", "SUPPORTED", "Adopt it"), edge("2", "Ana", "OPPOSED", "Adopt it"), edge("3", "Raj", "OPPOSED", "Adopt it"), edge("4", "Raj", "APPROVED", "Adopt it"), edge("5", "Tom", "ABOUT", "Adopt it")]);
+  const found = (who: string, vote: string) => saidOtherwise(all, "adopt it", who, vote)?.side ?? null;
+  expect([found("Marcus", "abstain"), found("Marcus", "against"), found("Ana", "for")]).toEqual(["for", "for", "against"]);
+  expect([found("Marcus", "for"), found("Marcus", "recused"), found("Raj", "for"), found("Tom", "against"), found("Nobody", "for")]).toEqual([null, null, null, null, null]);
 });

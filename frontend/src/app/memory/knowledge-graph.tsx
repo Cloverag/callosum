@@ -205,7 +205,7 @@ export function KnowledgeGraph({
   // Recomputed only when the graph or the mode changes: dagre is deterministic,
   // so the layered picture is stable across renders without being baked anywhere.
   const ranked = useMemo(
-    () => (mode === "hierarchy" ? hierarchyLayout(shownNodes, shownEdges) : selected ? aroundLayout(selected, shownNodes) : null),
+    () => (mode === "hierarchy" ? hierarchyLayout(shownNodes, shownEdges, selected ? 96 : 48) : selected ? aroundLayout(selected, shownNodes) : null),
     [mode, selected, shownNodes, shownEdges]
   );
 

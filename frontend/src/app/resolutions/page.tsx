@@ -30,6 +30,7 @@ import { DECISION_LOCKED_MEETING_STATUSES, decisionsApi, takesWork, type Decisio
 import { meetingsApi } from "@/lib/meetings";
 import { loadFailedText } from "@/lib/error-text";
 import type { ApiError } from "@/lib/http";
+import { useMemory } from "@/lib/use-memory";
 import { ResolutionCard } from "./resolution-card";
 
 /** What the open form is for, and the resolution it is about. */
@@ -66,6 +67,7 @@ export default function ResolutionsPage() {
   const [error, setError] = useState<ApiError | null>(null);
 
   const canEdit = useCanEdit();
+  const memory = useMemory();
   const me = useSession()?.context;
   // Decisions whose meeting still takes changes, and the actions resolutions already became.
   // `null` until loaded: without them nothing here can be offered honestly.
@@ -197,7 +199,7 @@ export default function ResolutionsPage() {
               {visible.map((r) => (
                 // An amended resolution links to the new version by id.
                 <li key={r.id} id={r.id} className={placed}>
-                  <ResolutionCard resolution={r} all={resolutions ?? []} members={members} actions={actionsFor(r)} decision={writable?.all.find((d) => d.id === r.decision_id)} />
+                  <ResolutionCard memory={memory} resolution={r} all={resolutions ?? []} members={members} actions={actionsFor(r)} decision={writable?.all.find((d) => d.id === r.decision_id)} />
                 </li>
               ))}
             </ul>

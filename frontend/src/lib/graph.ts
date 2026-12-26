@@ -146,6 +146,16 @@ export function alsoSaid(view: GraphView | null, decision: { title: string; stan
 export const replacedBy = (view: GraphView | null, title: string): GraphEdgeData | undefined =>
   view?.edges.find((e) => e.relation === "SUPERSEDES" && flat(e.targetLabel) === flat(title));
 
+const SIDE: Record<string, "for" | "against"> = { SUPPORTED: "for", APPROVED: "for", OPPOSED: "against" };
+
+/** What somebody said about a decision, where it is not how they are recorded as voting. People change their minds, so it is shown and not corrected. */
+export function saidOtherwise(view: GraphView | null | undefined, title: string, person: string, vote: string): { edge: GraphEdgeData; side: "for" | "against" } | null {
+  if (vote === "recused") return null;
+  const said = (view?.edges ?? []).filter((e) => e.quote && SIDE[e.relation] && flat(e.targetLabel) === flat(title) && flat(e.sourceLabel) === flat(person));
+  const edge = said.some((e) => SIDE[e.relation] === vote) ? undefined : said[0];
+  return edge ? { edge, side: SIDE[edge.relation] } : null;
+}
+
 const WORK = new Set(["OWNS", "ASSIGNED_TO"]);
 
 /** What the documents of a meeting name, and nobody has put on record: its decisions, and the work somebody took on. */
