@@ -51,20 +51,16 @@ export const COMMITMENT_STATUS_LABEL: Record<CommitmentStatus, string> = {
 };
 
 export const COMMITMENT_STATUS_TONE: Record<CommitmentStatus, BadgeTone> = {
-  open: "info",
+  open: "open",
   in_progress: "accent",
   blocked: "warning",
   completed: "success",
   cancelled: "neutral",
 };
 
-export const COMMITMENT_STATUS_DOT: Record<CommitmentStatus, string> = {
-  open: "bg-info",
-  in_progress: "bg-accent",
-  blocked: "bg-warning",
-  completed: "bg-success",
-  cancelled: "bg-subtle-foreground",
-};
+/** What a list says about it. Late work says so first, wherever it is shown. */
+export const commitmentState = (c: Commitment): { label: string; tone: BadgeTone } =>
+  isOverdue(c, todayLocal()) ? { label: "Overdue", tone: "danger" } : { label: COMMITMENT_STATUS_LABEL[c.status], tone: COMMITMENT_STATUS_TONE[c.status] };
 
 export const COMMITMENT_STATUSES = Object.keys(
   COMMITMENT_STATUS_LABEL,

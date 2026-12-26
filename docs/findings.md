@@ -774,3 +774,23 @@ noise from a cloud model that ignores temperature. Report the former as numbers 
 latter as ranges over multiple runs — never a single run's figure. This is why the design
 made graph-fact recall, not answer text, the deterministic metric (run 8); the 3-run
 stability check confirms that choice was necessary, not cautious.
+
+## 2026-12-27 (citation numbers) — a fact and a passage no longer share a number.
+
+`retrieve._render` changed by three lines ([#339](https://github.com/Cloverag/callosum/pull/339), `e133b71`), approved by Devguru. `rules.md` §1
+allows only tenancy predicates in the frozen core, so this is an exception and is recorded as one.
+
+**The fault.** Graph facts were fenced 1, 2, 3… and the passages counted on after them, while the
+passages were also headed [1], [2], [3]. With 56 facts and 9 passages (question R1), "[5]" was the
+fifth fact to the model and the fifth passage to the reader. Passages are now numbered first, in the
+heading and the fence alike, and facts count on after them.
+
+**What cannot have moved.** The change is in how the context is written down, after retrieval. The
+mechanism gate was run on fresh databases, with the engine as it is in `12272f1`, and passed: candidate recall 25/25, gold-seeded
+traversal 21/21 (100%), RBAC fail-closed 7/7. With no graph facts the text is the same as before.
+
+**What it exposed.** The model often cites a fact, and a reader is shown only the passages, so such a
+citation led nowhere. The product now turns a fact's number into that of a passage that holds its
+quote (`cite_passages` in `meridian/api/ask.py`, outside the frozen core).
+
+**Not measured.** The full answer evaluation (#203) was not re-run: the normal model was not available.

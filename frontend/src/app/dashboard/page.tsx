@@ -1,38 +1,34 @@
 "use client";
 
-import { useEffect, useMemo, useState, type CSSProperties } from "react";
-import { LayoutDashboard } from "lucide-react";
-import { PageHeader } from "@/components/ui/page-header";
+import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
 import { LoadFailed, asApiError } from "@/components/ui/load-failed";
 import type { ApiError } from "@/lib/http";
-import type { StatSegment } from "@/components/ui/stat-bar";
+import { packsApi } from "@/lib/packs";
 import {
+  isPast,
   meetingsApi,
-  MEETING_STATUSES,
-  MEETING_STATUS_DOT,
-  MEETING_STATUS_LABEL,
   type Meeting,
   scheduledOnly,
 } from "@/lib/meetings";
 import { apiClient, type EntityConflict } from "@/lib/api";
+import { sentence, unrecorded } from "@/lib/graph";
+import { useMemory } from "@/lib/use-memory";
 import { insightsApi, type DashboardInsights } from "@/lib/insights";
-import { factsApi } from "@/lib/facts";
+import { commitmentsApi, isOverdue, todayLocal, type Commitment } from "@/lib/commitments";
+import { boardMembersApi, nameOf, type BoardMember } from "@/lib/board-members";
+import { factsApi, type FactQueue } from "@/lib/facts";
 import { peopleApi } from "@/lib/people";
 import { useCanEdit, useSession } from "@/components/session-gate";
-import { decisionsApi, type Decision } from "@/lib/decisions";
-import { addDays, startOfDay, startOfWeek } from "@/lib/calendar";
-import { DailyBrief } from "./daily-brief";
-import { MeetingHero } from "./meeting-hero";
-import { InstitutionalMemoryBand } from "./institutional-memory-band";
-import { BoardReadiness } from "./board-readiness";
-import { NeedsYou, type ActionCounts } from "./needs-you";
-import { MemoryHealth } from "./memory-health";
-import { GraphQualityPanel } from "./graph-quality";
-import { MemoryGrowth } from "./memory-growth";
-import { RecentDecisions } from "./recent-decisions";
-import { ApprovedFacts } from "./approved-facts";
+import { awaitsOutcome, decisionsApi, type Decision } from "@/lib/decisions";
+import { useSaved } from "@/lib/saved";
+import { addDays, formatDayFull, startOfDay } from "@/lib/calendar";
+import type { MemoLine } from "@/components/memo";
+import { AskHero } from "./ask-hero";
+import { BoardTimeline, relativeDay } from "./board-timeline";
+import { NeedsYou, type ActionCounts, type FirstOf } from "./needs-you";
+import { OwnWords } from "./own-words";
 
-type Source = "Meetings" | "Decisions" | "Facts to approve" | "Access requests" | "Entity conflicts" | "Institutional memory";
+type Source = "Commitments" | "Meetings" | "Decisions" | "Facts to approve" | "Access requests" | "Duplicate names" | "Memory";
 
 /** A cancelled or finished meeting is not one to get ready for. */
 const isAhead = (m: Meeting) => m.status !== "cancelled" && m.status !== "completed";
@@ -43,28 +39,40 @@ export default function DashboardPage() {
   const [conflicts, setConflicts] = useState<EntityConflict[] | null>(null);
   const [insights, setInsights] = useState<DashboardInsights | null>(null);
   const [decisions, setDecisions] = useState<Decision[] | null>(null);
-  const [facts, setFacts] = useState<number | null>(null);
+  const [queue, setQueue] = useState<FactQueue | null>(null);
+  const facts = queue?.total ?? null;
   const [requests, setRequests] = useState<number | null>(null);
 
+  const [late, setLate] = useState<Commitment[] | null>(null);
+  const [members, setMembers] = useState<BoardMember[]>([]);
+  const overdue = late?.length ?? null;
   const canEdit = useCanEdit();
+  const memory = useMemory();
   const role = useSession()?.context.role;
   const seesAccess = role === "founder" || role === "admin";
 
-  useEffect(() => {
+  const load = useCallback(() => {
     const failed = (source: Source) => (e: unknown) =>
       setErrors((prev) => ({ ...prev, [source]: asApiError(e) }));
     meetingsApi.list().then(setMeetings).catch(failed("Meetings"));
+    commitmentsApi
+      .list()
+      .then((all) => setLate(all.filter((c) => isOverdue(c, todayLocal())).sort((a, b) => a.due_date!.localeCompare(b.due_date!))))
+      .catch(failed("Commitments"));
+    boardMembersApi.list({ active: "all" }).then(setMembers).catch(() => {}); // an owner without a name is left out, not made up
     decisionsApi.list().then(setDecisions).catch(failed("Decisions"));
     // Routed into `errors` like the meetings load, not into an empty array.
     // This call returned 500 for four days while the page showed "2 name conflicts
     // awaiting your review" from a client-side fallback — the daily brief and the
     // Needs You count were both reading invented rows. A count the page cannot
     // stand behind must not appear at all.
-    apiClient.getPendingConflicts().then(setConflicts).catch(failed("Entity conflicts"));
-    insightsApi.get().then(setInsights).catch(failed("Institutional memory"));
-    if (canEdit) factsApi.list().then((queue) => setFacts(queue.total)).catch(failed("Facts to approve"));
+    apiClient.getPendingConflicts().then(setConflicts).catch(failed("Duplicate names"));
+    insightsApi.get().then(setInsights).catch(failed("Memory"));
+    if (canEdit) factsApi.list().then(setQueue).catch(failed("Facts to approve"));
     if (seesAccess) peopleApi.requests().then((list) => setRequests(list.length)).catch(failed("Access requests"));
   }, [canEdit, seesAccess]);
+  useEffect(load, [load]);
+  useSaved(load);
 
   const upcoming = useMemo(() => {
     const now = startOfDay(new Date());
@@ -72,20 +80,65 @@ export default function DashboardPage() {
     return scheduledOnly(meetings ?? []).filter((m) => new Date(m.scheduled_start) >= now && isAhead(m));
   }, [meetings]);
 
-  const nextMeeting = upcoming[0] ?? null;
+  /** The next meeting, once it is near: everything else is there to be ready for it. */
+  const near = useMemo(() => {
+    const [next] = [...upcoming].sort((a, b) => a.scheduled_start.localeCompare(b.scheduled_start));
+    return next && new Date(next.scheduled_start) < addDays(startOfDay(new Date()), 15) ? next : undefined;
+  }, [upcoming]);
+  // The most urgent thing there is, a week before a board meets. Unknown counts as no news.
+  const [packed, setPacked] = useState<{ id: string; any: boolean } | null>(null);
+  const nearId = near?.id;
+  useEffect(() => {
+    if (!nearId || !canEdit) return;
+    let live = true;
+    packsApi.list({ meeting_id: nearId }).then((packs) => live && setPacked({ id: nearId, any: packs.length > 0 }), () => {});
+    return () => {
+      live = false;
+    };
+  }, [nearId, canEdit]);
+  const packMissing = nearId !== undefined && packed?.id === nearId && !packed.any;
 
   const counts: ActionCounts | null = useMemo(() => {
     // Not gated on `insights`: a graph outage must not hide the work that is waiting.
-    if (!meetings || !conflicts) return null;
+    // One list that fails takes only its own row with it.
+    if ((!meetings && !errors.Meetings) || (!conflicts && !errors["Duplicate names"])) return null;
     return {
-      decisions: decisions?.filter((d) => d.status === "proposed").length ?? insights?.pending.decisionsToSign ?? null,
+      overdue,
+      decisions: decisions?.filter((d) => awaitsOutcome(d, meetings ?? [])).length ?? null,
       facts: canEdit ? facts : undefined,
       requests: seesAccess ? requests : undefined,
-      conflicts: conflicts.length,
-      meetings: upcoming.filter((m) => m.status === "draft" || m.status === "scheduled").length,
-      docs: insights?.pending.docsToIngest ?? null,
+      conflicts: conflicts?.length ?? null,
+      meetings: meetings && upcoming.filter((m) => m.status === "draft" || m.status === "scheduled").length,
+      unclosed: canEdit ? (meetings?.filter(isPast).length ?? null) : undefined,
     };
-  }, [meetings, conflicts, insights, decisions, upcoming, facts, requests, canEdit, seesAccess]);
+  }, [meetings, conflicts, overdue, decisions, upcoming, facts, requests, canEdit, seesAccess, errors]);
+
+  /** What each count holds, by name. A number says how much; this says what. */
+  const first: FirstOf = useMemo(() => {
+    const more = (n: number) => (n > 1 ? `, and ${n - 1} more` : "");
+    const [work] = late ?? [];
+    const owner = work && nameOf(work.owner_board_member_id, members);
+    const days = work && Math.round((Date.parse(todayLocal()) - Date.parse(work.due_date!)) / 86_400_000);
+    // Not late yet: the board settles it when it meets.
+    const meetingLater = (d: Decision) => {
+      const m = upcoming.find(({ id }) => id === d.meeting_id);
+      return m ? `, at ${m.title}` : "";
+    };
+    const waiting = decisions?.filter((d) => awaitsOutcome(d, meetings ?? [])) ?? [];
+    const fact = queue?.facts[0];
+    const [pair] = conflicts ?? [];
+    const past = (meetings ?? []).filter(isPast);
+    const forgotten = past[0] && decisions ? unrecorded(memory ?? null, past[0].title, decisions.map((d) => d.title), []).decisions.length : 0;
+    const next = upcoming.filter((m) => m.status === "draft" || m.status === "scheduled");
+    return {
+      ...(work && { overdue: { what: `${work.title}${owner ? `, ${owner}` : ""}, ${days} ${days === 1 ? "day" : "days"} late${more(late!.length)}`, href: `/commitments#${work.id}` } }),
+      ...(waiting[0] && { decisions: { what: waiting[0].title + (waiting.length === 1 ? meetingLater(waiting[0]) : more(waiting.length)), href: `/decisions#${waiting[0].id}` } }),
+      ...(fact && { facts: { what: (fact.target ? sentence(fact.source, fact.type, fact.target) : fact.source) + more(queue!.total), href: "/facts" } }),
+      ...(pair && { conflicts: { what: `${pair.name_a} and ${pair.name_b}${more(conflicts!.length)}`, href: "/entity-conflicts" } }),
+      ...(next[0] && { meetings: { what: `${next[0].title}, ${relativeDay(new Date(next[0].scheduled_start)).toLowerCase()}${packMissing ? ", no board pack yet" : ""}${more(next.length)}`, href: `/prepare?meeting=${next[0].id}` } }),
+      ...(past[0] && { unclosed: { what: `${past[0].title}${forgotten ? `, ${forgotten} ${forgotten === 1 ? "decision" : "decisions"} in its documents not recorded` : ""}${more(past.length)}`, href: `/meetings/${past[0].id}` } }),
+    };
+  }, [late, members, decisions, queue, conflicts, upcoming, meetings, packMissing, memory]);
 
   /**
    * The orientation line, assembled here rather than stored as prose.
@@ -93,122 +146,66 @@ export default function DashboardPage() {
    * Every number is counted from the records the cards render, so the brief cannot
    * contradict the page beneath it. Clauses with nothing to report are dropped.
    */
-  const brief: string | null = useMemo(() => {
-    if (!meetings || !conflicts) return null;
-    const weekStart = startOfWeek(new Date());
-    const weekEnd = addDays(weekStart, 7);
-    const thisWeek = scheduledOnly(meetings).filter((m) => {
-      const start = new Date(m.scheduled_start);
-      return start >= weekStart && start < weekEnd && isAhead(m);
-    }).length;
-
+  const brief: { lead: string; rest?: string } | null = useMemo(() => {
+    if ((!meetings && !errors.Meetings) || (!conflicts && !errors["Duplicate names"]) || (overdue === null && !errors.Commitments)) return null;
     const clauses: string[] = [];
-    if (thisWeek > 0) clauses.push(`${thisWeek} meeting${thisWeek === 1 ? "" : "s"} this week`);
-    if (conflicts.length > 0) {
-      clauses.push(`${conflicts.length} name conflict${conflicts.length === 1 ? "" : "s"} awaiting your review`);
+    if (packMissing) clauses.push("No board pack yet");
+    if (overdue) clauses.push(`${overdue} overdue commitment${overdue === 1 ? "" : "s"}`);
+    if (facts) clauses.push(`${facts} fact${facts === 1 ? "" : "s"} to approve`);
+    if (conflicts?.length) {
+      clauses.push(`${conflicts.length} duplicate name${conflicts.length === 1 ? "" : "s"} to settle`);
     }
+    const waiting = clauses.length ? new Intl.ListFormat("en").format(clauses) : overdue === null ? undefined : "Nothing is overdue";
 
-    return clauses.length
-      ? `${clauses.join(" and ")}.`
-      : "No meetings this week, and no name conflicts to review.";
-  }, [meetings, conflicts]);
+    if (near) {
+      const when = relativeDay(new Date(near.scheduled_start)).toLowerCase();
+      return { lead: `${near.title} is ${when}`, rest: waiting && `${waiting}.` };
+    }
+    if (!meetings) return { lead: waiting ?? "Today" };
+    return { lead: waiting ?? "No meeting in the next two weeks", rest: waiting && "No meeting in the next two weeks." };
+  }, [meetings, conflicts, overdue, facts, near, packMissing, errors]);
 
-  const statusSegments: StatSegment[] = useMemo(() => {
-    const byStatus = new Map<Meeting["status"], number>();
-    for (const m of meetings ?? []) byStatus.set(m.status, (byStatus.get(m.status) ?? 0) + 1);
-    return MEETING_STATUSES.filter((s) => (byStatus.get(s) ?? 0) > 0).map((s) => ({
-      label: MEETING_STATUS_LABEL[s],
-      value: byStatus.get(s)!,
-      color: MEETING_STATUS_DOT[s],
-    }));
-  }, [meetings]);
+  // A held meeting with no recorded decision, whose documents name some.
+  const untold = decisions && Object.entries(insights?.decidedIn ?? {}).find(([title]) => {
+    const m = meetings?.find((x) => x.title === title);
+    return m && !decisions.some((d) => d.meeting_id === m.id);
+  });
+
+  /** What Memo says when pressed: the same work, one thing at a time. */
+  const lines: MemoLine[] = [
+    ...(packMissing ? [{ text: `${near!.title} has no board pack yet. Shall we start it?`, ask: "Prepare for the next meeting" }] : []),
+    ...(untold ? [{ text: `${untold[0]} made ${untold[1].count} ${untold[1].count === 1 ? "decision" : "decisions"} that nobody has recorded. I read it in the transcript.`, ask: `What did we decide in ${untold[0]}?` }] : []),
+    ...(first.overdue ? [{ text: `${first.overdue.what}. I can write the reminder.`, ask: "Show overdue commitments" }] : []),
+    ...(first.facts ? [{ text: `${facts} ${facts === 1 ? "fact needs" : "facts need"} your yes before I may remember ${facts === 1 ? "it" : "them"}.`, ask: "Approve facts" }] : []),
+    ...(first.decisions ? [{ text: `Still waiting for an outcome: ${first.decisions.what}.`, ask: "What needs me?" }] : []),
+    { text: "I am Memo. I never forget a decision, or who opposed it.", ask: "Who opposed a decision?" },
+  ];
 
   const firstError = Object.values(errors)[0];
-  const noCounts = errors.Meetings !== undefined || errors["Entity conflicts"] !== undefined;
-  const noMemory = errors["Institutional memory"] !== undefined;
 
   return (
-    <div className="p-8">
-      <PageHeader title="Dashboard" description="What needs you now, and whether the memory can be trusted." icon={<LayoutDashboard />} />
+    <div className="page @container">
+      <p role="status" className="sr-only">{counts === null && !firstError ? "Loading what needs you…" : ""}</p>
+      <AskHero brief={brief} date={formatDayFull(new Date())} lines={lines} />
 
-      {/* A failed load is stated once, at the top, by name. A card that needs the missing
-          data is left out below: its skeleton would pulse forever, which reads as "still
-          loading". */}
+      {/* Said once, by name. What needs the missing data is left out, not left loading. */}
       {firstError && (
         <div className="mt-6">
-          <LoadFailed what={Object.keys(errors).join(" and ")} error={firstError} />
+          <LoadFailed what={new Intl.ListFormat("en").format(Object.keys(errors))} error={firstError} />
         </div>
       )}
 
-      {/*
-       * The entrance choreography — L4, `rules.md` §6 (2026-08-13).
-       *
-       * `--rise-index` is the band's place in the reading order, not a delay in
-       * milliseconds: the page states the order it wants to be read in, and
-       * `globals.css` owns what a beat is worth. Indices are contiguous and
-       * ascend down the page, which is the only thing that makes the effect read
-       * as one movement rather than four unrelated fades.
-       *
-       * It is deliberately on the three BANDS and not on their cards. Twelve
-       * elements arriving one after another is a loading screen impersonating a
-       * page; three is a page settling. The cards inside a band share their
-       * band's beat, and `NeedsYou` keeps its own internal row stagger, which is
-       * a list assembling rather than a second entrance.
-       */}
-      <div className="rise-in mt-6" style={{ "--rise-index": 0 } as CSSProperties}>
-        {!noCounts && <DailyBrief brief={brief} />}
+      {/* What to do on the left, what is proved on the right. */}
+      <div className="rise-in mt-6 grid gap-6 *:only:col-span-full @4xl:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
+        <NeedsYou counts={counts} first={first} />
+        {!errors["Memory"] && <OwnWords facts={insights?.approvedFacts ?? null} />}
       </div>
 
-      {/* Band A — operational: what needs me now.
-          The hero spans the full width and the two supporting cards sit beneath
-          it at equal weight. Previously all three shared a 2:1 split, which gave
-          the next board meeting the same visual weight as a progress card and
-          left the hero's own content cramped into two thirds. One focal surface,
-          then its supports — hierarchy from size and position, not more colour. */}
-      <div className="rise-in mt-8 flex flex-col gap-6" style={{ "--rise-index": 1 } as CSSProperties}>
-        {!errors.Meetings && <MeetingHero meeting={nextMeeting} loading={meetings === null} />}
-        <div className="grid gap-6 lg:grid-cols-2">
-          {!noCounts && <NeedsYou counts={counts} />}
-          <BoardReadiness readiness={insights?.readiness ?? null} />
+      {!errors.Meetings && (
+        <div className="rise-in mt-6" style={{ "--rise-index": 1 } as CSSProperties}>
+          <BoardTimeline meetings={meetings} decisions={decisions} inMemory={insights?.decidedIn} replaced={insights?.replaced} />
         </div>
-      </div>
-
-      {/* Band B — system health: can I trust the memory?
-          Band separation is 40px (the `2xl` step). It was 48px, which is not a
-          step on the scale DESIGN.md declares — the page was the only thing
-          deciding how far apart its own bands sat.
-
-          The section used to open with a 10px uppercase eyebrow — the quietest
-          type in the system introducing half the page. It now opens on the
-          second focal surface, which is what `--focal-memory` was declared for. */}
-      <div className="rise-in mt-10" style={{ "--rise-index": 2 } as CSSProperties}>
-        {!noMemory && <InstitutionalMemoryBand memory={insights?.memory ?? null} />}
-        <div className="mt-6 flex flex-col gap-8">
-          <div className="grid gap-8 lg:grid-cols-2">
-            {/* Newest five; the card links to /decisions for the rest. */}
-            {!errors.Decisions && <RecentDecisions decisions={decisions?.slice(0, 5) ?? null} />}
-            {!noMemory && <ApprovedFacts facts={insights?.approvedFacts ?? null} />}
-          </div>
-          {/* The analytics a founder checks occasionally, not daily: folded so the
-              page answers "what needs me" without scrolling past three charts.
-              Native <details> keeps it keyboard-operable with no extra state. */}
-          {!noMemory && <details className="group">
-            <summary className="w-fit cursor-pointer rounded-[12px] px-3 py-2 text-sm font-medium text-muted-foreground transition-colors duration-(--duration-hover) hover:bg-surface-sunken hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-surface">
-              <span className="group-open:hidden">Show memory health, graph quality and growth</span>
-              <span className="hidden group-open:inline">Hide memory analytics</span>
-            </summary>
-            <div className="mt-6 flex flex-col gap-8">
-              <MemoryHealth
-                memory={insights?.memory ?? null}
-                reviewVelocity={insights?.reviewVelocity ?? null}
-                statusSegments={statusSegments}
-              />
-              <GraphQualityPanel quality={insights?.quality ?? null} />
-              <MemoryGrowth growth={insights?.memoryGrowth ?? null} />
-            </div>
-          </details>}
-        </div>
-      </div>
+      )}
     </div>
   );
 }

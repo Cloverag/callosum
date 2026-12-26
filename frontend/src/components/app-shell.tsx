@@ -1,28 +1,53 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
 import Sidebar, { MobileNav } from "@/components/Sidebar";
 import Header from "@/components/Header";
 import { AssistantRail } from "@/components/AssistantRail";
+import { RETRIED } from "@/components/ui/load-failed";
+import { useReturn } from "@/lib/use-return";
+import { AskContext } from "@/components/assistant/ask-context";
 
 /**
- * The application chrome: the static sidebar, the header, the scrolling main
- * area, and the assistant rail — plus the one piece of state the shell owns,
- * whether the mobile nav drawer is open.
- *
- * A client component only because the drawer needs `useState`. `children` is a
- * prop, not an import, so the routed page underneath stays a Server Component:
- * it arrives here already rendered and passes straight through to `<main>`.
- *
- * `layout.tsx` used to hold this JSX inline. It moved here so the drawer's
- * open/close state can be shared between the header's hamburger and the
- * `MobileNav` drawer without making the whole layout a client module.
+ * The cover (sidebar), the desk (header and page), and the assistant beside them. `children` arrives already
+ * rendered and passes straight through, so the page stays a Server Component.
  */
 export function AppShell({ children }: { children: ReactNode }) {
   const [navOpen, setNavOpen] = useState(false);
   const [askOpen, setAskOpen] = useState(false);
+  const sayRef = useRef<((text: string) => void) | null>(null);
+  const ask = useCallback((text: string) => {
+    setAskOpen(true);
+    sayRef.current?.(text);
+  }, []);
   const pathname = usePathname();
+  useReturn();
+
+  useEffect(() => {
+    try {
+      if (!sessionStorage.getItem(RETRIED)) return;
+      sessionStorage.removeItem(RETRIED);
+      document.getElementById("main")?.focus();
+    } catch { /* no storage, nothing kept */ }
+  }, []);
+
+  // The link that was followed has gone with its page, and the keyboard would start again at the very top.
+  const first = useRef(true);
+  useEffect(() => {
+    if (first.current) return void (first.current = false);
+    let tries = 0;
+    // A page that is still loading has no title yet.
+    const t = setInterval(() => {
+      const title = document.querySelector<HTMLElement>("#main h1");
+      if (!title && ++tries < 100) return;
+      clearInterval(t);
+      if (!title || document.activeElement !== document.body) return;
+      title.tabIndex = -1;
+      title.focus({ preventScroll: true });
+    }, 100);
+    return () => clearInterval(t);
+  }, [pathname]);
 
   // Close the drawer when the route changes. Tapping a link inside it should not
   // leave it hanging open over the page it navigated to.
@@ -47,25 +72,22 @@ export function AppShell({ children }: { children: ReactNode }) {
     return () => mq.removeEventListener("change", onChange);
   }, []);
 
-  // The same for the assistant's drawer, which gives way to the column at 1280px (`xl`).
-  useEffect(() => {
-    const mq = window.matchMedia("(min-width: 1280px)");
-    const onChange = () => {
-      if (mq.matches) setAskOpen(false);
-    };
-    mq.addEventListener("change", onChange);
-    return () => mq.removeEventListener("change", onChange);
-  }, []);
-
   return (
-    <div className="flex h-screen overflow-hidden bg-surface text-foreground">
+    <div data-ask={askOpen || undefined} className="flex h-dvh overflow-hidden bg-surface text-foreground lg:bg-cover">
+      <a
+        href="#main"
+        className="sr-only z-50 rounded-(--radius-control) bg-accent text-sm font-medium text-accent-foreground focus-visible:not-sr-only focus-visible:absolute focus-visible:px-4 focus-visible:py-2.5 focus-visible:top-3 focus-visible:left-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
+      >
+        Skip to the page
+      </a>
       <Sidebar />
       <MobileNav open={navOpen} onOpenChange={setNavOpen} />
-      <div className="flex min-w-0 flex-1 flex-col">
-        <Header onMenuClick={() => setNavOpen(true)} onAskClick={() => setAskOpen(true)} />
-        <main className="flex-1 overflow-y-auto">{children}</main>
+      {/* The desk, set into the cover. On a small screen the desk is all there is room for. */}
+      <div className="flex min-w-0 flex-1 flex-col overflow-hidden bg-surface lg:my-2 lg:mr-2 lg:rounded-(--radius-modal)">
+        <Header onMenuClick={() => setNavOpen(true)} onAskClick={() => setAskOpen((was) => !was)} askOpen={askOpen} />
+        <main id="main" tabIndex={-1} className="relative flex-1 overflow-y-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus"><AskContext value={ask}>{children}</AskContext></main>
       </div>
-      <AssistantRail open={askOpen} onOpenChange={setAskOpen} />
+      <AssistantRail open={askOpen} onOpenChange={setAskOpen} sayRef={sayRef} />
     </div>
   );
 }

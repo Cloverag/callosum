@@ -1,13 +1,17 @@
 "use client";
 
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { Plus } from "lucide-react";
+import Link from "next/link";
 import { useCanEdit } from "@/components/session-gate";
 import { Badge } from "@/components/ui/badge";
+import { Said, useSaid } from "@/components/ui/said";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { EmptyList } from "@/components/ui/empty-list";
+import { Entry } from "@/components/ui/entry";
 import { ListLoading } from "@/components/ui/list-loading";
 import { LoadFailed, asApiError } from "@/components/ui/load-failed";
+import { useSaved } from "@/lib/saved";
 import { boardMembersApi, type BoardMember } from "@/lib/board-members";
 import { decisionsApi, type Decision } from "@/lib/decisions";
 import { SENSITIVITY_LABEL } from "@/lib/documents";
@@ -43,8 +47,8 @@ export function NotesPanel({
   const [members, setMembers] = useState<BoardMember[]>([]);
   const [error, setError] = useState<ApiError | null>(null);
   const [writeError, setWriteError] = useState<ApiError | null>(null);
-  const [adding, setAdding] = useState(false);
-  const [announcement, setAnnouncement] = useState("");
+  const [adding, setAdding] = useState<boolean | Meeting>(false);
+  const [announcement, setAnnouncement] = useSaid();
 
   const load = useCallback(
     () =>
@@ -61,6 +65,7 @@ export function NotesPanel({
   );
 
   useEffect(() => void load(), [load]);
+  useSaved(load);
 
   // Only the notes, only while the AI is still reading some, and a missed turn is not an error.
   useEffect(() => {
@@ -97,15 +102,17 @@ export function NotesPanel({
 
   const closed = meeting !== undefined && NOTES_CLOSED_MEETING_STATUSES.has(meeting.status);
 
+  // Held, not closed, and nothing written down yet.
+  const without = meetings.filter((m) => !NOTES_CLOSED_MEETING_STATUSES.has(m.status) && m.scheduled_start && new Date(m.scheduled_start) <= new Date() && !data?.notes.some((n) => n.meeting_id === m.id));
+
   return (
     <>
       {heading(canEdit && data && !closed ? (
-        <Button onClick={() => setAdding(true)}>
-          <Plus />
+        <Button variant={meeting ? "secondary" : "primary"} onClick={() => setAdding(true)}>
           Add notes
         </Button>
       ) : null)}
-      <p aria-live="polite" className="sr-only">{announcement}</p>
+      <Said>{announcement}</Said>
       {writeError && (
         <p role="alert" className="mt-6 text-sm text-danger-emphasis">{serverMessage(writeError)}</p>
       )}
@@ -123,9 +130,15 @@ export function NotesPanel({
               </p>
             )}
             {data.notes.length === 0 && (
-              <Card className="p-10 text-center">
-                <p className="text-sm text-muted-foreground">No meeting notes yet.</p>
-              </Card>
+              <EmptyList title="No meeting notes yet.">
+                {canEdit && !closed && "Add your notes or a transcript, and the AI suggests the decisions and actions in it."}
+                {canEdit && !closed && !meeting && (
+                  <span className="mt-4 block border-t border-border pt-4">
+                    <span className="font-medium text-foreground">For example,</span> “Ana will send the forecast by Friday” comes back as a commitment, “Send the forecast”, for Ana,
+                    due on Friday, with those words beside it. You approve it, change it or reject it.
+                  </span>
+                )}
+              </EmptyList>
             )}
             {data.notes.map((note) => (
               <NoteCard
@@ -142,10 +155,27 @@ export function NotesPanel({
         )}
       </div>
 
+      {!meeting && canEdit && data && without.length > 0 && (
+        <Card className="mt-6">
+          <h2 className="px-5 pt-5 pb-3 text-lg font-semibold text-foreground sm:px-6">Meetings without notes</h2>
+          <ul className="divide-y divide-border border-t border-border">
+            {without.map((m) => (
+              <li key={m.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 sm:px-6">
+                <div className="min-w-0">
+                  <Link href={`/meetings/${m.id}`} className="py-0.5 font-semibold break-words text-foreground underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">{m.title}</Link>
+                  <p className="text-sm text-muted-foreground">{formatDate(m.scheduled_start!)}</p>
+                </div>
+                <Button size="sm" variant="secondary" onClick={() => setAdding(m)} aria-label={`Add notes: ${m.title}`}>Add notes</Button>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
+
       {adding && (
         <NotesDialog
           meetings={meetings}
-          meetingId={meetingId}
+          meetingId={adding === true ? meetingId : adding.id}
           onClose={() => setAdding(false)}
           onAdded={() => {
             setAdding(false);
@@ -176,17 +206,18 @@ function NoteCard({
   const waiting = note.suggestions.filter((s) => s.status === "pending").length;
   return (
     <Card>
-      <div className="px-6 py-5">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="min-w-0">
-            <h2 className="text-base font-semibold text-foreground">{note.title}</h2>
-            <p className="mt-1 text-xs text-subtle-foreground">
-              {meetingTitle ? `${meetingTitle} · ` : ""}{formatDate(note.created_at)} · {SENSITIVITY_LABEL[note.sensitivity]}
-            </p>
-          </div>
-          {waiting > 0 && <Badge tone="warning">{waiting} to review</Badge>}
-        </div>
-        <p className="mt-3 text-sm text-muted-foreground">
+      <Entry
+        margin={
+          <>
+            <span>{formatDate(note.created_at)}</span>
+            {waiting > 0 && <Badge tone="warning">{waiting} to review</Badge>}
+            <Badge>{SENSITIVITY_LABEL[note.sensitivity]}</Badge>
+            {meetingTitle && <span className="max-w-full break-words">{meetingTitle}</span>}
+          </>
+        }
+      >
+        <h2 className="text-lg leading-snug font-semibold break-words text-foreground">{note.title}</h2>
+        <p className="mt-1 max-w-prose text-sm break-words text-muted-foreground">
           Consent: {note.consent_note}
           {note.consent_recorded_by && ` (recorded by ${note.consent_recorded_by})`}
         </p>
@@ -204,9 +235,9 @@ function NoteCard({
         {note.status === "done" && note.suggestions.length === 0 && (
           <p className="mt-3 text-sm text-muted-foreground">The AI found nothing to suggest.</p>
         )}
-      </div>
+      </Entry>
       {note.suggestions.length > 0 && (
-        <ul>
+        <ul className="divide-y divide-border border-t border-border">
           {note.suggestions.map((s) => (
             <SuggestionItem key={s.id} suggestion={s} sensitivity={note.sensitivity} decisions={decisions} members={members} onDecided={onDecided} />
           ))}

@@ -36,6 +36,9 @@ it("sends the source, not the reason, and suppresses only the commitment that wa
     source_decision_id: null,
   });
 
+  // The row stays and says where it went, and focus is not lost with the button.
+  await waitFor(() => expect(screen.getByRole("link", { name: "On the agenda" })).toHaveFocus());
+
   const agenda = within(screen.getByRole("list", { name: "Agenda" }));
   expect(agenda.getByText("Open commitment, not yet complete.")).toBeInTheDocument();
   expect(agenda.getByRole("link", { name: "Review Budget" })).toHaveAttribute("href", "/commitments#c-1");

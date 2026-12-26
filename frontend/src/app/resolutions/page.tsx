@@ -1,18 +1,21 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Plus, Scale } from "lucide-react";
+import { placed, usePlace } from "@/lib/use-place";
 import { RecordDialog, type RecordField } from "@/components/record-dialog";
 import { useCanEdit, useSession } from "@/components/session-gate";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page-header";
+import { Said, useSaid } from "@/components/ui/said";
 import { ListLoading } from "@/components/ui/list-loading";
 import { LoadFailed, asApiError } from "@/components/ui/load-failed";
+import { useFilter } from "@/lib/use-filter";
+import { StatusFilter } from "@/components/ui/status-filter";
 import { Card } from "@/components/ui/card";
-import { cn } from "@/lib/utils";
+import { EmptyList } from "@/components/ui/empty-list";
 import {
   RESOLUTION_STATUSES,
-  RESOLUTION_STATUS_DOT,
+  RESOLUTION_STATUS_TONE,
   RESOLUTION_STATUS_LABEL,
   VOTE_LABEL,
   VOTE_ORDER,
@@ -27,12 +30,13 @@ import { DECISION_LOCKED_MEETING_STATUSES, decisionsApi, takesWork, type Decisio
 import { meetingsApi } from "@/lib/meetings";
 import { loadFailedText } from "@/lib/error-text";
 import type { ApiError } from "@/lib/http";
+import { useMemory } from "@/lib/use-memory";
 import { ResolutionCard } from "./resolution-card";
 
 /** What the open form is for, and the resolution it is about. */
 type Editing = { to: "draft" } | { to: "edit" | "vote" | "settle" | "amend" | "commit"; was: Resolution };
 
-type Writable = { decisions: Decision[]; dead: Set<string>; commitments: Commitment[] };
+type Writable = { decisions: Decision[]; dead: Set<string>; commitments: Commitment[]; all: Decision[] };
 
 const FORM = {
   draft: { title: "Draft a resolution", description: "Whoever can read the decision can read this.", done: "Resolution drafted." },
@@ -55,41 +59,28 @@ const FORM = {
   commit: { title: "Make it an action", description: "It is added to Commitments, linked to this resolution.", done: "Added to Commitments." },
 };
 
-/**
- * Resolutions — the formal instruments the board passed, and how it voted.
- *
- * The directory is fetched with `active: "all"`, which looks wrong and is
- * not: a director who has since left still cast the votes on record. Fetching only
- * active members would make historic votes render as unresolvable, which reads as
- * data loss rather than as a departure.
- */
 export default function ResolutionsPage() {
   const [resolutions, setResolutions] = useState<Resolution[] | null>(null);
   const [members, setMembers] = useState<BoardMember[] | null>(null);
   const [membersError, setMembersError] = useState<ApiError | null>(null);
-  const [active, setActive] = useState<Set<ResolutionStatus>>(new Set());
+  const [active, setActive] = useFilter(RESOLUTION_STATUSES);
   const [error, setError] = useState<ApiError | null>(null);
 
   const canEdit = useCanEdit();
+  const memory = useMemory();
   const me = useSession()?.context;
   // Decisions whose meeting still takes changes, and the actions resolutions already became.
   // `null` until loaded: without them nothing here can be offered honestly.
   const [writable, setWritable] = useState<Writable | null>(null);
   const [writableError, setWritableError] = useState<ApiError | null>(null);
   const [editing, setEditing] = useState<Editing | null>(null);
-  const [announcement, setAnnouncement] = useState("");
+  const [announcement, setAnnouncement] = useSaid();
 
   const load = useCallback(async () => {
-    // A real request can fail; the mock this replaced never could. Without a catch
-    // the page would sit on its loading skeleton forever and log an unhandled
-    // rejection, which reads as "still loading" rather than "something went wrong".
-    //
-    // Deliberately NOT `.catch(() => setResolutions([]))`. That renders "no
-    // resolutions match these filters" — a statement about the data — when the truth
-    // is that we do not know what the data is. Showing an empty state for a failed
-    // request is the same class of error as printing an unmeasured number.
+    // A failed request is not an empty list.
     await Promise.all([
       resolutionsApi.list().then(setResolutions).catch((e) => setError(asApiError(e))),
+      // Including people who have left: their votes are still on record.
       boardMembersApi.list({ active: "all" }).then(setMembers).catch((e) => setMembersError(asApiError(e))),
       Promise.all([decisionsApi.list(), meetingsApi.list(), commitmentsApi.list()])
         .then(([decisions, meetings, commitments]) => {
@@ -99,12 +90,14 @@ export default function ResolutionsPage() {
             // Turned down or replaced: a resolution can no longer carry these out.
             dead: new Set(decisions.filter((d) => !takesWork(d)).map((d) => d.id)),
             commitments,
+            all: decisions,
           });
         })
         .catch((e) => setWritableError(asApiError(e))),
     ]);
   }, []);
   useEffect(() => void load(), [load]);
+  usePlace(resolutions !== null);
 
   const activeMembers = (members ?? []).filter((m) => m.active);
   // An editor records anybody's vote; a director only their own.
@@ -147,8 +140,7 @@ export default function ResolutionsPage() {
     setAnnouncement(FORM[editing.to].done);
   }
 
-  // Counts come from the unfiltered set, so a chip never reports zero for a status
-  // that exists — the count describes the data, not the current view.
+  // Of every resolution, not of what the filter leaves.
   const counts = useMemo(() => {
     const c = new Map<ResolutionStatus, number>();
     for (const r of resolutions ?? []) c.set(r.status, (c.get(r.status) ?? 0) + 1);
@@ -160,66 +152,23 @@ export default function ResolutionsPage() {
     return active.size === 0 ? resolutions : resolutions.filter((r) => active.has(r.status));
   }, [resolutions, active]);
 
-  function toggle(s: ResolutionStatus) {
-    setActive((prev) => {
-      const next = new Set(prev);
-      if (next.has(s)) next.delete(s);
-      else next.add(s);
-      return next;
-    });
-  }
-
   return (
-    <div className="p-8">
+    <div className="page">
       <PageHeader
         title="Resolutions"
-        description="The formal instruments the board passed, and how each director voted."
-        icon={<Scale />}
+        description="The formal text the board passed, and how each director voted."
         actions={canEdit && decisions.length > 0 && (
           <Button onClick={() => setEditing({ to: "draft" })}>
-            <Plus />
             Draft resolution
           </Button>
         )}
       />
-      <p aria-live="polite" className="sr-only">{announcement}</p>
+      <Said>{announcement}</Said>
 
-      {/* Filters. Empty selection means "everything" rather than "nothing" — the
-          more useful default, and it makes the cleared state a single click. */}
-      <div className="mt-6 flex flex-wrap items-center gap-2">
-        {RESOLUTION_STATUSES.map((s) => {
-          const on = active.has(s);
-          const n = counts.get(s) ?? 0;
-          return (
-            <button
-              key={s}
-              type="button"
-              onClick={() => toggle(s)}
-              aria-pressed={on}
-              disabled={n === 0}
-              className={cn(
-                "inline-flex items-center gap-2 rounded-full border px-3 py-1 text-xs transition-colors",
-                "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-surface",
-                "disabled:cursor-not-allowed disabled:opacity-40",
-                on
-                  ? "border-accent-border bg-accent-subtle text-accent-emphasis"
-                  : "border-border text-muted-foreground hover:border-border-strong hover:text-foreground",
-              )}
-            >
-              <span className={cn("size-1.5 rounded-full", RESOLUTION_STATUS_DOT[s])} aria-hidden />
-              {RESOLUTION_STATUS_LABEL[s]}
-              <span className="tabular-nums">{n}</span>
-            </button>
-          );
-        })}
+      <div className="mt-6 flex flex-wrap items-center gap-2 empty:hidden">
+        <StatusFilter statuses={RESOLUTION_STATUSES} label={RESOLUTION_STATUS_LABEL} tone={RESOLUTION_STATUS_TONE} counts={resolutions && counts} active={active} onChange={setActive} />
         {active.size > 0 && (
-          <button
-            type="button"
-            onClick={() => setActive(new Set())}
-            className="rounded-[6px] px-2 py-1 text-xs text-accent-emphasis hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
-          >
-            Clear
-          </button>
+          <Button size="sm" variant="ghost" onClick={() => setActive(new Set())}>Clear</Button>
         )}
       </div>
 
@@ -235,24 +184,26 @@ export default function ResolutionsPage() {
         </p>
       )}
 
-      <div className="mt-6 space-y-4">
+      <div className="mt-6">
         {error ? (
           <LoadFailed what="Resolutions" error={error} />
         ) : visible === null ? (
           <ListLoading what="resolutions" />
         ) : visible.length === 0 ? (
-          <Card className="p-10 text-center">
-            <p className="text-sm text-muted-foreground">
-              {active.size > 0 ? "No resolutions match these filters." : "No resolutions yet."}
-            </p>
-          </Card>
+          <EmptyList title={active.size > 0 ? "No resolutions match these filters." : "No resolutions yet."}>
+            {active.size === 0 && (canEdit ? "Draft one when a decision needs formal wording and a vote." : "They appear here once one is drafted.")}
+          </EmptyList>
         ) : (
-          visible.map((r) => (
-            // id anchors the amendment links between cards.
-            <div key={r.id} id={r.id} className="scroll-mt-8">
-              <ResolutionCard resolution={r} all={resolutions ?? []} members={members} actions={actionsFor(r)} />
-            </div>
-          ))
+          <Card>
+            <ul className="divide-y divide-border">
+              {visible.map((r) => (
+                // An amended resolution links to the new version by id.
+                <li key={r.id} id={r.id} className={placed}>
+                  <ResolutionCard memory={memory} resolution={r} all={resolutions ?? []} members={members} actions={actionsFor(r)} decision={writable?.all.find((d) => d.id === r.decision_id)} />
+                </li>
+              ))}
+            </ul>
+          </Card>
         )}
       </div>
 
@@ -261,6 +212,9 @@ export default function ResolutionsPage() {
           title={FORM[editing.to].title}
           description={FORM[editing.to].description}
           fields={fieldsFor(editing, writable, activeMembers, voters)}
+          about={"was" in editing ? editing.was.title : undefined}
+          record={"was" in editing ? editing.was.id : undefined}
+          saveLabel={{ draft: "Add draft", vote: "Record vote", settle: "Record outcome", amend: "Add draft", commit: "Add commitment", edit: undefined }[editing.to]}
           onSave={save}
           onStale={load}
           onClose={() => setEditing(null)}

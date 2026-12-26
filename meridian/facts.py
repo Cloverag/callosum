@@ -12,6 +12,7 @@ empty list over a hidden one would read as "everything is reviewed".
 from __future__ import annotations
 
 import logging
+import re
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -63,6 +64,8 @@ class Fact:
     quote: str | None
     #: False for a name its passage never uses: the model's own wording, or its invention.
     in_text: bool
+    #: The sentence that first uses a name, or a bare name could not be judged.
+    line: str | None
     document_id: str
     document_title: str
     created_at: datetime
@@ -110,8 +113,17 @@ def list_facts(*, clearance: int, workspace_id: str) -> FactQueue:
     )
 
 
+def _sentence(text: str, start: int, end: int) -> str:
+    """The sentence round a span, or the line where a sentence runs on."""
+    before = [m.end() for m in re.finditer(r"[.!?]\s+|\n", text[:start])]
+    after = re.search(r"[.!?](?=\s|$)|\n", text[end:])
+    return text[before[-1] if before else 0 : end + after.end() if after else len(text)].strip()
+
+
 def _fact(row: dict) -> Fact:
     payload = row["payload"]
+    name = row["kind"] == "add_entity"
+    span = ingest.locate(payload.get("name") or "", row["text"]) if name else None
     return Fact(
         id=str(row["id"]),
         kind=row["kind"],
@@ -120,7 +132,8 @@ def _fact(row: dict) -> Fact:
         target=payload.get("target"),
         attributes=payload.get("attributes") or {},
         quote=row["quote"],
-        in_text=row["kind"] != "add_entity" or ingest.locate(payload.get("name") or "", row["text"]) is not None,
+        in_text=not name or span is not None,
+        line=_sentence(row["text"], *span) if span else None,
         document_id=str(row["document_id"]),
         document_title=row["title"],
         created_at=row["created_at"],

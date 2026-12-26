@@ -1,11 +1,10 @@
 import { readFileSync } from "fs";
 import { join } from "path";
 import { render, screen } from "@testing-library/react";
-import { ApprovedFacts } from "../src/app/dashboard/approved-facts";
-import { GraphQualityPanel } from "../src/app/dashboard/graph-quality";
-import { InstitutionalMemoryBand } from "../src/app/dashboard/institutional-memory-band";
-import { MemoryGrowth } from "../src/app/dashboard/memory-growth";
-import { MemoryHealth } from "../src/app/dashboard/memory-health";
+import { OwnWords } from "../src/app/dashboard/own-words";
+import { GraphQualityPanel } from "../src/app/memory/graph-quality";
+import { MemoryGrowth } from "../src/app/memory/memory-growth";
+import { MemoryHealth } from "../src/app/memory/memory-health";
 import { insightsOf } from "../src/lib/insights";
 import { toGraphView } from "../src/lib/graph";
 import { response } from "../test-support/graph-response";
@@ -24,15 +23,14 @@ describe("only what is still measured on the sample corpus says so", () => {
   it("does not label the live tiles, and gives an empty workspace no invented figure", () => {
     render(
       <>
-        <ApprovedFacts facts={empty.approvedFacts} />
-        <InstitutionalMemoryBand memory={empty.memory} />
-        <MemoryHealth memory={empty.memory} reviewVelocity={null} statusSegments={[]} />
+        <OwnWords facts={empty.approvedFacts} />
+        <MemoryHealth memory={empty.memory} waiting={null} leftOut={null} />
         <MemoryGrowth growth={empty.memoryGrowth} />
       </>
     );
     expect(screen.queryByText(NOTE)).not.toBeInTheDocument();
     expect(screen.queryByText(/100%/)).not.toBeInTheDocument();
-    expect(screen.getByText(/No approved facts about/)).toBeInTheDocument();
+    expect(screen.getByText(/Nothing is on record yet/)).toBeInTheDocument();
     expect(screen.getByText(/Charted once two documents/)).toBeInTheDocument();
   });
 

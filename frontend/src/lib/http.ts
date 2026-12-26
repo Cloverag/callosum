@@ -37,6 +37,11 @@ export class ApiError extends Error {
     this.code = code;
   }
 
+  /** The field a 422 is about: the server names it first, as in "due_date: Input should be a valid date". */
+  get field(): string | null {
+    return this.status === 422 ? /^(\w+)(?:\.\w+)*: /.exec(this.message)?.[1] ?? null : null;
+  }
+
   /** True when the caller's copy is out of date and a refetch may succeed. */
   get isStale(): boolean {
     return this.code === "stale_resource";
@@ -147,19 +152,42 @@ export async function toApiError(response: Response): Promise<ApiError> {
   return new ApiError(response.status, "http_error", response.statusText || `HTTP ${response.status}`);
 }
 
+/** Reads on their way. A page and the panel beside it often ask for the same thing at the same moment. */
+const underway = new Map<string, Promise<unknown>>();
+
+/** After a write, or in another workspace, an answer that is still on its way is the old one: nobody new may wait for it. */
+export const forgetReads = () => underway.clear();
+
 /**
- * `GET` a JSON resource.
+ * `GET` a JSON resource. Who asks for one that is on its way shares its answer.
  *
  * `credentials: "same-origin"` is explicit rather than relied upon: the session is an
  * httpOnly cookie, and a request that silently omitted it would read as logged-out
  * rather than as misconfigured.
  */
-export async function apiGet<T>(path: string, params?: Params): Promise<T> {
-  const response = await fetch(`${API_BASE}${path}${query(params)}`, {
+export function apiGet<T>(path: string, params?: Params): Promise<T> {
+  const url = `${API_BASE}${path}${query(params)}`;
+  const shared = underway.get(url);
+  if (shared) return shared as Promise<T>;
+  const asked: Promise<T> = readJson<T>(url).finally(() => {
+    if (underway.get(url) === asked) underway.delete(url);
+  });
+  underway.set(url, asked);
+  return asked;
+}
+
+async function readJson<T>(url: string): Promise<T> {
+  const read = () => fetch(url, {
     method: "GET",
     credentials: "same-origin",
     headers: { Accept: "application/json" },
   });
+  let response = await read();
+  // A busy server often answers the second time, and a read can be asked again safely.
+  if (response.status >= 500) {
+    await new Promise((later) => setTimeout(later, 400));
+    response = await read();
+  }
 
   if (!response.ok) throw await toApiError(response);
   return (await response.json()) as T;
@@ -195,7 +223,7 @@ async function send<T>(method: string, path: string, body?: unknown, params?: Pa
     // `X-Requested-With` is the API's CSRF check on cookie-carrying writes (#249).
     headers: { Accept: "application/json", "Content-Type": "application/json", "X-Requested-With": "fetch" },
     body: body === undefined ? undefined : JSON.stringify(body),
-  });
+  }).finally(forgetReads);
 
   if (!response.ok) throw await toApiError(response);
 

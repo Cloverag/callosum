@@ -1,28 +1,17 @@
-import Link from "next/link";
-import { Card } from "@/components/ui/card";
+"use client"; // `buttonVariants` can only be called in the browser bundle
 
-/**
- * A route that does not exist.
- *
- * Separate from `error.tsx` on purpose: nothing failed here, so the page must
- * not suggest retrying. The only useful action is to go somewhere real, and the
- * dashboard is where `/` already resolves to.
- */
+import Link from "next/link";
+import { buttonVariants } from "@/components/ui/button";
+import { Memo } from "@/components/memo";
+import { PageHeader } from "@/components/ui/page-header";
+
+/** Nothing failed here, so there is nothing to try again. */
 export default function NotFound() {
   return (
-    <div className="p-8">
-      <Card className="mx-auto max-w-lg p-10 text-center">
-        <h1 className="text-sm text-foreground">That page does not exist.</h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          The link may be out of date, or the record may have been superseded.
-        </p>
-        <Link
-          href="/dashboard"
-          className="mt-6 inline-block rounded-[12px] border border-border-strong px-4 py-2 text-sm font-medium text-foreground hover:bg-surface-alt focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-surface-raised"
-        >
-          Go to the dashboard
-        </Link>
-      </Card>
+    <div className="page">
+      <PageHeader title="That page does not exist" description="The link may be old, or part of it may be missing." />
+      <Memo lines={[{ text: "I never forget a page, and I do not know this one." }]} bubble="left-full top-0 ml-2" className="mt-8" />
+      <Link href="/dashboard" className={buttonVariants({ className: "mt-6" })}>Go to Today</Link>
     </div>
   );
 }

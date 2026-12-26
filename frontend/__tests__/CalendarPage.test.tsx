@@ -221,6 +221,14 @@ describe('month view', () => {
   });
 });
 
+it('opens a day from its dots, where a narrow month has no room for names, and keeps focus', async () => {
+  await renderCalendar();
+  fireEvent.click(screen.getByRole('button', { name: /^Show .*9/ }));
+  expect(screen.getByRole('button', { name: 'Board Meeting #14' })).toBeInTheDocument();
+  expect(screen.queryByText('Q3 Board Meeting')).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'day' })).toHaveFocus();
+});
+
 describe('period navigation is view-aware', () => {
   it('moves a whole month in month view', async () => {
     await renderCalendar();

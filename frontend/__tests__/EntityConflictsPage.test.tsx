@@ -68,16 +68,16 @@ describe('EntityConflictsPage', () => {
     // Anchors the other assertions: proves the page mounted rather than throwing
     // and leaving an empty container, which is how a broken render reads.
     expect(
-      screen.getByRole('heading', { level: 1, name: 'Entity Conflicts' }),
+      screen.getByRole('heading', { level: 1, name: 'Duplicate names' }),
     ).toBeInTheDocument();
     expect(
       screen.getByText(
-        'Review potential duplicate entities detected across the workspace memory graph.',
+        'These names look alike. Read where each one appears, and say whether they are the same.',
       ),
     ).toBeInTheDocument();
 
     await waitFor(() => {
-      expect(screen.getByText('No conflicts pending review')).toBeInTheDocument();
+      expect(screen.getByText('No new duplicate names to settle')).toBeInTheDocument();
     });
   });
 
@@ -86,14 +86,12 @@ describe('EntityConflictsPage', () => {
     (apiClient.getPendingConflicts as jest.Mock).mockReturnValue(new Promise(() => {}));
     const { container } = render(<EntityConflictsPage />);
 
-    // The loading state carries no text at all — it is `ConflictSkeletons`, two
-    // cards of pulsing blocks. So it is asserted structurally, and exactly: two
-    // cards x (one header bar + two entity blocks x two bars) = 10.
-    expect(container.querySelectorAll('.animate-pulse')).toHaveLength(10);
+    expect(screen.getByRole('status')).toHaveTextContent('Loading duplicate names');
+    expect(container.querySelectorAll('.animate-pulse')).not.toHaveLength(0);
 
     // Loading must not be mistakable for either of the other two states.
-    expect(screen.queryByText('No conflicts pending review')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Approve merge' })).not.toBeInTheDocument();
+    expect(screen.queryByText('No new duplicate names to settle')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Same: merge them/ })).not.toBeInTheDocument();
   });
 
   it('renders the empty state when there are no conflicts', async () => {
@@ -101,10 +99,10 @@ describe('EntityConflictsPage', () => {
     render(<EntityConflictsPage />);
 
     await waitFor(() => {
-      expect(screen.getByText('No conflicts pending review')).toBeInTheDocument();
+      expect(screen.getByText('No new duplicate names to settle')).toBeInTheDocument();
     });
     expect(
-      screen.getByText('Names that look alike appear here as you approve facts.'),
+      screen.getByText(/^Names that look alike appear here as you approve facts\./),
     ).toBeInTheDocument();
     // The empty state is not a skeleton that finished loading.
     expect(document.querySelectorAll('.animate-pulse')).toHaveLength(0);
@@ -130,9 +128,9 @@ describe('EntityConflictsPage', () => {
     render(<EntityConflictsPage />);
 
     await waitFor(() => {
-      expect(screen.getByText('Entity conflicts could not be loaded.')).toBeInTheDocument();
+      expect(screen.getByText('Duplicate names could not be loaded.')).toBeInTheDocument();
     });
-    expect(screen.queryByText('No conflicts pending review')).not.toBeInTheDocument();
+    expect(screen.queryByText('No new duplicate names to settle')).not.toBeInTheDocument();
     // Nor is it left sitting on skeletons, which reads as "still loading".
     expect(document.querySelectorAll('.animate-pulse')).toHaveLength(0);
   });
@@ -154,15 +152,15 @@ describe('EntityConflictsPage', () => {
       expect(screen.getByText('Raj Patel')).toBeInTheDocument();
     });
 
-    fireEvent.click(screen.getAllByRole('button', { name: 'Approve merge' })[0]);
+    fireEvent.click(screen.getAllByRole('button', { name: /^Same: merge them/ })[0]);
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'That was not recorded, and the conflict is still waiting. Could not reach the server.',
+      'That was not recorded. Could not reach the server. The pair is still waiting.',
     );
     // The queue loaded, and is still true: a refused write must not replace it.
     expect(screen.getByText('Raj Patel')).toBeInTheDocument();
     expect(screen.getByText('Sequoia')).toBeInTheDocument();
-    expect(screen.queryByText('Entity conflicts could not be loaded.')).not.toBeInTheDocument();
+    expect(screen.queryByText('Duplicate names could not be loaded.')).not.toBeInTheDocument();
   });
 
   it('renders both entities of a conflict with their quotes and similarity', async () => {
@@ -177,23 +175,17 @@ describe('EntityConflictsPage', () => {
     // a reviewer cannot judge a merge from one name.
     expect(screen.getByText('Rajesh Patel')).toBeInTheDocument();
 
-    // Quotes render inside typographic quotation marks (&ldquo;/&rdquo;), so the
-    // element's text includes them. Asserted with the marks rather than relaxing
-    // to a substring match.
-    expect(
-      screen.getByText('“Raj Patel expressed concerns about the Q3 pricing model.”'),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText(
-        "“Rajesh Patel strongly disagreed with the board's new direction.”",
-      ),
-    ).toBeInTheDocument();
+    for (const words of [mockData[0].quote_a, mockData[0].quote_b]) {
+      expect(screen.getByText(words)).toBeInTheDocument();
+      // The passage's first sentence, not proof of the name, so never highlighted.
+      expect(screen.getByText(words)).not.toHaveClass('mark-found');
+    }
 
     // 0.91 -> "91%", the rounding the card performs.
-    expect(screen.getByText('91%')).toBeInTheDocument();
-    expect(screen.getByText('82%')).toBeInTheDocument();
+    expect(screen.getByText('91% alike')).toBeInTheDocument();
+    expect(screen.getByText('82% alike')).toBeInTheDocument();
 
-    expect(screen.getAllByText('Source context')).toHaveLength(4); // 2 conflicts x 2 entities
+    expect(screen.getAllByText('How the passage that names it begins')).toHaveLength(4); // 2 pairs x 2 names
   });
 
   it('approves a conflict and removes only that card', async () => {
@@ -205,7 +197,7 @@ describe('EntityConflictsPage', () => {
       expect(screen.getByText('Raj Patel')).toBeInTheDocument();
     });
 
-    fireEvent.click(screen.getAllByRole('button', { name: 'Approve merge' })[0]);
+    fireEvent.click(screen.getAllByRole('button', { name: /^Same: merge them/ })[0]);
 
     expect(apiClient.approveConflict).toHaveBeenCalledWith('1');
     expect(apiClient.approveConflict).toHaveBeenCalledTimes(1);
@@ -228,7 +220,7 @@ describe('EntityConflictsPage', () => {
       expect(screen.getByText('Raj Patel')).toBeInTheDocument();
     });
 
-    fireEvent.click(screen.getAllByRole('button', { name: 'Reject' })[0]);
+    fireEvent.click(screen.getAllByRole('button', { name: /^Different: keep both/ })[0]);
 
     // Both actions remove the card, so the observable outcome is identical and a
     // swapped call would otherwise go unnoticed.

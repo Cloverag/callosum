@@ -1,4 +1,5 @@
 import { apiGet, apiPost } from "@/lib/http";
+import { readableTitle } from "@/lib/utils";
 
 /**
  * Documents — the readable columns of the core `document` table.
@@ -235,9 +236,16 @@ export type QuarantineItem = {
  * ask for every restricted document in the workspace, so there is deliberately nowhere
  * to pass one.
  */
+const named = (doc: Document): Document => ({ ...doc, title: readableTitle(doc.title) });
+
 export const documentsApi = {
   async list(opts?: { doc_type?: DocType }): Promise<Document[]> {
-    return apiGet<Document[]>("/documents", { doc_type: opts?.doc_type });
+    return (await apiGet<Document[]>("/documents", { doc_type: opts?.doc_type })).map(named);
+  },
+
+  /** The document's own words. 404 unless the caller may read all of it (ADR-020). */
+  async text(id: string): Promise<string> {
+    return (await apiGet<{ text: string }>(`/documents/${encodeURIComponent(id)}/text`)).text;
   },
 
   /**
@@ -277,7 +285,8 @@ export const documentsApi = {
    * here is a real failure to surface rather than an ordinary absence.
    */
   async versions(id: string): Promise<DocumentChain> {
-    return apiGet<DocumentChain>(`/documents/${encodeURIComponent(id)}/versions`);
+    const chain = await apiGet<DocumentChain>(`/documents/${encodeURIComponent(id)}/versions`);
+    return { ...chain, revisions: chain.revisions.map(named) };
   },
 
   /**

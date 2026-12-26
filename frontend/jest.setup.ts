@@ -35,3 +35,6 @@ if (typeof globalThis.ResizeObserver !== 'function') {
     disconnect() {}
   };
 }
+
+// Filters live in the address, which jsdom carries from one test into the next.
+afterEach(() => { if (typeof window !== "undefined") window.history.replaceState(null, "", "/"); });

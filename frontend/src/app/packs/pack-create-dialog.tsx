@@ -1,54 +1,42 @@
 "use client";
 
 import { useState } from "react";
-import { Dialog } from "@/components/ui/dialog";
+import { Dialog, DialogCancel } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { SaveFailed } from "@/components/ui/save-failed";
 import { cn } from "@/lib/utils";
 import { ApiError } from "@/lib/http";
-import { serverMessage } from "@/lib/error-text";
 import { PACK_LOCKED_MEETING_STATUSES, packsApi, type BoardPack } from "@/lib/packs";
-import type { Meeting } from "@/lib/meetings";
+import { isPast, type Meeting } from "@/lib/meetings";
 
-const field = "flex flex-col gap-1.5";
-const label = "text-xs font-medium text-muted-foreground";
-const control =
-  "h-10 w-full rounded-[12px] border border-border bg-surface-raised px-3 text-sm text-foreground " +
-  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 " +
-  "focus-visible:ring-offset-surface-raised";
+const label = "text-sm font-medium text-foreground";
 
 /**
- * Starts a draft pack for a meeting that has not begun, or — given `supersedes` — issues
- * the next version of a published one.
- *
- * Two modes in one form for the reason `IntakeDialog` gives: a new version IS a create
- * plus a link, with the same title rule and the same refusals.
- *
- * **Nothing is pre-selected in create mode.** The meeting is a deliberate choice; a
- * default would file the pack against whichever meeting happened to sort first. A new
- * version starts from the published title because the title is the one field the
- * author is about to change, not a value invented for them.
- *
- * Meetings the server would refuse (`in_progress`, `completed`, `cancelled`) are not
- * offered. That is a convenience; the server enforces it regardless.
+ * Starts a draft pack for a meeting that has not begun, or, given `supersedes`, the next version
+ * of a published one. No meeting is guessed: a default would file the pack against
+ * whichever happened to sort first.
  */
 export function PackCreateDialog({
   meetings,
+  meeting,
   supersedes,
   onCreated,
   onClose,
 }: {
   meetings: Meeting[];
+  /** Set on a page that is about one meeting already. It is filled in, and can still be changed. */
+  meeting?: Meeting;
   supersedes?: BoardPack;
   onCreated: (created: BoardPack, superseded: BoardPack | null) => void;
   onClose: () => void;
 }) {
-  const [meetingId, setMeetingId] = useState(supersedes?.meeting_id ?? "");
-  const [title, setTitle] = useState(supersedes?.title ?? "");
+  const [meetingId, setMeetingId] = useState(supersedes?.meeting_id ?? meeting?.id ?? "");
+  const [title, setTitle] = useState(supersedes?.title ?? (meeting ? `${meeting.title} pack` : ""));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ApiError | null>(null);
 
-  const offered = meetings.filter((m) => !PACK_LOCKED_MEETING_STATUSES.has(m.status));
+  const offered = meetings.filter((m) => !PACK_LOCKED_MEETING_STATUSES.has(m.status) && !isPast(m));
   const ready = meetingId !== "" && title.trim() !== "";
 
   async function submit() {
@@ -75,18 +63,18 @@ export function PackCreateDialog({
   return (
     <Dialog
       open
+      needed={[...(meetingId === "" ? ["meeting"] : []), ...(title.trim() === "" ? ["title"] : [])]}
       onClose={onClose}
-      title={supersedes ? `Issue version ${supersedes.version_no + 1}` : "New board pack"}
+      title={supersedes ? `New version: ${supersedes.version_no + 1}` : "New pack"}
       description={
         supersedes
-          ? `A new draft that starts from version ${supersedes.version_no}’s documents. Version ${supersedes.version_no} stays on record as published.`
-          : "A draft you fill from the meeting’s assigned material."
+          ? `It starts as a draft with version ${supersedes.version_no}’s documents. Version ${supersedes.version_no} stays on record as published.`
+          : "It starts as a draft. You add the meeting’s documents next."
       }
+      failed={error && <SaveFailed error={error} />}
       footer={
         <>
-          <Button variant="secondary" onClick={onClose} disabled={busy}>
-            Cancel
-          </Button>
+          <DialogCancel />
           <Button onClick={submit} disabled={!ready} loading={busy}>
             {supersedes ? "Create draft" : "Create pack"}
           </Button>
@@ -95,13 +83,16 @@ export function PackCreateDialog({
     >
       <div className="flex flex-col gap-4">
         {!supersedes && (
-          <div className={field}>
+          <div className="flex flex-col gap-1.5">
             <label className={label} htmlFor="pack-meeting">
               Meeting
             </label>
             <select
               id="pack-meeting"
-              className={cn(control, meetingId === "" && "text-muted-foreground")}
+              className={cn(
+                "h-10 w-full rounded-(--radius-control) border border-field bg-surface-raised px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus",
+                meetingId === "" && "text-muted-foreground",
+              )}
               value={meetingId}
               onChange={(e) => setMeetingId(e.target.value)}
             >
@@ -112,19 +103,15 @@ export function PackCreateDialog({
                 </option>
               ))}
             </select>
+            <p className="text-xs text-muted-foreground">Only meetings that have not started. A pack is read before the meeting.</p>
           </div>
         )}
-        <div className={field}>
+        <div className="flex flex-col gap-1.5">
           <label className={label} htmlFor="pack-title">
             Title
           </label>
           <Input id="pack-title" value={title} onChange={(e) => setTitle(e.target.value)} />
         </div>
-        {error && (
-          <p role="alert" className="text-sm text-danger-emphasis">
-            {serverMessage(error)}
-          </p>
-        )}
       </div>
     </Dialog>
   );

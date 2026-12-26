@@ -1,17 +1,10 @@
 "use client";
 
 import * as React from "react";
-import { Dialog } from "@/components/ui/dialog";
+import { readWhen } from "@/lib/read-work";
+import { Dialog, DialogCancel } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/vendor/select";
 import { dayKey } from "@/lib/calendar";
 import {
   MEETING_STATUSES,
@@ -22,29 +15,14 @@ import {
   type MeetingStatus,
 } from "@/lib/meetings";
 import { ApiError } from "@/lib/http";
-import { serverMessage } from "@/lib/error-text";
+import { SaveFailed } from "@/components/ui/save-failed";
 
-/**
- * A conflict the user has to decide about, not an error to dismiss.
- *
- * `theirs` is the server's current copy, fetched *after* the 409 — so the dialog can
- * show what actually changed rather than telling the user something went wrong and
- * leaving them to find out what.
- */
-type Conflict = {
-  theirs: Meeting;
-  expected: number;
-  current: number;
-};
+/** Somebody else saved first: their copy, read after ours was refused, so the reader can choose. */
+type Conflict = { theirs: Meeting; current: number };
 
-// Shared native-control styling, token-driven to match <Input>. color-scheme keeps
-// the browser date/time pickers legible in both themes.
-// Radius and focus ring match `ui/input.tsx` deliberately: these native
-// date/time controls sit in the same form as an <Input>, and at `rounded-md`
-// they gave that one form two different corner radii. Meridian's control
-// radius is 12px (DESIGN.md — Radius).
+// The browser's own date and time controls, dressed as <Input>.
 const field =
-  "h-10 w-full rounded-[12px] border border-border bg-surface-raised px-3 text-sm text-foreground " +
+  "h-10 w-full rounded-(--radius-control) border border-field bg-surface-raised px-3 text-sm text-foreground " +
   "transition-colors duration-(--duration-hover) " +
   "focus-visible:outline-none focus-visible:border-accent focus-visible:ring-2 focus-visible:ring-focus " +
   "disabled:opacity-50";
@@ -55,6 +33,9 @@ const toTimeInput = (iso: string) => {
   return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 };
 
+/** Stops at the end of the day rather than running into the next one. */
+const anHourAfter = (time: string) => (time >= "23:00" ? "23:59" : `${String(Number(time.slice(0, 2)) + 1).padStart(2, "0")}${time.slice(2)}`);
+
 function todayInput(): string {
   const now = new Date();
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
@@ -64,6 +45,8 @@ export function MeetingForm({
   open,
   editing,
   defaultDate,
+  defaultTitle = "",
+  said,
   onClose,
   onSaved,
 }: {
@@ -71,6 +54,9 @@ export function MeetingForm({
   editing: Meeting | null;
   /** Pre-fills the date field when creating (e.g. the day the user pressed Enter on). */
   defaultDate?: Date | null;
+  defaultTitle?: string;
+  /** What was said about it in the panel. A day or an hour in it is filled in; without one the day is left empty, never guessed. */
+  said?: string;
   onClose: () => void;
   /** Called after a successful create, update or transition, so the caller can refetch. */
   onSaved?: () => void;
@@ -81,7 +67,7 @@ export function MeetingForm({
   const [end, setEnd] = React.useState("10:00");
   const [location, setLocation] = React.useState("");
   const [status, setStatus] = React.useState<MeetingStatus>("draft");
-  const [saveError, setSaveError] = React.useState<string | null>(null);
+  const [saveError, setSaveError] = React.useState<React.ReactNode>(null);
   const [conflict, setConflict] = React.useState<Conflict | null>(null);
   const [saving, setSaving] = React.useState(false);
   // The server's copy once it is newer than `editing`: our own half-finished save, or their
@@ -96,38 +82,37 @@ export function MeetingForm({
     if (editing) {
       // eslint-disable-next-line react-hooks/set-state-in-effect -- pre-existing, left as-is: seeds the form from `editing` each time the dialog opens.
       setTitle(editing.title);
-      // A draft has no window until it is scheduled, so fall back to the defaults
-      // rather than formatting a null into an Invalid Date.
-      setDate(editing.scheduled_start ? toDateInput(editing.scheduled_start) : todayInput());
+      // A draft may have no day yet. It stays empty: one that is filled in here would be saved.
+      setDate(editing.scheduled_start ? toDateInput(editing.scheduled_start) : "");
       setStart(editing.scheduled_start ? toTimeInput(editing.scheduled_start) : "09:00");
       setEnd(editing.scheduled_end ? toTimeInput(editing.scheduled_end) : "10:00");
       setLocation(editing.location ?? "");
       setStatus(editing.status);
     } else {
-      setTitle("");
-      setDate(dayKey(defaultDate ?? new Date()));
-      setStart("09:00");
-      setEnd("10:00");
+      setTitle(defaultTitle);
+      const when = readWhen(said ?? "");
+      setDate(when.date ?? (said ? "" : dayKey(defaultDate ?? new Date())));
+      setStart(when.start ?? "09:00");
+      setEnd(when.start ? anHourAfter(when.start) : "10:00");
       setLocation("");
       setStatus("draft");
     }
     setSaveError(null);
     setConflict(null);
     setNewer(null);
-  }, [open, editing, defaultDate]);
+  }, [open, editing, defaultDate, defaultTitle, said]);
+
+  /** A meeting that has no day yet can be renamed without one, until it is scheduled. */
+  const mayWait = base !== null && !base.scheduled_start && status !== "scheduled";
+  const backwards = start !== "" && end !== "" && end <= start;
+  const needed = [title.trim() === "" && "title", date === "" && !mayWait && "date", start === "" && "start", end === "" && "end"].filter((n) => n !== false);
 
   /** Local date + time inputs to the ISO instant the API stores. */
-  function isoAt(time: string): string {
-    return new Date(`${date}T${time}`).toISOString();
+  function isoAt(time: string): string | null {
+    return date === "" ? null : new Date(`${date}T${time}`).toISOString();
   }
 
-  /**
-   * Saves against a known version.
-   *
-   * Split out from the submit handler so "save mine anyway" can re-run it against the
-   * server's current version without duplicating any of the request building — a
-   * second copy is how the retry path ends up sending a subtly different body.
-   */
+  /** Saves against a known version, so "Keep my changes" can run the same save against theirs. */
   async function save(againstVersion: number | null) {
     setSaving(true);
     setSaveError(null);
@@ -184,35 +169,26 @@ export function MeetingForm({
       return;
     }
 
-    // A stale version is the one conflict a user can actually resolve, so it gets a
-    // decision rather than a message. Fetch what is actually there now — showing the
-    // other version without showing what it says would be an error dressed as help.
+    // The one refusal the reader can settle, so it is shown as a choice, with what is there now.
     if (error.isStale && editing) {
       // If their version cannot be read either, the message below still says what happened.
       const theirs = await meetingsApi.get(editing.id).catch(() => null);
       const versions = error.versions;
       if (theirs && versions) {
-        setConflict({ theirs, expected: versions.expected, current: versions.current });
+        setConflict({ theirs, current: versions.current });
         return;
       }
       setSaveError("This meeting changed while you were editing it. Reopen it to see the current version.");
       return;
     }
 
-    // Everything else 409 refuses the operation itself — a completed meeting, an
-    // illegal move. Retrying cannot help, so nothing here offers to.
-    if (error.isUnretryableConflict) {
-      setSaveError(serverMessage(error));
-      return;
-    }
-
-    // 422 and the rest: the request needs changing, and the server already said how.
-    setSaveError(serverMessage(error));
+    // Everything else: the server already said why.
+    setSaveError(<SaveFailed error={error} />);
   }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    await save(base ? base.version : null);
+    if (!saving) await save(base ? base.version : null);
   }
 
   return (
@@ -220,53 +196,35 @@ export function MeetingForm({
       open={open}
       onClose={onClose}
       title={editing ? "Edit meeting" : "New meeting"}
+      needed={needed}
+      failed={saveError}
       footer={
         <>
-          <Button variant="ghost" type="button" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button type="submit" form="meeting-form" disabled={saving || conflict !== null}>
-            {saving ? "Saving…" : editing ? "Save changes" : "Create meeting"}
+          <DialogCancel />
+          <Button type="submit" form="meeting-form" loading={saving} disabled={conflict !== null || backwards || needed.length > 0}>
+            {editing ? "Save changes" : "Create meeting"}
           </Button>
         </>
       }
     >
-      {saveError && (
-        <p role="alert" className="mb-3 rounded-[10px] bg-surface-sunken px-3 py-2 text-xs text-muted-foreground">
-          {saveError}
-        </p>
-      )}
-
       {conflict && (
-        // The whole point of CP-D on this side: a 409 is a decision, not a toast.
-        // The user is told who changed what, shown the current values, and given the
-        // two choices that actually exist. Nothing is resolved automatically —
-        // silently keeping either version is how an edit disappears without anyone
-        // noticing.
-        <div
-          role="alert"
-          aria-live="assertive"
-          className="mb-4 rounded-[10px] border border-warning-emphasis/30 bg-warning-subtle px-3 py-3"
-        >
+        // Nothing is settled for the reader: keeping either copy silently is how an edit is lost.
+        <div role="alert" aria-live="assertive" className="mb-5 border-b border-border pb-5">
           <p className="text-sm font-medium text-foreground">
             Someone else saved this meeting while you were editing.
           </p>
-          <p className="mt-1 text-xs text-muted-foreground">
-            You started from version {conflict.expected}; it is now version {conflict.current}.
-          </p>
-
-          <dl className="mt-3 space-y-1 text-xs">
+          <dl className="mt-2 space-y-1 text-sm">
             <div className="flex gap-2">
-              <dt className="w-20 shrink-0 text-muted-foreground">Their title</dt>
-              <dd className="text-foreground">{conflict.theirs.title}</dd>
+              <dt className="w-24 shrink-0 text-muted-foreground">Their title</dt>
+              <dd className="min-w-0 break-words text-foreground">{conflict.theirs.title}</dd>
             </div>
             <div className="flex gap-2">
-              <dt className="w-20 shrink-0 text-muted-foreground">Their location</dt>
-              <dd className="text-foreground">{conflict.theirs.location ?? "—"}</dd>
+              <dt className="w-24 shrink-0 text-muted-foreground">Their location</dt>
+              <dd className="min-w-0 break-words text-foreground">{conflict.theirs.location ?? "None"}</dd>
             </div>
             <div className="flex gap-2">
-              <dt className="w-20 shrink-0 text-muted-foreground">Their status</dt>
-              <dd className="text-foreground">{MEETING_STATUS_LABEL[conflict.theirs.status]}</dd>
+              <dt className="w-24 shrink-0 text-muted-foreground">Their status</dt>
+              <dd className="min-w-0 break-words text-foreground">{MEETING_STATUS_LABEL[conflict.theirs.status]}</dd>
             </div>
           </dl>
 
@@ -275,12 +233,9 @@ export function MeetingForm({
               type="button"
               variant="ghost"
               onClick={() => {
-                // Take theirs: load the current values into the form and let the user
-                // decide what to re-apply. Closing outright would throw away what they
-                // typed, which is the same data loss from the other direction.
                 const t = conflict.theirs;
                 setTitle(t.title);
-                setDate(t.scheduled_start ? toDateInput(t.scheduled_start) : todayInput());
+                setDate(t.scheduled_start ? toDateInput(t.scheduled_start) : "");
                 setStart(t.scheduled_start ? toTimeInput(t.scheduled_start) : "09:00");
                 setEnd(t.scheduled_end ? toTimeInput(t.scheduled_end) : "10:00");
                 setLocation(t.location ?? "");
@@ -295,10 +250,6 @@ export function MeetingForm({
               type="button"
               disabled={saving}
               onClick={() => {
-                // Keep mine: re-run the same save against the version that is actually
-                // current. Deliberately a button and not automatic — an overwrite the
-                // user did not ask for is exactly what optimistic concurrency exists
-                // to prevent.
                 const against = conflict.current;
                 setConflict(null);
                 void save(against);
@@ -324,66 +275,44 @@ export function MeetingForm({
           />
         </div>
 
-        <div className="grid grid-cols-3 gap-3">
-          <div className="space-y-1.5">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+          <div className="col-span-2 space-y-1.5 sm:col-span-1">
             <label htmlFor="mtg-date" className="text-sm font-medium text-foreground">
-              Date
+              Date{mayWait && " (optional)"}
             </label>
-            <input id="mtg-date" type="date" required value={date} onChange={(e) => setDate(e.target.value)} className={field} />
+            <input id="mtg-date" type="date" required={!mayWait} value={date} onChange={(e) => setDate(e.target.value)} className={field} />
           </div>
           <div className="space-y-1.5">
             <label htmlFor="mtg-start" className="text-sm font-medium text-foreground">
               Start
             </label>
-            <input id="mtg-start" type="time" required value={start} onChange={(e) => setStart(e.target.value)} className={field} />
+            <input id="mtg-start" type="time" required aria-invalid={backwards || undefined} aria-describedby={backwards ? "mtg-backwards" : undefined} value={start} onChange={(e) => setStart(e.target.value)} className={field} />
           </div>
           <div className="space-y-1.5">
             <label htmlFor="mtg-end" className="text-sm font-medium text-foreground">
               End
             </label>
-            <input id="mtg-end" type="time" required value={end} onChange={(e) => setEnd(e.target.value)} className={field} />
+            <input id="mtg-end" type="time" required aria-invalid={backwards || undefined} aria-describedby={backwards ? "mtg-backwards" : undefined} value={end} onChange={(e) => setEnd(e.target.value)} className={field} />
           </div>
         </div>
+
+        {backwards && <p id="mtg-backwards" role="alert" className="text-sm text-danger-emphasis">It ends before it starts.</p>}
+        {!editing && date !== "" && date < todayInput() && <p role="status" className="text-sm text-muted-foreground">That day has passed.</p>}
 
         <div className="space-y-1.5">
           <label htmlFor="mtg-loc" className="text-sm font-medium text-foreground">
-            Location <span className="text-muted-foreground">(optional)</span>
+            Location (optional)
           </label>
-          <Input id="mtg-loc" value={location} onChange={(e) => setLocation(e.target.value)} placeholder="Zoom, HQ — Room A…" />
+          <Input id="mtg-loc" value={location} onChange={(e) => setLocation(e.target.value)} placeholder="Zoom, or a room" />
         </div>
 
-        <div className="grid grid-cols-2 gap-3">
-          <div className="space-y-1.5">
-            <label htmlFor="mtg-status" className="text-sm font-medium text-foreground">
-              Status
-            </label>
-            {/* Base UI's select rather than the native one: the native control
-                renders its list with the OS's own styling, so it was the single
-                surface in the app that ignored the Meridian design language.
-                `items` is what lets the closed trigger show the LABEL while the
-                form state stays the status code. */}
-            <Select
-              items={statuses.map((s) => ({ label: MEETING_STATUS_LABEL[s], value: s }))}
-              value={status}
-              onValueChange={(next) => setStatus(next as MeetingStatus)}
-            >
-              <SelectTrigger
-                id="mtg-status"
-                className="h-10 w-full rounded-[12px] bg-surface-raised data-[size=default]:h-10"
-              >
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectGroup>
-                  {statuses.map((s) => (
-                    <SelectItem key={s} value={s}>
-                      {MEETING_STATUS_LABEL[s]}
-                    </SelectItem>
-                  ))}
-                </SelectGroup>
-              </SelectContent>
-            </Select>
-          </div>
+        <div className="space-y-1.5">
+          <label htmlFor="mtg-status" className="text-sm font-medium text-foreground">
+            Status
+          </label>
+          <select id="mtg-status" value={status} onChange={(e) => setStatus(e.target.value as MeetingStatus)} className={field}>
+            {statuses.map((s) => <option key={s} value={s}>{MEETING_STATUS_LABEL[s]}</option>)}
+          </select>
         </div>
       </form>
     </Dialog>

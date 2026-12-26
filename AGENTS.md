@@ -19,7 +19,7 @@ The repository is a Python 3.12 CLI application **and** a FastAPI product API wi
 Next.js frontend. The research track (R0–R13) is closed and frozen at `eval-baseline-v3`;
 the product track has P0–P5 accepted, the last two (P3 and P5) on 2026-12-23
 (`docs/reviews/2026-12-23-p3-gate-packet.md`, `docs/reviews/2026-12-22-p5-gate-packet.md`).
-P6 is next. Evaluation has a deterministic seeded graph,
+P6 is built and waits for its quality measurement and a signature. Evaluation has a deterministic seeded graph,
 while normal ingestion/extraction remains model-driven. See `ROADMAP.md` and `phase.md`
 for authoritative status — not this paragraph, which is a summary and will age.
 
@@ -179,8 +179,8 @@ readable chunk; a vector result can follow `Chunk -[:MENTIONS]-> Entity` into th
 | Path | Responsibility |
 |---|---|
 | `src/app/` | Next.js App Router providing the Meridian shell (Sidebar, Header, Layout) and feature pages (e.g., `entity-conflicts`). |
-| `src/app/globals.css` | Implements design system v2 **"Calm Desk"**: **light-first** semantic token layer with a generated dark theme (`data-theme`, toggled in `components/theme.tsx`), blue `#2563EB` = action, violet `#6D28D9` reserved for Institutional Memory. Tailwind's `dark:` variant is deliberately bound to a `.dark` class that is never applied, so vendored `dark:` classes can never fire (the dark theme comes only from the tokens) — do not remove that binding. See `frontend/DESIGN.md`. |
-| `src/components/` | Reusable UI components, `lucide-react` for iconography. |
+| `src/app/globals.css` | The semantic token layer of "the pen and the highlighter" (2026-12-26): light-first with a dark theme (`data-theme`, toggled in `components/theme.tsx`), ink blue = what a person does, violet reserved for Institutional Memory and the highlighter over proved words, a deep blue cover round the page. `palettes.css` holds the four other colour combinations a reader can choose. Tailwind's `dark:` variant is deliberately bound to a `.dark` class that is never applied, so vendored `dark:` classes can never fire (the dark theme comes only from the tokens) — do not remove that binding. See `frontend/DESIGN.md`. |
+| `src/components/` | Reusable UI components. `ui/passage.tsx` (a quote, highlighted only when its words were found in the source) and `ui/entry.tsx` (a record with a margin) carry the design; `section-tabs.tsx` draws the tabs of a place (`lib/pages.ts` lists the seven places and their pages); `memo.tsx` is the mascot, flat and in 3-D; `ui/monogram.tsx` is a person's initials; `ui/document-link.tsx` opens a source at `/documents/[id]`, which marks its approved quotes where they stand in its text, for a reader cleared for all of it (ADR-020); `lucide-react` for icons. `AssistantRail.tsx` and `assistant/` are the panel on the right: it reads plain requests with `lib/commands.ts` (no AI), opens the pages' own forms, and sends everything else to `POST /api/ask`. It never writes without a click. |
 | `src/lib/` | The typed API client layer. Ten modules call the real API through `lib/http.ts` (agenda, board members, commitments, decisions, documents, meetings, minutes, packs, people, resolutions). `graph` reads `GET /api/graph` and `assistant` reads `POST /api/ask` (#100). `insights` derives the dashboard's memory tiles from the live graph; only its quality panel is sample data, and it is labelled. |
 
 ### Persistence: `schema/`

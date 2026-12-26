@@ -2,7 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
-import { motion, useReducedMotion } from "framer-motion";
+import { Memo } from "@/components/memo";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -15,7 +15,6 @@ import {
   type DemoIdentity,
   type DemoIdentityOption,
 } from "@/lib/demo";
-import { transition } from "@/lib/motion";
 
 /**
  * Stands between an unauthenticated browser and the application shell.
@@ -96,11 +95,6 @@ export function useCanEdit(): boolean {
   return useSession()?.context.can_edit !== false;
 }
 
-/* The local EASE was `[0.22, 1, 0.36, 1]` under a comment saying it mirrored
-   `--ease-out-quart`. That token is `cubic-bezier(0.16, 1, 0.3, 1)`, so the
-   claim was never true — and `needs-you.tsx`, cited as the house curve, was
-   copying the same wrong value. Both now import the one ease from `lib/motion`. */
-
 /**
  * The one route that must render without a session.
  *
@@ -121,8 +115,8 @@ export function useCanEdit(): boolean {
  */
 const UNGATED_ROUTES = new Set(["/demo", "/privacy"]);
 
-export function SessionGate({ children }: { children: ReactNode }) {
-  const [state, setState] = useState<State>({ phase: "checking" });
+export function SessionGate({ children, initial = null }: { children: ReactNode; initial?: AuthContext | null }) {
+  const [state, setState] = useState<State>(initial ? { phase: "ready", context: initial } : { phase: "checking" });
   const pathname = usePathname();
 
   const check = useCallback(async () => {
@@ -147,25 +141,9 @@ export function SessionGate({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- pre-existing, left as-is: initial session check; check() sets state from its fetch.
-    void check();
-  }, [check]);
-
   /**
-   * Re-check on navigation while not signed in.
-   *
-   * `check()` above runs once, on mount. A session established by an ungated route
-   * is therefore invisible to this component: the demo selector lives inside
-   * `children`, calls `POST /auth/demo/select` itself, and this gate never learns
-   * that the browser now holds a session. The symptom is specific and misleading —
-   * choosing an identity works, the pack renders with the right counts, and the very
-   * next navigation shows "Sign in to continue" while issuing NO network request at
-   * all, because nothing asked. Clicking that button then reaches `/auth/login`,
-   * which is 503 on a deployment with no IdP.
-   *
-   * Guarded on phase so an already-ready session does not re-fetch on every route
-   * change, and so the "Checking your session…" state never flashes mid-navigation.
+   * Checks on first load, and on each navigation while not signed in: `/demo` signs people in
+   * from inside `children`, and nothing tells this component that it did.
    */
   const phase = useRef(state.phase);
   // eslint-disable-next-line react-hooks/refs -- pre-existing, left as-is: latest-phase ref read by the pathname effect.
@@ -205,7 +183,8 @@ export function SessionGate({ children }: { children: ReactNode }) {
   // and a spinner would be looping motion for a wait that is normally imperceptible.
   if (state.phase === "checking") {
     return (
-      <div className="grid h-screen place-items-center bg-surface">
+      <div className="grid min-h-dvh place-items-center bg-surface">
+        <title>Meridian</title>
         <p className="text-sm text-muted-foreground" role="status">
           Checking your session…
         </p>
@@ -228,8 +207,8 @@ export function SessionGate({ children }: { children: ReactNode }) {
   }
 
   return (
-    <div className="grid h-screen place-items-center bg-surface px-6">
-      <Panel>
+    <main className="grid min-h-dvh place-items-center bg-surface p-4">
+      <Card className="rise-in w-full max-w-md p-6 sm:p-8">
         {state.phase === "signed-out" ? (
           <SignedOut onSelected={check} />
         ) : state.phase === "needs-workspace" ? (
@@ -237,31 +216,8 @@ export function SessionGate({ children }: { children: ReactNode }) {
         ) : (
           <Failed error={state.error} onRetry={check} />
         )}
-      </Panel>
-    </div>
-  );
-}
-
-/**
- * The card these three states share.
- *
- * Enter is `opacity` + a 6px rise over 200ms — the `--duration-state` tier, and the
- * only motion on this screen. It earns its place because the panel replaces a blank
- * viewport: without it the card appears with no indication of where it came from.
- * Frequency justifies it too — a sign-in screen is seen once a session, not hundreds
- * of times a day.
- */
-function Panel({ children }: { children: ReactNode }) {
-  const reduce = useReducedMotion();
-  return (
-    <motion.div
-      initial={{ opacity: 0, y: reduce ? 0 : 6 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={transition("state", reduce)}
-      className="w-full max-w-sm"
-    >
-      <Card className="p-8">{children}</Card>
-    </motion.div>
+      </Card>
+    </main>
   );
 }
 
@@ -312,21 +268,23 @@ function SignedOut({ onSelected }: { onSelected: () => void }) {
 
   return (
     <>
-      <h1 className="text-lg font-semibold text-foreground">Meridian</h1>
-      <p className="mt-1 text-sm text-muted-foreground">
-        The governed institutional-memory layer for startup boards.
+      <title>Sign in · Meridian</title>
+      <Memo bubble="hidden" className="-mt-2 mb-4" />
+      <h1 className="text-sm font-semibold text-foreground">Meridian</h1>
+      <p className="mt-3 font-record text-2xl leading-snug text-balance text-foreground">
+        What your board said, what it decided, and who owes what.
       </p>
 
       {options && options.length > 0 ? (
         <>
-          <p className="mt-6 text-sm text-foreground">Continue as one of the demo board members.</p>
-          <p className="mt-1 text-xs text-muted-foreground">
-            The same request returns different material depending on who you are.
+          <p className="mt-6 text-sm text-foreground">
+            Try it as one of these people. Each of them sees a different part of the same record.
           </p>
           <div className="mt-4 flex flex-col gap-2">
             {options.map((o) => (
               <Button
                 key={o.symbol}
+                variant="secondary"
                 className="w-full"
                 disabled={busy !== null}
                 onClick={() => void choose(o.symbol)}
@@ -336,29 +294,28 @@ function SignedOut({ onSelected }: { onSelected: () => void }) {
             ))}
           </div>
           {failed && (
-            <p role="alert" className="mt-3 text-xs text-danger-emphasis">
+            <p role="alert" className="mt-3 text-sm text-danger-emphasis">
               That did not work. Try again, or reload the page.
             </p>
           )}
           <p className="mt-6 text-xs text-muted-foreground">
-            Fictional board.{" "}
-            <a className="text-accent-emphasis underline" href="/privacy">
+            This board and its people are made up.{" "}
+            <a className="text-accent-emphasis underline underline-offset-2" href="/privacy">
               Privacy
             </a>
           </p>
         </>
       ) : (
         <>
-          <p className="mt-6 text-sm text-foreground">Sign in to continue.</p>
           {/*
             A full navigation, not a fetch. The OIDC flow redirects to the identity
             provider and back, which an XHR cannot follow.
           */}
-          <Button className="mt-4 w-full" onClick={() => { window.location.href = LOGIN_URL; }}>
+          <Button className="mt-6 w-full" onClick={() => { window.location.href = LOGIN_URL; }}>
             Sign in
           </Button>
           <p className="mt-6 text-xs text-muted-foreground">
-            <a className="text-accent-emphasis underline" href="/privacy">
+            <a className="text-accent-emphasis underline underline-offset-2" href="/privacy">
               Privacy
             </a>
           </p>
@@ -427,7 +384,8 @@ function ChooseWorkspace({ onSelected, stale }: { onSelected: () => void; stale?
 
   return (
     <form onSubmit={submit}>
-      <h1 className="text-lg font-semibold text-foreground">{creating ? "Create a workspace" : "Choose a workspace"}</h1>
+      <title>{`${creating ? "Create" : "Choose"} a workspace · Meridian`}</title>
+      <h1 className="text-2xl font-semibold tracking-[-0.02em] text-foreground">{creating ? "Create a workspace" : "Choose a workspace"}</h1>
       {/*
         The `stale` copy says the selection is no longer available and stops
         there. It does not say whether the membership was revoked, was never
@@ -435,12 +393,12 @@ function ChooseWorkspace({ onSelected, stale }: { onSelected: () => void; stale?
         distinguish those (a membership oracle), and a client that guessed would
         leak exactly what the API withholds.
       */}
-      <p className="mt-1 text-sm text-muted-foreground">
+      <p className="mt-2 text-sm text-muted-foreground">
         {creating
-          ? "One workspace is one company's board. You will be its founder."
+          ? "A workspace holds one company’s board. You will be its founder."
           : stale
-          ? "The workspace this session was using is no longer available to you. Choose one to continue."
-          : "You are signed in. Meridian acts inside one workspace at a time, so this session needs one before it can read anything."}
+          ? "The workspace you were using is no longer available to you. Choose one to continue."
+          : "You are signed in. Enter the ID of your company’s workspace. Its founder can find it under Settings."}
       </p>
 
       <label htmlFor="workspace-id" className="mt-6 block text-sm font-medium text-foreground">
@@ -451,7 +409,6 @@ function ChooseWorkspace({ onSelected, stale }: { onSelected: () => void; stale?
         className="mt-2"
         value={creating ? name : value}
         onChange={(e) => (creating ? setName : setValue)(e.target.value)}
-        placeholder={creating ? undefined : "00000000-0000-0000-0000-000000000000"}
         autoComplete="off"
         spellCheck={false}
         autoFocus
@@ -482,7 +439,7 @@ function ChooseWorkspace({ onSelected, stale }: { onSelected: () => void; stale?
       </Button>
       {account && !creating && (
         <p className="mt-4 text-xs text-muted-foreground">
-          Joining one? Send its founder your account ID: <span className="break-all font-mono text-foreground">{account}</span>
+          To join one, send its founder your account ID: <span className="break-all text-foreground">{account}</span>
         </p>
       )}
     </form>
@@ -492,8 +449,9 @@ function ChooseWorkspace({ onSelected, stale }: { onSelected: () => void; stale?
 function Failed({ error, onRetry }: { error: ApiError; onRetry: () => void }) {
   return (
     <>
-      <h1 className="text-lg font-semibold text-foreground">Meridian is unavailable</h1>
-      <p className="mt-1 text-sm text-muted-foreground">{serverMessage(error)}</p>
+      <title>Unavailable · Meridian</title>
+      <h1 className="text-2xl font-semibold tracking-[-0.02em] text-foreground">Meridian is unavailable</h1>
+      <p className="mt-2 text-sm text-muted-foreground">{serverMessage(error)}</p>
       <Button variant="secondary" className="mt-6 w-full" onClick={onRetry}>
         Try again
       </Button>

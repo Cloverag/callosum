@@ -42,10 +42,10 @@ const card = (id: string) => within(document.getElementById(id)!);
 async function form(Page: ComponentType, title: string, id: string, name: string) {
   render(<Page />);
   await screen.findByText(title);
-  fireEvent.click(card(id).getByRole("button", { name }));
+  fireEvent.click(card(id).getByRole("button", { name: (n) => n === name || n.startsWith(`${name}: `) }));
   const dialog = within(await screen.findByRole("dialog"));
   const type = (field: string, value: string) => fireEvent.change(dialog.getByLabelText(field), { target: { value } });
-  const save = () => dialog.getByRole("button", { name: "Save" });
+  const save = () => dialog.getByRole("button", { name: /^(Save|(Add|Record|Replace|Give|Change|Take|Mark|Finalise|Remove)\b.*)$/ });
   return { dialog, type, save };
 }
 
@@ -53,7 +53,7 @@ it("records the outcome of a proposed decision, choosing nothing for the reader"
   const server = start({ "POST /api/decisions/x1/transition": [200, {}] });
   const { dialog, type, save } = await form(DecisionsPage, "Adopt the plan", "x1", "Record outcome");
   expect(save()).toBeDisabled();
-  expect(dialog.getAllByRole("option").map((o) => o.textContent)).toEqual(["Choose…", "Approved", "Rejected", "Deferred"]);
+  expect(dialog.getAllByRole("option").map((o) => o.textContent)).toEqual(["Choose…", "Passed", "Not passed", "Deferred"]);
   type("What did the board decide?", "approved");
   fireEvent.click(save());
   await screen.findByText("Outcome recorded.");
@@ -95,7 +95,7 @@ it("does not call minutes or a pack replaced while the new version is only a dra
     ]] });
     render(<Page />);
     await waitFor(() => expect(document.getElementById("old")).not.toBeNull());
-    const said = [card("old").getByRole("link", { name: /version 2$/ }).textContent, card("old").getByRole("heading").className.includes("text-muted")];
+    const said = [card("old").getByRole("link", { name: /version 2$/ }).textContent, card("old").getByRole("heading", { level: 2 }).className.includes("text-muted")];
     cleanup();
     return said;
   };
@@ -123,7 +123,8 @@ it("takes a deferred decision up again as a new one, and adds no work to a rejec
   ]);
   cleanup();
   render(<CommitmentsPage />);
-  fireEvent.click(await screen.findByRole("button", { name: "Add commitment" }));
+  await waitFor(() => expect(screen.getByRole("button", { name: "Add commitment" })).toBeEnabled());
+  fireEvent.click(screen.getByRole("button", { name: "Add commitment" }));
   const options = within(await screen.findByLabelText("Decision it belongs to")).getAllByRole("option");
   expect(options.map((o) => o.textContent)).toEqual(["Choose…", "Open in Berlin"]);
 });
@@ -139,7 +140,7 @@ describe("minutes", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Write minutes" }));
     fireEvent.change(await screen.findByLabelText("Meeting"), { target: { value: "m1" } });
     fireEvent.change(screen.getByLabelText("Minutes"), { target: { value: "We met." } });
-    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    fireEvent.click(screen.getByRole("button", { name: /^(Save|(Add|Record|Replace|Give|Change|Take|Mark|Finalise|Remove)\b.*)$/ }));
     await screen.findByText("Draft saved.");
     expect(posts(server)).toEqual([["/api/minutes", { meeting_id: "m1", body: "We met." }]]);
     cleanup();
@@ -159,10 +160,10 @@ describe("minutes", () => {
   it("are corrected by a new version once final", async () => {
     const server = page([{ ...minutes, status: "final", finalised_at: "2026-07-02T09:00:00Z" }]);
     render(<MinutesPage />);
-    fireEvent.click(await screen.findByRole("button", { name: "Correct" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Correct/ }));
     expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
     fireEvent.change(await screen.findByLabelText("Minutes"), { target: { value: "The board met twice." } });
-    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    fireEvent.click(screen.getByRole("button", { name: /^(Save|(Add|Record|Replace|Give|Change|Take|Mark|Finalise|Remove)\b.*)$/ }));
     await screen.findByText("Corrected version drafted.");
     expect(posts(server)).toEqual([["/api/minutes/n1/supersede", { new_body: "The board met twice.", expected_version: 4 }]]);
   });
@@ -179,9 +180,9 @@ describe("resolutions", () => {
     type("Vote", "against");
     fireEvent.click(save());
     await screen.findByText("Vote recorded.");
-    fireEvent.click(card("r1").getByRole("button", { name: "Record outcome" }));
+    fireEvent.click(card("r1").getByRole("button", { name: /^Record outcome: / }));
     fireEvent.change(await screen.findByLabelText("What did the board decide?"), { target: { value: "adopted" } });
-    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    fireEvent.click(screen.getByRole("button", { name: /^(Save|(Add|Record|Replace|Give|Change|Take|Mark|Finalise|Remove)\b.*)$/ }));
     await screen.findByText("Outcome recorded.");
     expect(posts(server)).toEqual([
       ["/api/resolutions/r1/vote", { board_member_id: "b1", vote: "against" }],
@@ -196,7 +197,7 @@ describe("resolutions", () => {
     fireEvent.change(await screen.findByLabelText("Decision it carries out"), { target: { value: "x2" } });
     fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Hire" } });
     fireEvent.change(screen.getByLabelText("Text"), { target: { value: "We hire." } });
-    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    fireEvent.click(screen.getByRole("button", { name: /^(Save|(Add|Record|Replace|Give|Change|Take|Mark|Finalise|Remove)\b.*)$/ }));
     await screen.findByText("Resolution drafted.");
     expect(posts(server)).toEqual([["/api/resolutions", { decision_id: "x2", title: "Hire", body: "We hire." }]]);
   });
@@ -227,9 +228,9 @@ describe("resolutions", () => {
     type("Vote", "for");
     fireEvent.click(save());
     await waitFor(() => expect(screen.queryByLabelText("Vote")).toBeNull());
-    fireEvent.click(card("r1").getByRole("button", { name: "Record outcome" }));
+    fireEvent.click(card("r1").getByRole("button", { name: /^Record outcome: / }));
     fireEvent.change(await screen.findByLabelText("What did the board decide?"), { target: { value: "adopted" } });
-    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    fireEvent.click(screen.getByRole("button", { name: /^(Save|(Add|Record|Replace|Give|Change|Take|Mark|Finalise|Remove)\b.*)$/ }));
     await screen.findByText("Outcome recorded.");
     expect(posts(server).at(-1)).toEqual(["/api/resolutions/r1/transition", { new_status: "adopted", expected_version: 4 }]);
   });
@@ -255,11 +256,11 @@ describe("resolutions", () => {
     };
     await as("p");
     await waitFor(() => expect(names()).toEqual(["Record vote"]));
-    fireEvent.click(screen.getByRole("button", { name: "Record vote" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Record vote/ }));
     expect(within(await screen.findByLabelText("Board member")).getAllByRole("option").map((o) => o.textContent)).toEqual(["Choose…", "Pat Lee"]);
     cleanup();
     await as(null);
-    await screen.findByText(/no more votes|open for votes/);
+    await screen.findByText("Pat Lee", { selector: "li span" }); // the directory has loaded
     expect(names()).toEqual([]);
   });
 });
@@ -279,7 +280,7 @@ describe("people", () => {
     await screen.findByText("Sam Roy");
     fireEvent.click(screen.getByRole("button", { name: "Edit Pat Lee" }));
     fireEvent.change(await screen.findByLabelText("Their login (optional)"), { target: { value: "p" } });
-    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    fireEvent.click(screen.getByRole("button", { name: /^(Save|(Add|Record|Replace|Give|Change|Take|Mark|Finalise|Remove)\b.*)$/ }));
     await screen.findByText("Board member saved.");
     const [url, init] = server.mock.calls.find(([, i]) => i?.method === "PATCH")!;
     expect([url, JSON.parse(init.body)]).toEqual(["/api/board-members/b1", { expected_version: 1, principal_id: "p" }]);
@@ -296,7 +297,7 @@ describe("people", () => {
     fireEvent.click(screen.getByRole("button", { name: "Give access" }));
     fireEvent.change(await screen.findByLabelText("Account ID"), { target: { value: "p8" } });
     fireEvent.change(screen.getByLabelText("Role"), { target: { value: "observer" } });
-    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    fireEvent.click(screen.getByRole("button", { name: /^(Save|(Add|Record|Replace|Give|Change|Take|Mark|Finalise|Remove)\b.*)$/ }));
     await screen.findByText("Access given.");
     expect(posts(server)).toEqual([
       ["/api/membership/requests/q9/approve", undefined],
@@ -319,12 +320,16 @@ describe("people", () => {
       }
       return String(input).startsWith("/api/board-members") ? answer(200, [{ ...member, version }]) : ordinary(input, init);
     });
-    const leave = async () => fireEvent.click(await screen.findByRole("button", { name: /left the board/i }));
+    const leave = async () => {
+      fireEvent.click(await screen.findByRole("button", { name: "Mark as left: Pat Lee" }));
+      fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Mark as left" }));
+    };
     await leave();
-    await screen.findByRole("alert");
-    await waitFor(() => expect(screen.getByRole("button", { name: /left the board/i })).toBeEnabled());
+    expect(await screen.findByRole("alert")).toHaveTextContent("Someone else changed this");
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     await leave();
-    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(posts(server).map(([, body]) => body.expected_version)).toEqual([1, 2]);
   });
 
@@ -377,14 +382,21 @@ it("approves and rejects facts one at a time, and shows all of each", async () =
   render(<FactsPage />);
   expect(await screen.findByText("role: CFO")).toBeInTheDocument();
   expect(screen.getAllByText("This name is not in the document")).toHaveLength(1); // only the invented one
-  expect(screen.getByText("“Pat takes Plan B.”")).toBeInTheDocument();
+  expect(screen.getByText("Pat takes Plan B.")).toBeInTheDocument();
   expect(screen.getByText(/1 above your clearance/)).toBeInTheDocument();
 
   fireEvent.click(screen.getByRole("button", { name: "Approve: Pat Lee" }));
-  await waitFor(() => expect(screen.queryByText("role: CFO")).toBeNull());
+  fireEvent.click(screen.getByRole("button", { name: "Yes, approve: Pat Lee" }));
+  // It keeps its place: were the list to close up, a second click would approve the next one unread.
+  expect(await screen.findByText("Approved")).toBeInTheDocument();
+  expect(screen.getByText("role: CFO")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Approve: Pat Lee" })).toBeNull();
+  // Turned down for good, so it asks first.
   fireEvent.click(screen.getByRole("button", { name: "Reject: Pat Lee assigned to Plan B" }));
+  expect(posts(server)).toHaveLength(1);
+  fireEvent.click(screen.getByRole("button", { name: "Yes, reject: Pat Lee assigned to Plan B" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("That was not recorded. Somebody already decided this one.");
-  expect(screen.getByText("“Pat takes Plan B.”")).toBeInTheDocument();
+  expect(screen.getByText("Pat takes Plan B.")).toBeInTheDocument();
   expect(posts(server).map(([url]) => url)).toEqual(["/api/facts/f1/approve", "/api/facts/f2/reject"]);
 });
 
@@ -410,14 +422,9 @@ describe("a new meeting", () => {
     const onClose = jest.fn();
     render(<MeetingForm open editing={null} onClose={onClose} />);
     fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Q4" } });
-    fireEvent.click(screen.getByLabelText("Status"));
-    const options = await screen.findAllByRole("option");
-    expect(options.map((o) => o.textContent)).toEqual(["Draft", "Scheduled"]);
-    // A mouse in a browser highlights an option before it clicks; jsdom has to be told.
-    fireEvent.mouseMove(options[1]);
-    await waitFor(() => expect(options[1]).toHaveAttribute("data-highlighted"));
-    fireEvent.click(options[1]);
-    await waitFor(() => expect(screen.queryByRole("option")).toBeNull());
+    const status = screen.getByLabelText("Status");
+    expect(within(status).getAllByRole("option").map((o) => o.textContent)).toEqual(["Draft", "Scheduled"]);
+    fireEvent.change(status, { target: { value: "scheduled" } });
 
     const save = screen.getByRole("button", { name: "Create meeting" });
     fireEvent.click(save);
@@ -437,15 +444,15 @@ it("the dashboard does not offer a cancelled or finished meeting as the next one
   render(<DashboardPage />);
   expect(await screen.findByText("Real one")).toBeInTheDocument();
   expect(screen.queryByText("Called off")).toBeNull();
-  expect(await screen.findByText(/1 meeting this week/)).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { level: 1, name: /^Real one is (today|tomorrow)$/ })).toBeInTheDocument();
 });
 
 it("the assistant can be opened from the header, where its column does not fit", async () => {
-  stubBrowser((query) => query === "(max-width: 1279px)");
+  stubBrowser();
   start();
   render(<SessionGate><AppShell><SettingsPage /></AppShell></SessionGate>);
-  fireEvent.click(await screen.findByRole("button", { name: "Ask Meridian AI" }));
-  expect(await screen.findByRole("dialog", { name: "Meridian AI" })).toBeInTheDocument();
+  fireEvent.click(await screen.findByRole("button", { name: "Ask Meridian" }));
+  expect(await screen.findByRole("dialog", { name: "Ask Meridian" })).toBeInTheDocument();
   fireEvent.keyDown(window, { key: "j", ctrlKey: true });
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 });

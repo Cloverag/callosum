@@ -7,11 +7,16 @@ a Claude session needs on top of it. Read in this order: `COORDINATION.md` (lane
 (the short enforceable rules), `ROADMAP.md` / `phase.md` (status). When this file disagrees with
 one of them, they win. Fix this file.
 
-## Where the project is (2026-12-23, master `4beb403`)
+## Where the project is (2026-12-27, with #339)
 
 - Research track: closed, frozen at `eval-baseline-v3`. `src/callosum/` is frozen (`rules.md` §1).
 - Product track: **6 / 13** phases accepted (P0 to P5). P3 and P5 were accepted on 2026-12-23
-  (packets in `docs/reviews/`). P6 comes next.
+  (packets in `docs/reviews/`). P6 is built (#333 to #337) and **not accepted**: suggestion quality
+  has to be measured (`scripts/eval_notes.py`), and a maintainer who did not build it signs.
+- The frontend was redesigned in #339 ("the pen and the highlighter", `frontend/DESIGN.md`). README
+  clips and screenshots, and the public demo, still show the old look.
+- Decided by Devguru, 2026-12-26: a commitment always belongs to a decision; a document's text
+  opens to whoever is cleared for all of it (ADR-020).
 - A public demo exists: `callosum-demo.vercel.app/demo`. There is no pilot yet; the pilot is P12.
   A concierge pilot on the P5 flow is proposed (`docs/reviews/2026-12-11-founder-review.md`,
   kit in `docs/pilot/interview-kit.md`). The product records publishes but not reads.

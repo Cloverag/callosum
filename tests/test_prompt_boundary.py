@@ -76,9 +76,9 @@ def test_render_fences_every_passage_and_graph_fact():
         [_evidence(_FIXTURE_INSTRUCTION)],
         withheld=0,
     )
-    assert fence_source(1, "Raj —APPROVED→ Reject Pricing Model B  (evidence: \"We're not doing Model B\")") in rendered
-    assert fence_source(2, _FIXTURE_INSTRUCTION) in rendered
-    assert f"[1] Board minutes\n{fence_source(2, _FIXTURE_INSTRUCTION)}" in rendered
+    assert fence_source(2, "Raj —APPROVED→ Reject Pricing Model B  (evidence: \"We're not doing Model B\")") in rendered
+    # One passage, one number: its label, its fence and the source list on screen agree.
+    assert f"[1] Board minutes\n{fence_source(1, _FIXTURE_INSTRUCTION)}" in rendered
     # The fixture is present, but only inside a fence — not as a bare system line.
     before, _sep, after = rendered.partition(SOURCE_BEGIN)
     assert _FIXTURE_INSTRUCTION not in before

@@ -33,3 +33,16 @@ export function formatDay(day: string): string {
     timeZone: "UTC",
   });
 }
+
+/** A document named only by its file, `board_pack_q3.pdf`, reads as "Board pack q3". A title somebody wrote is left alone. */
+export function readableTitle(title: string): string {
+  if (/\s/.test(title) || !/_|\.(txt|md|vtt|pdf|docx)$/i.test(title)) return title;
+  const words = title
+    .replace(/\.(txt|md|vtt|pdf|docx)$/i, "")
+    .split("_")
+    // FY27 and Q3 are capitals; a word shouted in a file name is not.
+    .map((w) => (/^(?:fy|q|h)\d+$/i.test(w) ? w.toUpperCase() : /^[A-Z]{5,}$/.test(w) ? w.toLowerCase() : w))
+    .join(" ")
+    .trim();
+  return words ? words[0].toUpperCase() + words.slice(1) : title;
+}

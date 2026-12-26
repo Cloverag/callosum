@@ -114,6 +114,17 @@ def b():
         _admin("DELETE FROM principal WHERE id = %s", (actor,))
 
 
+@pytest.mark.parametrize("text, words, line", [
+    ("One. Ana Ito leads Harbor. Two.", "Ana Ito", "Ana Ito leads Harbor."),
+    ("RAJ: Yes.\nPRIYA: Ask Ana Ito\nTOM: No.", "Ana Ito", "PRIYA: Ask Ana Ito"),
+    ("Ana Ito", "Ana Ito", "Ana Ito"),
+    ("It is $1.5M, says Ana Ito? No.", "Ana Ito", "It is $1.5M, says Ana Ito?"),
+])
+def test_a_name_comes_with_the_sentence_it_stands_in(text, words, line):
+    start = text.index(words)
+    assert facts._sentence(text, start, start + len(words)) == line
+
+
 @pytest.mark.integration
 def test_the_queue_lists_names_first_and_counts_what_it_withholds(b):
     response = b.exec.get("/api/facts")
@@ -123,6 +134,7 @@ def test_the_queue_lists_names_first_and_counts_what_it_withholds(b):
     assert SECRET not in response.text and b.secret not in response.text
     # The passage is only the title, so the model's names are not in it; a quote always is.
     assert [f["in_text"] for f in body["facts"]] == [False, False, True]
+    assert [f["line"] for f in body["facts"]] == [None, None, None]
     assert body["facts"][0]["attributes"] == {"role": "CEO"} and body["facts"][2]["quote"] == "Raj was there"
     assert (b.founder.get("/api/facts").json()["total"], b.founder.get("/api/facts").json()["withheld"]) == (4, 0)
 

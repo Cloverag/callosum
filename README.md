@@ -45,7 +45,9 @@ brain. Here the halves are a knowledge graph and a vector store.
 ## See it work
 
 Every clip is a recording of the real app at `7c0e36e`, filled with made-up data about a
-fictional company. Nothing is a mock-up. Waiting time is cut.
+fictional company. Nothing is a mock-up. Waiting time is cut. **The app has been redesigned
+since** ([#339](https://github.com/Cloverag/callosum/pull/339)): it does the same things and looks different, and the clips and screenshots
+have not been recorded again yet.
 
 ### The same pack, two people
 
@@ -102,6 +104,14 @@ Its API runs on one 2008 home computer, so **it is sometimes offline**. If the p
 load a pack, use the clips above or the [quick start](#quick-start). The person picker is
 safe only because that server holds nothing but invented minutes; see the
 [demo sign-in spec](docs/deploy/DEMO_AUTH_SPEC.md) and the [privacy notice](docs/privacy.md).
+
+### Ask, or have a form opened for you
+
+A panel beside every page takes plain requests. "Add a decision: hire a CFO" opens the app's own
+form, filled in. "Who opposed a decision?" is answered from the record, with the sentences that
+prove it. A question goes to the model, which answers with numbered sources. When the model is
+down, the panel says so and searches the approved record itself. **Nothing is written until a person
+saves the form.**
 
 ## How it works
 
@@ -188,7 +198,8 @@ method and the experiments that failed.
 | **Product** (`meridian/`, `frontend/`) | **6 / 13 phases accepted**: P0 to P5. Latest: [P3](docs/reviews/2026-12-23-p3-gate-packet.md) and [P5](docs/reviews/2026-12-22-p5-gate-packet.md) |
 
 P3 (sign-in, tenancy and accessibility) and P5 (meetings, agendas and packs) were accepted on
-2026-12-23. Accessibility is checked by automated tests, not yet by a person. Live meeting capture, email, e-signature and task tools are later phases; see the
+2026-12-23. **P6** (meeting notes, suggestions and corrections) is built and not yet accepted: the
+quality of its suggestions has to be measured first. Accessibility is checked by automated tests, not yet by a person. Live meeting capture, email, e-signature and task tools are later phases; see the
 [roadmap](ROADMAP.md).
 
 <details open>
@@ -328,7 +339,7 @@ the tests that need no database run.
 - **Accessibility is designed, not audited.** Built to WCAG 2.2 AA as a hard floor; the
   verification checkpoint was deferred.
 - **The linker does not reliably refuse.** Asked about something the graph has never heard
-  of, it declined one time out of two in the 2026-07-20 run. The set now holds four such
+  of, it declined one time out of two in the 2026-07-20 run. The set now holds seven such
   questions, and this has not been measured again. It is the weakest number here.
 - **The mechanism gate is not in CI.** CI runs the gated backend suite against real Postgres
   and Neo4j, the migration chain both ways, `pip-audit`, ESLint, Jest, `npm audit` and a
@@ -355,11 +366,11 @@ the tests that need no database run.
 |---|---|
 | `src/callosum/` | the memory engine, **frozen** at `eval-baseline-v3` |
 | `meridian/` | the product: domain modules, FastAPI, Alembic migrations |
-| `frontend/` | Next.js application, 15 routes including `/demo` and `/privacy` |
+| `frontend/` | Next.js application, 20 pages including `/demo` and `/privacy` |
 | `eval/` | gold questions, results, the deterministic gate log |
 | `docs/TECHNICAL_OVERVIEW.md` | the full engineering write-up |
 | `docs/findings.md` | the research log, with every experiment including the failures |
-| `docs/ARCHITECTURE_DECISIONS.md` | 19 decision records, 001 to 019 |
+| `docs/ARCHITECTURE_DECISIONS.md` | 20 decision records, 001 to 020 |
 | `docs/compliance/` | control matrix, processors, incident one-pager, GitHub settings checklist |
 | `docs/privacy.md` | public demo privacy notice (also `/privacy`) |
 | `ROADMAP.md` | phase gates and what is deliberately deferred |

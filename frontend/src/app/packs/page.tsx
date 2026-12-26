@@ -1,51 +1,34 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Briefcase, Plus } from "lucide-react";
+import Link from "next/link";
 import { useCanEdit } from "@/components/session-gate";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page-header";
 import { ListLoading } from "@/components/ui/list-loading";
 import { LoadFailed, asApiError } from "@/components/ui/load-failed";
+import { EmptyList } from "@/components/ui/empty-list";
+import { useFilter } from "@/lib/use-filter";
+import { StatusFilter } from "@/components/ui/status-filter";
 import type { ApiError } from "@/lib/http";
 import { Card } from "@/components/ui/card";
-import { cn } from "@/lib/utils";
 import {
+  PACK_LOCKED_MEETING_STATUSES,
   PACK_STATUSES,
-  PACK_STATUS_DOT,
+  PACK_STATUS_TONE,
   PACK_STATUS_LABEL,
   packsApi,
   type BoardPack,
   type PackStatus,
 } from "@/lib/packs";
 import { documentsApi, type Document } from "@/lib/documents";
-import { byMeetingOrder, meetingsApi, type Meeting } from "@/lib/meetings";
+import { byMeetingOrder, isPast, meetingsApi, type Meeting } from "@/lib/meetings";
+import { formatDate } from "@/lib/utils";
+import { placed, usePlace } from "@/lib/use-place";
 import { PackCard } from "./pack-card";
 import { PackBuilder } from "./pack-builder";
 import { PackCreateDialog } from "./pack-create-dialog";
 
-/**
- * Packs hang off a meeting, so this surface names one. A meeting picker is CP-F's
- * job; until then it is the demo board's meeting.
- */
-
-/**
- * Board packs — the pre-read circulated before each meeting.
- *
- * **The clearance switch is gone, and its absence is the point.** It existed because
- * the mock had to be told which level to filter at. The real API resolves clearance
- * from the caller's active membership on every request (ADR-013) — there is nowhere
- * to pass one, and a client that could name its own would be able to ask for every
- * restricted document in the workspace.
- *
- * What it demonstrated still holds, it is simply no longer switchable from the
- * browser: `_fetch_items_for_packs` drops items above the caller's level before the
- * pack is serialised, then renumbers what survives.
- *
- * Items the caller may not read are dropped by `_fetch_items_for_packs` and the rest
- * renumbered, so no gap appears; `withheld_items` carries how many were dropped and the
- * card renders that as a count (ADR-018, #198), which is the only trace.
- */
 type Loaded = { packs: BoardPack[]; documents: Document[] };
 
 export default function PacksPage() {
@@ -53,10 +36,10 @@ export default function PacksPage() {
   const [data, setData] = useState<Loaded | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
   const [meetings, setMeetings] = useState<Meeting[] | null>(null);
-  const [active, setActive] = useState<Set<PackStatus>>(new Set());
+  const [active, setActive] = useFilter(PACK_STATUSES);
   // Which dialog is open. The builder holds its own copy of the pack and reports every
   // server response back through `upsert`, so the cards behind it stay current.
-  const [creating, setCreating] = useState(false);
+  const [creating, setCreating] = useState<boolean | Meeting>(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [versioning, setVersioning] = useState<BoardPack | null>(null);
 
@@ -71,11 +54,6 @@ export default function PacksPage() {
 
   useEffect(() => {
     let stale = false;
-    // Pack items are filtered by the server at the caller's own clearance. The
-    // Both are live as of CP-E. A title may still fail to resolve if an item points
-    // at a document the caller may not read — the card renders that as an unresolved
-    // reference, never as withheld content, which is the honest reading of a
-    // dangling id.
     Promise.all([meetingsApi.list(), documentsApi.list(), packsApi.list()])
       .then(([ms, d, p]) => {
         if (stale) return;
@@ -92,20 +70,14 @@ export default function PacksPage() {
   }, []);
 
   const packs = data?.packs ?? null;
+  usePlace(packs !== null);
   const documents = data?.documents ?? [];
 
   const meetingById = useMemo(() => new Map((meetings ?? []).map((m) => [m.id, m])), [meetings]);
+  const without = (meetings ?? []).filter((m) => !PACK_LOCKED_MEETING_STATUSES.has(m.status) && !isPast(m) && !packs?.some((p) => p.meeting_id === m.id));
   const editing = packs?.find((p) => p.id === editingId) ?? null;
 
-  const meetingTitle = useMemo(() => {
-    const byId = new Map((meetings ?? []).map((m) => [m.id, m.title]));
-    return (id: string) => byId.get(id);
-  }, [meetings]);
-
-  // Counts come from the unfiltered set, so a filter chip never reports zero for
-  // a status that exists — the count describes the data, not the current view.
-  // This counts PACKS, which every reader of the pack can already see; it is not
-  // a count of items, which is the thing that must never be totalled.
+  // Counts packs, which every reader can see. The items in one are never totalled.
   const counts = useMemo(() => {
     const c = new Map<PackStatus, number>();
     for (const p of packs ?? []) c.set(p.status, (c.get(p.status) ?? 0) + 1);
@@ -117,103 +89,82 @@ export default function PacksPage() {
     return active.size === 0 ? packs : packs.filter((p) => active.has(p.status));
   }, [packs, active]);
 
-  function toggle(s: PackStatus) {
-    setActive((prev) => {
-      const next = new Set(prev);
-      if (next.has(s)) next.delete(s);
-      else next.add(s);
-      return next;
-    });
-  }
-
   return (
-    <div className="p-8">
+    <div className="page">
       <PageHeader
         title="Board packs"
-        description="The pre-read circulated before each meeting, and which version stood."
-        icon={<Briefcase />}
+        description="What the board reads before each meeting."
         actions={
           canEdit && (
             <Button onClick={() => setCreating(true)} disabled={meetings === null}>
-              <Plus /> New pack
+              New pack
             </Button>
           )
         }
       />
 
-      <div className="mt-6 flex flex-wrap items-center justify-between gap-4">
-        {/* Filters. Empty selection means "everything" rather than "nothing" — the
-            more useful default, and it makes the cleared state a single click. */}
-        <div className="flex flex-wrap items-center gap-2">
-          {PACK_STATUSES.map((s) => {
-            const on = active.has(s);
-            const n = counts.get(s) ?? 0;
-            return (
-              <button
-                key={s}
-                type="button"
-                onClick={() => toggle(s)}
-                aria-pressed={on}
-                disabled={n === 0}
-                className={cn(
-                  "inline-flex items-center gap-2 rounded-full border px-3 py-1 text-xs transition-colors",
-                  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-surface",
-                  "disabled:cursor-not-allowed disabled:opacity-40",
-                  on
-                    ? "border-accent-border bg-accent-subtle text-accent-emphasis"
-                    : "border-border text-muted-foreground hover:border-border-strong hover:text-foreground",
-                )}
-              >
-                <span className={cn("size-1.5 rounded-full", PACK_STATUS_DOT[s])} aria-hidden />
-                {PACK_STATUS_LABEL[s]}
-                <span className="tabular-nums">{n}</span>
-              </button>
-            );
-          })}
-          {active.size > 0 && (
-            <button
-              type="button"
-              onClick={() => setActive(new Set())}
-              className="rounded-[6px] px-2 py-1 text-xs text-accent-emphasis hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
-            >
-              Clear
-            </button>
-          )}
-        </div>
+      <div className="mt-6 flex flex-wrap items-center gap-2 empty:hidden">
+        <StatusFilter statuses={PACK_STATUSES} label={PACK_STATUS_LABEL} tone={PACK_STATUS_TONE} counts={packs && counts} active={active} onChange={setActive} />
+        {active.size > 0 && <Button variant="ghost" size="sm" onClick={() => setActive(new Set())}>Clear</Button>}
       </div>
 
-      <div className="mt-6 space-y-4">
+      <div className="mt-6">
         {error ? (
           <LoadFailed what="Board packs" error={error} />
         ) : visible === null ? (
           <ListLoading what="board packs" />
         ) : visible.length === 0 ? (
-          <Card className="p-10 text-center">
-            <p className="text-sm text-muted-foreground">
-              {active.size > 0 ? "No board packs match these filters." : "No board packs yet."}
-            </p>
-          </Card>
+          active.size > 0 ? (
+            <EmptyList title="No board packs match these filters." />
+          ) : (
+            <EmptyList title="No board packs yet.">
+              A pack gathers a meeting’s documents, so the board reads the same version of each.
+            </EmptyList>
+          )
         ) : (
-          visible.map((p) => (
-            // id anchors the supersession links between cards.
-            <div key={p.id} id={p.id} className="scroll-mt-8">
-              <PackCard
-                pack={p}
-                all={packs ?? []}
-                documents={documents}
-                meetingTitle={meetingTitle(p.meeting_id)}
-                meetingStatus={meetingById.get(p.meeting_id)?.status}
-                onEdit={canEdit ? () => setEditingId(p.id) : undefined}
-                onNewVersion={canEdit ? () => setVersioning(p) : undefined}
-              />
-            </div>
-          ))
+          <Card>
+            <ul className="divide-y divide-border">
+              {visible.map((p) => (
+                // The id is where the links between versions land.
+                <li key={p.id} id={p.id} className={placed}>
+                  <PackCard
+                    pack={p}
+                    all={packs ?? []}
+                    documents={documents}
+                    meetingTitle={meetingById.get(p.meeting_id)?.title}
+                    meetingStatus={meetingById.get(p.meeting_id)?.status}
+                    onEdit={canEdit ? () => setEditingId(p.id) : undefined}
+                    onNewVersion={canEdit ? () => setVersioning(p) : undefined}
+                  />
+                </li>
+              ))}
+            </ul>
+          </Card>
         )}
       </div>
+
+      {/* What is missing, beside what there is. */}
+      {packs && active.size === 0 && without.length > 0 && (
+        <Card className="mt-6">
+          <h2 className="px-5 pt-5 pb-3 text-lg font-semibold text-foreground sm:px-6">Meetings without a pack</h2>
+          <ul className="divide-y divide-border border-t border-border">
+            {without.map((m) => (
+              <li key={m.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 sm:px-6">
+                <div className="min-w-0">
+                  <Link href={`/meetings/${m.id}`} className="py-0.5 font-semibold break-words text-foreground underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">{m.title}</Link>
+                  <p className="text-sm text-muted-foreground">{m.scheduled_start ? formatDate(m.scheduled_start) : "No date yet"}</p>
+                </div>
+                {canEdit && <Button size="sm" variant="secondary" onClick={() => setCreating(m)} aria-label={`New pack: ${m.title}`}>New pack</Button>}
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
 
       {creating && (
         <PackCreateDialog
           meetings={meetings ?? []}
+          meeting={creating === true ? undefined : creating}
           onClose={() => setCreating(false)}
           onCreated={(created) => {
             upsert(created);

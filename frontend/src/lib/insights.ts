@@ -1,30 +1,15 @@
-// Dashboard insights.
+// What the dashboard and the memory page say about the graph.
 //
 // A figure here is counted from the live graph (`lib/graph.ts`), measured by the eval
 // harness on the sample corpus (`QUALITY`, labelled as such where it renders), or `null`
 // with the reason beside it. Nothing is estimated.
 
-import { graphApi, type GraphView } from "@/lib/graph";
+import { graphApi, type GraphView, sentence } from "@/lib/graph";
 import { provenanceOf } from "@/lib/provenance";
 
 export type MemoryHealth = {
   /** Share of graph edges with a located verbatim evidence quote; `null` with no edges. */
   verifiedPct: number | null;
-  /**
-   * Facts awaiting human approval before they enter institutional memory.
-   * Backed by `proposed_change WHERE status = 'pending'` (see `store.pending()`).
-   *
-   * `null` means NOT MEASURED, and the UI must say so rather than print a number.
-   * It is deliberately not `0`: no endpoint counts that queue yet, so a `0` would
-   * assert "the queue is empty" without anyone having looked.
-   */
-  pendingReview: number | null;
-  /**
-   * Rejected-but-retained extractions (the extraction process is the dataset).
-   * Backed by the `extraction_failure` table (see `store.failure_stats()`).
-   * `null` for the same reason as `pendingReview` above.
-   */
-  quarantined: number | null;
   entities: number;
   edges: number;
   /** Distinct ontology relation types actually present in the graph. */
@@ -35,37 +20,20 @@ export type MemoryHealth = {
   partial: boolean;
 };
 
-/**
- * One measured evaluation metric. `value / total` is the raw count so the card can
- * show the fraction as well as the ratio — "17 / 21" is a more honest research
- * claim than "81%" alone, because it exposes how small the denominator is.
- */
-export type QualityMetric = {
-  id: string;
-  label: string;
-  value: number;
-  total: number;
-  /** What the number means, in board English. */
-  hint: string;
-};
+/** One measured result, as a raw count: "17 of 21" shows how few were tried. */
+export type QualityMetric = { id: string; value: number; total: number };
 
 /**
- * Graph quality, split by the SAME three-tier structure the eval harness uses
- * (see `docs/releases/meridian-p1.0.3.md`). The distinction is the point:
- * `verified` is deterministic and gated — it reruns identically with no cloud
- * LLM in the loop — while `observed` depends on a non-deterministic model and
- * is reported, never gated. Collapsing the two into one "health %" is precisely
- * the thing this panel exists to stop.
+ * Split as the eval harness splits it (`docs/releases/meridian-p1.0.3.md`): `verified` is
+ * deterministic and gated, `observed` depends on a language model and is only reported.
  */
 export type GraphQuality = {
-  /** Required tier — the p1.0.3 mechanism gate. Deterministic, no LLM. */
   verified: QualityMetric[];
-  /** Observed tier — planner behaviour, LLM-dependent. */
   observed: QualityMetric[];
-  /** Measured contribution of the grounding stage: same engine, grounding off vs on. */
+  /** Share of answers found with the grounding stage off and on, in percent. */
   ablation: { off: number; on: number };
-  /** Provenance so a reader can reproduce every number above. */
-  source: { run: string; files: string[] };
+  /** The day it was measured. */
+  run: string;
 };
 
 /**
@@ -82,48 +50,19 @@ export type ApprovedFact = {
   quote: string;
   /** Where the quote was located. */
   source: string;
-};
-
-/** Action counts that aren't derivable from the meetings/conflicts mocks. */
-export type PendingActions = {
-  /** `null` when not measured. A count that was never counted is not a zero. */
-  decisionsToSign: number | null;
-  docsToIngest: number | null;
-};
-
-// REMOVED 2026-07-28: `DecisionStatus` and `Decision` used to be declared here.
-// They were invented — the status set was "approved" | "pending" | "proposed",
-// and the domain has never had a "pending" decision, while "rejected",
-// "superseded" and "deferred" were all missing. There were no stances at all.
-//
-// The real contract shipped in PR #22 (`meridian/decisions.py`, migration
-// `0009_decision`, 20 integration tests). It now lives in `lib/decisions.ts`,
-// mirrored field for field. Import from there.
-
-/** Prep completeness for the next board meeting, 0–100 per track. */
-export type BoardReadiness = {
-  agenda: number;
-  metrics: number;
-  documents: number;
-  approvals: number;
+  documentId: string;
 };
 
 export type DashboardInsights = {
-  /** How ready the next board pack is, by track. */
-  readiness: BoardReadiness | null;
   memory: MemoryHealth;
   quality: GraphQuality;
   approvedFacts: ApprovedFact[];
-  /**
-   * Weekly review throughput, oldest → newest. Feeds the sparkline.
-   *
-   * `null` = not measured. This is throughput of the *same* approval queue that
-   * backs `memory.pendingReview`, so it cannot be real while that one is not.
-   */
-  reviewVelocity: number[] | null;
+  /** By the meeting's title: how many, and the document that says so. */
+  decidedIn: Record<string, { count: number; documentId: string }>;
+  /** Titles of decisions a later one replaced. */
+  replaced: string[];
   /** Institutional memory accumulating, document by document. Empty when it cannot be charted. */
   memoryGrowth: MemoryGrowthPoint[];
-  pending: PendingActions;
 };
 
 /**
@@ -143,33 +82,36 @@ export type MemoryGrowthPoint = {
   entities: number;
 };
 
-/** The five facts about who approved, reversed or owns something, newest source first. */
-function approvedFactsOf(view: GraphView): ApprovedFact[] {
-  const ACTIONS: Record<string, string> = {
-    APPROVED: "approved",
-    SUPERSEDES: "supersedes",
-    OWNS: "owns",
-  };
+/** Somebody speaking for themselves: "I", "we", "my call". */
+const FIRST_PERSON = /\b(?:I|I[’']\w+|we|we[’']\w+|my|our)\b/;
 
+/** Up to five facts about who approved, opposed or owns something: people's own words first, then the newest. */
+function approvedFactsOf(view: GraphView): ApprovedFact[] {
   return view.edges
-    .filter((e) => e.relation in ACTIONS)
-    .slice(-5)
+    .filter((e) => e.quote && ["APPROVED", "OPPOSED", "SUPPORTED", "SUPERSEDES", "OWNS"].includes(e.relation))
     .reverse()
+    .sort((a, b) => Number(FIRST_PERSON.test(b.quote)) - Number(FIRST_PERSON.test(a.quote)))
+    .slice(0, 5)
     .map((e) => ({
       id: e.id,
-      statement: `${e.sourceLabel} ${ACTIONS[e.relation]} ${e.targetLabel}.`,
+      statement: `${sentence(e.sourceLabel, e.relation, e.targetLabel)}.`,
       quote: e.quote,
       source: e.document,
+      documentId: e.documentId,
     }));
+}
+
+/** What the memory says each meeting decided, by the meeting's title. The board's own record may not hold it yet. */
+function decidedInOf(view: GraphView): DashboardInsights["decidedIn"] {
+  const found: DashboardInsights["decidedIn"] = {};
+  for (const e of view.edges) if (e.relation === "MADE_IN") (found[e.targetLabel] ??= { count: 0, documentId: e.documentId }).count += 1;
+  return found;
 }
 
 function memoryHealthOf(view: GraphView): MemoryHealth {
   const quoted = view.edges.filter((e) => e.quote).length;
   return {
     verifiedPct: view.edges.length ? Math.floor((quoted / view.edges.length) * 100) : null,
-    // No endpoint counts `proposed_change` or `extraction_failure` yet.
-    pendingReview: null,
-    quarantined: null,
     entities: view.totalNodes,
     edges: view.totalEdges,
     relationTypes: new Set(view.edges.map((e) => e.relation)).size,
@@ -192,68 +134,31 @@ function memoryGrowthOf(view: GraphView): MemoryGrowthPoint[] {
 }
 
 /**
- * Measured by the eval harness on the sample corpus, not on the reader's workspace.
- * Every number is reproducible from the files it names.
+ * Measured by the eval harness on the sample corpus, not on the reader's workspace. Every number
+ * can be reproduced from `eval/mechanism.csv` and `eval/results.md`.
  */
 const QUALITY: GraphQuality = {
   verified: [
-    {
-      id: "candidate",
-      label: "Candidate recall",
-      value: 22,
-      total: 22,
-      hint: "Questions whose gold entity appeared in the retrieved candidate set. A hard ceiling on everything downstream — the planner may only ground to names this stage surfaced.",
-    },
-    {
-      id: "traversal",
-      label: "Traversal",
-      value: 21,
-      total: 21,
-      hint: "Given a correct starting entity, the graph returned every required edge. Measured on gold seeds, so it isolates the engine from the linking stage above it.",
-    },
-    {
-      id: "rbac",
-      label: "RBAC fail-closed",
-      value: 1,
-      total: 1,
-      hint: "A caller below the required clearance was refused the restricted content, in SQL and in Cypher, before it ever reached the model.",
-    },
+    { id: "candidate", value: 22, total: 22 },
+    { id: "traversal", value: 21, total: 21 },
+    { id: "rbac", value: 1, total: 1 },
   ],
   observed: [
-    {
-      id: "grounding",
-      label: "Entity grounding",
-      value: 17,
-      total: 21,
-      hint: "The planner mapped the question's wording to the right node — e.g. \"metered billing\" to \"Pricing Model B\". The Grounding Error Rate (19%) is simply the inverse of this number, not a separate measurement.",
-    },
-    {
-      id: "precision",
-      label: "Grounding precision",
-      value: 1,
-      total: 2,
-      hint: "Questions with no referent in the graph at all, where the correct behaviour is to abstain. The known open weakness: the linker does not always refuse.",
-    },
+    { id: "grounding", value: 17, total: 21 },
+    { id: "precision", value: 1, total: 2 },
   ],
   ablation: { off: 38, on: 100 },
-  source: {
-    run: "2026-07-20",
-    files: ["eval/mechanism.csv", "eval/results.md"],
-  },
+  run: "2026-07-20",
 };
 
 export function insightsOf(view: GraphView): DashboardInsights {
   return {
-    // Nothing computes readiness: each track first needs a stated denominator.
-    readiness: null,
     memory: memoryHealthOf(view),
     quality: QUALITY,
     approvedFacts: approvedFactsOf(view),
-    reviewVelocity: null,
+    decidedIn: decidedInOf(view),
+    replaced: view.edges.filter((e) => e.relation === "SUPERSEDES").map((e) => e.targetLabel),
     memoryGrowth: memoryGrowthOf(view),
-    // The page counts proposed decisions itself. Nothing knows of a document waiting to
-    // be ingested, so that count has no source at all.
-    pending: { decisionsToSign: null, docsToIngest: null },
   };
 }
 

@@ -295,27 +295,3 @@ def list_audit_events(
         rows = conn.execute(sql, tuple(params)).fetchall()
 
     return [_row_to_audit_event(r) for r in rows]
-
-
-def get_audit_event(
-    event_id: uuid.UUID | str,
-    *,
-    workspace_id: str = DEFAULT_WORKSPACE_ID,
-) -> AuditEvent | None:
-    """Fetch a single audit event by ID within tenant RLS scope."""
-    try:
-        e_uuid = uuid.UUID(str(event_id)) if not isinstance(event_id, uuid.UUID) else event_id
-    except (ValueError, TypeError, AttributeError) as exc:
-        raise AuditValidationError(f"Invalid event_id: '{event_id}'") from exc
-
-    with store.pg(workspace_id=workspace_id) as conn:
-        row = conn.execute(
-            """
-            SELECT id, workspace_id, actor_principal_id, aggregate_type, aggregate_id, action, payload, created_at
-              FROM audit_event
-             WHERE id = %s
-            """,
-            (e_uuid,),
-        ).fetchone()
-
-    return _row_to_audit_event(row) if row else None

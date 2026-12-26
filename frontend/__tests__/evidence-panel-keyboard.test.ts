@@ -8,18 +8,16 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-const SRC = readFileSync(
-  join(__dirname, "../src/app/memory/knowledge-graph.tsx"),
-  "utf8"
-);
+const read = (file: string) => readFileSync(join(__dirname, "../src/app/memory", file), "utf8");
 
 describe("edge evidence has a keyboard path (#211)", () => {
   it("keeps edges out of the tab order", () => {
-    expect(SRC).toContain("edgesFocusable={false}");
+    expect(read("knowledge-graph.tsx")).toContain("edgesFocusable={false}");
   });
 
   it("tells keyboard users the panel is the path", () => {
-    expect(SRC).toMatch(/Tab to an entity/);
-    expect(SRC).toMatch(/this panel is the keyboard path/);
+    const panel = read("evidence-panel.tsx");
+    expect(panel).toMatch(/Tab to a name/);
+    expect(panel).toMatch(/read everything as a list/);
   });
 });

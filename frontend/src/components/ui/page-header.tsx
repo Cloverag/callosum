@@ -1,49 +1,28 @@
 import * as React from "react";
 import { cn } from "@/lib/utils";
 
-export interface PageHeaderProps extends React.HTMLAttributes<HTMLDivElement> {
+/** The page's one `h1`, its name in the browser tab, and its controls. */
+export function PageHeader({ title, tab = title, description, actions, below = false }: {
   title: string;
+  /** The tab's name, when the heading is a sentence. */
+  tab?: string;
   description?: string;
-  /** Optional leading icon (a lucide icon element). */
-  icon?: React.ReactNode;
-  /** Right-aligned actions (buttons, filters). */
   actions?: React.ReactNode;
-}
-
-export function PageHeader({ title, description, icon, actions, className, ...props }: PageHeaderProps) {
+  /** On a phone, the controls come after the description: there are too many to stand beside the title. */
+  below?: boolean;
+}) {
   return (
-    <div
-      className={cn(
-        // Below `lg`: title and actions stack, and the actions row is allowed to
-        // wrap — several pages (calendar especially) carry a view switcher plus
-        // date nav plus a create button that is ~600px of controls and cannot
-        // share a row with the title on a phone or a tablet. At `lg` and up this
-        // is exactly the row it always was.
-        "flex flex-col gap-4 border-b border-border pb-4",
-        "lg:flex-row lg:items-start lg:justify-between",
-        className,
-      )}
-      {...props}
-    >
-      <div className="flex items-start gap-3">
-        {icon && (
-          <span
-            className="mt-0.5 flex rounded-[12px] border border-border bg-surface-raised p-2 text-muted-foreground shadow-card [&_svg]:size-5"
-            aria-hidden
-          >
-            {icon}
-          </span>
-        )}
-        <div className="min-w-0">
-          <h1 className="text-3xl font-bold leading-tight tracking-[-0.02em] text-foreground text-balance">{title}</h1>
-          {description && (
-            <p className="mt-1 max-w-2xl text-sm text-muted-foreground text-pretty">{description}</p>
-          )}
-        </div>
+    // Wraps by the room there is, not by the window: the assistant can take 368px of it.
+    <div className="flex flex-wrap items-center justify-between gap-4">
+      <title>{`${tab} · Meridian`}</title>
+      <div className="min-w-0 flex-[1_1_11rem]">
+        <h1 className="text-[1.75rem] font-bold leading-tight tracking-[-0.03em] text-balance text-foreground sm:text-4xl">{title}</h1>
       </div>
       {actions && (
-        <div className="flex flex-wrap items-center gap-2 lg:shrink-0 lg:flex-nowrap">{actions}</div>
+        <div className={cn("flex flex-wrap items-center gap-2", below && "max-sm:order-last max-sm:w-full max-sm:[&>[role=status]]:w-full")}>{actions}</div>
       )}
+      {/* Under both, so on a phone the button stays beside the title. */}
+      {description && <div className="-mt-2 w-full"><p className="max-w-prose text-sm text-pretty text-muted-foreground">{description}</p></div>}
     </div>
   );
 }

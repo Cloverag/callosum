@@ -167,7 +167,7 @@
   --xy-minimap-mask-background-color: var(--surface-sunken);
   --xy-minimap-mask-stroke-color: var(--border-strong);
 
-  --xy-attribution-background-color: var(--surface-glass);
+  --xy-attribution-background-color: var(--surface-raised);
 }
 
 /* The attribution link is a RULE, not a variable (`color: #999` in the vendored

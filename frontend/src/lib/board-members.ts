@@ -93,15 +93,6 @@ export function nameOf(id: string | null, members: BoardMember[]): string | null
   return members.find((m) => m.id === id)?.full_name ?? null;
 }
 
-/** Initials for an avatar, from the first and last word of a name. */
-export function initialsOf(fullName: string): string {
-  const parts = fullName.trim().split(/\s+/);
-  if (parts.length === 0) return "?";
-  const first = parts[0][0] ?? "";
-  const last = parts.length > 1 ? (parts[parts.length - 1][0] ?? "") : "";
-  return (first + last).toUpperCase();
-}
-
 // --- API client ------------------------------------------------------------
 
 /**

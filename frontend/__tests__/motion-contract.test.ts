@@ -17,14 +17,12 @@
  *
  * If an assertion here fails, do NOT relax it to match the code. Either the
  * component should be using a tier, or the scale genuinely needs a new one — in
- * which case declare it in `globals.css`, mirror it in `lib/motion.ts`, and
+ * which case declare it in `globals.css` and
  * amend `DESIGN.md` under a date in the same commit.
  */
 
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-
-import { DURATION, EASE, STAGGER } from "../src/lib/motion";
 
 const SRC = join(__dirname, "..", "src");
 const CSS = readFileSync(join(SRC, "app", "globals.css"), "utf8");
@@ -63,13 +61,6 @@ const REDUCED = reducedMotionBlocks(CSS);
 /** The stylesheet with its reduced-motion blocks removed — the motion that actually plays. */
 const CSS_PLAYING = REDUCED.reduce((acc, body) => acc.replace(body, ""), CSS);
 
-/** `--name: value;` for one token, searched in the whole sheet. */
-function token(name: string): string {
-  const m = new RegExp(`--${name}\\s*:\\s*([^;]+);`).exec(CSS);
-  if (!m) throw new Error(`token not declared in globals.css: --${name}`);
-  return m[1].trim();
-}
-
 /** Comments carry prose about durations; they are not declarations. */
 function stripComments(css: string): string {
   return css.replace(/\/\*[\s\S]*?\*\//g, "");
@@ -77,7 +68,7 @@ function stripComments(css: string): string {
 
 /**
  * The same, for TypeScript sources, plus `//` lines. Without this the assertions
- * below flag their own explanations: this file's rationale in `lib/motion.ts` and
+ * below flag their own explanations: a comment that names a duration and
  * `session-gate.tsx` both quote the ease they exist to have removed.
  */
 function stripSourceComments(src: string): string {
@@ -101,41 +92,9 @@ function sources(dir: string, acc: string[] = []): string[] {
   return acc;
 }
 
-const SOURCES = sources(SRC).filter((p) => !p.endsWith(join("lib", "motion.ts")));
+const SOURCES = sources(SRC);
 
 // --------------------------------------------------------------------------
-
-describe("the CSS scale and its JS mirror cannot drift apart", () => {
-  /**
-   * `lib/motion.ts` exists because Framer animates inline styles from JS and
-   * cannot read a custom property. A mirror nothing checks is just a second
-   * place to be wrong, so it is checked.
-   */
-  it.each(Object.keys(DURATION) as (keyof typeof DURATION)[])(
-    "declares --duration-%s in globals.css with the same value",
-    (tier) => {
-      const declared = token(`duration-${tier}`);
-      expect(declared).toMatch(/^\d+ms$/);
-      expect(parseInt(declared, 10) / 1000).toBeCloseTo(DURATION[tier], 5);
-    },
-  );
-
-  it("declares --stagger-step with the same value as STAGGER", () => {
-    expect(parseInt(token("stagger-step"), 10) / 1000).toBeCloseTo(STAGGER, 5);
-  });
-
-  it("declares --ease-out-quart with the same four control points as EASE", () => {
-    const declared = token("ease-out-quart");
-    const args = /cubic-bezier\(([^)]*)\)/.exec(declared);
-    expect(args).not.toBeNull();
-    expect(args![1].split(",").map((n) => Number(n.trim()))).toEqual([...EASE]);
-  });
-
-  it("has no duration tier in globals.css that the mirror is missing", () => {
-    const tiers = [...CSS.matchAll(/--duration-([a-z-]+)\s*:/g)].map((m) => m[1]);
-    expect([...new Set(tiers)].sort()).toEqual(Object.keys(DURATION).sort());
-  });
-});
 
 describe("globals.css names tiers, never numbers", () => {
   const declarations = stripComments(CSS_PLAYING).matchAll(
@@ -185,7 +144,7 @@ describe("every animation has a reduced-motion answer", () => {
   it("finds the animating utilities it expects to be checking", () => {
     // A guard on the parser itself: a regex that silently matched nothing would
     // make every assertion below vacuously true.
-    expect([...new Set(animating)].sort()).toEqual(["reveal-draw", "reveal-fade", "reveal-grow", "rise-in"]);
+    expect([...new Set(animating)].sort()).toEqual(["mark-drawn", "memo-hop", "memo-nod", "memo-spin", "panel-in", "rise-in"]);
   });
 
   it("switches each of them off under prefers-reduced-motion", () => {
@@ -201,7 +160,7 @@ describe("every animation has a reduced-motion answer", () => {
      * reduced-motion reader, and no screenshot review would catch it, because
      * the reviewer's machine animates.
      */
-    const natural = /^(opacity:\s*1|transform:\s*none|transform:\s*scaleX\(1\)|stroke-dashoffset:\s*0)$/;
+    const natural = /^(opacity:\s*1|transform:\s*none|transform:\s*scaleX\(1\)|stroke-dashoffset:\s*0|background-size:\s*100% 82%)$/;
     const frames = [...CSS.matchAll(/@keyframes\s+([a-z-]+)\s*\{([\s\S]*?)\n\}/g)];
     expect(frames.length).toBeGreaterThan(0);
 

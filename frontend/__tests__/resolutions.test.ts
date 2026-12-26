@@ -9,7 +9,6 @@
  */
 import {
   RESOLUTION_TRANSITIONS,
-  COUNTED_VOTES,
   isTerminal,
   outcomeDivergesFromTally,
   resolutionsApi,
@@ -17,7 +16,7 @@ import {
   tally,
   type Resolution,
 } from "../src/lib/resolutions";
-import { boardMembersApi, initialsOf, nameOf } from "../src/lib/board-members";
+import { boardMembersApi, nameOf } from "../src/lib/board-members";
 import { ApiError } from "../src/lib/http";
 import { RESOLUTION_FIXTURES } from "../test-support/resolutions-fixture";
 import { BOARD_MEMBER_FIXTURES } from "../test-support/board-members-fixture";
@@ -116,7 +115,6 @@ describe("tally", () => {
     const t = tally(r);
     expect(t.counted).toBe(3);
     expect(t.counted).toBe(t.for + t.against);
-    expect(COUNTED_VOTES).toEqual(["for", "against"]);
   });
 
   it("does not carry on a tie", () => {
@@ -284,12 +282,6 @@ describe("voters resolve through the board directory", () => {
   it("defaults to active only, matching the domain default", async () => {
     await boardMembersApi.list();
     expect(calls.at(-1)!.url).toBe("/api/board-members?active=true");
-  });
-
-  it("derives initials from the first and last word", () => {
-    expect(initialsOf("Priya Nair")).toBe("PN");
-    expect(initialsOf("Raj")).toBe("R");
-    expect(initialsOf("  Tobi   Adeyemi  ")).toBe("TA");
   });
 });
 

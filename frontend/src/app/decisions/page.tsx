@@ -1,39 +1,44 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Gavel, Plus } from "lucide-react";
 import { RecordDialog, type RecordField } from "@/components/record-dialog";
 import { useCanEdit } from "@/components/session-gate";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page-header";
+import { Said, useSaid } from "@/components/ui/said";
 import { ListLoading } from "@/components/ui/list-loading";
 import { LoadFailed, asApiError } from "@/components/ui/load-failed";
+import { useFilter } from "@/lib/use-filter";
+import { StatusFilter } from "@/components/ui/status-filter";
 import type { ApiError } from "@/lib/http";
 import { Card } from "@/components/ui/card";
-import { cn } from "@/lib/utils";
+import { EmptyList } from "@/components/ui/empty-list";
 import {
-  DECISION_LOCKED_MEETING_STATUSES,
+  addDecision,
   DECISION_STATUSES,
-  DECISION_STATUS_DOT,
+  DECISION_STATUS_TONE,
   DECISION_STATUS_LABEL,
-  DECISION_TRANSITIONS,
   decisionsApi,
   type Decision,
   type DecisionCorrection,
-  type DecisionCreate,
   type DecisionOutcome,
   type DecisionReplacement,
   type DecisionStatus,
 } from "@/lib/decisions";
 import { meetingsApi, type Meeting } from "@/lib/meetings";
+import { decisionFields, meetingField, openMeetingsOf, outcomeFields, settledField } from "@/lib/record-fields";
+import { unrecorded } from "@/lib/graph";
+import { Unrecorded } from "@/components/unrecorded";
+import { announceSaved, useSaved } from "@/lib/saved";
+import { useMemory } from "@/lib/use-memory";
+import { placed, usePlace } from "@/lib/use-place";
 import { DecisionCard } from "./decision-card";
-import { StanceLegend } from "./stance-bar";
 
 /** What the open form is for, and the decision it is about. */
 type Editing = { to: "add" } | { to: "correct" | "settle" | "replace" | "revisit"; was: Decision };
 
 const FORM = {
-  add: { title: "Add a decision", description: "It is recorded as proposed. Everyone in this workspace can read it.", done: "Decision added." },
+  add: { title: "Add a decision", description: "Everyone in this workspace can read it.", done: "Decision added." },
   correct: {
     title: "Correct this decision",
     description: "Only a proposed decision can be corrected. An approved one is replaced instead.",
@@ -60,12 +65,14 @@ export default function DecisionsPage() {
   const [decisions, setDecisions] = useState<Decision[] | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
   const [meetings, setMeetings] = useState<Meeting[] | null>(null);
-  const [active, setActive] = useState<Set<DecisionStatus>>(new Set());
+  const [active, setActive] = useFilter(DECISION_STATUSES);
   const canEdit = useCanEdit();
   // The decision as it was when "Correct" was pressed, so a reload behind the form cannot
   // quietly hand it a newer version to overwrite.
   const [editing, setEditing] = useState<Editing | null>(null);
-  const [announcement, setAnnouncement] = useState("");
+  const [announcement, setAnnouncement] = useSaid();
+  /** Added, without the outcome that was chosen for it. */
+  const [half, setHalf] = useState<string | null>(null);
 
   const load = useCallback(
     () =>
@@ -78,14 +85,19 @@ export default function DecisionsPage() {
     [],
   );
   useEffect(() => void load(), [load]);
+  useSaved(load);
+  const memory = useMemory();
+  // The quotes push the list down when they arrive, so a link lands only after them.
+  usePlace(decisions !== null && memory !== undefined);
 
-  const openMeetings = (meetings ?? []).filter((m) => !DECISION_LOCKED_MEETING_STATUSES.has(m.status));
+  const openMeetings = openMeetingsOf(meetings ?? []);
   const mayCorrect = (d: Decision) =>
     canEdit && d.status === "proposed" && openMeetings.some((m) => m.id === d.meeting_id);
 
   async function save(values: Record<string, string | null>, reason: string) {
     if (!editing) return;
-    if (editing.to === "add") await decisionsApi.create(values as DecisionCreate);
+    let half: string | null = null;
+    if (editing.to === "add") half = await addDecision(values);
     else {
       const { id, version: expected_version } = editing.was;
       if (editing.to === "correct") await decisionsApi.correct(id, { expected_version, reason, ...values } as DecisionCorrection);
@@ -94,128 +106,102 @@ export default function DecisionsPage() {
     }
     await load(); // before the form closes, or the next click sends a version that is gone
     setEditing(null);
-    setAnnouncement(FORM[editing.to].done);
+    setHalf(half);
+    if (!half) setAnnouncement(FORM[editing.to].done);
   }
 
-  const meetingTitle = useMemo(() => {
-    const byId = new Map((meetings ?? []).map((m) => [m.id, m.title]));
-    return (id: string) => byId.get(id);
-  }, [meetings]);
+  const meetingById = useMemo(() => new Map((meetings ?? []).map((m) => [m.id, m])), [meetings]);
 
-  // Counts come from the unfiltered set, so a filter chip never reports zero for
-  // a status that exists — the count describes the data, not the current view.
+  // Of every decision, not of what the filter leaves.
   const counts = useMemo(() => {
     const c = new Map<DecisionStatus, number>();
     for (const d of decisions ?? []) c.set(d.status, (c.get(d.status) ?? 0) + 1);
     return c;
   }, [decisions]);
 
+  // The memory can hold a decision that this list does not, and a reader who sees both asks why.
+  const left = { ...unrecorded(decisions ? memory ?? null : null, null, decisions?.map((d) => d.title) ?? [], []), work: [] };
+
   const visible = useMemo(() => {
     if (!decisions) return null;
-    return active.size === 0 ? decisions : decisions.filter((d) => active.has(d.status));
+    // What still needs an outcome first; the sort is stable, so the server's order holds within each group.
+    return decisions
+      .filter((d) => active.size === 0 || active.has(d.status))
+      .sort((a, b) => Number(b.status === "proposed") - Number(a.status === "proposed"));
   }, [decisions, active]);
 
-  function toggle(s: DecisionStatus) {
-    setActive((prev) => {
-      const next = new Set(prev);
-      if (next.has(s)) next.delete(s);
-      else next.add(s);
-      return next;
-    });
-  }
-
   return (
-    <div className="p-8">
+    <div className="page">
       <PageHeader
         title="Decisions"
         description="What the board decided, who stood where, and what they said."
-        icon={<Gavel />}
-        actions={canEdit && meetings && (
-          <Button onClick={() => setEditing({ to: "add" })}>
-            <Plus />
+        actions={canEdit && (
+          <Button disabled={!meetings} onClick={() => setEditing({ to: "add" })}>
             Add decision
           </Button>
         )}
       />
-      <p aria-live="polite" className="sr-only">{announcement}</p>
+      <Said>{announcement}</Said>
 
-      {/* Filters. Empty selection means "everything" rather than "nothing" — the
-          more useful default, and it makes the cleared state a single click. */}
-      <div className="mt-6 flex flex-wrap items-center gap-2">
-        {DECISION_STATUSES.map((s) => {
-          const on = active.has(s);
-          const n = counts.get(s) ?? 0;
-          return (
-            <button
-              key={s}
-              type="button"
-              onClick={() => toggle(s)}
-              aria-pressed={on}
-              disabled={n === 0}
-              className={cn(
-                "inline-flex items-center gap-2 rounded-full border px-3 py-1 text-xs transition-colors",
-                "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-surface",
-                "disabled:cursor-not-allowed disabled:opacity-40",
-                on
-                  ? "border-accent-border bg-accent-subtle text-accent-emphasis"
-                  : "border-border text-muted-foreground hover:border-border-strong hover:text-foreground",
-              )}
-            >
-              <span className={cn("size-1.5 rounded-full", DECISION_STATUS_DOT[s])} aria-hidden />
-              {DECISION_STATUS_LABEL[s]}
-              <span className="tabular-nums">{n}</span>
-            </button>
-          );
-        })}
+      <div className="mt-6 flex flex-wrap items-center gap-2 empty:hidden">
+        <StatusFilter statuses={DECISION_STATUSES} label={DECISION_STATUS_LABEL} tone={DECISION_STATUS_TONE} counts={decisions && counts} active={active} onChange={setActive} />
         {active.size > 0 && (
-          <button
-            type="button"
-            onClick={() => setActive(new Set())}
-            className="rounded-[6px] px-2 py-1 text-xs text-accent-emphasis hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
-          >
-            Clear
-          </button>
+          <Button size="sm" variant="ghost" onClick={() => setActive(new Set())}>Clear</Button>
         )}
       </div>
 
-      <div className="mt-4">
-        <StanceLegend />
-      </div>
+      {half && <p role="alert" className="mt-4 text-sm text-danger-emphasis">{half}</p>}
+      {memory === null && !error && (
+        <p role="alert" className="mt-4 text-sm text-foreground">
+          The memory could not be loaded. A decision here may have been replaced since, and some quotes are missing.{" "}
+          <Button size="sm" variant="ghost" className="-my-1" onClick={announceSaved}>Try again</Button>
+        </p>
+      )}
 
-      <div className="mt-6 space-y-4">
+      <div className="mt-6">
         {error ? (
           <LoadFailed what="Decisions" error={error} />
         ) : visible === null ? (
           <ListLoading what="decisions" />
         ) : visible.length === 0 ? (
-          <Card className="p-10 text-center">
-            <p className="text-sm text-muted-foreground">
-              {active.size > 0 ? "No decisions match these filters." : "No decisions yet."}
-            </p>
-          </Card>
+          <EmptyList title={active.size > 0 ? "No decisions match these filters." : "No decisions yet."}>
+            {active.size === 0 && (canEdit ? "Add one, or approve one the AI suggests from your meeting notes." : "They appear here once the board records one.")}
+          </EmptyList>
         ) : (
-          visible.map((d) => (
-            // id anchors the supersession links between cards.
-            <div key={d.id} id={d.id} className="scroll-mt-8">
-              <DecisionCard
-                decision={d}
-                all={decisions ?? []}
-                meetingTitle={meetingTitle(d.meeting_id)}
-                onCorrect={mayCorrect(d) ? () => setEditing({ to: "correct", was: d }) : undefined}
-                onSettle={canEdit && d.status === "proposed" ? () => setEditing({ to: "settle", was: d }) : undefined}
-                onReplace={
-                  canEdit && d.status === "approved" && !d.superseded_by_id && openMeetings.length > 0
-                    ? () => setEditing({ to: "replace", was: d })
-                    : undefined
-                }
-                onRevisit={
-                  canEdit && d.status === "deferred" && !d.superseded_by_id && openMeetings.length > 0
-                    ? () => setEditing({ to: "revisit", was: d })
-                    : undefined
-                }
-              />
-            </div>
-          ))
+          <Card>
+            <ul className="divide-y divide-border">
+              {visible.map((d) => (
+                // A replaced decision links to its replacement by id.
+                <li key={d.id} id={d.id} className={placed}>
+                  <DecisionCard
+                    decision={d}
+                    all={decisions ?? []}
+                    memory={memory ?? null}
+                    meetingTitle={meetingById.get(d.meeting_id)?.title}
+                    meetingDate={meetingById.get(d.meeting_id)?.scheduled_start}
+                    onCorrect={mayCorrect(d) ? () => setEditing({ to: "correct", was: d }) : undefined}
+                    onSettle={canEdit && d.status === "proposed" ? () => setEditing({ to: "settle", was: d }) : undefined}
+                    onReplace={
+                      canEdit && d.status === "approved" && !d.superseded_by_id && openMeetings.length > 0
+                        ? () => setEditing({ to: "replace", was: d })
+                        : undefined
+                    }
+                    onRevisit={
+                      canEdit && d.status === "deferred" && !d.superseded_by_id && openMeetings.length > 0
+                        ? () => setEditing({ to: "revisit", was: d })
+                        : undefined
+                    }
+                  />
+                </li>
+              ))}
+            </ul>
+          </Card>
+        )}
+        {active.size === 0 && left.decisions.length > 0 && (
+          <Card className="mt-6 px-5 pt-5 pb-2 sm:px-6">
+            <h2 className="text-lg font-semibold text-foreground">Named in your documents, not recorded here</h2>
+            <Unrecorded left={left} closed={(meeting) => !openMeetings.some((m) => m.title === meeting)} />
+          </Card>
         )}
       </div>
 
@@ -223,7 +209,10 @@ export default function DecisionsPage() {
         <RecordDialog
           title={FORM[editing.to].title}
           description={FORM[editing.to].description}
+          about={"was" in editing ? editing.was.title : undefined}
+          record={"was" in editing ? editing.was.id : undefined}
           correcting={editing.to === "correct"}
+          saveLabel={{ add: "Add decision", settle: "Record outcome", replace: "Replace decision", revisit: "Take up again", correct: undefined }[editing.to]}
           fields={fieldsFor(editing, openMeetings)}
           onSave={save}
           onStale={load}
@@ -235,21 +224,12 @@ export default function DecisionsPage() {
 }
 
 function fieldsFor(editing: Editing, openMeetings: Meeting[]): RecordField[] {
-  if (editing.to === "settle") {
-    return [{
-      name: "new_status", label: "What did the board decide?", kind: "select", required: true,
-      options: DECISION_TRANSITIONS.proposed.map((s) => ({ id: s, label: DECISION_STATUS_LABEL[s] })),
-    }];
-  }
-  const meeting: RecordField = {
-    name: "meeting_id", label: "Meeting", kind: "select", required: true,
-    options: openMeetings.map((m) => ({ id: m.id, label: m.title })),
-  };
-  const was = editing.to === "correct" || editing.to === "revisit" ? editing.was : null;
-  const isNew = editing.to === "replace" || editing.to === "revisit";
+  if (editing.to === "settle") return outcomeFields;
+  if (editing.to === "correct") return decisionFields(editing.was);
+  const isNew = editing.to !== "add";
   return [
-    ...(editing.to === "correct" ? [] : [meeting]),
-    { name: isNew ? "new_title" : "title", label: isNew ? "New decision" : "Decision", required: true, value: was?.title },
-    { name: "rationale", label: "Rationale", kind: "long", value: was?.rationale },
+    meetingField(openMeetings),
+    ...decisionFields(editing.to === "revisit" ? editing.was : null, isNew ? "new_title" : "title", isNew ? "New decision" : "Decision"),
+    ...(isNew ? [] : [settledField]),
   ];
 }

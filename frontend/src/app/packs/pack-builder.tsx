@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowDown, ArrowUp, CircleCheck, FileText, Lock, Plus, Trash2, TriangleAlert } from "lucide-react";
+import { ChevronDown, ChevronUp, Trash2 } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
 import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { FieldValue } from "@/components/ui/field-value";
@@ -13,52 +14,19 @@ import { serverMessage } from "@/lib/error-text";
 import { isEditable, packsApi, resolveItems, type BoardPack, type PackReview } from "@/lib/packs";
 import type { Document } from "@/lib/documents";
 import { meetingsApi, type Meeting } from "@/lib/meetings";
-
+import { cn } from "@/lib/utils";
 
 /**
- * Builds a draft pack and publishes it.
+ * Builds a draft pack from its meeting's material, and publishes it.
  *
- * ---------------------------------------------------------------------------
- * WHAT THIS DOES NOT DO
- * ---------------------------------------------------------------------------
- * It does not generate sections, summaries or titles. Every call is an existing route:
- * `meridian/api/packs.py`, plus the read-only P5-C review (`/pack-review`). Items come only
- * from the meeting's assigned material, so a pack cannot be filled with a document the
- * meeting was never given.
- *
- * **It never totals items.** The server filters a pack to the caller's clearance and
- * renumbers (see `lib/packs.ts`), so a visible length would read as the pack's size. The
- * one figure shown is `withheld_items`, as the shared "N withheld" count (ADR-018,
- * #198), and nothing is derived from it.
- *
- * **Reordering is switched off when anything is withheld.** The server needs EVERY item
- * id to reorder, and this caller cannot see them all, so the request could only fail.
- * Saying why beats a button that always errors.
- *
- * **Every mutation is followed by a re-read.** Adding or removing an item bumps the
- * pack's `version`, so the version on screen after the call is stale, and publishing
- * with it is a 409 at best. The pack held here is always the one the server last sent.
- *
- * ---------------------------------------------------------------------------
- * PUBLISHING IS A TWO-STEP, IN ONE DIALOG
- * ---------------------------------------------------------------------------
- * Publish freezes the pack for good, so the button only opens a confirmation that
- * states which version is about to stand. It swaps the content of ONE dialog rather
- * than stacking a second modal on top (one focus trap, one Escape, no nesting) and, for
- * the same reason, never unmounts the dialog, so the focus moves below are not fought
- * by the dialog's own initial-focus.
- *
- * ---------------------------------------------------------------------------
- * FOCUS AND ANNOUNCEMENTS
- * ---------------------------------------------------------------------------
- * Every control that takes an action unmounts or moves when the action lands, which
- * drops focus to the page. So each action asks for focus somewhere deliberate, as a
- * sequenced request (asking twice for the same target still re-focuses), and says what
- * happened in a polite live region:
- *   - move: the same item's button, or its opposite if the row hit an end;
- *   - add / remove: the pack list (the control that had focus is gone);
- *   - Publish… → the confirmation's "Back"; Back → "Publish…"; published → the list.
- * Not exercised in a real browser; see the PR.
+ * - Never totals the items: the server leaves out what this reader may not see, so a total would
+ *   read as the pack's size. Only `withheld_items` is shown (ADR-018).
+ * - Every change is followed by a re-read, because it moves the pack's `version` and publishing
+ *   against an old one is refused.
+ * - Publishing cannot be undone, so it is asked about first, inside the same dialog: a second one
+ *   on top would fight over focus.
+ * - The control that was pressed often moves or goes, so each action puts focus somewhere on
+ *   purpose and says what happened in a live region.
  */
 export function PackBuilder({
   pack: initial,
@@ -243,6 +211,7 @@ export function PackBuilder({
   return (
     <Dialog
       open
+      savesAsYouGo
       onClose={confirming ? (busy ? () => undefined : closeConfirm) : onClose}
       title={confirming ? `Publish version ${pack.version_no}?` : pack.title}
       description={
@@ -282,16 +251,13 @@ export function PackBuilder({
       </p>
 
       {confirming ? (
-        <div className="flex flex-col gap-3 text-sm text-muted-foreground">
+        <div className="flex flex-col gap-3 text-sm text-foreground">
+          <p>Directors will read this version, and it can no longer be edited.</p>
           <p>
-            Publishing freezes this version. Its contents can no longer be edited, and it is the
-            version directors will read.
+            To change it afterwards you issue version {pack.version_no + 1}. Version {pack.version_no} stays on record
+            as published.
           </p>
-          <p>
-            To change it afterwards you issue version {pack.version_no + 1}; version {pack.version_no}{" "}
-            stays on record as published.
-          </p>
-          <p>Publishing here does not send anything. Distribution is not part of this step.</p>
+          <p>Publishing does not send anything. You still need to tell the board.</p>
           {hasWithheld && <WithheldNote count={pack.withheld_items} />}
           {problem && (
             <p role="alert" className="text-danger-emphasis">
@@ -301,7 +267,7 @@ export function PackBuilder({
           {notice && <p role="alert">{notice}</p>}
         </div>
       ) : (
-        <div className="flex flex-col gap-5">
+        <div className="flex flex-col gap-6">
           {problem && (
             <p role="alert" className="text-sm text-danger-emphasis">
               {problem}
@@ -313,10 +279,8 @@ export function PackBuilder({
             </p>
           )}
 
-          <ReviewSection review={review} pack={pack} editable={editable} />
-
           <section aria-labelledby="pack-items-heading">
-            <h3 id="pack-items-heading" className="text-xs font-medium text-muted-foreground">
+            <h3 id="pack-items-heading" className="text-sm font-semibold text-foreground">
               In this pack
             </h3>
             {rows.length === 0 ? (
@@ -329,42 +293,41 @@ export function PackBuilder({
                 tabIndex={-1}
                 aria-labelledby="pack-items-heading"
                 aria-busy={busy || undefined}
-                className="mt-2 space-y-1.5 focus-visible:outline-none"
+                className="mt-1 divide-y divide-border focus-visible:outline-none"
               >
                 {rows.map(({ item, document }, index) => {
-                  const name = document?.title ?? "Document reference could not be resolved";
+                  const name = document?.title ?? "Document not found";
                   return (
-                    <li
-                      key={item.id}
-                      className="flex items-center gap-2 rounded-[10px] border border-border px-3 py-2"
-                    >
-                      <FileText className="size-3.5 shrink-0 text-subtle-foreground" aria-hidden />
-                      <span className="min-w-0 flex-1 truncate text-sm text-foreground">{name}</span>
+                    <li key={item.id} className="flex items-center gap-3 py-2">
+                      <span className="min-w-0 flex-1 text-sm break-words text-foreground">{name}</span>
                       {editable && (
-                        <span className="flex shrink-0 items-center gap-1">
+                        <span className="flex shrink-0 items-center">
                           <Button
                             ref={(el) => void moveRefs.current.set(`${item.id}:up`, el)}
                             variant="ghost"
                             size="sm"
+                            className="px-2"
                             aria-label={`Move ${name} up`}
                             disabled={busy || hasWithheld || index === 0}
                             onClick={() => void move(index, -1)}
                           >
-                            <ArrowUp />
+                            <ChevronUp />
                           </Button>
                           <Button
                             ref={(el) => void moveRefs.current.set(`${item.id}:down`, el)}
                             variant="ghost"
                             size="sm"
+                            className="px-2"
                             aria-label={`Move ${name} down`}
                             disabled={busy || hasWithheld || index === rows.length - 1}
                             onClick={() => void move(index, 1)}
                           >
-                            <ArrowDown />
+                            <ChevronDown />
                           </Button>
                           <Button
                             variant="ghost"
                             size="sm"
+                            className="px-2"
                             aria-label={`Remove ${name}`}
                             disabled={busy}
                             onClick={() => void remove(item.id, name)}
@@ -380,16 +343,16 @@ export function PackBuilder({
             )}
             {hasWithheld && <WithheldNote count={pack.withheld_items} className="mt-3" />}
             {hasWithheld && editable && (
-              <p className="mt-2 text-xs text-muted-foreground">
-                Reordering is unavailable: it needs every item, and some are above your clearance.
+              <p className="mt-2 text-sm text-muted-foreground">
+                Reordering is unavailable: it needs every document, and some are above your clearance.
               </p>
             )}
           </section>
 
           {editable && (
             <section aria-labelledby="pack-add-heading">
-              <h3 id="pack-add-heading" className="text-xs font-medium text-muted-foreground">
-                Add from this meeting’s material
+              <h3 id="pack-add-heading" className="text-sm font-semibold text-foreground">
+                Not in the pack yet
               </h3>
               {material === null ? (
                 <p className="mt-2 text-sm text-muted-foreground">Loading material…</p>
@@ -404,13 +367,10 @@ export function PackBuilder({
                     : "Everything assigned to this meeting is already in the pack."}
                 </p>
               ) : (
-                <ul className="mt-2 space-y-1.5">
+                <ul className="mt-1 divide-y divide-border">
                   {addable.map((d) => (
-                    <li
-                      key={d.id}
-                      className="flex items-center gap-2 rounded-[10px] border border-border px-3 py-2"
-                    >
-                      <span className="min-w-0 flex-1 truncate text-sm text-foreground">{d.title}</span>
+                    <li key={d.id} className="flex items-center gap-3 py-2">
+                      <span className="min-w-0 flex-1 text-sm break-words text-foreground">{d.title}</span>
                       <Button
                         variant="secondary"
                         size="sm"
@@ -418,7 +378,7 @@ export function PackBuilder({
                         disabled={busy}
                         onClick={() => void add(d)}
                       >
-                        <Plus /> Add
+                        Add
                       </Button>
                     </li>
                   ))}
@@ -426,6 +386,8 @@ export function PackBuilder({
               )}
             </section>
           )}
+
+          <ReviewSection review={review} pack={pack} editable={editable} />
 
           {!editable && (
             <p className="text-sm text-muted-foreground">
@@ -441,13 +403,9 @@ export function PackBuilder({
 }
 
 /**
- * The P5-C review, as plain statements a founder can act on before publishing.
- *
- * Missing material is stated as a count, not re-listed: the titles are already the
- * "Add from this meeting's material" list below, and two lists of the same documents
- * would disagree the moment one re-rendered. Agenda items without a document are not
- * shown: this builder has no control to link an item to an agenda item yet, so every
- * agenda item would be flagged and none could be fixed from here.
+ * What to know before publishing, last because it is read last. Missing material is a count: its
+ * titles are in the list above. Agenda items without a document are left out, because nothing here
+ * can link one.
  */
 function ReviewSection({
   review,
@@ -489,7 +447,7 @@ function ReviewSection({
   const missing = review.assigned_not_in_pack.length;
   if (missing > 0) {
     lines.push(
-      `${plural(missing, "assigned document is", "assigned documents are")} not in this pack${editable ? " yet. Add from the list below." : "."}`,
+      `${plural(missing, "assigned document is", "assigned documents are")} not in this pack${editable ? " yet. Add from the list above." : "."}`,
     );
   }
   if (review.assigned_withheld > 0) {
@@ -502,22 +460,23 @@ function ReviewSection({
   const overdue = review.open_commitments.filter((c) => c.overdue).length;
 
   return (
-    <section aria-labelledby="pack-review-heading">
-      <h3 id="pack-review-heading" className="text-xs font-medium text-muted-foreground">
-        Before you publish
-      </h3>
+    <section aria-labelledby="pack-review-heading" className="border-t border-border pt-5">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4">
+        <h3 id="pack-review-heading" className="text-sm font-semibold text-foreground">
+          {editable ? "Before you publish" : "What to know about this pack"}
+        </h3>
+        <Badge tone={lines.length === 0 ? "success" : "warning"}>
+          {lines.length === 0 ? "Nothing to fix" : `${lines.length} to check`}
+        </Badge>
+      </div>
       {lines.length === 0 ? (
-        <p className="mt-2 flex items-center gap-2 text-sm text-foreground">
-          <CircleCheck className="size-4 shrink-0 text-success-emphasis" aria-hidden />
+        <p className="mt-2 text-sm text-foreground">
           Nothing in this pack is out of date, and all assigned material is in it.
         </p>
       ) : (
-        <div className="mt-2 space-y-1.5">
+        <div className="mt-2 space-y-2">
           {lines.map((line, i) => (
-            <p key={i} className="flex items-start gap-2 text-sm text-foreground">
-              <TriangleAlert className="mt-0.5 size-4 shrink-0 text-warning-emphasis" aria-hidden />
-              {line}
-            </p>
+            <p key={i} className="text-sm break-words text-foreground">{line}</p>
           ))}
         </div>
       )}
@@ -542,16 +501,12 @@ function ReviewSection({
   );
 }
 
-/** ADR-018: how many items are above this reader's clearance, and that this is not all of it. */
+/** ADR-018: how many documents are above this reader's clearance, and that this is not all of it. */
 function WithheldNote({ count, className }: { count: number; className?: string }) {
   return (
-    <p className={`flex items-center gap-2 text-sm text-muted-foreground ${className ?? ""}`}>
-      <Lock className="size-4 shrink-0" aria-hidden />
-      <FieldValue state={withheldState<number>(count)} />
-      <span>
-        {count === 1 ? "document is" : "documents are"} above your clearance. This pack is not
-        everything the board holds for this meeting.
-      </span>
+    <p className={cn("text-sm text-muted-foreground", className)}>
+      <FieldValue state={withheldState<number>(count)} />. {count === 1 ? "It is" : "They are"} above your clearance, so
+      this pack is not everything the board holds for this meeting.
     </p>
   );
 }

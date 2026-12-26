@@ -1,3 +1,5 @@
+import { ApiError } from "../src/lib/http";
+import { serverMessage } from "../src/lib/error-text";
 import type { ComponentType } from "react";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
@@ -22,16 +24,16 @@ import ResolutionsPage from "../src/app/resolutions/page";
 
 jest.mock("next/navigation", () => ({ usePathname: () => "/dashboard", useRouter: () => ({ push: jest.fn() }) }));
 
-const EMPTY = /no .* yet|no facts are|no .* match|no upcoming|nothing quarantined|no conflicts pending|all clear|no material|no meetings/i;
+const EMPTY = /no .* yet|no facts are|no .* match|no upcoming|nothing was left out|no duplicate names|all clear|no material|no meetings/i;
 
 /** Page, the request it cannot do without, and what it says when that answers with nothing. */
 const LISTS: [string, ComponentType, string, string | null][] = [
   ["commitments", CommitmentsPage, "/api/commitments", "No commitments yet."],
   ["decisions", DecisionsPage, "/api/decisions", "No decisions yet."],
   ["documents", DocumentsPage, "/api/documents", "No documents yet"],
-  ["entity conflicts", EntityConflictsPage, "/api/conflicts", "No conflicts pending review"],
-  ["people", PeoplePage, "/api/board-members", "No board members yet. Actions need one as their owner."],
-  ["facts", FactsPage, "/api/facts", "No facts are waiting yet. They appear here after a document is filed."],
+  ["duplicate names", EntityConflictsPage, "/api/conflicts", "No new duplicate names to settle"],
+  ["people", PeoplePage, "/api/board-members", "No board members yet"],
+  ["facts", FactsPage, "/api/facts", "No facts are waiting yet."],
   ["meetings", MeetingsPage, "/api/meetings", "No upcoming meetings."],
   ["minutes", MinutesPage, "/api/minutes", "No minutes yet."],
   ["meeting notes", NotesPage, "/api/notes", "No meeting notes yet."],
@@ -82,7 +84,7 @@ it("draft, approved, withheld and failed each look like themselves", async () =>
   const decisions = render(<DecisionsPage />);
   await screen.findByText("Hire a CFO");
   expect(card("x1").getByText("Proposed")).toBeInTheDocument();
-  expect(card("x2").getByText("Approved")).toBeInTheDocument();
+  expect(card("x2").getByText("Passed")).toBeInTheDocument();
   decisions.unmount();
 
   serve({ fail: ["/api/packs"] });
@@ -101,17 +103,17 @@ it("meetings: one with no date is listed, not dropped", async () => {
   serve();
   render(<MeetingsPage />);
   expect(await screen.findByText("Undated draft")).toBeInTheDocument();
-  expect(screen.getByRole("heading", { name: /Not scheduled · 1/ })).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: /Not scheduled, 1/ })).toBeInTheDocument();
 });
 
 describe("a second request that fails is not passed off as an answer", () => {
-  it("documents: a failed quarantine does not claim everything was checked", async () => {
+  it("documents: a failed list of what was left out does not claim everything was checked", async () => {
     serve({ fail: ["/api/documents/quarantine"] });
     render(<DocumentsPage />);
     expect(await screen.findByText("CFO memo")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("tab", { name: "Quarantine" }));
-    expect(await screen.findByText("Quarantine could not be loaded.")).toBeInTheDocument();
-    expect(screen.queryByText("Nothing quarantined")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("tab", { name: "Left out" }));
+    expect(await screen.findByText("What was left out could not be loaded.")).toBeInTheDocument();
+    expect(screen.queryByText("Nothing was left out")).not.toBeInTheDocument();
   });
 
   it("calendar: a failed agenda does not say the meeting has none", async () => {
@@ -145,10 +147,10 @@ describe("a second request that fails is not passed off as an answer", () => {
 
 describe("dashboard", () => {
   it.each([
-    ["/api/meetings", "Meetings could not be loaded.", ["Needs you", "No upcoming meetings", "Daily brief"], "Recent decisions"],
-    ["/api/conflicts", "Entity conflicts could not be loaded.", ["Needs you", "Daily brief"], "Recent decisions"],
-    ["/api/decisions", "Decisions could not be loaded.", ["Recent decisions"], "Needs you"],
-    ["/api/graph", "Institutional memory could not be loaded.", ["Recent approved facts", "Institutional memory"], "Needs you"],
+    ["/api/meetings", "Meetings could not be loaded.", ["Your board, meeting by meeting"], "Needs you"],
+    ["/api/conflicts", "Duplicate names could not be loaded.", ["All clear"], "Needs you"],
+    ["/api/decisions", "Decisions could not be loaded.", ["No decisions yet.", "No decision recorded"], "Q3 board"],
+    ["/api/graph", "Memory could not be loaded.", ["In the board’s own words"], "Needs you"],
   ])("%s failing names it and leaves out only the cards that need it", async (path, said, gone, kept) => {
     serve({ fail: [path] });
     render(<DashboardPage />);
@@ -181,10 +183,10 @@ describe("dashboard", () => {
     expect(await screen.findByText("All clear")).toBeInTheDocument();
   });
 
-  it.each(["/api/decisions", "/api/facts"])("does not say all clear while %s is unknown", async (path) => {
+  it.each([["/api/decisions", "Record outcomes"], ["/api/facts", "Approve facts"], ["/api/conflicts", "Settle duplicate names"], ["/api/meetings", "Prepare meetings"]])("does not say all clear while %s is unknown", async (path, row) => {
     serve({ empty: true, fail: [path] });
     render(<DashboardPage />);
-    expect(await screen.findByText("Approve decisions", {}, { timeout: 3000 })).toBeInTheDocument();
+    expect(await screen.findByText(row, {}, { timeout: 3000 })).toBeInTheDocument();
     expect(screen.queryByText("All clear")).not.toBeInTheDocument();
   });
 
@@ -196,7 +198,7 @@ describe("dashboard", () => {
 });
 
 describe("a write that fails says so, and keeps what was there", () => {
-  it.each(["Approve merge", "Reject"])("entity conflicts: %s", async (action) => {
+  it.each([/^Same: merge them/, /^Different: keep both/])("duplicate names: %s", async (action) => {
     serve({ fail: ["POST /api/conflicts/e1/approve", "POST /api/conflicts/e1/reject"] });
     render(<EntityConflictsPage />);
     fireEvent.click((await screen.findAllByRole("button", { name: action }))[0]);
@@ -207,12 +209,12 @@ describe("a write that fails says so, and keeps what was there", () => {
   it("documents: filing one", async () => {
     serve({ fail: ["POST /api/documents/intake"] });
     render(<DocumentsPage />);
-    fireEvent.click(await screen.findByRole("button", { name: "Ingest document" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Add a document" }));
     const dialog = within(await screen.findByRole("dialog"));
     fireEvent.change(dialog.getByLabelText("Title"), { target: { value: "Memo" } });
     fireEvent.change(dialog.getByLabelText("Source text"), { target: { value: "Text" } });
-    fireEvent.change(dialog.getByLabelText(/Classification/), { target: { value: "1" } });
-    fireEvent.click(dialog.getByRole("button", { name: "Ingest" }));
+    fireEvent.change(dialog.getByLabelText(/Who may read it/), { target: { value: "1" } });
+    fireEvent.click(dialog.getByRole("button", { name: "Add document" }));
     expect(await dialog.findByRole("alert")).toHaveTextContent("The server said no.");
     expect(dialog.getByLabelText("Title")).toHaveValue("Memo");
   });
@@ -283,4 +285,10 @@ describe("saving a meeting", () => {
     fireEvent.submit(form);
     await waitFor(() => expect(versions(server)).toEqual([1, 5]));
   });
+});
+
+it("says a server fault in plain words, and keeps the words the server meant for the reader", () => {
+  expect(serverMessage(new ApiError(500, "internal", "An internal error occurred."))).toBe("Something went wrong on our side. Try again in a minute.");
+  expect(serverMessage(new ApiError(422, "invalid", "path.meeting_id: Input should be a valid UUID"))).toBe("The link may be wrong, or the record was removed.");
+  expect(serverMessage(new ApiError(503, "answers_unavailable", "Answers are not available right now."))).toBe("Answers are not available right now.");
 });

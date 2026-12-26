@@ -16,7 +16,6 @@ import pytest
 from callosum import store
 from meridian.tenancy import (
     WorkspaceRequired,
-    is_default_workspace,
     require_workspace,
 )
 
@@ -95,21 +94,6 @@ class TestAcceptsAndCanonicalises:
     def test_the_default_workspace_is_a_legitimate_value(self):
         # The defect is *arriving* there by accident, not the workspace itself.
         assert require_workspace(store.DEFAULT_WORKSPACE_ID) == store.DEFAULT_WORKSPACE_ID
-
-
-class TestIsDefaultWorkspace:
-    def test_identifies_the_default(self):
-        assert is_default_workspace(store.DEFAULT_WORKSPACE_ID) is True
-        assert is_default_workspace(store.DEFAULT_WORKSPACE_ID.upper()) is True
-
-    def test_any_other_workspace_is_not_the_default(self):
-        assert is_default_workspace(str(uuid.uuid4())) is False
-
-    def test_invalid_input_is_not_the_default_rather_than_an_error(self):
-        # This is a display helper, not a gate. It must not raise on junk, and it must
-        # not answer True — "unparseable" is not "the default one".
-        for bad in (None, "", "nonsense", 7):
-            assert is_default_workspace(bad) is False
 
 
 class TestScopedConnection:

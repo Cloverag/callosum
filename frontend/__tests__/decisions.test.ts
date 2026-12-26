@@ -1,4 +1,4 @@
-import { stanceBreakdown, supersededBy, type Decision } from "../src/lib/decisions";
+import { supersededBy, type Decision } from "../src/lib/decisions";
 import { nameOf } from "../src/lib/board-members";
 
 /**
@@ -7,7 +7,7 @@ import { nameOf } from "../src/lib/board-members";
  *
  * **These used to read from `decisionsApi`, when it was a mock.** The client went live
  * during the demo build-out, so the tests now assert against a local fixture instead:
- * `stanceBreakdown` and `supersededBy` are pure functions, and testing a pure function
+ * `supersededBy` is a pure function, and testing a pure function
  * through a network client only ever tested the client.
  *
  * The stance *shape* properties they also covered — `board_member_id` nullable,
@@ -91,12 +91,6 @@ describe("stances resolve to the directory, optionally", () => {
 });
 
 describe("the derived helpers", () => {
-  it("counts stances in spectrum order, omitting those nobody took", () => {
-    const rows = stanceBreakdown(REJECT);
-    expect(rows.every((r) => r.count > 0)).toBe(true);
-    expect(rows.reduce((n, r) => n + r.count, 0)).toBe(REJECT.stances.length);
-  });
-
   it("follows a supersession link, and tolerates a missing target", () => {
     expect(supersededBy(REJECT, [REJECT, ADOPT])!.id).toBe("d-price-adopt");
 

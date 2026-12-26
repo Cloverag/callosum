@@ -1,4 +1,4 @@
-import { ApiError, toApiError } from "@/lib/http";
+import { ApiError, forgetReads, toApiError } from "@/lib/http";
 
 /**
  * The session endpoints.
@@ -49,7 +49,7 @@ async function sessionFetch<T>(url: string, init?: RequestInit): Promise<T> {
         "X-Requested-With": "fetch",
         ...(init?.headers as Record<string, string> | undefined),
       },
-    });
+    }).finally(forgetReads);
   } catch {
     // A network failure rejects with a TypeError, not an ApiError. Code 0 marks
     // "never reached the server", which is a different thing from any status the

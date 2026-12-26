@@ -1,3 +1,6 @@
+import { existsSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+import { PAGES } from "../src/lib/pages";
 import type { ComponentType } from "react";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
@@ -7,7 +10,6 @@ import { SessionGate } from "../src/components/session-gate";
 import CalendarPage from "../src/app/calendar/page";
 import DocumentsPage from "../src/app/documents/page";
 import EntityConflictsPage from "../src/app/entity-conflicts/page";
-import MeetingsPage from "../src/app/meetings/page";
 import PacksPage from "../src/app/packs/page";
 import SettingsPage from "../src/app/settings/page";
 
@@ -47,15 +49,25 @@ function shell(Page: ComponentType) {
 }
 
 describe("navigation", () => {
+  const linksIn = async (name: string) => within(await screen.findByRole("navigation", { name })).getAllByRole("link");
+  const hrefs = (links: HTMLElement[]) => links.map((a) => a.getAttribute("href"));
+
   it("reaches every page by link, in reading order, and marks the current one", async () => {
     shell(SettingsPage);
-    const links = within(await screen.findByRole("navigation", { name: "Workspace" })).getAllByRole("link");
-    expect(links.map((a) => a.getAttribute("href"))).toEqual([
-      "/dashboard", "/prepare", "/calendar", "/meetings", "/packs", "/notes", "/minutes", "/decisions",
-      "/resolutions", "/commitments", "/documents", "/memory", "/facts", "/entity-conflicts", "/people", "/settings",
-    ]);
-    for (const link of links) expect(link.tabIndex).toBe(0);
-    expect(links.filter((a) => a.getAttribute("aria-current") === "page").map((a) => a.textContent)).toEqual(["Board packs"]);
+    const menu = await linksIn("Workspace");
+    const tabs = await linksIn("Meetings");
+    expect(hrefs(menu)).toEqual(["/dashboard", "/meetings", "/decisions", "/commitments", "/memory", "/people", "/settings"]);
+    expect(hrefs(tabs)).toEqual(["/meetings", "/calendar", "/prepare", "/packs", "/notes", "/minutes"]);
+    for (const link of [...menu, ...tabs]) expect(link.tabIndex).toBe(0);
+    expect(menu.filter((a) => a.hasAttribute("aria-current")).map((a) => a.textContent)).toEqual(["Meetings"]);
+    expect(tabs.filter((a) => a.getAttribute("aria-current") === "page").map((a) => a.textContent)).toEqual(["Board packs"]);
+  });
+
+  it("gives every page of the app a way to reach it", () => {
+    const app = join(__dirname, "../src/app");
+    const pages = readdirSync(app, { withFileTypes: true }).filter((d) => d.isDirectory() && existsSync(join(app, d.name, "page.tsx"))).map((d) => `/${d.name}`);
+    // The public demo has its own address, and the privacy notice is linked from Settings and the sign-in page.
+    expect(PAGES.map((p) => p.href).sort()).toEqual(pages.filter((p) => !["/demo", "/privacy"].includes(p)).sort());
   });
 
   it("mobile: the drawer takes focus, Escape closes it, and focus goes back to the menu button", async () => {
@@ -63,7 +75,7 @@ describe("navigation", () => {
     const menu = await button("Open navigation");
     press(menu);
     const drawer = await dialogHoldingFocus();
-    expect(within(drawer).getAllByRole("link")).toHaveLength(16);
+    expect(within(drawer).getAllByRole("link")).toHaveLength(7);
     escape();
     await closed();
     await waitFor(() => expect(menu).toHaveFocus());
@@ -72,7 +84,7 @@ describe("navigation", () => {
   it("mobile: following a link closes the drawer", async () => {
     shell(SettingsPage);
     press(await button("Open navigation"));
-    const link = within(await dialogHoldingFocus()).getByRole("link", { name: "Board packs" });
+    const link = within(await dialogHoldingFocus()).getByRole("link", { name: "Meetings" });
     link.addEventListener("click", (e) => e.preventDefault()); // jsdom cannot navigate
     press(link);
     await closed();
@@ -83,8 +95,8 @@ describe("dialogs take focus and give it back to the control that opened them", 
   const OPENERS: [string, ComponentType, string | RegExp][] = [
     ["new meeting", CalendarPage, "New meeting"],
     ["meeting detail", CalendarPage, /Q3 board/],
-    ["ingest", DocumentsPage, "Ingest document"],
-    ["revise", DocumentsPage, "Revise"],
+    ["add a document", DocumentsPage, "Add a document"],
+    ["revise", DocumentsPage, /^New version: /],
     ["new pack", PacksPage, "New pack"],
     ["new pack version", PacksPage, "New version"],
     ["pack builder", PacksPage, "Edit pack"],
@@ -103,7 +115,7 @@ describe("dialogs take focus and give it back to the control that opened them", 
 
   it("the close button does the same as Escape", async () => {
     render(<DocumentsPage />);
-    const opener = await button("Ingest document");
+    const opener = await button("Add a document");
     press(opener);
     press(within(await dialogHoldingFocus()).getByRole("button", { name: "Close" }));
     await closed();
@@ -171,20 +183,19 @@ describe("tabs and disclosures", () => {
   it("documents: one tab stop, arrows move, Enter shows the panel it names", async () => {
     render(<DocumentsPage />);
     await screen.findByText("CFO memo");
-    const [documents, quarantine] = screen.getAllByRole("tab");
-    expect([documents.tabIndex, quarantine.tabIndex]).toEqual([0, -1]);
+    const [documents, leftOut] = screen.getAllByRole("tab");
+    expect([documents.tabIndex, leftOut.tabIndex]).toEqual([0, -1]);
     act(() => documents.focus());
     fireEvent.keyDown(documents, { key: "ArrowRight" });
-    await waitFor(() => expect(quarantine).toHaveFocus());
-    press(quarantine);
-    expect(await screen.findByRole("tabpanel", { name: /Quarantine/ })).toHaveTextContent("Maybe later.");
-    expect(quarantine).toHaveAttribute("aria-selected", "true");
+    await waitFor(() => expect(leftOut).toHaveFocus());
+    press(leftOut);
+    expect(await screen.findByRole("tabpanel", { name: /Left out/ })).toHaveTextContent("Maybe later.");
+    expect(leftOut).toHaveAttribute("aria-selected", "true");
   });
 
   it.each([
-    ["History", DocumentsPage],
-    ["Material", MeetingsPage],
-  ] as [string, ComponentType][])("%s says whether it is open", async (name, Page) => {
+    [/^History/, DocumentsPage],
+  ] as [RegExp, ComponentType][])("%s says whether it is open", async (name, Page) => {
     render(<Page />);
     const toggle = await button(name);
     expect(toggle).toHaveAttribute("aria-expanded", "false");
@@ -194,9 +205,9 @@ describe("tabs and disclosures", () => {
   });
 });
 
-it("entity conflicts: when a card goes, focus stays in the queue and the result is announced", async () => {
+it("duplicate names: when a pair goes, focus stays in the queue and the result is announced", async () => {
   render(<EntityConflictsPage />);
-  press(await button("Approve merge"));
-  await waitFor(() => expect(screen.getByRole("region", { name: "Conflicts to review" })).toHaveFocus());
-  expect(screen.getByText("Merge approved.")).toHaveAttribute("aria-live", "polite");
+  press(await button(/^Same: merge them/));
+  await waitFor(() => expect(screen.getByRole("region", { name: "Names to settle" })).toHaveFocus());
+  expect(screen.getByText("Names merged.").closest("[aria-live=polite]")).not.toBeNull();
 });

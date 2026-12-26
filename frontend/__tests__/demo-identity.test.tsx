@@ -1,9 +1,9 @@
 import type { ComponentType } from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
-import Header from "../src/components/Header";
+import Sidebar from "../src/components/Sidebar";
 import { SessionGate } from "../src/components/session-gate";
 
-/** Switching person on /demo must change the name in the header, and keep the pack on screen. */
+/** Switching person on /demo must change the name in the menu, and keep the pack on screen. */
 
 jest.mock("next/navigation", () => ({ usePathname: () => "/demo" }));
 
@@ -41,12 +41,12 @@ function open(signedInAs: string | null, packStatus = 200) {
       return reply(packStatus, { id: "p1", title: "Meeting 14 pack", items: [], withheld_items: who.withheld });
     return reply(200, []);
   });
-  render(<SessionGate><Header /><DemoPage /></SessionGate>);
+  render(<SessionGate><Sidebar /><DemoPage /></SessionGate>);
 }
 
 const choose = async (label: string) => fireEvent.click(await screen.findByRole("button", { name: label }));
 
-it.each([["signed out", null], ["already signed in", "founder"]])("%s: the header follows the person chosen", async (_n, start) => {
+it.each([["signed out", null], ["already signed in", "founder"]])("%s: the menu follows the person chosen", async (_n, start) => {
   open(start);
   await choose("Investor");
   expect(await screen.findByText("Marcus Webb")).toBeInTheDocument();
@@ -60,7 +60,7 @@ it.each([["signed out", null], ["already signed in", "founder"]])("%s: the heade
   expect(screen.queryByText("Marcus Webb")).not.toBeInTheDocument();
 });
 
-it("the header still follows when the pack fails to load", async () => {
+it("the menu still follows when the pack fails to load", async () => {
   open("founder", 500);
   await choose("Investor");
   expect(await screen.findByText("Marcus Webb")).toBeInTheDocument();

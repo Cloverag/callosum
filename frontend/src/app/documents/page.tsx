@@ -1,58 +1,43 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import { Tabs } from "@base-ui/react/tabs";
-import { ChevronDown, FileText, History, Upload } from "lucide-react";
+import { Passage } from "@/components/ui/passage";
 import { PageHeader } from "@/components/ui/page-header";
 import { Card } from "@/components/ui/card";
+import { EmptyList } from "@/components/ui/empty-list";
+import { DocumentLink } from "@/components/ui/document-link";
+import { Entry } from "@/components/ui/entry";
+import { ListLoading } from "@/components/ui/list-loading";
 import { useCanEdit } from "@/components/session-gate";
-import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Badge, type BadgeTone } from "@/components/ui/badge";
 import { LoadFailed, asApiError } from "@/components/ui/load-failed";
+import { useSaved } from "@/lib/saved";
 import type { ApiError } from "@/lib/http";
 import { serverMessage } from "@/lib/error-text";
-import { cn } from "@/lib/utils";
-import {
-  documentsApi,
-  DOC_TYPE_LABEL,
-  SENSITIVITY_LABEL,
-  type Document,
-  type DocType,
-  type QuarantineItem,
-  type Sensitivity,
-} from "@/lib/documents";
+import { factsApi } from "@/lib/facts";
+import { useMemory } from "@/lib/use-memory";
+import { cn, formatDate } from "@/lib/utils";
+import { documentsApi, DOC_TYPE_LABEL, type Document, type QuarantineItem } from "@/lib/documents";
 import { IntakeDialog } from "./intake-dialog";
 import { QuarantineList } from "./quarantine-list";
 import { VersionChain } from "./version-chain";
+import { WHO_SEES } from "./who-sees";
 
-/**
- * Sensitivity as a chip tone.
- *
- * Deliberately monotonic: the higher the level, the louder it reads. A reader
- * scanning the list must be able to see which rows are confidential without reading
- * the labels, because the failure this guards against is treating a restricted
- * document as an ordinary one.
- */
-const SENSITIVITY_TONE: Record<Sensitivity, "neutral" | "info" | "warning" | "danger"> = {
-  0: "neutral",
-  1: "info",
-  2: "info",
-  3: "warning",
-  4: "danger",
+/** How far the AI has got with a document. Until it is done, facts may be missing. */
+const READING: Record<Document["extraction"], [BadgeTone, string]> = {
+  pending: ["accent", "Being read by AI"],
+  done: ["success", "Read by AI"],
+  failed: ["warning", "Not fully read by AI"],
 };
 
-const rowAction =
-  "inline-flex items-center gap-1 rounded-[12px] px-2 py-1 text-xs font-medium text-muted-foreground " +
-  "transition-colors duration-(--duration-hover) hover:bg-surface-sunken hover:text-foreground " +
-  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus";
-
 const panel =
-  "mt-6 rounded-[12px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus " +
+  "mt-5 rounded-(--radius-card) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus " +
   "focus-visible:ring-offset-4 focus-visible:ring-offset-surface";
 
-function formatDate(iso: string): string {
-  return new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
-}
+const TABS = { documents: "Documents", quarantine: "Left out" } as const;
 
 export default function DocumentsPage() {
   const canEdit = useCanEdit();
@@ -66,9 +51,7 @@ export default function DocumentsPage() {
   const [revising, setRevising] = useState<Document | null>(null);
   const [expanded, setExpanded] = useState<string | null>(null);
 
-  // Quarantine failing must not blank the document list — they are separate reads and a
-  // reader can act on one without the other. It must not read as an empty quarantine
-  // either: that state claims every extracted fact was checked.
+  // Its failure is its own: the documents still show, and "nothing was left out" is not claimed.
   const loadQuarantine = useCallback(() => {
     documentsApi
       .quarantine()
@@ -85,19 +68,16 @@ export default function DocumentsPage() {
   }, [loadQuarantine]);
 
   useEffect(load, [load]);
+  useSaved(load);
 
   const onIngested = useCallback((doc: Document, supersededId: string | null) => {
     setDocuments((prev) => {
       const next = prev ? [doc, ...prev] : [doc];
-      // The predecessor's `superseded_by_id` changed server-side. Patching it here rather
-      // than refetching keeps the badge honest without a second round trip — and the
-      // value is not invented: this caller just filed the revision, so they are cleared
-      // for it and the server would return exactly this id.
+      // What the server just did to the older version, so its badge is right without asking again.
       return supersededId
         ? next.map((d) => (d.id === supersededId ? { ...d, superseded_by_id: doc.id } : d))
         : next;
     });
-    // Extraction runs during intake, so a new document can add quarantine rows.
     loadQuarantine();
   }, [loadQuarantine]);
 
@@ -121,46 +101,29 @@ export default function DocumentsPage() {
     }
   }
 
-  const counts = useMemo(
-    () => ({ documents: documents?.length ?? null, quarantine: quarantine?.length ?? null }),
-    [documents, quarantine],
-  );
+  const counts = { documents: documents?.length, quarantine: quarantine?.length };
 
   return (
-    <div className="p-8">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <PageHeader
-          title="Documents"
-          description="Every source the graph was built from, and everything the verifier refused."
-          icon={<FileText />}
-        />
-        {canEdit && (
-          <Button onClick={() => setIntakeOpen(true)}>
-            <Upload className="size-4" />
-            Ingest document
-          </Button>
-        )}
-      </div>
+    <div className="page">
+      <PageHeader
+        title="Documents"
+        description="What the record is built from, and what the AI claimed but could not prove."
+        actions={canEdit && <Button onClick={() => setIntakeOpen(true)}>Add a document</Button>}
+      />
 
-      {/* Quarantine is a peer of the document list, not a footnote below it. The
-          rejected extractions are the evidence that the accepted ones were checked. */}
       <Tabs.Root defaultValue="documents" className="mt-6">
-        <Tabs.List aria-label="Documents and quarantine" className="flex gap-1 border-b border-border">
+        <Tabs.List aria-label="Documents, and what was left out of the record" className="flex w-fit rounded-(--radius-control) bg-surface-sunken p-1">
           {(["documents", "quarantine"] as const).map((key) => (
             <Tabs.Tab
               key={key}
               value={key}
               className={({ active }) =>
-                "-mb-px border-b-2 px-4 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus " +
-                (active
-                  ? "border-accent text-foreground"
-                  : "border-transparent text-muted-foreground hover:text-foreground")
+                "rounded-(--radius-control) px-3 py-1 text-sm max-sm:min-h-11 font-medium transition-colors duration-(--duration-hover) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus " +
+                (active ? "bg-surface-raised text-foreground" : "text-muted-foreground hover:text-foreground")
               }
             >
-              {key === "documents" ? "Documents" : "Quarantine"}
-              {counts[key] !== null && (
-                <span className="ml-2 tabular-nums text-subtle-foreground">{counts[key]}</span>
-              )}
+              {TABS[key]}
+              {counts[key] !== undefined && <span className="ml-2 font-normal text-muted-foreground tabular-nums">{counts[key]}</span>}
             </Tabs.Tab>
           ))}
         </Tabs.List>
@@ -176,7 +139,7 @@ export default function DocumentsPage() {
           ) : (
             <DocumentList
               documents={documents}
-              onIngest={() => setIntakeOpen(true)}
+              onAdd={() => setIntakeOpen(true)}
               onRevise={startRevision}
               onRetry={retry}
               expanded={expanded}
@@ -186,9 +149,9 @@ export default function DocumentsPage() {
         </Tabs.Panel>
         <Tabs.Panel value="quarantine" className={panel}>
           {quarantineError ? (
-            <LoadFailed what="Quarantine" error={quarantineError} />
+            <LoadFailed what="What was left out" error={quarantineError} />
           ) : (
-            <QuarantineList items={quarantine} />
+            <QuarantineList items={quarantine} titleOf={(id) => documents?.find((d) => d.id === id)?.title} />
           )}
         </Tabs.Panel>
       </Tabs.Root>
@@ -203,143 +166,101 @@ export default function DocumentsPage() {
   );
 }
 
-function DocumentList({
-  documents,
-  onIngest,
-  onRevise,
-  onRetry,
-  expanded,
-  onToggle,
-}: {
+function DocumentList({ documents, onAdd, onRevise, onRetry, expanded, onToggle }: {
   documents: Document[] | null;
-  onIngest: () => void;
+  onAdd: () => void;
   onRevise: (doc: Document) => void;
   onRetry: (doc: Document) => void;
   expanded: string | null;
   onToggle: (id: string) => void;
 }) {
   const canEdit = useCanEdit();
-  if (documents === null) {
-    return (
-      <div role="status" className="space-y-3">
-        <span className="sr-only">Loading documents…</span>
-        {Array.from({ length: 3 }).map((_, i) => (
-          <div key={i} className="h-16 rounded-[16px] bg-surface-sunken" />
-        ))}
-      </div>
-    );
-  }
-
+  const memory = useMemory();
+  /** Facts waiting, by document. Without them the list says nothing about them. */
+  const [waiting, setWaiting] = useState<Record<string, number> | null>(null);
+  useEffect(() => {
+    if (!canEdit) return;
+    let live = true;
+    factsApi.list().then(({ facts }) => {
+      if (live) setWaiting(facts.reduce<Record<string, number>>((all, f) => ({ ...all, [f.document_id]: (all[f.document_id] ?? 0) + 1 }), {}));
+    }, () => {});
+    return () => {
+      live = false;
+    };
+  }, [canEdit]);
+  if (documents === null) return <ListLoading what="documents" />;
   if (documents.length === 0) {
     return (
-      <Card className="px-6 py-16 text-center">
-        <span className="mx-auto flex size-12 items-center justify-center rounded-full border border-border bg-surface-elevated text-muted-foreground">
-          <FileText className="size-6" />
-        </span>
-        {/* h2: PageHeader renders the h1 and this is the only heading beneath it,
-            so an h3 skips a level. Kept from #112. */}
-        <h2 className="mt-3 text-sm font-medium text-foreground">No documents yet</h2>
-        <p className="mx-auto mt-1 max-w-sm text-sm text-muted-foreground">
-          Ingest a transcript, memo or email to build institutional memory. Every source
-          stays attributable and permission-scoped.
-        </p>
-        {/* The empty state carries the action that ends it — state 2 of the seven. */}
-        {canEdit && (
-          <Button className="mt-4" onClick={onIngest}>
-            <Upload className="size-4" />
-            Ingest document
-          </Button>
-        )}
-      </Card>
+      <>
+        <EmptyList title="No documents yet">
+          Add a transcript, a memo or an email. The AI lists what it finds, and you approve what goes on record.
+        </EmptyList>
+        {canEdit && <Button variant="secondary" className="mt-4" onClick={onAdd}>Add a document</Button>}
+      </>
     );
   }
 
   return (
-    <Card className="overflow-hidden">
+    <Card>
       <ul className="divide-y divide-border">
         {documents.map((doc) => {
           const isOpen = expanded === doc.id;
-          const superseded = doc.superseded_by_id !== null;
+          const [tone, reading] = READING[doc.extraction];
+          const proofs = memory?.edges.filter((e) => e.documentId === doc.id && e.quote && e.relation !== "ALIAS_OF") ?? [];
+          // The longest that fits a line or two; two words that name a meeting say nothing about the document.
+          const short = proofs.filter((e) => e.quote.length <= 80);
+          const best = (short.length ? short : proofs).reduce<(typeof proofs)[number] | null>((a, b) => (a && a.quote.length >= b.quote.length ? a : b), null);
           return (
             <li key={doc.id}>
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3.5">
-                <span
-                  className={cn(
-                    // `basis-[18rem]` with `flex-wrap` on the row, NOT `min-w-0`.
-                    //
-                    // A browser pass found this: `min-w-0 flex-1` lets the title collapse
-                    // to whatever is left after the badges, type, date and two actions have
-                    // taken theirs. On a 1280px window with the sidebar and the AI rail open
-                    // — the default — titles rendered as "V..", "Ven..." and "Q3 r...".
-                    // Every test passed, because a truncated title is still in the DOM and
-                    // `toBeInTheDocument()` cannot see a two-character column.
-                    //
-                    // A flex basis makes the row wrap the METADATA to a second line instead
-                    // of shrinking the one thing a reader scans by. `truncate` still applies
-                    // past 18rem, so a very long title degrades rather than reflowing forever.
-                    "flex-1 basis-[18rem] truncate text-sm font-medium",
-                    // Superseded rows read quieter, because they are still the record and
-                    // still readable — the point is that they are no longer in force, not
-                    // that they are less real. Nothing is hidden or struck through.
-                    superseded ? "text-muted-foreground" : "text-foreground",
-                  )}
-                >
-                  {doc.title}
-                </span>
-
-                {/* Only above revision 1. A "v1" on every row is noise that makes the
-                    one badge that matters harder to see. */}
-                {doc.revision > 1 && (
-                  <span className="tabular-nums text-xs font-semibold text-muted-foreground">
-                    v{doc.revision}
-                  </span>
-                )}
-                {superseded && <Badge tone="neutral">Superseded</Badge>}
-                {doc.extraction === "failed" && <Badge tone="warning">Not fully read by AI</Badge>}
-                {doc.extraction === "pending" && <Badge tone="info">Being read by AI</Badge>}
-
-                <span className="text-xs text-muted-foreground">
-                  {DOC_TYPE_LABEL[doc.doc_type as DocType] ?? doc.doc_type}
-                </span>
-                <Badge tone={SENSITIVITY_TONE[doc.sensitivity]}>{SENSITIVITY_LABEL[doc.sensitivity]}</Badge>
-                <span className="tabular-nums text-xs text-subtle-foreground">{formatDate(doc.ingested_at)}</span>
-
-                <div className="flex items-center gap-1">
-                  <button
-                    type="button"
-                    onClick={() => onToggle(doc.id)}
-                    aria-expanded={isOpen}
-                    aria-controls={`chain-${doc.id}`}
-                    className={rowAction}
-                  >
-                    <History className="size-3.5" aria-hidden="true" />
-                    History
-                    <ChevronDown
-                      className={cn("size-3.5 transition-transform duration-(--duration-hover)", isOpen && "rotate-180")}
-                      aria-hidden="true"
-                    />
-                  </button>
+              <Entry
+                margin={
+                  <>
+                    <span>{formatDate(doc.ingested_at)}</span>
+                    {doc.revision > 1 && <span>Version {doc.revision}</span>}
+                    {doc.superseded_by_id !== null && <Badge>Superseded</Badge>}
+                  </>
+                }
+                actions={
+                  <>
                   {canEdit && doc.extraction === "failed" && (
-                    <button type="button" onClick={() => onRetry(doc)} className={rowAction}>
-                      Read again
-                    </button>
+                    <Button size="sm" variant="secondary" onClick={() => onRetry(doc)}>Read again</Button>
                   )}
-                  {/* Offered on every row, superseded ones included. The server refuses a
-                      second supersession with a 409 naming what to do instead, and hiding
-                      the action would leave a reader guessing why it is missing. */}
-                  {canEdit && (
-                    <button type="button" onClick={() => onRevise(doc)} className={rowAction}>
-                      Revise
-                    </button>
-                  )}
-                </div>
-              </div>
+                  <Link href={`/documents/${doc.id}`} aria-label={`Open: ${doc.title}`} className={buttonVariants({ size: "sm", variant: "secondary" })}>Open</Link>
+                  <Button size="sm" variant="ghost" onClick={() => onToggle(doc.id)} aria-label={`History: ${doc.title}`} aria-expanded={isOpen} aria-controls={isOpen ? `chain-${doc.id}` : undefined}>
+                    History
+                  </Button>
+                  {/* On superseded ones too: the server says what to revise instead, which a missing button would not. */}
+                  {canEdit && <Button size="sm" variant="ghost" onClick={() => onRevise(doc)} aria-label={`New version: ${doc.title}`}>New version</Button>}
+                  </>
+                }
+                aside={memory && best && doc.sensitivity < 3 && (
+                  <div className="text-sm">
+                    <Passage verified quote={best.quote} />
+                  </div>
+                )}
+              >
+                {/* A superseded one is quieter, not struck out: it is still the record. */}
+                <h2 className={cn("text-lg leading-snug font-semibold break-words", doc.superseded_by_id === null ? "text-foreground" : "text-muted-foreground")}>
+                  <Link href={`/documents/${doc.id}`} className="max-sm:inline-block max-sm:py-1 underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">{doc.title}</Link>
+                </h2>
+                <p className="mt-0.5 text-sm text-muted-foreground">{DOC_TYPE_LABEL[doc.doc_type] ?? doc.doc_type}. {WHO_SEES[doc.sensitivity]}.</p>
+                {/* Read is what every document should be. Only what is not needs a word. */}
+                <p className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm empty:hidden">
+                  {memory && (proofs.length === 0
+                    ? <span className="text-muted-foreground">Nothing on record yet</span>
+                    : <DocumentLink id={doc.id}>{proofs.length} {proofs.length === 1 ? "passage" : "passages"} on record</DocumentLink>)}
+                  {/* A list is read over a shoulder. What few may read is a click away. */}
+                  {best && doc.sensitivity >= 3 && <span className="text-muted-foreground">Not shown in the list, because few may read it</span>}
+                  {doc.extraction !== "done" && <Badge tone={tone}>{reading}</Badge>}
+                  {!!waiting?.[doc.id] && <Link href="/facts" className="max-sm:inline-block max-sm:-my-2 max-sm:py-3 text-accent-emphasis focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">{waiting[doc.id]} {waiting[doc.id] === 1 ? "fact" : "facts"} to approve</Link>}
+                </p>
 
-              {isOpen && (
-                <div id={`chain-${doc.id}`} className="border-t border-border bg-surface-sunken/50 px-5 py-4">
-                  <VersionChain document={doc} />
-                </div>
-              )}
+                {isOpen && (
+                  <div id={`chain-${doc.id}`} className="mt-3 border-t border-border pt-4">
+                    <VersionChain document={doc} />
+                  </div>
+                )}
+              </Entry>
             </li>
           );
         })}

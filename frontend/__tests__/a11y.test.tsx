@@ -1,6 +1,6 @@
 import type { ComponentType } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import axe from "axe-core";
 
 import { EVERYTHING, serve, stubBrowser } from "../test-support/server";
@@ -64,6 +64,11 @@ async function violations(node: Element | Document = document): Promise<string[]
     .flatMap((v) => v.nodes.map((n) => `${v.id}: ${n.html.slice(0, 160)}`));
 }
 
+beforeAll(() => {
+  let n = 0;
+  Object.defineProperty(globalThis, "crypto", { value: { randomUUID: () => `t${n++}` }, configurable: true });
+});
+
 async function open(Page: ComponentType, path: string) {
   mockPathname = path;
   document.title = "Meridian Board OS";
@@ -90,7 +95,7 @@ const PAGES: [string, ComponentType, RegExp][] = [
   ["/facts", FactsPage, /Pat takes Plan B/],
   ["/meetings", MeetingsPage, /Q3 board/],
   ["/meetings/m1", MeetingViewPage, /Runway/],
-  ["/memory", MemoryPage, /View the graph as a list/],
+  ["/memory", MemoryPage, /The words behind it|was made in|approved/],
   ["/minutes", MinutesPage, /The board met/],
   ["/notes", NotesPage, /Launch in March/],
   ["/packs", PacksPage, /Draft pack/],
@@ -98,7 +103,7 @@ const PAGES: [string, ComponentType, RegExp][] = [
   ["/prepare", PreparePage, /Runway/],
   ["/privacy", PrivacyPage, /What this demo stores/],
   ["/resolutions", ResolutionsPage, /Resolved to adopt/],
-  ["/settings", SettingsPage, /Your clearance/],
+  ["/settings", SettingsPage, /What you may see/],
 ];
 
 describe("every page", () => {
@@ -144,7 +149,7 @@ describe("every page", () => {
 
   it("the page shown when the shell itself fails", async () => {
     // It replaces the whole document, so it is parsed as one. axe needs a live tree to run on.
-    const html = renderToStaticMarkup(<GlobalError error={new Error("x")} reset={() => {}} />);
+    const html = renderToStaticMarkup(<GlobalError error={new Error("x")} />);
     const parsed = new DOMParser().parseFromString(html, "text/html");
     expect(parsed.documentElement.lang).toBe("en");
     document.body.replaceChildren(...parsed.body.childNodes);
@@ -162,17 +167,17 @@ describe("every dialog", () => {
     ["meeting detail", "/calendar", CalendarPage, () => click(/Q3 board/)],
     ["new meeting", "/calendar", CalendarPage, () => click("New meeting")],
     ["edit meeting", "/calendar", CalendarPage, async () => { await click(/Q3 board/); await click("Edit"); }],
-    ["ingest", "/documents", DocumentsPage, () => click("Ingest document")],
-    ["revise", "/documents", DocumentsPage, () => click("Revise")],
+    ["add a document", "/documents", DocumentsPage, () => click("Add a document")],
+    ["revise", "/documents", DocumentsPage, () => click(/^New version: /)],
     ["add notes", "/notes", NotesPage, () => click("Add notes")],
     ["start meeting", "/meetings/m1", MeetingViewPage, () => click("Start meeting")],
     ["add decision", "/decisions", DecisionsPage, () => click("Add decision")],
-    ["correct decision", "/decisions", DecisionsPage, () => click("Correct")],
+    ["correct decision", "/decisions", DecisionsPage, () => click(/^Correct: /)],
     ["add commitment", "/commitments", CommitmentsPage, () => click("Add commitment")],
-    ["correct commitment", "/commitments", CommitmentsPage, () => click("Correct")],
+    ["correct commitment", "/commitments", CommitmentsPage, () => click(/^Correct: /)],
     ["draft resolution", "/resolutions", ResolutionsPage, () => click("Draft resolution")],
-    ["record vote", "/resolutions", ResolutionsPage, () => click("Record vote")],
-    ["add board member", "/people", PeoplePage, () => click("Add board member")],
+    ["record vote", "/resolutions", ResolutionsPage, () => click(/^Record vote: /)],
+    ["add board member", "/people", PeoplePage, () => click("Add member")],
     ["remove access", "/people", PeoplePage, () => click("Remove Sam Roy's access")],
     ["new pack", "/packs", PacksPage, async () => { await screen.findByText("Draft pack"); await click("New pack"); }],
     ["new pack version", "/packs", PacksPage, () => click("New version")],
@@ -188,21 +193,33 @@ describe("every dialog", () => {
     expect(await violations()).toEqual([]);
   });
 
-  it.each(["documents history", "quarantine", "meeting material", "week", "day"])("and the %s panel", async (panel) => {
+  it.each(["documents history", "left out", "week", "day"])("and the %s panel", async (panel) => {
     serve();
-    const [Page, path] = panel === "meeting material" ? [MeetingsPage, "/meetings"] : /week|day/.test(panel) ? [CalendarPage, "/calendar"] : [DocumentsPage, "/documents"];
+    const [Page, path] = /week|day/.test(panel) ? [CalendarPage, "/calendar"] : [DocumentsPage, "/documents"];
     await open(Page as ComponentType, path as string);
-    if (panel === "quarantine") fireEvent.click(await screen.findByRole("tab", { name: /Quarantine/ }));
-    else await click(panel === "documents history" ? "History" : panel === "meeting material" ? "Material" : panel);
+    if (panel === "left out") fireEvent.click(await screen.findByRole("tab", { name: /Left out/ }));
+    else await click(panel === "documents history" ? /^History/ : panel);
     await act(async () => {});
     expect(await violations()).toEqual([]);
   });
 });
 
+it.each(["nothing yet", "what needs me", "show commitments", "show decisions", "approve facts", "next meeting", "help", "who opposed it?"])("the assistant, saying: %s", async (said) => {
+  serve({ fail: ["POST /api/ask"] });
+  await open(SettingsPage, "/settings");
+  fireEvent.click(await screen.findByRole("button", { name: "Ask Meridian" }));
+  if (said !== "nothing yet") {
+    fireEvent.change(await screen.findByLabelText("Ask Meridian anything"), { target: { value: said } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(screen.queryByText(/Reading your record|Searching your board/)).toBeNull());
+  }
+  expect(await violations()).toEqual([]);
+});
+
 it("a record's history", async () => {
   serve();
   await open(DecisionsPage, "/decisions");
-  fireEvent.click((await screen.findAllByRole("button", { name: "History" }))[1]);
+  fireEvent.click((await screen.findAllByRole("button", { name: /^History/ }))[1]);
   expect(await screen.findByText(/No corrections on record|changed from/)).toBeInTheDocument();
   expect(await violations()).toEqual([]);
 });

@@ -8,7 +8,6 @@ be edited, and two commitments can share one.
 """
 
 import datetime as dt
-import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 from types import SimpleNamespace
@@ -163,7 +162,7 @@ def test_the_audit_event_records_the_source(b):
 
 
 @pytest.mark.integration
-def test_the_source_is_locked_before_the_meeting(b):
+def test_the_source_is_locked_before_the_meeting(b, until_blocked):
     """`decisions` locks a decision, then its meeting. The opposite order would deadlock."""
     with ThreadPoolExecutor(1) as pool, psycopg.connect(settings().postgres_dsn) as conn:
         conn.execute("SELECT 1 FROM decision WHERE id = %s FOR UPDATE", (b.decision,))
@@ -171,7 +170,7 @@ def test_the_source_is_locked_before_the_meeting(b):
             agenda.create_agenda_item, b.meeting, "Pricing", source_decision_id=b.decision, workspace_id=b.ws
         )
         try:
-            time.sleep(1)  # let it reach the decision and wait there
+            until_blocked(conn)
             assert not adding.done()
             conn.execute("SELECT 1 FROM meeting WHERE id = %s FOR SHARE NOWAIT", (b.meeting,))
         finally:

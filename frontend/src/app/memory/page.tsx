@@ -1,36 +1,96 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { Network } from "lucide-react";
-import { PageHeader } from "@/components/ui/page-header";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import dynamic from "next/dynamic";
+import Link from "next/link";
+import { ChevronDown, Search } from "lucide-react";
+import { useCanEdit } from "@/components/session-gate";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
+import { DocumentLink } from "@/components/ui/document-link";
+import { EmptyList } from "@/components/ui/empty-list";
+import { Entry } from "@/components/ui/entry";
+import { Input } from "@/components/ui/input";
 import { LoadFailed, asApiError } from "@/components/ui/load-failed";
+import { PageHeader } from "@/components/ui/page-header";
+import { Segmented } from "@/components/ui/segmented";
 import { Skeleton } from "@/components/vendor/skeleton";
-import { graphApi, nodeTypeLabel, type GraphView } from "@/lib/graph";
-import type { ApiError } from "@/lib/http";
+import { documentsApi } from "@/lib/documents";
+import { factsApi } from "@/lib/facts";
+import { graphApi, joinAliases, relation, sayingFirst, sentence, type GraphEdgeData, type GraphView } from "@/lib/graph";
 import { entityTypeDistribution, relationTypeDistribution } from "@/lib/graph-stats";
-import { KnowledgeGraph, EvidencePanel, type GraphFocus } from "./knowledge-graph";
-import { ProvenanceTimeline } from "./provenance-timeline";
-import { OntologyBars } from "./ontology-bars";
+import type { ApiError } from "@/lib/http";
+import { insightsOf } from "@/lib/insights";
+import { provenanceOf } from "@/lib/provenance";
+import { EvidencePanel } from "./evidence-panel";
+import { GraphQualityPanel } from "./graph-quality";
+import type { GraphFocus, LayoutMode } from "./knowledge-graph";
+import { MemoryGrowth } from "./memory-growth";
+import { MemoryHealth } from "./memory-health";
+import { Proof } from "./proof";
+
+/** The graph library is most of this page's weight. Loaded here, no other page prefetches it. */
+const KnowledgeGraph = dynamic(() => import("./knowledge-graph").then((m) => m.KnowledgeGraph), {
+  ssr: false,
+  loading: () => <Skeleton className="h-full w-full rounded-none" />,
+});
+
+const names = (n: number) => `${n} name${n === 1 ? "" : "s"}`;
+const connections = (n: number) => `${n} connection${n === 1 ? "" : "s"}`;
+type View = "list" | LayoutMode;
+const VIEWS = [["list", "List"], ["force", "Map"], ["hierarchy", "By decision"]] as const;
+
+/** A map needs room. A phone would cut every name on it, so there the page is the words themselves. */
+const ROOM = "(min-width: 768px)";
+const watchRoom = (changed: () => void) => {
+  const query = window.matchMedia?.(ROOM);
+  query?.addEventListener("change", changed);
+  return () => query?.removeEventListener("change", changed);
+};
+
+/** The decision with the most behind it: opened on that, the map shows at once what it is for. */
+const richest = (view: GraphView) =>
+  view.nodes.filter((n) => n.type === "Decision").reduce<GraphView["nodes"][number] | null>((a, b) => (a && a.degree >= b.degree ? a : b), null)?.id ?? null;
+
+const summary =
+  "cursor-pointer text-sm font-medium text-accent-emphasis underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus";
+
+/** "document:…" from the list of filters, or from the address. */
+const focusOf = (value: string) => {
+  const colon = value.indexOf(":");
+  return colon > 0 ? ({ kind: value.slice(0, colon), value: value.slice(colon + 1) } as GraphFocus) : null;
+};
 
 /**
- * Institutional Memory — the verified knowledge graph itself.
- *
- * Every other surface in the product reports *about* the graph. This one is the
- * graph, each relationship carrying the verbatim quote it came from. The server filters
- * it to the reader's clearance and says how much it held back.
+ * Institutional Memory: every approved fact, and the words that prove it. The server filters it
+ * to what the reader may see and says how much it held back.
  */
 export default function MemoryPage() {
   const [view, setView] = useState<GraphView | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
+  // Only one of these narrows the graph at a time.
   const [selected, setSelected] = useState<string | null>(null);
   const [focus, setFocus] = useState<GraphFocus | null>(null);
+  const [checking, setChecking] = useState(false);
+  const panel = useRef<HTMLDivElement>(null);
+  const roomy = useSyncExternalStore(watchRoom, () => window.matchMedia?.(ROOM).matches ?? false, () => false);
+  const [chosen, setChosen] = useState<View | null>(null);
+  const shown = roomy ? (chosen ?? "force") : "list";
 
   useEffect(() => {
     let live = true;
     graphApi.get().then(
-      (v) => live && setView(v),
+      (all) => {
+        if (!live) return;
+        const v = joinAliases(all);
+        setView(v);
+        // As it was left, when the reader comes back to it.
+        const left = new URLSearchParams(window.location.search);
+        const [name, as, only] = [left.get("name"), left.get("as"), left.get("only")];
+        if (VIEWS.some(([id]) => id === as)) setChosen(as as View);
+        if (only) setFocus(focusOf(only));
+        else setSelected(name === "all" ? null : v.nodes.some((n) => n.id === name) ? name : richest(v));
+      },
       (e) => live && setError(asApiError(e))
     );
     return () => {
@@ -38,56 +98,55 @@ export default function MemoryPage() {
     };
   }, []);
 
-  /** Selecting a node answers a more specific question than any filter, so it
-   *  clears the filter rather than compounding with it. */
-  const selectNode = (id: string | null) => {
+  /** What is shown is kept in the address, so that Back brings it back. */
+  function keep(change: Record<string, string | null>) {
+    const address = new URLSearchParams(window.location.search);
+    for (const [key, value] of Object.entries(change)) if (value) address.set(key, value); else address.delete(key);
+    window.history.replaceState(null, "", `${window.location.pathname}${address.size ? `?${address}` : ""}`);
+  }
+
+  function show(as: View) {
+    setChosen(as);
+    keep({ as });
+  }
+
+  function select(id: string | null) {
     setSelected(id);
     if (id) setFocus(null);
-  };
+    keep({ name: id ?? "all", ...(id && { only: null }) });
+  }
 
-  /** Applying a filter is a different question from the open node, so it drops
-   *  the selection. Only one thing narrows the canvas at a time. */
-  const applyFocus = (next: GraphFocus | null) => {
-    setFocus(next);
+  function narrow(value: string) {
+    setFocus(focusOf(value));
     setSelected(null);
-  };
+    keep({ only: value || null, name: "all" });
+  }
 
-  const entityTypes = view ? entityTypeDistribution(view) : [];
-  const relationTypes = view ? relationTypeDistribution(view) : [];
-
-  const withheld = (view?.withheldNodes ?? 0) + (view?.withheldEdges ?? 0);
-
+  const withheld = view !== null && view.withheldNodes + view.withheldEdges > 0;
+  const withheldBadge = withheld && (
+    <Badge tone="warning">{names(view.withheldNodes)} and {connections(view.withheldEdges)} withheld</Badge>
+  );
   const header = (
     <PageHeader
-      title="Institutional Memory"
-      description="Every relationship carries the quote it came from. No quote, no edge."
-      icon={<Network />}
+      title="Memory"
+      description="What the board has on record, and how it connects. Every connection keeps the words that prove it."
     />
-  );
-  const withheldBadge = view && withheld > 0 && (
-    <Badge tone="warning">
-      {view.withheldNodes} entit{view.withheldNodes === 1 ? "y" : "ies"} and {view.withheldEdges}{" "}
-      relationship{view.withheldEdges === 1 ? "" : "s"} withheld
-    </Badge>
   );
 
   if (error || view?.nodes.length === 0) {
     return (
-      <div className="p-8">
+      <div className="page">
         {header}
         <div className="mt-6">
           {error ? (
-            <LoadFailed what="Institutional memory" error={error} />
+            <LoadFailed what="Memory" error={error} />
+          ) : withheld ? (
+            <EmptyList title="Nothing here is readable at your clearance.">{withheldBadge}</EmptyList>
           ) : (
-            <Card className="p-10 text-center">
-              <p className="text-sm text-foreground">
-                {withheld > 0 ? "Nothing here is readable at your clearance." : "No approved facts yet."}
-              </p>
-              <p className="mt-1 text-sm text-muted-foreground">
-                {withheldBadge ||
-                  "File a document. What is found in it appears here once someone approves it under Facts to approve."}
-              </p>
-            </Card>
+            <EmptyList title="No approved facts yet.">
+              <Link href="/documents" className="text-accent-emphasis underline underline-offset-2">Add a document</Link>. What is
+              found in it appears here once someone approves it.
+            </EmptyList>
           )}
         </div>
       </div>
@@ -95,149 +154,180 @@ export default function MemoryPage() {
   }
 
   return (
-    <div className="p-8">
+    <div className="page @container">
       {header}
 
-      <div className="mt-4 flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
+      <div className="mt-6 flex min-h-10 flex-wrap items-center justify-between gap-x-6 gap-y-3 text-sm text-muted-foreground">
         {view ? (
           <>
-            <span>
-              <span className="tabular-nums text-foreground">{view.nodes.length}</span> entities
-            </span>
-            <span aria-hidden className="text-border-strong">·</span>
-            <span>
-              <span className="tabular-nums text-foreground">{view.edges.length}</span> relationships
-            </span>
-            {withheldBadge}
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
+              {roomy && <Segmented label="Show as" options={VIEWS} value={shown} onChange={show} />}
+              <span>{names(view.nodes.length)}, {connections(view.edges.length)}</span>
+              {withheldBadge}
+            </div>
+            <label className="flex min-w-0 max-w-full items-center gap-2">
+              Show
+              <select
+                value={focus ? `${focus.kind}:${focus.value}` : ""}
+                onChange={(e) => narrow(e.target.value)}
+                className="h-10 min-w-0 max-w-72 rounded-(--radius-control) border border-field bg-surface-raised px-3 text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+              >
+                <option value="">Everything</option>
+                <optgroup label="From one document">
+                  {view.documents.map((d) => <option key={d.id} value={`document:${d.id}`}>{d.title}</option>)}
+                </optgroup>
+                <optgroup label="One kind of name">
+                  {entityTypeDistribution(view).map((t) => <option key={t.key} value={`entityType:${t.key}`}>{t.label} ({t.count})</option>)}
+                </optgroup>
+                <optgroup label="One kind of connection">
+                  {relationTypeDistribution(view).map((t) => <option key={t.key} value={`relation:${t.key}`}>{relation(t.key)} ({t.count})</option>)}
+                </optgroup>
+              </select>
+            </label>
           </>
         ) : (
-          <span className="text-subtle-foreground">Reading the graph…</span>
+          <span role="status">Loading the memory…</span>
         )}
       </div>
 
-      {withheld > 0 && (
-        <p className="mt-2 max-w-[62ch] text-xs text-subtle-foreground">
-          Withheld means the source is above your clearance, or is not on record. Only the
-          count is shown.
+      {withheld && (
+        <p className="mt-2 max-w-prose text-xs text-muted-foreground">
+          Withheld means the source is above your clearance, or is not on record. Only the count is shown.
         </p>
       )}
-
       {view?.truncated && (
-        <p role="status" className="mt-2 max-w-[62ch] text-xs text-subtle-foreground">
-          This graph is too large to draw whole. Showing {view.nodes.length} of{" "}
-          {view.totalNodes} entities, the best connected first, and {view.edges.length} of{" "}
-          {view.totalEdges} relationships.
+        <p role="status" className="mt-2 max-w-prose text-xs text-muted-foreground">
+          There is too much to draw at once. Showing {view.nodes.length} of {names(view.totalNodes)}, the best
+          connected first, and {view.edges.length} of {connections(view.totalEdges)}.
         </p>
       )}
 
-      {/* Stacked, not side-by-side. The shell already spends 248px on the sidebar
-          and 368px on the AI rail, so a two-column split left the canvas about
-          215px wide — unreadable for 37 nodes. Tailwind's breakpoints measure the
-          viewport, not this container, so the split looked fine at `lg:` and was
-          broken in practice. Full width for the graph; evidence below it. */}
-      <div className="mt-5 flex flex-col gap-5">
-        {/* Grows with the viewport, never below the old fixed 30rem. A force layout of
-            37 labelled boxes has to be framed by fitView, so pane height sets the zoom
-            the graph opens at — at 30rem it settled around 0.45 and the labels were
-            barely legible. */}
-        <div className="h-[max(30rem,calc(100vh-18rem))] overflow-hidden rounded-[16px] border border-border bg-surface-raised shadow-card">
-          {view ? (
-            <KnowledgeGraph
-              view={view}
-              selected={selected}
-              onSelect={selectNode}
-              focus={focus}
-            />
-          ) : (
-            <Skeleton className="h-full w-full rounded-none" />
-          )}
-        </div>
-
-        <div className="grid gap-5 xl:grid-cols-2">
-          <aside className="max-h-[26rem] min-h-[10rem] overflow-hidden rounded-[16px] border border-border bg-surface-raised shadow-card">
-            {view && <EvidencePanel view={view} selected={selected} />}
-          </aside>
-
-          <div className="max-h-[26rem] overflow-y-auto rounded-[16px] border border-border bg-surface-raised px-4 py-4 shadow-card">
-            {view && (
-              <ProvenanceTimeline
-                view={view}
-                activeDocument={focus?.kind === "document" ? focus.value : null}
-                onSelectDocument={(d) =>
-                  applyFocus(d ? { kind: "document", value: d } : null)
-                }
-                onSelectNode={selectNode}
-              />
+      {view && shown === "list" ? (
+        <WordList edges={listed(view, focus)} />
+      ) : (
+        <Card
+          // Every name of the tree at a size that can be read is taller than a window, so the page scrolls instead.
+          style={{ "--tall": shown === "hierarchy" && !selected && view ? `${view.nodes.length * 2.8}rem` : "0rem" } as React.CSSProperties}
+          className="mt-4 overflow-hidden @4xl:grid @4xl:h-[max(34rem,calc(100dvh-18rem),var(--tall))] @4xl:grid-cols-[minmax(0,1fr)_21rem] @4xl:grid-rows-[minmax(0,1fr)]">
+          <div className="h-[28rem] @4xl:h-full">
+            {view ? (
+              <KnowledgeGraph view={view} selected={selected} onSelect={select} focus={focus} home={richest(view)} mode={shown === "hierarchy" ? "hierarchy" : "force"} />
+            ) : (
+              <Skeleton className="h-full w-full rounded-none" />
             )}
           </div>
-        </div>
-
-        {/* What the graph is made of. Two distributions, one component — the
-            same comparison in both cases, so the same form. */}
-        {view && (
-          <div className="grid gap-5 xl:grid-cols-2">
-            <div className="rounded-[16px] border border-border bg-surface-raised px-4 py-4 shadow-card">
-              <OntologyBars
-                title="Entity types"
-                caption="What the ontology allows to exist, and how much of each the corpus actually produced."
-                items={entityTypes}
-                activeKey={focus?.kind === "entityType" ? focus.value : null}
-                onSelect={(k) => applyFocus(k ? { kind: "entityType", value: k } : null)}
-              />
-            </div>
-            <div className="rounded-[16px] border border-border bg-surface-raised px-4 py-4 shadow-card">
-              <OntologyBars
-                title="Relationship types"
-                caption="How entities connect. ALIAS_OF is identity resolution; SUPERSEDES is a decision reversing an earlier one."
-                items={relationTypes}
-                activeKey={focus?.kind === "relation" ? focus.value : null}
-                onSelect={(k) => applyFocus(k ? { kind: "relation", value: k } : null)}
-              />
-            </div>
+          <div
+            ref={panel}
+            role="region"
+            aria-label="The words behind it"
+            tabIndex={0}
+            className="min-h-56 border-t border-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus @4xl:overflow-y-auto @4xl:border-t-0 @4xl:border-l"
+          >
+            {view && <EvidencePanel view={view} selected={selected} />}
           </div>
-        )}
-      </div>
+        </Card>
+      )}
 
-      {/* A canvas is not reachable without a pointer and sight. The same graph,
-          as text, so the evidence is available to everyone. */}
       {view && (
-        <details className="mt-4">
-          <summary className="cursor-pointer text-xs text-muted-foreground underline decoration-dotted underline-offset-4 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-surface">
-            View the graph as a list
-          </summary>
-          <div className="mt-3 overflow-x-auto rounded-[12px] border border-border bg-surface-raised">
-            <table className="w-full min-w-[44rem] text-sm">
-              <caption className="sr-only">
-                Every relationship in institutional memory, with its source quote
-              </caption>
-              <thead>
-                <tr className="text-left text-xs uppercase tracking-[0.06em] text-subtle-foreground">
-                  <th scope="col" className="px-4 py-2 font-semibold">From</th>
-                  <th scope="col" className="px-4 py-2 font-semibold">Relation</th>
-                  <th scope="col" className="px-4 py-2 font-semibold">To</th>
-                  <th scope="col" className="px-4 py-2 font-semibold">Evidence</th>
-                </tr>
-              </thead>
-              <tbody>
-                {view.edges.map((e) => (
-                  <tr key={e.id} className="border-t border-border align-top">
-                    <td className="px-4 py-2 text-foreground">{e.sourceLabel}</td>
-                    <td className="px-4 py-2 font-mono text-[11px] uppercase text-accent-emphasis">
-                      {e.relation}
-                    </td>
-                    <td className="px-4 py-2 text-foreground">{e.targetLabel}</td>
-                    <td className="px-4 py-2 italic text-muted-foreground">“{e.quote}”</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <p className="mt-2 text-xs text-subtle-foreground">
-            Entity types present:{" "}
-            {[...new Set(view.nodes.map((n) => nodeTypeLabel(n.type)))].join(" · ")}
-          </p>
-        </details>
+        <>
+          <Card className="mt-8">
+            <h2 className="px-5 pt-5 text-sm font-semibold text-foreground sm:px-6">Where it came from</h2>
+            <ul className="mt-1 divide-y divide-border">
+              {provenanceOf(view).map((p) => (
+                <li key={p.documentId}>
+                  <Entry className="py-4" margin={<span>{p.entities} new name{p.entities === 1 ? "" : "s"}, {connections(p.relationships)}</span>}>
+                    <p className="font-semibold break-words text-foreground">{p.label}</p>
+                    {!roomy && p.decisions.map((d) => <p key={d.id} className="mt-1 text-sm break-words text-muted-foreground">{d.label}</p>)}
+                    {roomy && p.decisions.map((d) => (
+                      <button
+                        key={d.id}
+                        type="button"
+                        onClick={() => {
+                          select(d.id);
+                          if (shown === "list") show("force");
+                          // The words are further up the page, and may have only just been put there.
+                          setTimeout(() => panel.current?.focus());
+                        }}
+                        className="mt-1 block py-0.5 text-left text-sm break-words text-accent-emphasis underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                      >
+                        {d.label}
+                      </button>
+                    ))}
+                  </Entry>
+                </li>
+              ))}
+            </ul>
+          </Card>
+
+          <details className="mt-8" onToggle={(e) => setChecking(e.currentTarget.open)}>
+            <summary className={summary}>How well the memory is checked</summary>
+            {checking && <Checks view={view} />}
+          </details>
+        </>
       )}
     </div>
+  );
+}
+
+/** Every connection with its words, one document at a time, and a way to find a word in them. */
+function WordList({ edges }: { edges: GraphEdgeData[] }) {
+  const [query, setQuery] = useState("");
+  const asked = query.trim().toLowerCase();
+  const found = asked ? edges.filter((e) => `${sentence(e.sourceLabel, e.relation, e.targetLabel)} ${e.quote}`.toLowerCase().includes(asked)) : edges;
+  const groups = new Map<string, GraphEdgeData[]>();
+  for (const e of found) groups.set(e.documentId, [...(groups.get(e.documentId) ?? []), e]);
+  return (
+    <div className="mt-4 space-y-4">
+      <Input icon={<Search />} type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Find a name or a word" aria-label="Find a name or a word in the memory" className="max-w-md" />
+      {found.length === 0 && <p role="status" className="text-sm text-muted-foreground">{asked ? <>No approved fact says “{query.trim()}”. Only facts are searched here, so a <Link href="/documents" className="text-accent-emphasis">document</Link> may still say it.</> : "Nothing on record fits this filter."}</p>}
+      {[...groups].map(([id, own], i) => (
+        // A new key while searching, so every group that holds the word is open.
+        <Card key={`${id}${asked && "-found"}`}>
+          <details open={i === 0 || asked !== ""} className="group">
+            <summary className="flex cursor-pointer list-none items-center gap-3 px-5 py-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus sm:px-6">
+              <h2 className="mr-auto min-w-0 text-base font-semibold break-words text-foreground">{own[0].document}</h2>
+              <span className="shrink-0 text-sm text-muted-foreground">{connections(own.length)}</span>
+              <ChevronDown className="size-4 shrink-0 text-muted-foreground transition-transform duration-(--duration-hover) group-open:rotate-180" aria-hidden />
+            </summary>
+            <ul aria-label={`From ${own[0].document}`} className="grid divide-y divide-border border-t border-border @4xl:grid-cols-2 @4xl:divide-y-0">
+              {own.map((e) => <li key={e.id} className="border-border p-5 sm:px-6 @4xl:border-b @4xl:odd:border-r"><Proof edge={e} here /></li>)}
+            </ul>
+            <p className="px-5 py-3 text-sm sm:px-6"><DocumentLink id={id}>Open {own[0].document}</DocumentLink></p>
+          </details>
+        </Card>
+      ))}
+    </div>
+  );
+}
+
+/** The list keeps to the same filter as the map. */
+function listed(view: GraphView, focus: GraphFocus | null) {
+  const edges = sayingFirst(view.edges);
+  if (!focus) return edges;
+  const ofKind = new Set(view.nodes.filter((n) => n.type === focus.value).map((n) => n.id));
+  return edges.filter((e) =>
+    focus.kind === "document" ? e.documentId === focus.value : focus.kind === "relation" ? e.relation === focus.value : ofKind.has(e.source) || ofKind.has(e.target),
+  );
+}
+
+/** Asks for its two counts only once somebody opens it. */
+function Checks({ view }: { view: GraphView }) {
+  const canEdit = useCanEdit();
+  const [waiting, setWaiting] = useState<number | null>(null);
+  const [leftOut, setLeftOut] = useState<number | null>(null);
+  const { memory, quality, memoryGrowth } = insightsOf(view);
+
+  useEffect(() => {
+    // Left as null when it fails: the row then says it was not counted.
+    if (canEdit) factsApi.list().then((q) => setWaiting(q.total)).catch(() => {});
+    documentsApi.quarantine().then((q) => setLeftOut(q.length)).catch(() => {});
+  }, [canEdit]);
+
+  return (
+    <Card className="mt-3 divide-y divide-border">
+      <MemoryHealth memory={memory} waiting={canEdit ? waiting : undefined} leftOut={leftOut} />
+      <MemoryGrowth growth={memoryGrowth} />
+      <GraphQualityPanel quality={quality} />
+    </Card>
   );
 }

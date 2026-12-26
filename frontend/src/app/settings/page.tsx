@@ -1,70 +1,65 @@
 "use client";
 
-import { Settings as SettingsIcon } from "lucide-react";
+import Link from "next/link";
 import { PageHeader } from "@/components/ui/page-header";
+import { MemoToggle, PalettePicker, ThemeToggle } from "@/components/theme";
+import { Memo } from "@/components/memo";
 import { Card } from "@/components/ui/card";
 import { useSession } from "@/components/session-gate";
 
-/**
- * What this session actually is, and nothing else.
- *
- * This page previously rendered four fixed rows as workspace configuration:
- * "Acme Corp", "Series B", "Members 6", "Default clearance Level 2 — Internal".
- * Every one was invented. The workspace is called "Default Workspace"; nothing
- * in the domain models a funding stage or a default clearance; and the seeded
- * workspace has THREE memberships, so "6" was not merely unmeasured but wrong —
- * a countable number, stated confidently, off by a factor of two.
- *
- * That is the defect the whole product exists to refuse, sitting on the page a
- * reader would most reasonably trust for facts about their own workspace.
- *
- * Everything below now comes from `/auth/context`, which re-derives it from the
- * database on the request. The workspace NAME is deliberately absent rather than
- * guessed: that endpoint returns an id and no name, and an id is the identity
- * this session genuinely holds. Who has access is on `/people`, for those who may see it.
- */
-export default function SettingsPage() {
-  const session = useSession();
-  const ctx = session?.context;
+/** By clearance, lowest first. Each level reads everything below it. */
+const MAY_SEE = [
+  "Public records only",
+  "Public records, and what is shared with investors",
+  "Everything except confidential and restricted records",
+  "Everything except restricted records",
+  "Everything, restricted records included",
+];
 
-  const rows: { label: string; value: string; mono?: boolean }[] = [
-    { label: "Workspace", value: ctx?.workspace_id ?? "—", mono: true },
-    { label: "Signed in as", value: ctx?.name ?? "—" },
-    { label: "Your role", value: ctx?.role ?? "—" },
-    {
-      label: "Your clearance",
-      value: ctx ? `Level ${ctx.clearance}` : "—",
-    },
+const ABOUT_MEMO = [
+  { text: "I am Memo. Elephants do not forget, and neither does your board’s record." },
+  { text: "Drag me and I turn round. The arrow keys do it too." },
+  { text: "Choose other colours, and I change mine." },
+];
+
+/** What the server says about this session, and nothing else. It knows the workspace's ID, not its name. */
+export default function SettingsPage() {
+  const ctx = useSession()?.context;
+
+  const rows: [string, React.ReactNode][] = [
+    ["Signed in as", ctx ? `${ctx.name}, ${ctx.role}` : "—"],
+    ["What you may see", ctx ? `${MAY_SEE[ctx.clearance] ?? "Set by your role"}` : "—"],
+    ["Colours", <PalettePicker key="colours" />],
+    ["Light or dark", <ThemeToggle key="theme" />],
+    ["Memo, the elephant", (
+      <div key="memo" className="flex flex-wrap items-start justify-between gap-4">
+        <MemoToggle />
+        <Memo lines={ABOUT_MEMO} bubble="right-full bottom-0 mr-2" />
+      </div>
+    )],
   ];
 
   return (
-    <div className="p-6">
-      <PageHeader
-        title="Settings"
-        description="What this session is, re-derived from the server on every request."
-        icon={<SettingsIcon />}
-      />
-      <Card className="mt-6 max-w-2xl overflow-hidden">
+    <div className="page">
+      <PageHeader title="Settings" description="Your account, and how Meridian looks on this device." />
+      <Card className="mt-6 max-w-3xl">
         <dl className="divide-y divide-border">
-          {rows.map((r) => (
-            <div key={r.label} className="flex items-center justify-between gap-4 px-5 py-3">
-              <dt className="text-sm text-muted-foreground">{r.label}</dt>
-              <dd
-                className={
-                  r.mono
-                    ? "font-mono text-[13px] font-medium text-foreground"
-                    : "text-sm font-medium text-foreground"
-                }
-              >
-                {r.value}
-              </dd>
+          {rows.map(([label, value]) => (
+            <div key={label} className="grid gap-x-6 gap-y-1 px-5 py-4 text-sm sm:grid-cols-[10rem_minmax(0,1fr)] sm:px-6">
+              <dt className="text-muted-foreground">{label}</dt>
+              <dd className="font-medium break-words text-foreground">{value}</dd>
             </div>
           ))}
         </dl>
       </Card>
-      <p className="mt-3 max-w-2xl text-xs text-muted-foreground">
-        The board, and who can sign in, are on the People page. The workspace name and policy
-        are not shown because no endpoint exposes them.
+      <details className="mt-4 text-sm text-muted-foreground">
+        <summary className="w-fit cursor-pointer py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">Details for support</summary>
+        <p className="mt-1">Clearance {ctx?.clearance ?? "—"}. Workspace ID <span className="break-all">{ctx?.workspace_id ?? "—"}</span></p>
+      </details>
+      <p className="mt-4 text-sm text-muted-foreground">
+        A founder or an admin sets what each person may see, under{" "}
+        <Link href="/people" className="text-accent-emphasis underline underline-offset-2">People</Link>.{" "}
+        <Link href="/privacy" className="text-accent-emphasis underline underline-offset-2">What Meridian stores</Link>
       </p>
     </div>
   );

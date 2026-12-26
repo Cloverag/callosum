@@ -1,9 +1,16 @@
 /** A stand-in for the API: one record of everything, in the wire shapes, with switches for how it fails. */
 
+import { forgetReads } from "../src/lib/http";
+
 const T = "2026-07-01T09:00:00Z";
 const W = "00000000-0000-0000-0000-000000000001";
 const base = { workspace_id: W, version: 1, created_at: T, updated_at: T };
-const soon = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString();
+// By the clock, so a run near midnight does not end a meeting before it starts.
+const tomorrowAt = (hour: number) => {
+  const day = new Date(Date.now() + 86_400_000);
+  day.setHours(hour, 0, 0, 0);
+  return day.toISOString();
+};
 
 const document = (id: string, title: string) => ({
   id, title, doc_type: "memo", source_uri: null, sensitivity: 1, authored_at: null, ingested_at: T, revision: 1, superseded_by_id: null, extraction: "done",
@@ -19,7 +26,7 @@ const suggestion = (id: string, kind: string, more: object) => ({
 
 const RECORDS: Record<string, unknown> = {
   "/api/meetings": [
-    { ...base, id: "m1", title: "Q3 board", status: "scheduled", scheduled_start: soon(1), scheduled_end: soon(1), location: "Zoom", created_by: null },
+    { ...base, id: "m1", title: "Q3 board", status: "scheduled", scheduled_start: tomorrowAt(10), scheduled_end: tomorrowAt(11), location: "Zoom", created_by: null },
     { ...base, id: "m2", title: "Undated draft", status: "draft", scheduled_start: null, scheduled_end: null, location: null, created_by: null },
   ],
   "/api/meetings/m1/material": { documents: [deck, memo], withheld: 1 },
@@ -29,6 +36,7 @@ const RECORDS: Record<string, unknown> = {
   },
   "/api/agenda": [{ ...base, id: "a1", meeting_id: "m1", title: "Runway", description: null, position: 1, duration_minutes: 10, presenter: "Pat" }],
   "/api/documents": [deck, memo],
+  "/api/documents/d1/text": { text: "Board deck\n\nPat takes\nPlan B.\n\nSAM: Is it cheaper?\n\nPAT: Let us adopt it. We start in March.\n\nThe end." },
   "/api/documents/d1/versions": { revisions: [deck, { ...memo, revision: 2 }], withheld: 0, current_id: "d2" },
   "/api/documents/quarantine": [
     { id: "q1", workspace_id: W, document_id: "d1", chunk_id: null, source: "Priya", relation: "APPROVED", target: "Plan B", quote: "Maybe later.", confidence: 0.6, reason: "quote_not_found", detail: null, provider: "ollama", extractor_model: "m", created_at: T },
@@ -97,8 +105,8 @@ const RECORDS: Record<string, unknown> = {
   "/api/facts": {
     total: 3, withheld: 1,
     facts: [
-      { id: "f1", kind: "add_entity", source: "Pat Lee", type: "Person", target: null, attributes: { role: "CFO" }, quote: null, in_text: false, document_id: "d1", document_title: "Board deck", created_at: T },
-      { id: "f2", kind: "add_relationship", source: "Pat Lee", type: "ASSIGNED_TO", target: "Plan B", attributes: {}, quote: "Pat takes Plan B.", in_text: true, document_id: "d1", document_title: "Board deck", created_at: T },
+      { id: "f1", kind: "add_entity", source: "Pat Lee", type: "Person", target: null, attributes: { role: "CFO" }, quote: null, in_text: false, line: null, document_id: "d1", document_title: "Board deck", created_at: T },
+      { id: "f2", kind: "add_relationship", source: "Pat Lee", type: "ASSIGNED_TO", target: "Plan B", attributes: {}, quote: "Pat takes Plan B.", in_text: true, line: null, document_id: "d1", document_title: "Board deck", created_at: T },
     ],
   },
   "/api/graph": {
@@ -124,7 +132,7 @@ const EMPTY_GRAPH = {
 export const EVERYTHING = Object.keys(RECORDS).filter((path) => path !== "/auth/context");
 
 const reply = (status: number, body: unknown) => ({ ok: status < 400, status, statusText: "", json: async () => body }) as Response;
-const refusal = (status: number) => reply(status, { error: { code: "internal", detail: "The server said no." } });
+const refusal = (status: number) => reply(status, { error: { code: "refused", detail: "The server said no." } });
 
 export type Switches = {
   /** Paths (`"/api/meetings"`) or writes (`"POST /api/meetings"`) that answer 500. */
@@ -156,6 +164,7 @@ export function serve({ fail = [], hang = [], empty = false, writes = {} }: Swit
     if (empty && path === "/api/notes") return reply(200, { notes: [], withheld: 0 });
     return reply(200, empty && Array.isArray(record) ? [] : record);
   });
+  forgetReads(); // one that hangs in one test must not be waited for in the next
   global.fetch = server as unknown as typeof fetch;
   return server;
 }

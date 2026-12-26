@@ -3,21 +3,24 @@
 import { useState } from "react";
 import { asApiError } from "@/components/ui/load-failed";
 import { Button } from "@/components/ui/button";
-import { Dialog } from "@/components/ui/dialog";
+import { Dialog, DialogCancel } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { SaveFailed } from "@/components/ui/save-failed";
 import { INTAKE_SENSITIVITIES, SENSITIVITY_HINT, SENSITIVITY_LABEL, type Sensitivity } from "@/lib/documents";
-import { serverMessage } from "@/lib/error-text";
+import { useKept } from "@/lib/kept";
 import type { ApiError } from "@/lib/http";
 import type { Meeting } from "@/lib/meetings";
 import { NOTES_CLOSED_MEETING_STATUSES, notesApi } from "@/lib/notes";
 import { cn } from "@/lib/utils";
 
 export const field = "flex flex-col gap-1.5";
-export const label = "text-xs font-medium text-muted-foreground";
+export const label = "text-sm font-medium text-foreground";
+/** A select or a textarea that looks like `Input`. */
 export const control =
-  "h-10 w-full rounded-[12px] border border-border bg-surface-raised px-3 text-sm text-foreground " +
-  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 " +
-  "focus-visible:ring-offset-surface-raised";
+  "h-10 w-full rounded-(--radius-control) border border-field bg-surface-raised px-3 text-sm text-foreground " +
+  "transition-colors duration-(--duration-hover) focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus";
+/** A textarea for words that become the record, in the face they will be read in. */
+export const writing = "h-auto resize-y py-2.5 font-record text-base leading-relaxed";
 
 /**
  * Files a meeting's notes. Nothing is pre-selected, consent least of all: the text goes to a
@@ -36,20 +39,33 @@ export function NotesDialog({
   onClose: () => void;
 }) {
   const [meetingId, setMeetingId] = useState(initialMeetingId);
-  const [title, setTitle] = useState("");
-  const [text, setText] = useState("");
+  const { value: title, set: setTitle, forget: forgetTitle } = useKept("notes-title", "");
+  const { value: text, set: setText, forget: forgetText } = useKept("notes-text", "");
   const [sensitivity, setSensitivity] = useState("");
   const [consented, setConsented] = useState(false);
   const [consentNote, setConsentNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ApiError | null>(null);
 
-  const ready =
-    meetingId !== "" && sensitivity !== "" && consented &&
-    title.trim() !== "" && text.trim() !== "" && consentNote.trim() !== "";
+  const needed = [
+    meetingId === "" && "meeting",
+    title.trim() === "" && "title",
+    sensitivity === "" && "who may read them",
+    text.trim() === "" && "the notes",
+    (!consented || consentNote.trim() === "") && "consent, and how it was given",
+  ].filter((n) => n !== false);
+
+  function forget() {
+    forgetTitle();
+    forgetText();
+  }
+  function close() {
+    forget();
+    onClose();
+  }
 
   async function submit() {
-    if (!ready) return;
+    if (needed.length > 0) return;
     setBusy(true);
     setError(null);
     try {
@@ -61,6 +77,7 @@ export function NotesDialog({
         consent_confirmed: true,
         consent_note: consentNote.trim(),
       });
+      forget();
       onAdded();
     } catch (e) {
       setError(asApiError(e));
@@ -72,16 +89,15 @@ export function NotesDialog({
   return (
     <Dialog
       open
-      onClose={onClose}
-      className="max-h-[calc(100dvh-2rem)] overflow-y-auto"
+      onClose={close}
+      needed={needed}
       title="Add meeting notes"
       description="The AI suggests decisions, actions and positions from them. You approve each one before it is recorded."
+      failed={error && <SaveFailed error={error} />}
       footer={
         <>
-          <Button variant="secondary" onClick={onClose} disabled={busy}>
-            Cancel
-          </Button>
-          <Button onClick={submit} disabled={!ready} loading={busy}>
+          <DialogCancel />
+          <Button onClick={submit} disabled={needed.length > 0} loading={busy}>
             Add notes
           </Button>
         </>
@@ -116,10 +132,10 @@ export function NotesDialog({
               value={sensitivity}
               onChange={(e) => setSensitivity(e.target.value)}
             >
-              <option value="">Choose a classification…</option>
+              <option value="">Choose who…</option>
               {INTAKE_SENSITIVITIES.map((level) => (
                 <option key={level} value={level}>
-                  {SENSITIVITY_LABEL[level]} — {SENSITIVITY_HINT[level]}
+                  {SENSITIVITY_LABEL[level]}: {SENSITIVITY_HINT[level]}
                 </option>
               ))}
             </select>
@@ -130,10 +146,10 @@ export function NotesDialog({
           <label className={label} htmlFor="notes-text">Notes or transcript</label>
           <textarea
             id="notes-text"
-            rows={7}
+            rows={5}
             value={text}
             onChange={(e) => setText(e.target.value)}
-            className={cn(control, "h-auto resize-y py-2.5 leading-relaxed")}
+            className={cn(control, writing)}
           />
         </div>
 
@@ -156,11 +172,6 @@ export function NotesDialog({
           />
         </div>
 
-        {error && (
-          <p role="alert" className="text-sm text-danger-emphasis">
-            {serverMessage(error)}
-          </p>
-        )}
       </div>
     </Dialog>
   );

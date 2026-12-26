@@ -54,13 +54,8 @@ export const PACK_STATUS_LABEL: Record<PackStatus, string> = {
 };
 
 export const PACK_STATUS_TONE: Record<PackStatus, BadgeTone> = {
-  draft: "neutral",
+  draft: "warning",
   published: "success",
-};
-
-export const PACK_STATUS_DOT: Record<PackStatus, string> = {
-  draft: "bg-muted-foreground",
-  published: "bg-success",
 };
 
 export const PACK_STATUSES = Object.keys(PACK_STATUS_LABEL) as PackStatus[];

@@ -21,41 +21,29 @@ import { cn } from "@/lib/utils";
  * can still be discovered by a screen reader.
  */
 const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-2 rounded-[12px] font-medium whitespace-nowrap select-none " +
+  "inline-flex items-center justify-center gap-2 rounded-(--radius-control) font-medium whitespace-nowrap select-none " +
     "transition-[color,background-color,border-color,box-shadow] duration-(--duration-hover) ease-out " +
     "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-surface " +
-    "disabled:pointer-events-none disabled:opacity-50 " +
+    "disabled:pointer-events-none disabled:opacity-50 aria-disabled:cursor-default aria-disabled:opacity-50 " +
     // Icons size themselves unless a call site says otherwise.
     "[&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
     variants: {
       variant: {
-        // Primary is the ONE dominant action per surface — solid blue.
-        primary: "bg-accent text-accent-foreground shadow-card hover:bg-accent-hover active:translate-y-px",
-        // Secondary — white with a gray border (brief: "Secondary: White + gray border").
+        // The pen: one per view.
+        primary: "bg-accent text-accent-foreground hover:bg-accent-hover active:translate-y-px",
         secondary:
-          "bg-surface-raised text-foreground border border-border shadow-card hover:border-border-strong hover:bg-surface-alt",
-        ghost: "bg-transparent text-muted-foreground hover:text-foreground hover:bg-surface-sunken",
-        danger: "bg-danger text-danger-foreground shadow-card hover:bg-danger-emphasis active:translate-y-px",
-        // On a focal surface (elevation L4) the accent INVERTS, for the reason
-        // DESIGN.md already gives for dark fills: a blue light enough to separate
-        // from an ink-to-blue ramp cannot also hold a white label. Measured, blue
-        // on the ramp's light stop is 2.10:1 — a button that does not read as one.
-        // Blue still MEANS action everywhere; on this one surface it is expressed
-        // by the light fill rather than by the hue.
-        focal:
-          "bg-focal-foreground text-focal-ink shadow-card hover:opacity-90 active:translate-y-px " +
-          "focus-visible:ring-offset-focal-ink",
-        focalGhost:
-          "bg-transparent text-focal-foreground border border-focal-foreground/35 " +
-          "hover:bg-focal-foreground/10 hover:border-focal-foreground/60 " +
-          "focus-visible:ring-offset-focal-ink",
+          "bg-surface-raised text-foreground border border-border-strong hover:border-foreground",
+        ghost: "bg-transparent text-accent-emphasis hover:bg-accent-subtle",
+        danger: "bg-danger text-danger-foreground hover:bg-danger-emphasis active:translate-y-px",
       },
       size: {
-        sm: "h-8 px-3.5 text-[13px]",
-        md: "h-10 px-5 text-sm",
+        sm: "h-8 px-3 text-sm max-sm:h-11 max-sm:px-4",
+        md: "h-10 px-4 text-sm max-sm:h-11",
       },
     },
+    // Tighter on a phone, so a row of them stays one row.
+    compoundVariants: [{ variant: "ghost", size: "sm", class: "max-sm:px-2" }],
     defaultVariants: {
       variant: "primary",
       size: "md",
@@ -75,7 +63,10 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
     <ButtonPrimitive
       ref={ref}
       data-slot="button"
+      data-variant={variant}
       disabled={disabled || loading}
+      // A button that works keeps the focus, so whoever pressed it is still there when it fails.
+      focusableWhenDisabled={loading}
       aria-busy={loading || undefined}
       className={cn(buttonVariants({ variant, size }), className)}
       {...props}

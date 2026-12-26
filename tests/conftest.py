@@ -33,11 +33,18 @@ produce. The property worth testing is that a DB-free test in the same file stil
 """
 
 import os
+import time
 
 import pytest
 
 #: Set by the gated invocation: `CALLOSUM_RUN_INTEGRATION=1 pytest`.
 _ENV = "CALLOSUM_RUN_INTEGRATION"
+
+
+@pytest.fixture(autouse=True)
+def nobody_is_signed_in_for_you(monkeypatch):
+    """A developer who runs the app with automatic sign-in would see every "401 when signed out" test fail."""
+    monkeypatch.delenv("MERIDIAN_DEV_AUTO_AUTH", raising=False)
 
 
 @pytest.fixture
@@ -54,6 +61,22 @@ def any_role_may_write(monkeypatch):
 
     monkeypatch.setattr(deps, "EDITOR_ROLES", frozenset(ROLE_TO_CLEARANCE))
     monkeypatch.setattr(board_members, "EDITOR_ROLES", board_members.EDITOR_ROLES | {"director"})
+
+
+@pytest.fixture
+def until_blocked():
+    """Waits until somebody is waiting for a lock that `conn` holds. A fixed sleep would pass on a
+    slow machine before the other thread had asked for anything, and so prove nothing."""
+    def wait(conn, seconds: float = 10) -> None:
+        deadline = time.monotonic() + seconds
+        # `pg_locks`, because `pg_stat_activity` does not change within one transaction.
+        while not conn.execute(
+            "SELECT 1 FROM pg_locks WHERE NOT granted AND %s = ANY(pg_blocking_pids(pid))", (conn.info.backend_pid,)
+        ).fetchone():
+            assert time.monotonic() < deadline, "nobody asked for the lock"
+            time.sleep(0.02)
+
+    return wait
 
 
 def pytest_collection_modifyitems(config, items):

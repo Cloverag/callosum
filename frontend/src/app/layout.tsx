@@ -1,25 +1,28 @@
 import type { Metadata } from 'next';
-import { Inter } from 'next/font/google';
+import { Literata, Schibsted_Grotesk } from 'next/font/google';
 import './globals.css';
 import { AppShell } from '@/components/app-shell';
 import { SessionGate } from '@/components/session-gate';
+import { readSession } from '@/lib/server-session';
 import { TooltipProvider } from '@/components/vendor/tooltip';
 import { THEME_SCRIPT } from '@/components/theme';
 
-const inter = Inter({ subsets: ['latin'], display: 'swap' });
+// Two voices: the app's, and the record's. See DESIGN.md §3.
+const app = Schibsted_Grotesk({ subsets: ['latin'], display: 'swap', variable: '--font-app' });
+const record = Literata({ subsets: ['latin'], display: 'swap', variable: '--font-literata', preload: false });
 
 export const metadata: Metadata = {
-  title: 'Meridian Board OS',
-  description: 'The governed institutional-memory layer for startup boards.',
+  // Each page names itself (`PageHeader`); a title here would win over it.
+  description: 'Your board’s record: what was said, what was decided, and who owes what.',
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html lang="en" className={`${app.variable} ${record.variable}`} suppressHydrationWarning>
       <head>
         {/*
           Resolves the stored theme before first paint. Inline and synchronous
@@ -29,7 +32,7 @@ export default function RootLayout({
         */}
         <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
       </head>
-      <body className={`${inter.className} h-full antialiased`} suppressHydrationWarning>
+      <body className="h-full font-sans" suppressHydrationWarning>
         {/*
           The shell renders only for a session that has a principal AND a workspace.
           Showing navigation to a signed-out visitor invites them to click through
@@ -45,7 +48,7 @@ export default function RootLayout({
           Server Component across both client boundaries.
         */}
         <TooltipProvider>
-          <SessionGate>
+          <SessionGate initial={await readSession()}>
             <AppShell>{children}</AppShell>
           </SessionGate>
         </TooltipProvider>

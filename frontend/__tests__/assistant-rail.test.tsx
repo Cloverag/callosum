@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { AssistantRail } from "../src/components/AssistantRail";
 import { ApiError, apiPost } from "../src/lib/http";
+import { stubBrowser } from "../test-support/server";
 
 jest.mock("../src/lib/http", () => ({
   ...jest.requireActual("../src/lib/http"),
@@ -8,7 +9,8 @@ jest.mock("../src/lib/http", () => ({
   apiPost: jest.fn(),
 }));
 let context = { principal_id: "p1", workspace_id: "w1", name: "Ana Ito" };
-jest.mock("../src/components/session-gate", () => ({ useSession: () => ({ context }) }));
+jest.mock("../src/components/session-gate", () => ({ useSession: () => ({ context }), useCanEdit: () => true }));
+jest.mock("next/navigation", () => ({ useRouter: () => ({ push: jest.fn() }) }));
 
 const post = apiPost as jest.Mock;
 const answer = (over: object = {}) => ({
@@ -16,7 +18,7 @@ const answer = (over: object = {}) => ({
   abstained: false,
   withheld: 0,
   graph_facts: [],
-  evidence: [],
+  evidence: [{ document_title: "Lease", replaced: false }],
   ...over,
 });
 
@@ -32,13 +34,13 @@ beforeEach(() => {
 
 async function ask(question = "Who approved the lease?") {
   fireEvent.change(screen.getByLabelText("Ask Meridian anything"), { target: { value: question } });
-  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Send" })));
+  await act(async () => fireEvent.keyDown(screen.getByLabelText("Ask Meridian anything"), { key: "Enter" }));
 }
 
 describe("the assistant rail asks the live engine", () => {
   it("shows it is waiting, and takes no second question meanwhile", async () => {
     post.mockReturnValue(new Promise(() => {}));
-    render(<AssistantRail />);
+    render(<AssistantRail open />);
     await ask();
     expect(post).toHaveBeenCalledWith("/ask", { question: "Who approved the lease?" });
     expect(screen.getByText(/Searching your board’s record/)).toBeInTheDocument();
@@ -58,9 +60,9 @@ describe("the assistant rail asks the live engine", () => {
         evidence: ["Lease memo", "Minutes", "Lease memo"].map((document_title) => ({ document_title, replaced: document_title === "Minutes" })),
       })
     );
-    render(<AssistantRail />);
+    render(<AssistantRail open />);
     await ask();
-    expect(screen.getByText("Ana —APPROVED→ Lease")).toBeInTheDocument();
+    expect(screen.getByText("Ana approved “Lease”.")).toBeInTheDocument();
     expect(screen.getByText(/I said "yes" to it/)).toBeInTheDocument();
     expect(screen.queryByText(/path:/)).not.toBeInTheDocument();
     expect(screen.getByText("[1][3] Lease memo")).toBeInTheDocument();
@@ -71,7 +73,7 @@ describe("the assistant rail asks the live engine", () => {
 
   it("renders the reply as text, never as markup", async () => {
     post.mockResolvedValue(answer({ text: '<img src=x onerror="alert(1)"><b>hi</b>' }));
-    const { container } = render(<AssistantRail />);
+    const { container } = render(<AssistantRail open />);
     await ask();
     expect(screen.getByText('<img src=x onerror="alert(1)"><b>hi</b>')).toBeInTheDocument();
     expect(container.querySelector("img, b")).toBeNull();
@@ -79,23 +81,23 @@ describe("the assistant rail asks the live engine", () => {
 
   it("shows an abstention as one, with its withheld count", async () => {
     post.mockResolvedValue(answer({ text: "Nothing you can read answers that.", abstained: true, withheld: 3 }));
-    render(<AssistantRail />);
+    render(<AssistantRail open />);
     await ask();
-    expect(screen.getByText("Nothing you can read answers that.")).toHaveClass("text-muted-foreground");
+    expect(screen.getByText("Nothing you can read answers that.").closest(".text-muted-foreground")).not.toBeNull();
     expect(screen.getByText(/3 sources withheld/)).toBeInTheDocument();
     expect(screen.queryByText("Verified")).not.toBeInTheDocument();
   });
 
   it.each([
-    [new ApiError(503, "service_unavailable", "Answers are not available right now."), "Answers are not available right now."],
+    [new ApiError(503, "service_unavailable", "Answers are not available right now."), "I cannot write an answer right now"],
     [new ApiError(429, "rate_limited", "Too many requests."), "Too many questions in a short time. Wait a minute, then ask again."],
-    [new TypeError("fetch failed"), "Could not reach the server."],
-    [new ApiError(500, "http_error", "Internal Server Error"), "No answer arrived."],
+    [new TypeError("fetch failed"), "I cannot write an answer right now"],
+    [new ApiError(500, "http_error", "Internal Server Error"), "I cannot write an answer right now"],
   ])("explains a failure and lets the reader ask again", async (failure, message) => {
     post.mockRejectedValueOnce(failure).mockResolvedValueOnce(answer());
-    render(<AssistantRail />);
+    render(<AssistantRail open />);
     await ask();
-    expect(screen.getByRole("alert")).toHaveTextContent(message);
+    expect(await screen.findByRole("alert")).toHaveTextContent(message);
     await ask("Again?");
     expect(screen.getByText("Ana approved it [1].")).toBeInTheDocument();
   });
@@ -106,29 +108,42 @@ describe("the assistant rail asks the live engine", () => {
   ])("drops the conversation and any late answer when the %s changes", async (_, next) => {
     let send: (a: unknown) => void = () => {};
     post.mockReturnValue(new Promise((resolve) => (send = resolve)));
-    const { rerender } = render(<AssistantRail />);
+    const { rerender } = render(<AssistantRail open />);
     await ask();
     context = next;
-    rerender(<AssistantRail />);
+    rerender(<AssistantRail open />);
     await act(async () => send(answer()));
     expect(screen.queryByText("Who approved the lease?")).not.toBeInTheDocument();
     expect(screen.queryByText("Ana approved it [1].")).not.toBeInTheDocument();
   });
 });
 
+it("is a column on a wide screen, which takes the keyboard and gives it back", () => {
+  stubBrowser((query) => query === "(min-width: 1280px)");
+  const button = (open: boolean) => <><button>Ask</button><AssistantRail open={open} /></>;
+  const { rerender } = render(button(false));
+  screen.getByRole("button", { name: "Ask" }).focus();
+  rerender(button(true));
+  expect(screen.getByRole("complementary", { name: "Ask Meridian" })).toBeInTheDocument();
+  expect(screen.getByLabelText("Ask Meridian anything")).toHaveFocus();
+  rerender(button(false));
+  expect(screen.getByRole("button", { name: "Ask" })).toHaveFocus();
+  stubBrowser();
+});
+
 it("opens as a drawer on a small screen, and keeps the conversation when it closes", async () => {
   post.mockResolvedValue(answer());
   const onOpenChange = jest.fn();
   const { rerender } = render(<AssistantRail open onOpenChange={onOpenChange} />);
-  const drawer = within(await screen.findByRole("dialog", { name: "Meridian AI" }));
+  const drawer = within(await screen.findByRole("dialog", { name: "Ask Meridian" }));
   fireEvent.change(drawer.getByLabelText("Ask Meridian anything"), { target: { value: "Who approved it?" } });
   await act(async () => fireEvent.click(drawer.getByRole("button", { name: "Send" })));
   expect(drawer.getByText("Ana approved it [1].")).toBeInTheDocument();
-  fireEvent.click(drawer.getByRole("button", { name: "Close Meridian AI" }));
+  fireEvent.click(drawer.getByRole("button", { name: "Close" }));
   expect(onOpenChange).toHaveBeenCalledWith(false);
 
   rerender(<AssistantRail open={false} onOpenChange={onOpenChange} />);
   rerender(<AssistantRail open onOpenChange={onOpenChange} />);
-  const again = within(await screen.findByRole("dialog", { name: "Meridian AI" }));
+  const again = within(await screen.findByRole("dialog", { name: "Ask Meridian" }));
   expect(again.getByText("Who approved it?")).toBeInTheDocument();
 });

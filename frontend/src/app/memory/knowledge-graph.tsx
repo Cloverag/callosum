@@ -16,36 +16,23 @@ import {
   type ReactFlowInstance,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
-import { useReducedMotion } from "framer-motion";
 import { X } from "lucide-react";
-import { useForceLayout } from "./force-layout";
-
-/** 16% of the pane on every side: what `padding: 0.16` meant before React Flow 13. */
-const FIT_PADDING = "16%";
-import { hierarchyLayout } from "./hierarchy-layout";
-import { DURATION } from "@/lib/motion";
+import { Button } from "@/components/ui/button";
+import { nodeTypeLabel, relation, relationBack, sentence, type GraphNodeData, type GraphView } from "@/lib/graph";
 import { cn } from "@/lib/utils";
-import { Badge } from "@/components/ui/badge";
-import {
-  nodeTypeLabel,
-  type GraphEdgeData,
-  type GraphNodeData,
-  type GraphView,
-} from "@/lib/graph";
+import { useForceLayout } from "./force-layout";
+import { aroundLayout } from "./around-layout";
+import { hierarchyLayout } from "./hierarchy-layout";
+import { Proof } from "./proof";
 
 /**
- * The verified knowledge graph, drawn.
- *
- * COLOUR. Eight ontology types cannot each take a hue — past ~7 classes adjacent
- * colours blur, and the doctrine reserves violet for memory and blue for action.
- * So type is carried by a LABEL, not a colour, and colour is spent on the two
- * things that are genuinely about state: violet marks a Decision (what a board
- * actually looks for), blue marks selection — which the doctrine already lists
- * as an action use. Everything else is neutral, and unrelated nodes dim rather
- * than recolour, so identity never moves.
- *
- * SIZE encodes degree, so hubs read before labels are legible.
+ * How the graph is framed. It never opens so small that a name cannot be read; a graph larger than
+ * that is moved around instead, and the controls show all of it.
+ * The padding is a string because a bare number is pixels since React Flow 13.
  */
+const FIT = { padding: "8%", minZoom: 0.85, maxZoom: 1.1 } as const;
+/** Every name at once, still at a size that can be read: a large memory is moved around. */
+const FIT_ALL = { padding: { top: "8%", right: "5%", bottom: "5%", left: "64px" }, minZoom: 0.85, maxZoom: 1.1 } as const;
 
 export type LayoutMode = "force" | "hierarchy";
 
@@ -54,24 +41,27 @@ type NodePayload = { node: GraphNodeData; state: "normal" | "focus" | "dim" } & 
   unknown
 >;
 
+/**
+ * A name. Its kind is written, not coloured: violet marks a decision and blue marks what is
+ * chosen. The more connections it has, the larger it is.
+ */
 function MemoryNode({ data }: NodeProps<Node<NodePayload>>) {
   const { node, state } = data;
   const isDecision = node.type === "Decision";
-  // 11px .. 15px by degree — a hub is visibly a hub.
-  const size = Math.min(15, 11 + node.degree * 0.5);
+  const size = Math.min(18, 14 + node.degree * 0.5);
 
   return (
     <div
       className={cn(
-        "group rounded-[10px] border bg-surface-raised px-2.5 py-1.5 text-center shadow-card transition-opacity",
-        state === "dim" ? "opacity-25" : "opacity-100",
+        "rounded-(--radius-control) border bg-surface-raised px-3 py-1.5 text-center shadow-card",
+        state === "dim" && "opacity-65",
         state === "focus"
-          ? "border-accent ring-2 ring-accent-border"
+          ? "border-accent bg-accent text-accent-foreground"
           : isDecision
             ? "border-memory-emphasis/45 bg-memory-subtle"
             : "border-border"
       )}
-      style={{ maxWidth: 168 }}
+      style={{ maxWidth: 176 }}
     >
       {/* Both handles sit at the node's centre and are invisible, so edges are
           drawn centre-to-centre like a proper node-link diagram. */}
@@ -87,15 +77,15 @@ function MemoryNode({ data }: NodeProps<Node<NodePayload>>) {
       />
       <div
         className={cn(
-          "font-medium leading-tight",
-          isDecision ? "text-memory-emphasis" : "text-foreground"
+          "font-medium leading-tight break-words",
+          state === "focus" ? "text-accent-foreground" : isDecision ? "text-memory-emphasis" : "text-foreground"
         )}
         style={{ fontSize: size }}
       >
         {node.label}
       </div>
-      <div className="mt-0.5 text-[10px] uppercase tracking-[0.06em] text-subtle-foreground">
-        {nodeTypeLabel(node.type)}
+      <div className={cn("mt-0.5 text-sm leading-tight", state === "focus" ? "text-accent-foreground" : "text-muted-foreground")}>
+        {nodeTypeLabel(node.type)}{!!node.also?.length && `, also ${node.also.join(", ")}`}
       </div>
     </div>
   );
@@ -103,16 +93,7 @@ function MemoryNode({ data }: NodeProps<Node<NodePayload>>) {
 
 const nodeTypes = { memory: MemoryNode };
 
-/**
- * One filter at a time, by construction.
- *
- * There are now three ways to narrow the picture — by source document, by entity
- * type, by relation type — and they are mutually exclusive. Modelling them as a
- * discriminated union rather than three nullable props means contradictory
- * states cannot be represented, so no precedence rules are needed between them.
- * A node selection is separate and always wins: clicking a node is the most
- * specific gesture on the page.
- */
+/** What the graph is narrowed to. One filter at a time; a chosen name replaces it. */
 export type GraphFocus =
   | { kind: "document"; value: string }
   | { kind: "entityType"; value: string }
@@ -123,11 +104,16 @@ export function KnowledgeGraph({
   onSelect,
   selected,
   focus = null,
+  mode,
+  home,
 }: {
   view: GraphView;
   onSelect: (id: string | null) => void;
   selected: string | null;
   focus?: GraphFocus | null;
+  mode: LayoutMode;
+  /** The name the map opened on, and the way back to it. */
+  home?: string | null;
 }) {
   /** Which edges the active filter is about — drives both lighting and labels. */
   const focusEdges = useMemo(() => {
@@ -176,38 +162,28 @@ export function KnowledgeGraph({
     return set;
   }, [selected, focus, focusEdges, view.edges, view.nodes]);
 
-  // Positions come from a live simulation or from dagre; the data carries none.
+  // Positions come from a live simulation or from a fixed layout; the data carries none.
   const rf = useRef<ReactFlowInstance<Node<NodePayload>, Edge> | null>(null);
-  const [mode, setMode] = useState<LayoutMode>("force");
-  /**
-   * The edge under the cursor.
-   *
-   * Edges used to render nothing at all until a node was selected: no direction,
-   * no relation, no evidence — forty identical grey lines. Everything the edge
-   * knows was already in the data (`relation`, and the verbatim `quote` this page
-   * promises in its own subtitle) and none of it reached the screen.
-   */
+  /** The line under the cursor, or the one that was tapped. */
   const [hovered, setHovered] = useState<string | null>(null);
 
-  const reduce = useReducedMotion();
+  // What is chosen, with all it is joined to; or everything.
+  const wanted = useRef<Set<string> | null>(null);
   const refit = useCallback(() => {
-    // The viewport glide is a state change, so it takes the `state` token like
-    // every other one. React Flow counts in milliseconds and the token is in
-    // seconds — the conversion belongs here rather than as a second literal, which
-    // is exactly what `__tests__/motion-contract.test.ts` exists to prevent.
-    // A string: since @xyflow/react 13 a bare number is pixels, not a fraction.
-    rf.current?.fitView({ padding: FIT_PADDING, duration: reduce ? 0 : DURATION.state * 1000 });
-  }, [reduce]);
+    const nodes = wanted.current && [...wanted.current].map((id) => ({ id }));
+    rf.current?.fitView(nodes ? { ...FIT, nodes } : FIT_ALL);
+  }, []);
+  useEffect(() => {
+    wanted.current = neighbours;
+  }, [neighbours]);
 
+  // A chosen name is shown with what it is joined to and nothing else, or its lines cross forty strangers.
+  const shownNodes = useMemo(() => (selected && neighbours ? view.nodes.filter((n) => neighbours.has(n.id)) : view.nodes), [selected, neighbours, view.nodes]);
+  const shownEdges = useMemo(() => (selected ? view.edges.filter((e) => e.source === selected || e.target === selected) : view.edges), [selected, view.edges]);
   const layout = useForceLayout(view.nodes, view.edges, refit, mode === "force");
 
-  // The pane, not the viewport, is what `fitView` frames against — and the pane
-  // changes size without the viewport moving: the mobile nav drawer opens and
-  // closes over it, a phone rotates. `useForceLayout` only fires `refit` ONCE,
-  // when the simulation first settles, so every later size change leaves the
-  // graph framed for the previous pane — off-centre or half off-screen, with no
-  // gesture that fixes it. A `ResizeObserver` on the container re-frames it,
-  // debounced so a drag-resize does not glide the viewport on every frame.
+  // `useForceLayout` frames the graph once, so a pane that changes size later (a phone turned,
+  // the assistant opened) has to be framed again. Debounced, or a drag would do it every frame.
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [narrowPane, setNarrowPane] = useState(false);
   useEffect(() => {
@@ -226,83 +202,60 @@ export function KnowledgeGraph({
     };
   }, [refit]);
 
-  // Recomputed only when the graph or the mode changes: dagre is deterministic,
-  // so the layered picture is stable across renders without being baked anywhere.
+  // Recomputed only when the graph or the mode changes: the layout is deterministic,
+  // so the picture is stable across renders without being baked anywhere.
   const ranked = useMemo(
-    () => (mode === "hierarchy" ? hierarchyLayout(view.nodes, view.edges) : null),
-    [mode, view.nodes, view.edges]
+    () => (mode === "hierarchy" ? hierarchyLayout(shownNodes, shownEdges, selected ? 96 : 48) : selected ? aroundLayout(selected, shownNodes) : null),
+    [mode, selected, shownNodes, shownEdges]
   );
 
-  /**
-   * Frame the picture on every mode change.
-   *
-   * Dagre lands in one shot, so the layered view can be fitted immediately. The
-   * simulation cannot — it needs time to expand from its seed ring — and relying
-   * on its `end` event alone is not enough here: switching back to Clusters builds
-   * a fresh simulation whose extent is nothing like dagre's, and until it settles
-   * the viewport keeps the layered zoom and shows a third of the graph. So fit
-   * once now for the layered case, and again after the simulation has had time to
-   * spread for the force case.
-   */
+  // Framed again once React Flow has measured the names, which takes it a moment. Hidden until then.
+  const [framed, setFramed] = useState(false);
   useEffect(() => {
-    const timers =
-      mode === "hierarchy"
-        ? [setTimeout(refit, 60)]
-        : [setTimeout(refit, 900), setTimeout(refit, 2200)];
-    return () => timers.forEach(clearTimeout);
+    const t = setTimeout(() => {
+      refit();
+      setFramed(true);
+    }, 120);
+    return () => clearTimeout(t);
   }, [mode, ranked, refit]);
 
-  /**
-   * React Flow owns the node array; the layouts own only `position`.
-   *
-   * This used to be a plain `useMemo` with `onNodesChange={() => {}}`, on the
-   * reasoning that positions come from the layout so React Flow had nothing to
-   * apply. That was wrong. React Flow v12 reports MEASUREMENT through the same
-   * change stream — dropping it leaves every node flagged uninitialised, which
-   * logs error #015 on drag and, worse, leaves `fitView` computing bounds from
-   * nodes of unknown size. The visible symptom is the whole graph vanishing: the
-   * viewport is parked somewhere the nodes are not.
-   *
-   * So changes are applied normally, and the layouts write positions on top.
-   */
+  // React Flow owns the nodes and measures them through `onNodesChange`; the layouts write only
+  // `position`. Dropping its changes leaves every node unmeasured, and the graph off screen.
   const [nodes, setNodes, onNodesChange] = useNodesState<Node<NodePayload>>([]);
 
-  // Structure: only when the node set itself changes (a different clearance view).
   useEffect(() => {
     setNodes(
-      view.nodes.map((n) => ({
+      shownNodes.map((n) => ({
         id: n.id,
         type: "memory",
         position: { x: 0, y: 0 },
+        zIndex: 1,
         data: { node: n, state: "normal" } as NodePayload,
       }))
     );
-  }, [view.nodes, setNodes]);
+  }, [shownNodes, setNodes]);
 
-  // Position: every simulation tick, and once per layered recompute. Spreading
-  // the existing node preserves `measured`, which is the whole point above.
   useEffect(() => {
     setNodes((current) =>
       current.map((n) => ({ ...n, position: ranked?.get(n.id) ?? layout.positionOf(n.id) }))
     );
-  }, [layout.tick, ranked, layout, setNodes]);
+  }, [layout.tick, ranked, layout, shownNodes, setNodes]);
 
-  // Emphasis: selection and filtering, independent of both layouts.
   useEffect(() => {
     setNodes((current) =>
       current.map((n) => ({
         ...n,
         data: {
           ...n.data,
-          state: !neighbours ? "normal" : neighbours.has(n.id) ? "focus" : "dim",
+          state: selected ? (n.id === selected ? "focus" : "normal") : !neighbours ? "normal" : neighbours.has(n.id) ? "focus" : "dim",
         } as NodePayload,
       }))
     );
-  }, [neighbours, setNodes]);
+  }, [selected, neighbours, shownNodes, setNodes]);
 
   const edges: Edge[] = useMemo(
     () =>
-      view.edges.map((e) => {
+      shownEdges.map((e) => {
         const matched = focusEdges?.has(e.id) ?? false;
         const lit =
           selected !== null || !focus
@@ -319,28 +272,24 @@ export function KnowledgeGraph({
           id: e.id,
           source: e.source,
           target: e.target,
+          ariaLabel: sentence(e.sourceLabel, e.relation, e.targetLabel),
           type: "straight",
-          // The invisible hit area. Default 20 makes a 1px line fiddly to hover
-          // on purpose, and the hover is now the only way to read an edge.
-          interactionWidth: 30,
-          // Direction is the semantic content of this graph — Person APPROVED
-          // Decision, Decision MADE_IN Meeting — and an undirected line throws it
-          // away. Every edge gets an arrowhead, sized to stay legible at the ~0.5
-          // zoom the layouts settle at.
+          zIndex: 0, // under the names, chosen or not
+          interactionWidth: 30, // a thin line is hard to point at
           markerEnd: {
             type: MarkerType.ArrowClosed,
             width: 16,
             height: 16,
             color: hot ? "var(--accent)" : "var(--border-strong)",
           },
-          label: hot ? e.relation : undefined,
+          // With one name in the middle, every line is read outward from it.
+          label: hot ? (selected === e.target ? relationBack(e.relation) : relation(e.relation)) : undefined,
           labelShowBg: true,
           labelBgPadding: [4, 2] as [number, number],
           labelBgStyle: { fill: "var(--surface-raised)" },
           labelStyle: {
             fill: "var(--muted-foreground)",
-            fontSize: 10,
-            letterSpacing: "0.04em",
+            fontSize: 14,
           },
           style: {
             stroke: hot ? "var(--accent)" : "var(--border-strong)",
@@ -349,241 +298,97 @@ export function KnowledgeGraph({
           },
         };
       }),
-    [view.edges, neighbours, selected, focus, focusEdges, hovered]
+    [shownEdges, neighbours, selected, focus, focusEdges, hovered]
   );
 
-  /** The hovered edge, for its readout. */
-  const hoveredEdge = useMemo(() => {
-    return view.edges.find((e) => e.id === hovered) ?? null;
-  }, [hovered, view.edges]);
+  const hoveredEdge = view.edges.find((e) => e.id === hovered);
 
-  const handleNodeClick = useCallback(
-    (_: React.MouseEvent, node: Node) => {
-      onSelect(node.id);
-      setHovered(null); // opening a node's evidence supersedes an edge readout
-    },
-    [onSelect]
-  );
+  const pick = onSelect;
 
   return (
-    <div ref={containerRef} className="h-full w-full">
+    <div
+      ref={containerRef}
+      className={cn("h-full w-full transition-opacity duration-(--duration-state)", !framed && "opacity-0")}
+      // React Flow marks a node on Enter and does not call `onNodeClick`.
+      onKeyDown={(e) => {
+        const id = (e.target as HTMLElement).closest<HTMLElement>(".react-flow__node")?.dataset.id;
+        if (id && ["Enter", " ", "Escape"].includes(e.key)) pick(e.key === "Escape" ? null : id);
+      }}
+    >
       <ReactFlow
         nodes={nodes}
         edges={edges}
         nodeTypes={nodeTypes}
-        onNodeClick={handleNodeClick}
-        onPaneClick={() => {
-          onSelect(null);
-          // A pane tap is also the dismiss for the edge readout — on touch
-          // there is no mouse-leave, so this is what closes it.
+        onNodeClick={(_, node) => {
+          pick(node.id);
           setHovered(null);
+        }}
+        onPaneClick={() => {
+          pick(null);
+          setHovered(null); // a tap has no mouse-leave
         }}
         onEdgeMouseEnter={(_, edge) => setHovered(edge.id)}
         onEdgeMouseLeave={() => setHovered(null)}
-        // Touch has no hover. A tap on an edge toggles the same readout the
-        // pointer shows on hover, so the relation and its verbatim quote are
-        // reachable on a phone — not just as forty identical grey lines.
+        // Touch has no hover, so a tap shows and hides the same words.
         onEdgeClick={(_, edge) => setHovered((h) => (h === edge.id ? null : edge.id))}
-
         onNodesChange={onNodesChange}
         onInit={(instance) => {
           rf.current = instance;
         }}
-        // React Flow pans the canvas to chase a node dragged toward the pane edge.
-        // That default assumes a fixed layout, where the node stays where it is
-        // dropped and following it is correct. Under a simulation the node springs
-        // back to wherever the forces put it, and the camera is left looking at
-        // empty space — the graph appears to vanish permanently after one firm drag.
+        // A dropped node springs back, so following it would leave the pane on empty space.
         autoPanOnNodeDrag={false}
-        // Dragging is a simulation gesture: it pins a node and re-heats the forces.
-        // Under the layered layout dagre owns every position, so a drag would move
-        // a node that snaps straight back — worse than not offering it.
-        nodesDraggable={mode === "force"}
+        nodesDraggable={mode === "force" && !selected}
         onNodeDragStart={(_, node) => layout.onDragStart(node.id)}
         onNodeDrag={(_, node) => layout.onDrag(node.id, node.position)}
         onNodeDragStop={(_, node) => layout.onDragStop(node.id)}
+        ariaLabelConfig={{
+          "node.a11yDescription.default": "Press Enter to read the words behind it, and Escape to see everything again.",
+          "node.a11yDescription.keyboardDisabled": "Press Enter to read the words behind it, and Escape to see everything again.",
+          "edge.a11yDescription.default": "",
+        }}
         fitView
-        fitViewOptions={{ padding: FIT_PADDING }}
+        fitViewOptions={FIT}
         // React Flow 13 follows the OS colour scheme by default, putting `.dark` on
         // the flow root; that would switch on Tailwind's `dark:` inside the graph,
         // which `globals.css` binds off on purpose. Theming comes from the tokens
         // in `shadcn-compat.css`, so pin the class to light (v12's default).
         forceColorMode="light"
-        // The settled graph is ~1000px across whatever the pane is — a property
-        // of 38 boxes at 168px wide, not of the viewport. On a pane under 640px
-        // `fitView` would clamp near this floor, where the labels stop being
-        // readable (measured ~0.4). Raising the floor there means the graph
-        // opens legible and is panned rather than fully fitted — the better
-        // trade on a phone. Desktop keeps 0.3 so the whole graph can show.
+        // How far a reader may zoom out: enough for the whole graph, except on a phone, where
+        // names at 0.3 are dust.
         minZoom={narrowPane ? 0.5 : 0.3}
         maxZoom={2}
         proOptions={{ hideAttribution: false }}
         nodesConnectable={false}
-        // Keyboard users reach edge evidence through EvidencePanel (Tab to a
-        // node). Making ~40 edges focusable inserts them into the tab order
-        // between the nodes (#211). Do not flip this without a roving tabindex.
+        // Forty lines between the names would bury them; the panel is the keyboard path (#211).
         edgesFocusable={false}
-        className="[&_.react-flow\_\_pane]:cursor-grab"
+        // React Flow takes the outline off a node that has focus; the ring puts it back.
+        className="[&_.react-flow\_\_pane]:cursor-grab [&_.react-flow\_\_node:focus-visible>div]:ring-2 [&_.react-flow\_\_node:focus-visible>div]:ring-focus"
       >
-        {/*
-          What the hovered edge asserts, and the sentence it came from.
-
-          This page's subtitle is "Every relationship carries the quote it came
-          from. No quote, no edge." That promise was only redeemable by selecting a
-          node and reading the side panel; the edges themselves stated nothing. A
-          hover is the cheapest gesture that can answer "what is this line?".
-        */}
+        <Panel position="top-left">
+          {selected
+            ? <Button size="sm" variant="secondary" onClick={() => pick(null)}>Show every name</Button>
+            : !focus && home && <Button size="sm" variant="secondary" onClick={() => pick(home)}>Show one decision</Button>}
+        </Panel>
         {hoveredEdge && (
           <Panel position="bottom-center" className="!mb-3 max-w-[calc(100%-1rem)] sm:max-w-[26rem]">
-            <div className="pointer-events-none relative rounded-[12px] border border-border bg-surface-raised/95 p-3 pr-8 shadow-card backdrop-blur-sm">
-              {/* Dismiss. Hover has a mouse-leave; a tap does not, so a touch
-                  reader needs a way to put the readout away that is not
-                  "tap exactly on the pane". `pointer-events-auto` on just the
-                  button keeps the panel body from blocking the canvas. */}
+            {/* Only the button takes the pointer, so the words never block the canvas. */}
+            <div className="pointer-events-none relative rounded-(--radius-control) border border-border-strong bg-surface-raised p-4 pr-10">
               <button
                 type="button"
                 onClick={() => setHovered(null)}
                 aria-label="Dismiss"
-                className="pointer-events-auto absolute right-1.5 top-1.5 grid size-6 place-items-center rounded-[8px] text-muted-foreground transition-colors duration-(--duration-hover) hover:bg-surface-sunken hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                className="pointer-events-auto absolute right-2 top-2 grid size-6 place-items-center rounded-(--radius-control) text-muted-foreground transition-colors duration-(--duration-hover) hover:bg-surface-sunken hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
               >
                 <X className="size-3.5" aria-hidden />
               </button>
-              <p className="text-[11px] uppercase tracking-[0.08em] text-muted-foreground">
-                {hoveredEdge.sourceLabel}
-                <span className="mx-1.5 text-accent">{hoveredEdge.relation}</span>
-                {hoveredEdge.targetLabel}
-              </p>
-              <p className="mt-2 border-l-2 border-accent-border pl-2.5 text-xs italic leading-relaxed text-foreground">
-                &ldquo;{hoveredEdge.quote}&rdquo;
-              </p>
-              <p className="mt-2 text-[11px] text-subtle-foreground">
-                {hoveredEdge.document}
-              </p>
+              <Proof edge={hoveredEdge} />
             </div>
           </Panel>
         )}
-        <Panel position="top-right" className="!m-2">
-          <div
-            role="group"
-            aria-label="Graph layout"
-            className="flex overflow-hidden rounded-[10px] border border-border bg-surface-raised text-xs shadow-card"
-          >
-            {(
-              [
-                ["force", "Clusters"],
-                ["hierarchy", "Hierarchy"],
-              ] as [LayoutMode, string][]
-            ).map(([value, label]) => (
-              <button
-                key={value}
-                type="button"
-                onClick={() => setMode(value)}
-                aria-pressed={mode === value}
-                className={cn(
-                  "px-3 py-1.5 transition-colors",
-                  mode === value
-                    ? "bg-accent-subtle font-medium text-foreground"
-                    : "text-muted-foreground hover:text-foreground"
-                )}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-        </Panel>
         <Background gap={22} size={1} color="var(--border)" />
-        <Controls showInteractive={false} className="!shadow-card" />
+        {/* Its last button shows the whole graph, however small. */}
+        <Controls showInteractive={false} fitViewOptions={{ padding: FIT.padding }} />
       </ReactFlow>
     </div>
-  );
-}
-
-/**
- * Evidence for the selected node. This is the thesis made operable: every edge
- * shows the verbatim quote that was located in the source, because an edge that
- * could not produce one does not exist in the graph at all.
- */
-export function EvidencePanel({
-  view,
-  selected,
-}: {
-  view: GraphView;
-  selected: string | null;
-}) {
-  const node = view.nodes.find((n) => n.id === selected) ?? null;
-  const edges = useMemo(
-    () =>
-      selected
-        ? view.edges.filter((e) => e.source === selected || e.target === selected)
-        : [],
-    [view.edges, selected]
-  );
-
-  if (!node) {
-    return (
-      <div className="flex h-full flex-col items-center justify-center gap-2 px-6 text-center">
-        <p className="text-sm text-muted-foreground">Select a node</p>
-        <p className="max-w-[22rem] text-xs text-subtle-foreground">
-          Tab to an entity to read every relationship touching it, with the
-          verbatim quote each edge was extracted from. Hover and tap on an edge
-          are pointer shortcuts; this panel is the keyboard path. Edges are not
-          tab stops — forty of them between the nodes would be worse.
-        </p>
-      </div>
-    );
-  }
-
-  return (
-    <div className="flex h-full flex-col overflow-y-auto">
-      <div className="border-b border-border px-5 py-4">
-        <div className="text-[10px] font-semibold uppercase tracking-[0.08em] text-subtle-foreground">
-          {nodeTypeLabel(node.type)}
-        </div>
-        <h3 className="mt-1 text-base font-semibold text-foreground">{node.label}</h3>
-        <p className="mt-2 text-xs text-subtle-foreground">
-          Extracted from <span className="text-muted-foreground">{node.document}</span>
-        </p>
-      </div>
-
-      <div className="px-5 py-4">
-        <div className="text-[10px] font-semibold uppercase tracking-[0.08em] text-subtle-foreground">
-          {edges.length} relationship{edges.length === 1 ? "" : "s"}
-        </div>
-
-        <ul className="mt-3 flex flex-col gap-3">
-          {edges.map((e) => (
-            <EvidenceItem key={e.id} edge={e} from={node.id} />
-          ))}
-        </ul>
-      </div>
-    </div>
-  );
-}
-
-function EvidenceItem({ edge, from }: { edge: GraphEdgeData; from: string }) {
-  const outgoing = edge.source === from;
-  const other = outgoing ? edge.targetLabel : edge.sourceLabel;
-
-  return (
-    <li className="rounded-[12px] border border-border bg-surface-raised p-3">
-      <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-1 text-sm">
-        <span className="font-mono text-[11px] uppercase tracking-[0.05em] text-accent-emphasis">
-          {edge.relation}
-        </span>
-        <span className="text-subtle-foreground">{outgoing ? "→" : "←"}</span>
-        <span className="font-medium text-foreground">{other}</span>
-      </div>
-
-      {edge.quote && (
-        <blockquote className="mt-2 rounded-[8px] bg-surface-sunken px-3 py-2 text-xs italic text-muted-foreground">
-          “{edge.quote}”
-        </blockquote>
-      )}
-
-      <div className="mt-2 flex items-center justify-between gap-2">
-        <span className="truncate text-[11px] text-subtle-foreground">{edge.document}</span>
-        <Badge tone="success">Verified</Badge>
-      </div>
-    </li>
   );
 }

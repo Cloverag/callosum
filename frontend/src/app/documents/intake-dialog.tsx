@@ -1,12 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import { Dialog } from "@/components/ui/dialog";
+import { Dialog, DialogCancel } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { SaveFailed } from "@/components/ui/save-failed";
+import { asApiError } from "@/components/ui/load-failed";
 import { cn } from "@/lib/utils";
-import { ApiError } from "@/lib/http";
-import { serverMessage } from "@/lib/error-text";
+import type { ApiError } from "@/lib/http";
 import {
   documentsApi,
   DOC_TYPE_LABEL,
@@ -17,58 +18,18 @@ import {
   type Document,
   type Sensitivity,
 } from "@/lib/documents";
+import { control, field, label } from "../notes/notes-dialog";
+import { WHO_SEES } from "./who-sees";
 
 // Meeting notes need a consent record, so they are added on /notes.
 const DOC_TYPES = (Object.keys(DOC_TYPE_LABEL) as DocType[]).filter((t) => t !== "meeting_notes");
 
-const field = "flex flex-col gap-1.5";
-const label = "text-xs font-medium text-muted-foreground";
-const control =
-  "h-10 w-full rounded-[12px] border border-border bg-surface-raised px-3 text-sm text-foreground " +
-  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 " +
-  "focus-visible:ring-offset-surface-raised";
-
 /**
- * Filing a source document.
+ * Adds a document, or a new version of one: a revision is the same form and a link.
  *
- * ---------------------------------------------------------------------------
- * THE SENSITIVITY CONTROL CARRIES THREE DECISIONS FROM #143
- * ---------------------------------------------------------------------------
- * 1. **Nothing is pre-selected.** The field is required and starts empty, so the form
- *    cannot be submitted without a deliberate classification. Defaulting to `public`
- *    would look like a helpful convenience and would be the exact fail-open behaviour
- *    the API stopped doing — a document published to everyone because nobody chose.
- *
- * 2. **Four levels, not five.** `4 restricted` is reserved and intake refuses it, so
- *    offering it would produce a 422 for a choice the UI invited.
- *
- * 3. **The list is NOT filtered to the caller's clearance, and cannot be.** `/auth/me`
- *    deliberately withholds clearance — it is per-workspace and resolved per request,
- *    so publishing it to the browser would mean caching an authorization. The server
- *    refuses an over-clearance filing with a 403 that names the level the caller may
- *    use, and that message is surfaced verbatim rather than paraphrased.
- *
- *    A refusal is never retried at a lower level. Silently re-filing as `investor`
- *    what someone marked `confidential` would tell them their document is protected at
- *    a level it is not — the same reason the API refuses instead of clamping.
- *
- * ---------------------------------------------------------------------------
- * SUPERSEDE MODE (`supersedes`)
- * ---------------------------------------------------------------------------
- * The same form, posting to `/supersede` instead of `/intake`. One dialog rather than
- * two, because a revision IS an intake plus a link — every field, every validation and
- * every refusal is identical, and a second copy of this form would be a second place for
- * the classification rules above to drift.
- *
- * The one difference is the sensitivity floor: a revision may raise a document's
- * classification but never lower it (`SensitivityDowngradeError`), so the levels below
- * the predecessor's are not offered. **That is a convenience, not the rule.** The server
- * refuses a downgrade whether or not this list was filtered, and the 403 it answers with
- * names the floor — surfaced verbatim, like the clearance refusal.
- *
- * Nothing is pre-selected in supersede mode either, including the predecessor's own
- * level. Carrying it over would look helpful and would quietly re-file at a
- * classification nobody re-considered, which is decision 1 above with an extra step.
+ * Who may see it starts unchosen and has to be chosen (#143). A default would publish what nobody
+ * classified. The levels are not cut to the reader's own: the server refuses with the level they
+ * may use, and its words are shown. The numbers stay because that refusal names them.
  */
 export function IntakeDialog({
   open,
@@ -79,29 +40,24 @@ export function IntakeDialog({
   open: boolean;
   onClose: () => void;
   onIngested: (doc: Document, supersededId: string | null) => void;
-  /** When set, the dialog files a revision of this document instead of a new one. */
+  /** When set, this adds a new version of that document instead. */
   supersedes?: Document | null;
 }) {
   const [title, setTitle] = useState("");
   const [docType, setDocType] = useState<DocType>("memo");
   const [rawText, setRawText] = useState("");
   const [sourceUri, setSourceUri] = useState("");
-  // `null` is "not chosen", and it is distinct from level 0. This is the same
-  // distinction `FieldState` draws on the read side: an absent choice is not a value.
+  // `null` is "not chosen", which is not level 0.
   const [sensitivity, setSensitivity] = useState<Sensitivity | null>(null);
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<ApiError | null>(null);
-  // A boolean, not the server's message (#147). It used to hold the raw detail and
-  // render it verbatim, which meant the screen disclosed whatever the API happened to
-  // put in a 409 — fine today, and an open channel the moment that text changes.
-  // Duplicate detection reveals that a match exists and nothing about what matched.
+  // A flag, not the server's message: that could name the document it matched (#147).
   const [isDuplicate, setIsDuplicate] = useState(false);
 
   const ready = title.trim() !== "" && rawText.trim() !== "" && sensitivity !== null;
 
-  // A revision may raise a document's classification but never lower it. Filtering here
-  // spares the user a refusal they cannot act on; the server enforces it regardless.
+  // The server refuses a version less private than the one before it.
   const offered = supersedes
     ? INTAKE_SENSITIVITIES.filter((level) => level >= supersedes.sensitivity)
     : INTAKE_SENSITIVITIES;
@@ -136,12 +92,7 @@ export function IntakeDialog({
       reset();
       onClose();
     } catch (err) {
-      const api = err instanceof ApiError ? err : new ApiError(0, "network", "Could not reach the server.");
-      // A duplicate is not a failure. The content hash matched something already in
-      // this workspace, which means the document is already in memory — the honest
-      // report is recognition, not an error the user must fix.
-      // The message is deliberately dropped rather than shown. See the state above.
-      // Other 409s, such as a document somebody else just revised, are shown in full.
+      const api = asApiError(err);
       if (api.code === "duplicate_document") setIsDuplicate(true);
       else setError(api);
     } finally {
@@ -152,28 +103,29 @@ export function IntakeDialog({
   return (
     <Dialog
       open={open}
-      onClose={onClose}
-      title={supersedes ? "File a revision" : "Ingest a document"}
+      needed={[...(title.trim() === "" ? ["title"] : []), ...(sensitivity === null ? ["who may read it"] : []), ...(rawText.trim() === "" ? ["source text"] : [])]}
+      onClose={() => {
+        reset(); // it stays mounted, and the next document must not find this one's text
+        onClose();
+      }}
+      title={supersedes ? "Add a new version" : "Add a document"}
       description={
         supersedes
-          ? `A correction to “${supersedes.title}”. The original is never edited — it stays in memory, marked as superseded and linked to this revision.`
-          : "Paste the source text. Meridian chunks it, verifies every extracted fact against a quote in it, and files the rest for review."
+          ? `Add a corrected version of “${supersedes.title}”. The original stays on record, marked as superseded.`
+          : "Paste its text. The AI reads it and lists what it finds, and nothing goes on record until somebody approves it."
       }
+      failed={error && <SaveFailed error={error} />}
       footer={
-        <div className="flex items-center justify-end gap-3">
-          <Button variant="secondary" onClick={onClose} disabled={submitting}>
-            Cancel
-          </Button>
-          <Button onClick={submit} disabled={!ready} loading={submitting}>
-            {supersedes ? "File revision" : "Ingest"}
-          </Button>
-        </div>
+        <>
+          <DialogCancel />
+          <Button onClick={submit} disabled={!ready} loading={submitting}>{supersedes ? "Add version" : "Add document"}</Button>
+        </>
       }
     >
       <div className="flex flex-col gap-4">
         <div className={field}>
           <label className={label} htmlFor="doc-title">Title</label>
-          <Input id="doc-title" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Q3 Board Meeting — transcript" />
+          <Input id="doc-title" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Q3 board meeting, transcript" />
         </div>
 
         <div className="grid gap-4 sm:grid-cols-2">
@@ -187,30 +139,27 @@ export function IntakeDialog({
           </div>
 
           <div className={field}>
-            <label className={label} htmlFor="doc-sensitivity">
-              Classification <span className="text-danger">*</span>
-            </label>
+            <label className={label} htmlFor="doc-sensitivity">Who may read it</label>
             <select
               id="doc-sensitivity"
+              required
+              aria-describedby="doc-sensitivity-note"
               className={cn(control, sensitivity === null && "text-muted-foreground")}
               value={sensitivity === null ? "" : String(sensitivity)}
               onChange={(e) => setSensitivity(e.target.value === "" ? null : (Number(e.target.value) as Sensitivity))}
             >
-              {/* Deliberately empty and deliberately not disabled-and-hidden: the
-                  reader must see that nothing has been chosen for them. */}
-              <option value="">Choose a classification…</option>
+              <option value="">Choose who may read it…</option>
               {offered.map((level) => (
                 <option key={level} value={level}>
-                  {level} · {SENSITIVITY_LABEL[level]} — {SENSITIVITY_HINT[level]}
+                  {SENSITIVITY_LABEL[level]}: {SENSITIVITY_HINT[level]}
                 </option>
               ))}
             </select>
-            {supersedes && (
-              <p className="text-xs text-subtle-foreground">
-                A revision may raise the classification but never lower it. The original
-                is {SENSITIVITY_LABEL[supersedes.sensitivity]}.
-              </p>
-            )}
+            <p id="doc-sensitivity-note" aria-live="polite" className="text-xs text-muted-foreground">
+              {sensitivity !== null
+                ? `${WHO_SEES[sensitivity]}.`
+                : supersedes && `The original is ${SENSITIVITY_LABEL[supersedes.sensitivity]}. A new version can be more private, never less.`}
+            </p>
           </div>
         </div>
 
@@ -220,39 +169,26 @@ export function IntakeDialog({
             id="doc-text"
             value={rawText}
             onChange={(e) => setRawText(e.target.value)}
-            rows={10}
+            rows={8}
             placeholder="Paste the transcript, memo or email body…"
-            className={cn(control, "h-auto resize-y py-2.5 font-mono text-[13px] leading-relaxed")}
+            className={cn(control, "h-auto resize-y py-2.5 font-record text-base leading-relaxed")}
           />
-          <p className="text-xs text-subtle-foreground">
-            Text only. File parsing (PDF, DOCX) is not built yet.
-          </p>
+          <p className="text-xs text-muted-foreground">Text only. PDF and Word files cannot be added here yet.</p>
         </div>
 
         <div className={field}>
-          <label className={label} htmlFor="doc-source">Source link <span className="text-subtle-foreground">(optional)</span></label>
+          <label className={label} htmlFor="doc-source">Source link (optional)</label>
           <Input id="doc-source" value={sourceUri} onChange={(e) => setSourceUri(e.target.value)} placeholder="https://drive.google.com/…" />
         </div>
 
         {isDuplicate && (
-          /* Fixed copy, carrying no metadata from the matched document — not its
-             title, author, date, sensitivity or id (#147). A low-clearance member who
-             submits leaked content must not learn what the board calls a confidential
-             document merely because dedup fired. */
-          <div role="status" className="rounded-[12px] border border-border-strong bg-surface-sunken px-4 py-3 text-sm text-foreground">
-            <span className="font-medium">This document matches an existing document.</span>{" "}
-            The same text is already in memory, so nothing was duplicated.
-          </div>
+          // Fixed words that say nothing about the match: it may be a document this reader cannot see (#147).
+          <p role="status" className="text-sm text-foreground">
+            <span className="font-medium">This document matches an existing document.</span> The same text is already
+            on record, so nothing was added.
+          </p>
         )}
 
-        {error && (
-          <div role="alert" className="rounded-[12px] border border-danger bg-surface-sunken px-4 py-3 text-sm text-foreground">
-            {/* The server's own words. A 403 here names the level this caller may
-                file at, and paraphrasing it to "permission denied" would throw away
-                the only part that tells them what to do next. */}
-            {serverMessage(error)}
-          </div>
-        )}
       </div>
     </Dialog>
   );

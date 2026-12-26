@@ -65,27 +65,18 @@ describe("the header carries the drawer trigger below lg", () => {
     expect(header).toMatch(/onClick={onMenuClick}/);
   });
 
-  it("folds the identity block away below sm", () => {
-    expect(header).toMatch(/hidden text-right leading-tight sm:block|hidden[^"'`]*sm:block/);
+  it("gives the tabs a line of their own, which scrolls by itself", () => {
+    expect(header).toMatch(/<SectionTabs className="[^"]*max-lg:order-last/);
+    expect(read("components/section-tabs.tsx")).toMatch(/overflow-x-auto/);
   });
 });
 
-describe("PageHeader stacks title and actions below lg", () => {
-  const ph = read("components/ui/page-header.tsx");
-
-  it("is flex-col by default and flex-row only at lg", () => {
-    expect(ph).toMatch(/flex flex-col/);
-    expect(ph).toMatch(/lg:flex-row/);
-    // the old unconditional `flex items-start justify-between` must be gone
-    expect(ph).not.toMatch(/className={cn\("flex items-start justify-between/);
-  });
-
-  it("lets the actions row wrap below lg", () => {
-    const actions = /{actions &&[\s\S]*?className="([^"]+)"/.exec(ph);
-    expect(actions).not.toBeNull();
-    expect(actions![1]).toMatch(/\bflex-wrap\b/);
-    expect(actions![1]).toMatch(/\blg:flex-nowrap\b/);
-    expect(actions![1]).toMatch(/\blg:shrink-0\b/);
+describe("PageHeader never lets its controls leave the column", () => {
+  it("wraps by the room there is, not at a window width", () => {
+    const ph = read("components/ui/page-header.tsx");
+    expect(ph).toMatch(/flex flex-wrap items-center justify-between/);
+    expect(/{actions &&[\s\S]*?className={cn\("([^"]+)"/.exec(ph)![1]).toMatch(/\bflex-wrap\b/);
+    expect(ph).not.toMatch(/flex-nowrap|\blg:/);
   });
 });
 

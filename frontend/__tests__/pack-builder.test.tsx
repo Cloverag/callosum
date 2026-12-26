@@ -312,7 +312,7 @@ describe("what cannot be edited", () => {
     expect(screen.getByText(/not everything the board holds/i)).toBeInTheDocument();
     // No derived total, no placeholder rows.
     expect(screen.queryByText(/\bof \d+\b.*items|\d+ items?\b/i)).not.toBeInTheDocument();
-    expect(screen.getAllByRole("listitem").length).toBe(1 + 1); // pack row + the one addable doc
+    await waitFor(() => expect(screen.getAllByRole("listitem")).toHaveLength(1 + 1)); // pack row + the one addable doc, once it has loaded
   });
 
   it("says nothing about withheld items when there are none", async () => {
@@ -366,7 +366,7 @@ describe("starting a pack", () => {
       <PackCreateDialog meetings={[meeting()]} supersedes={published} onCreated={onCreated} onClose={jest.fn()} />,
     );
 
-    expect(screen.getByRole("heading", { name: "Issue version 3" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "New version: 3" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Create draft" }));
     expect(packs.supersede).toHaveBeenCalledWith("p-1", { new_title: "Q3 pre-read", expected_version: 5 });
     await waitFor(() => expect(onCreated).toHaveBeenCalledWith(replacement, published));

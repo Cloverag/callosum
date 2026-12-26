@@ -23,3 +23,15 @@ def test_demo_impersonation_is_absent_from_openapi():
     """A disabled (or enabled) selector must not advertise itself in the spec."""
     paths = app.openapi()["paths"]
     assert not any(p.startswith("/auth/demo") for p in paths)
+
+
+def test_a_cited_fact_leads_to_the_passage_that_holds_its_quote():
+    from meridian.api.ask import cite_passages
+
+    passages = ["Raj: I approve it.", "Marcus: I am against\nrejecting it."]
+    facts = ['Marcus —OPPOSED→ Reject B  (evidence: "I am against rejecting it.")', "path: Raj —APPROVED→ Reject B", 'Ana —MADE→ C  (evidence: "Not in any passage")']
+    said = lambda text: cite_passages(text, facts, passages)  # noqa: E731
+    assert said("Marcus was against it [3].") == "Marcus was against it [2]."
+    assert said("Both【1†L2-L3】【3†L1】, and [Source 1, 3]") == "Both【1†L2-L3】【2†L1】, and [Source 1, 2]"
+    # Nothing to lead to: a path has no words of its own, and 9 is nobody's number.
+    assert said("[4] [5] [9] in 2026 [sic]") == "[4] [5] [9] in 2026 [sic]"

@@ -1,18 +1,22 @@
-import { cn } from "@/lib/utils";
+import { DOT } from "@/components/ui/badge";
 import { formatTime } from "@/lib/calendar";
-import { MEETING_STATUS_DOT, MEETING_STATUS_LABEL, type ScheduledMeeting } from "@/lib/meetings";
+import { cn } from "@/lib/utils";
+import { isPast, meetingState, type MeetingStatus, type ScheduledMeeting } from "@/lib/meetings";
 
-/** Compact clickable meeting row used inside month and week cells. */
+/** Scheduled and completed are what the date already says. */
+const SAID: ReadonlySet<MeetingStatus> = new Set(["draft", "in_progress", "cancelled"]);
+
+/** A meeting inside a day of the month or week, in words. */
 export function MeetingChip({ meeting, onSelect }: { meeting: ScheduledMeeting; onSelect: (m: ScheduledMeeting) => void }) {
   return (
     <button
+      type="button"
       onClick={() => onSelect(meeting)}
-      title={`${formatTime(meeting.scheduled_start)} · ${meeting.title} · ${MEETING_STATUS_LABEL[meeting.status]}`}
-      className="flex w-full items-center gap-1.5 rounded px-1.5 py-1 text-left text-xs transition-colors duration-(--duration-hover) hover:bg-surface-elevated focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+      className="block w-full rounded px-1 py-1 text-left text-xs break-words text-muted-foreground transition-colors duration-(--duration-hover) hover:bg-surface-sunken focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
     >
-      <span className={cn("size-1.5 shrink-0 rounded-full", MEETING_STATUS_DOT[meeting.status])} aria-hidden />
-      <span className="shrink-0 tabular-nums text-muted-foreground">{formatTime(meeting.scheduled_start)}</span>
-      <span className="truncate text-foreground">{meeting.title}</span>
+      <span className={cn("mr-1 inline-block size-2 rounded-full align-baseline", DOT[meetingState(meeting).tone])} aria-hidden />
+      {formatTime(meeting.scheduled_start)} <span className="font-medium text-foreground">{meeting.title}</span>
+      {(SAID.has(meeting.status) || isPast(meeting)) && <span>, {meetingState(meeting).label.toLowerCase()}</span>}
     </button>
   );
 }

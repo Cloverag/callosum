@@ -32,26 +32,19 @@ export type DecisionStatus =
 
 export const DECISION_STATUS_LABEL: Record<DecisionStatus, string> = {
   proposed: "Proposed",
-  approved: "Approved",
-  rejected: "Rejected",
+  // "Approved" beside "Reject Model B" reads as a contradiction. A board passes a motion, whatever it says.
+  approved: "Passed",
+  rejected: "Not passed",
   superseded: "Superseded",
   deferred: "Deferred",
 };
 
 export const DECISION_STATUS_TONE: Record<DecisionStatus, BadgeTone> = {
-  proposed: "info",
+  proposed: "open", // a ring: nothing is settled
   approved: "success",
   rejected: "danger",
   superseded: "neutral",
   deferred: "warning",
-};
-
-export const DECISION_STATUS_DOT: Record<DecisionStatus, string> = {
-  proposed: "bg-info",
-  approved: "bg-success",
-  rejected: "bg-danger",
-  superseded: "bg-subtle-foreground",
-  deferred: "bg-warning",
 };
 
 export const DECISION_STATUSES = Object.keys(DECISION_STATUS_LABEL) as DecisionStatus[];
@@ -78,6 +71,10 @@ export const DECISION_TRANSITIONS: Record<DecisionStatus, DecisionStatus[]> = {
 /** Work can be added to a decision unless the board turned it down or replaced it. */
 export const takesWork = (d: Decision) => d.status !== "rejected" && d.status !== "superseded";
 
+/** The status as a reader needs it. The record of an approved decision never changes, so what the documents say happened later is added. */
+export const decisionState = (d: Decision, replaced: boolean): { label: string; tone: BadgeTone } =>
+  replaced && d.status === "approved" ? { label: "Passed, later replaced", tone: "neutral" } : { label: DECISION_STATUS_LABEL[d.status], tone: DECISION_STATUS_TONE[d.status] };
+
 /** True when the only way forward is a new decision record. */
 export function isTerminal(status: DecisionStatus): boolean {
   return DECISION_TRANSITIONS[status].length === 0;
@@ -88,26 +85,24 @@ export function isTerminal(status: DecisionStatus): boolean {
 /** `meridian/decisions.py:41-46`. Uppercase in the domain; do not lowercase them. */
 export type Stance = "SUPPORTED" | "OPPOSED" | "APPROVED" | "REQUESTED";
 
+/** Said of the decision and not of the plan: whoever backs "Reject Model B" is against Model B, so that one is spelled out. */
+export function stanceLabel(stance: Stance, title: string): string {
+  if (stance === "REQUESTED" || !/^reject\b/i.test(title)) return STANCE_LABEL[stance];
+  return { SUPPORTED: "For rejecting it", OPPOSED: "Against rejecting it", APPROVED: "Approved rejecting it" }[stance];
+}
+
+/** Whether the board could have settled it by now. Before its meeting there is no outcome to ask for. */
+export const awaitsOutcome = (d: Decision, meetings: { id: string; scheduled_start: string | null }[]) => {
+  const start = meetings.find((m) => m.id === d.meeting_id)?.scheduled_start;
+  return d.status === "proposed" && !(start && new Date(start) > new Date());
+};
+
 export const STANCE_LABEL: Record<Stance, string> = {
-  SUPPORTED: "Supported",
-  OPPOSED: "Opposed",
-  APPROVED: "Approved",
-  REQUESTED: "Requested changes",
+  SUPPORTED: "Backed it",
+  OPPOSED: "Opposed it",
+  APPROVED: "Approved it",
+  REQUESTED: "Asked for changes",
 };
-
-export const STANCE_TONE: Record<Stance, BadgeTone> = {
-  SUPPORTED: "success",
-  OPPOSED: "danger",
-  APPROVED: "accent",
-  REQUESTED: "warning",
-};
-
-/**
- * Display order for a stance breakdown. Deliberately not alphabetical: this reads
- * as a spectrum from assent to dissent, so the shape of a board's position is
- * legible at a glance rather than requiring the reader to parse labels.
- */
-export const STANCE_ORDER: Stance[] = ["APPROVED", "SUPPORTED", "REQUESTED", "OPPOSED"];
 
 // --- Read models -----------------------------------------------------------
 
@@ -172,14 +167,6 @@ export function stanceCount(d: Decision): string {
   return `${d.stances.length} ${d.stances.length === 1 ? "stance" : "stances"} recorded${hidden && `, ${hidden}`}`;
 }
 
-/** Counts by stance, in `STANCE_ORDER`, omitting stances nobody took. */
-export function stanceBreakdown(d: Decision): { stance: Stance; count: number }[] {
-  return STANCE_ORDER.map((stance) => ({
-    stance,
-    count: d.stances.filter((s) => s.stance === stance).length,
-  })).filter((row) => row.count > 0);
-}
-
 /**
  * Follows `superseded_by_id` to the decision that replaced this one.
  *
@@ -200,6 +187,20 @@ export type DecisionCreate = { meeting_id: string; title: string; rationale: str
 export type DecisionOutcome = Exclude<DecisionStatus, "proposed" | "superseded">;
 export type DecisionReplacement = { expected_version: number; new_title: string; meeting_id: string; rationale: string | null };
 export type DecisionCorrection = { expected_version: number; reason: string; title?: string; rationale?: string | null };
+
+/**
+ * Adds a decision and, where the board has settled it already, its outcome. These are two writes. When
+ * the second is refused the decision is there all the same, so this says so instead of failing: a form
+ * left open would add it twice, or put its outcome on the next one.
+ */
+export async function addDecision({ new_status, ...decision }: Record<string, string | null>): Promise<string | null> {
+  const made = await decisionsApi.create(decision as DecisionCreate);
+  if (!new_status) return null;
+  return decisionsApi.settle(made.id, new_status as DecisionOutcome, made.version).then(
+    () => null,
+    () => `“${made.title}” was added, but its outcome was not recorded. Record it on the decision.`,
+  );
+}
 
 // --- API client ------------------------------------------------------------
 

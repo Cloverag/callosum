@@ -1,42 +1,38 @@
 "use client";
 
-import { ArrowRight, ScrollText } from "lucide-react";
+import Link from "next/link";
+import { DecisionBadge } from "@/components/decision-badge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
+import { Entry } from "@/components/ui/entry";
+import { RecordText } from "@/components/ui/record-text";
+import type { GraphView } from "@/lib/graph";
+import { stanceCount, type Decision } from "@/lib/decisions";
 import { cn, formatDate } from "@/lib/utils";
-import {
-  MINUTES_STATUS_LABEL,
-  MINUTES_STATUS_TONE,
-  supersededBy,
-  type Minutes,
-} from "@/lib/minutes";
-
+import { MINUTES_STATUS_LABEL, MINUTES_STATUS_TONE, supersededBy, type Minutes } from "@/lib/minutes";
 
 /**
- * One minutes record.
- *
- * The body is rendered as paragraphs and nothing more. `minutes.body` is
- * unstructured TEXT with no schema behind it (`0010_board_pack`), so parsing it
- * for headings, attendees or action items would be reading a format into free
- * prose that the backend has never promised — and would silently drop content
- * the moment a record didn't match the assumed shape.
- *
- * There is no access-level notice here, unlike the board-pack card. Minutes are
- * not clearance-filtered; saying they were would imply a boundary the product
- * does not currently enforce.
+ * One set of minutes. The body is free text and is shown as it was typed: reading headings or
+ * actions into it would promise a format nobody agreed.
  */
 export function MinutesCard({
   minutes,
   all,
+  decided,
+  memory,
   meetingTitle,
+  meetingDate,
   onEdit,
   onFinalise,
   onCorrect,
 }: {
   minutes: Minutes;
   all: Minutes[];
+  /** What the meeting decided. Null when that could not be read. */
+  decided: Decision[] | null;
+  memory: GraphView | null | undefined;
   meetingTitle?: string;
+  meetingDate?: string | null;
   /** Absent when the reader may not, or the record no longer allows it. */
   onEdit?: () => void;
   onFinalise?: () => void;
@@ -45,74 +41,63 @@ export function MinutesCard({
   const replacement = supersededBy(minutes, all);
   // Until the correction is final, this record still stands.
   const drafted = replacement?.status === "draft";
-  const paragraphs = minutes.body.split("\n").filter((line) => line.trim().length > 0);
 
   return (
-    <Card className="p-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h2
-            className={cn(
-              "text-base font-semibold text-foreground",
-              // A superseded record is history, not the standing minutes.
-              minutes.superseded_by_id && !drafted && "text-muted-foreground",
-            )}
-          >
-            {meetingTitle ?? minutes.meeting_id}
-          </h2>
-          <p className="mt-1 text-xs text-subtle-foreground">
-            Version {minutes.version_no}
-            {minutes.finalised_at
-              ? ` · Finalised ${formatDate(minutes.finalised_at)}`
-              : ` · Drafted ${formatDate(minutes.created_at)}`}
-          </p>
+    <Entry
+      margin={
+        <>
+          <Badge tone={MINUTES_STATUS_TONE[minutes.status]}>{MINUTES_STATUS_LABEL[minutes.status]}</Badge>
+          <span>Version {minutes.version_no}</span>
+          <span>
+            {minutes.finalised_at ? `Finalised ${formatDate(minutes.finalised_at)}` : `Drafted ${formatDate(minutes.created_at)}`}
+          </span>
+        </>
+      }
+      aside={
+        <div className="text-sm">
+          <h3 className="font-semibold text-foreground">Decided at this meeting</h3>
+          {decided === null ? (
+            <p className="mt-1 text-muted-foreground">The decisions could not be loaded.</p>
+          ) : decided.length === 0 ? (
+            <p className="mt-1 text-muted-foreground">No decision is recorded.</p>
+          ) : (
+            <ul className="mt-2 space-y-3">
+              {decided.map((d) => (
+                <li key={d.id}>
+                  <Link href={`/decisions#${d.id}`} className="font-medium break-words text-accent-emphasis underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">{d.title}</Link>
+                  <p className="mt-0.5 flex flex-wrap items-center gap-x-3 text-xs text-muted-foreground"><DecisionBadge decision={d} memory={memory} />{stanceCount(d)}</p>
+                </li>
+              ))}
+            </ul>
+          )}
+          <Link href={`/meetings/${minutes.meeting_id}`} className="mt-4 inline-block py-0.5 font-medium text-accent-emphasis underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">Open the meeting</Link>
         </div>
-        <Badge tone={MINUTES_STATUS_TONE[minutes.status]}>
-          {MINUTES_STATUS_LABEL[minutes.status]}
-        </Badge>
-      </div>
-
-      {/* The correction trail. A superseded set of minutes is the most
-          consequential thing this surface can show: it is the record of the
-          record changing, which is exactly what a board needs to be able to
-          reconstruct and what usually goes missing. */}
+      }
+      actions={(onEdit || onFinalise || onCorrect) && (
+        <>
+          {onFinalise && <Button size="sm" variant="secondary" onClick={onFinalise}>Finalise</Button>}
+          {onEdit && <Button size="sm" variant="ghost" onClick={onEdit}>Edit</Button>}
+          {onCorrect && <Button size="sm" variant="secondary" onClick={onCorrect}>Correct</Button>}
+        </>
+      )}
+    >
+      <h2
+        className={cn(
+          "text-lg leading-snug font-semibold break-words text-foreground",
+          minutes.superseded_by_id && !drafted && "text-muted-foreground",
+        )}
+      >
+        {meetingTitle ?? "Meeting not found"}{meetingDate && `, ${formatDate(meetingDate)}`}
+      </h2>
       {replacement && (
         <a
           href={`#${replacement.id}`}
-          className="mt-3 inline-flex items-center gap-1.5 rounded-[6px] text-xs text-accent-emphasis hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-surface-raised"
+          className="inline-block py-0.5 text-sm font-medium text-accent-emphasis underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
         >
           {drafted ? "Correction drafted:" : "Corrected by"} version {replacement.version_no}
-          <ArrowRight className="size-3" aria-hidden />
         </a>
       )}
-
-      <div className="mt-4 flex gap-3 border-t border-border pt-4">
-        <ScrollText className="mt-0.5 size-3.5 shrink-0 text-subtle-foreground" aria-hidden />
-        <div className="min-w-0 space-y-3">
-          {paragraphs.map((para, i) => (
-            // Index keys are safe here and only here: paragraphs are derived from
-            // an immutable body string, never reordered, never independently
-            // addressable. Everywhere a record has an id, the id is the key.
-            <p key={i} className="text-sm text-foreground">
-              {para}
-            </p>
-          ))}
-        </div>
-      </div>
-
-      {minutes.status === "draft" && (
-        <p className="mt-4 text-xs text-subtle-foreground">
-          Draft — not yet finalised, and still editable.
-        </p>
-      )}
-
-      {(onEdit || onFinalise || onCorrect) && (
-        <div className="mt-4 flex flex-wrap gap-2">
-          {onFinalise && <Button size="sm" onClick={onFinalise}>Finalise</Button>}
-          {onEdit && <Button size="sm" variant="secondary" onClick={onEdit}>Edit</Button>}
-          {onCorrect && <Button size="sm" variant="secondary" onClick={onCorrect}>Correct</Button>}
-        </div>
-      )}
-    </Card>
+      <RecordText className="mt-3">{minutes.body}</RecordText>
+    </Entry>
   );
 }

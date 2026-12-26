@@ -37,8 +37,7 @@ is hand-written for exactly this reason — `add` works without `init`.
   `/lib/utils.ts` and would overwrite our `cn` — which is already the same
   clsx + tailwind-merge helper it ships.
 - **Bklit pulls `@visx/*` at `4.0.1-alpha.0`** (not Recharts) plus `motion`.
-  We ship `framer-motion@12`; `motion` is the same library renamed, so this adds
-  a second copy until we migrate the imports.
+  Our own code animates with CSS only, so this would be the first animation library.
 
 ## Why `retoken` is not optional
 
