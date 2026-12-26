@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Dialog } from "@/components/ui/dialog";
+import { Dialog, DialogCancel } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
@@ -14,22 +14,25 @@ const label = "text-sm font-medium text-foreground";
 
 /**
  * Starts a draft pack for a meeting that has not begun, or, given `supersedes`, the next version
- * of a published one. No meeting is chosen in advance: a default would file the pack against
+ * of a published one. No meeting is guessed: a default would file the pack against
  * whichever happened to sort first.
  */
 export function PackCreateDialog({
   meetings,
+  meeting,
   supersedes,
   onCreated,
   onClose,
 }: {
   meetings: Meeting[];
+  /** Set on a page that is about one meeting already. It is filled in, and can still be changed. */
+  meeting?: Meeting;
   supersedes?: BoardPack;
   onCreated: (created: BoardPack, superseded: BoardPack | null) => void;
   onClose: () => void;
 }) {
-  const [meetingId, setMeetingId] = useState(supersedes?.meeting_id ?? "");
-  const [title, setTitle] = useState(supersedes?.title ?? "");
+  const [meetingId, setMeetingId] = useState(supersedes?.meeting_id ?? meeting?.id ?? "");
+  const [title, setTitle] = useState(supersedes?.title ?? (meeting ? `${meeting.title} pack` : ""));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ApiError | null>(null);
 
@@ -60,6 +63,7 @@ export function PackCreateDialog({
   return (
     <Dialog
       open
+      needed={[...(meetingId === "" ? ["meeting"] : []), ...(title.trim() === "" ? ["title"] : [])]}
       onClose={onClose}
       title={supersedes ? `Issue version ${supersedes.version_no + 1}` : "New board pack"}
       description={
@@ -69,9 +73,7 @@ export function PackCreateDialog({
       }
       footer={
         <>
-          <Button variant="secondary" onClick={onClose} disabled={busy}>
-            Cancel
-          </Button>
+          <DialogCancel />
           <Button onClick={submit} disabled={!ready} loading={busy}>
             {supersedes ? "Create draft" : "Create pack"}
           </Button>

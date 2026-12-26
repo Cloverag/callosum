@@ -6,9 +6,10 @@ import { RecordDialog, type RecordField } from "@/components/record-dialog";
 import { useCanEdit, useSession } from "@/components/session-gate";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page-header";
-import { Said } from "@/components/ui/said";
+import { Said, useSaid } from "@/components/ui/said";
 import { ListLoading } from "@/components/ui/list-loading";
 import { LoadFailed, asApiError } from "@/components/ui/load-failed";
+import { useFilter } from "@/lib/use-filter";
 import { StatusFilter } from "@/components/ui/status-filter";
 import { Card } from "@/components/ui/card";
 import { EmptyList } from "@/components/ui/empty-list";
@@ -61,7 +62,7 @@ export default function ResolutionsPage() {
   const [resolutions, setResolutions] = useState<Resolution[] | null>(null);
   const [members, setMembers] = useState<BoardMember[] | null>(null);
   const [membersError, setMembersError] = useState<ApiError | null>(null);
-  const [active, setActive] = useState<Set<ResolutionStatus>>(new Set());
+  const [active, setActive] = useFilter(RESOLUTION_STATUSES);
   const [error, setError] = useState<ApiError | null>(null);
 
   const canEdit = useCanEdit();
@@ -71,7 +72,7 @@ export default function ResolutionsPage() {
   const [writable, setWritable] = useState<Writable | null>(null);
   const [writableError, setWritableError] = useState<ApiError | null>(null);
   const [editing, setEditing] = useState<Editing | null>(null);
-  const [announcement, setAnnouncement] = useState("");
+  const [announcement, setAnnouncement] = useSaid();
 
   const load = useCallback(async () => {
     // A failed request is not an empty list.
@@ -161,7 +162,7 @@ export default function ResolutionsPage() {
       />
       <Said>{announcement}</Said>
 
-      <div className="mt-6 flex min-h-8 flex-wrap items-center gap-2">
+      <div className="mt-6 flex flex-wrap items-center gap-2 empty:hidden">
         <StatusFilter statuses={RESOLUTION_STATUSES} label={RESOLUTION_STATUS_LABEL} tone={RESOLUTION_STATUS_TONE} counts={resolutions && counts} active={active} onChange={setActive} />
         {active.size > 0 && (
           <Button size="sm" variant="ghost" onClick={() => setActive(new Set())}>Clear</Button>
@@ -180,7 +181,7 @@ export default function ResolutionsPage() {
         </p>
       )}
 
-      <div className="mt-4">
+      <div className="mt-6">
         {error ? (
           <LoadFailed what="Resolutions" error={error} />
         ) : visible === null ? (
@@ -208,6 +209,7 @@ export default function ResolutionsPage() {
           title={FORM[editing.to].title}
           description={FORM[editing.to].description}
           fields={fieldsFor(editing, writable, activeMembers, voters)}
+          saveLabel={editing.to === "settle" ? "Record outcome" : undefined}
           onSave={save}
           onStale={load}
           onClose={() => setEditing(null)}

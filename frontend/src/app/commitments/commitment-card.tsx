@@ -78,8 +78,8 @@ export function CommitmentCard({
       actions={
         <>
           {onUpdate && overdue && owner && commitment.due_date && <CopyReminder title={commitment.title} owner={owner} due={commitment.due_date} />}
-          {onUpdate && <Button size="sm" variant="secondary" onClick={onUpdate}>Record update</Button>}
-          {onCorrect && <Button size="sm" variant="ghost" onClick={onCorrect}>Correct</Button>}
+          {onUpdate && <Button size="sm" variant="secondary" onClick={onUpdate} aria-label={`Record update: ${commitment.title}`}>Record update</Button>}
+          {onCorrect && <Button size="sm" variant="ghost" onClick={onCorrect} aria-label={`Correct: ${commitment.title}`}>Correct</Button>}
           <RecordHistory
             of={commitment.title}
             key={commitment.version}

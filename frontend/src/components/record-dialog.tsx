@@ -3,7 +3,7 @@
 import { useId, useState } from "react";
 import { asApiError } from "@/components/ui/load-failed";
 import { Button } from "@/components/ui/button";
-import { Dialog } from "@/components/ui/dialog";
+import { Dialog, DialogCancel } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { serverMessage } from "@/lib/error-text";
 import { useKept } from "@/lib/kept";
@@ -31,6 +31,7 @@ export function RecordDialog({
   description,
   fields,
   correcting = false,
+  mustChange = correcting,
   saveLabel = "Save",
   onSave,
   onStale,
@@ -40,6 +41,8 @@ export function RecordDialog({
   description: string;
   fields: RecordField[];
   correcting?: boolean;
+  /** Saving it as it was would be a version that says nothing new. */
+  mustChange?: boolean;
   saveLabel?: string;
   /** An empty optional field arrives as `null`. */
   onSave: (values: Record<string, string | null>, reason: string) => Promise<void>;
@@ -59,7 +62,7 @@ export function RecordDialog({
   const badEmail = fields.some((f) => f.kind === "email" && values[f.name].trim() !== "" && !/^\S+@\S+\.\S+$/.test(values[f.name].trim()));
   const needed = [
     ...fields.filter((f) => f.required && values[f.name].trim() === "").map((f) => f.label.toLowerCase()),
-    ...(correcting && sent.length === 0 ? ["a change"] : []),
+    ...(mustChange && fields.every((f) => values[f.name].trim() === (f.value ?? "").trim()) ? ["a change"] : []),
     ...(correcting && reason.trim() === "" ? ["why you are changing it"] : []),
   ];
 
@@ -93,13 +96,12 @@ export function RecordDialog({
       open
       onClose={close}
       needed={needed}
+      unsaved={wasKept}
       title={title}
       description={description}
       footer={
         <>
-          <Button variant="secondary" onClick={close} disabled={busy}>
-            Cancel
-          </Button>
+          <DialogCancel />
           <Button onClick={save} disabled={needed.length > 0 || badEmail} loading={busy}>
             {saveLabel}
           </Button>

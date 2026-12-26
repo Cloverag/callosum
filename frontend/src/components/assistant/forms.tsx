@@ -14,7 +14,7 @@ import { loadFailedText } from "@/lib/error-text";
 import { meetingsApi, type Meeting } from "@/lib/meetings";
 import { NOTES_CLOSED_MEETING_STATUSES } from "@/lib/notes";
 import { readWork } from "@/lib/read-work";
-import { commitmentFields, decisionFields, decisionsForWork, meetingField, openMeetingsOf } from "@/lib/record-fields";
+import { commitmentFields, decisionFields, meetingField, openMeetingsOf } from "@/lib/record-fields";
 
 type Props = {
   form: FormId;
@@ -66,7 +66,7 @@ function NeedsLists({ form, title, onSaved, onClose, onBlocked }: Props) {
       title={commitment ? "Add a commitment" : "Add a decision"}
       description={commitment ? "Whoever can read the decision can read this." : "It is recorded as proposed. Everyone in this workspace can read it."}
       fields={commitment
-        ? [...commitmentFields(lists.members, readWork(title, lists.members.filter((m) => m.active))), decisionsForWork(lists.decisions)]
+        ? commitmentFields(lists.members, readWork(title, lists.members.filter((m) => m.active)), lists.decisions)
         : [meetingField(openMeetingsOf(lists.meetings)), ...decisionFields({ title })]}
       onSave={async (values) => {
         if (commitment) await commitmentsApi.create(values as CommitmentCreate);

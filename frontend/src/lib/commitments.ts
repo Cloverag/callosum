@@ -51,7 +51,7 @@ export const COMMITMENT_STATUS_LABEL: Record<CommitmentStatus, string> = {
 };
 
 export const COMMITMENT_STATUS_TONE: Record<CommitmentStatus, BadgeTone> = {
-  open: "info",
+  open: "open",
   in_progress: "accent",
   blocked: "warning",
   completed: "success",

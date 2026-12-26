@@ -41,6 +41,8 @@ in a source. This is the signature of the product, and it is a claim:
 - Use `<Passage>` (`components/ui/passage.tsx`). Never draw the mark by hand.
 - `verified` draws the mark. A quote that was not found, or that nobody has checked, is set in
   the same face **without** it. What the AI wrote itself is never marked, even beside a marked quote. The difference between the two is the point.
+- The name of a source is a link (`DocumentLink`) to that document's page, at the words. The page shows the passages
+  on record and says that the rest is not shown.
 - Never highlight for emphasis, for selection or for decoration.
 - Violet stays reserved for Institutional Memory: the mark, the graph, its charts.
 
@@ -69,8 +71,8 @@ record face, and never set a quotation in the app face.
 | Page | `text-4xl font-bold tracking-[-0.03em]` | the one `h1`, from `PageHeader` |
 | Section | `text-lg font-semibold` | `h2` |
 | Entry | `text-base font-semibold` | the title of a record in a list |
-| Body | `text-sm` | |
-| Small | `text-xs` | dates, sources, counts. The smallest size there is |
+| Body | `text-sm` | 15px |
+| Small | `text-xs` | 13px: dates, sources, counts. The smallest size there is |
 | Passage | `font-record text-[1.0625rem]`, and one at `text-2xl` | from `Passage` |
 
 Sentence case everywhere. No capitals, no letter-spaced labels, no monospace. `tabular-nums` only for numbers in a
@@ -82,7 +84,8 @@ The desk is grey. Work lies on it as white sheets (`Card`), 10px corners, a hair
 
 A list of records is **one sheet of entries**, never a stack of cards. Each entry has a margin, as
 minute books do. The margin holds what you search by: the date, the status, the person. The body holds
-the record. `Entry` (`components/ui/entry.tsx`) draws it, by the width it has and not the window's.
+the record. A third column, `aside`, holds who stood where, or who owes it. `actions` come last, once the record has
+been read. `Entry` (`components/ui/entry.tsx`) draws all of it, by the width it has and not the window's.
 
 ```
  ┌───────────────────────────────────────────────┐
@@ -95,7 +98,9 @@ the record. `Entry` (`components/ui/entry.tsx`) draws it, by the width it has an
  └───────────────────────────────────────────────┘
 ```
 
-- On a phone the margin becomes a line above the title.
+- On a phone the margin becomes a line above the title, and the aside comes under the record.
+- The menu has seven places (`lib/pages.ts`). The other pages are tabs of a place. A new page joins a place; it does
+  not add to the menu.
 - Never put a card inside a card. Inside a sheet, separate with space or one hairline.
 - Icons help the eye find a line in a list of places or actions: the sidebar, what needs you, the assistant's
   actions. Never beside a heading, and never without its word.
@@ -117,7 +122,9 @@ conversation stays while the reader moves between pages, and is never stored.
 ## 5. Status
 
 Status is a word with a coloured dot (`Badge`), never a filled pill. Amber waits, green is settled, red
-needs help. Colour never stands alone; the word is always there.
+needs help. A ring is not begun, a filled dot is. Colour never stands alone; the word is always there.
+
+A fact that was decided keeps its place in the list. If the list closed up, a second click would decide the next one.
 
 ## 6. Motion
 
@@ -142,7 +149,8 @@ Nothing loops but a loading sign. The highlighter is drawn at most once per page
   is pale with a dark label.
 - `subtle-foreground` is for neutral surfaces only, at 4.5:1 or more. No ink but `foreground` goes on the mark.
 - On the cover: its words are at least 7:1, its quieter words and the ribbon 5.5:1. Initials are 4.5:1 or more on every shade.
-- No gradients. The one `linear-gradient` in the stylesheet is a flat colour, there so the mark can be drawn
+- The dark theme is navy, not black: the same cover, with the lights off.
+- No gradients. A mask may fade the tabs at the edge of a small screen; it paints nothing. The one `linear-gradient` in the stylesheet is a flat colour, there so the mark can be drawn
   along the line.
 - Semantic tokens only: no raw hex, no palette steps. Tailwind v4 spelling: `rounded-(--radius-card)`.
 - Both dark blocks in `globals.css` must match. `dark:` is bound to a class nothing sets; leave it so.
@@ -150,7 +158,9 @@ Nothing loops but a loading sign. The highlighter is drawn at most once per page
 ## 8. Words
 
 - Name things as the reader does. "Add a document", not "Ingest". No endpoint, schema, id or rule number.
-- A button says what happens, and the result uses the same verb: "Approve" gives "Approved".
+- A button says what happens, and the result uses the same verb: "Approve" gives "Approved: …", said on the page (`ui/said.tsx`).
+- A form names what is still needed beside its button. What was typed is kept if the form is closed, in the tab's memory
+  only, never in browser storage: it may be confidential.
 - An empty page says what will be here and offers the next step.
 - A failure says what failed and how to fix it (`LoadFailed`). It is never shown as an empty list or a zero.
 - What was not measured is `—` with the reason, never a number. What is withheld is said, with its count.

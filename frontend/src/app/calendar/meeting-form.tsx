@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { readWhen } from "@/lib/read-work";
-import { Dialog } from "@/components/ui/dialog";
+import { Dialog, DialogCancel } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import {
@@ -195,7 +195,7 @@ export function MeetingForm({
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    await save(base ? base.version : null);
+    if (!saving) await save(base ? base.version : null);
   }
 
   return (
@@ -206,11 +206,9 @@ export function MeetingForm({
       needed={needed}
       footer={
         <>
-          <Button variant="secondary" type="button" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button type="submit" form="meeting-form" disabled={saving || conflict !== null || backwards || needed.length > 0}>
-            {saving ? "Saving…" : editing ? "Save changes" : "Create meeting"}
+          <DialogCancel />
+          <Button type="submit" form="meeting-form" loading={saving} disabled={conflict !== null || backwards || needed.length > 0}>
+            {editing ? "Save changes" : "Create meeting"}
           </Button>
         </>
       }

@@ -7,6 +7,8 @@ export function NavItem({ href, label, icon: Icon, active }: { href: string; lab
   return (
     <Link
       href={href}
+      // Every page checks the session, so by default only its loading screen is fetched ahead, and each click waits for the rest.
+      prefetch
       aria-current={active}
       className={cn(
         "relative flex items-center gap-3 rounded-(--radius-control) px-3 py-2.5 text-[0.9375rem] transition-colors duration-(--duration-hover)",

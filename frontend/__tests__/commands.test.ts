@@ -11,6 +11,12 @@ describe("what the panel does without the AI", () => {
     ["Upload a document", { kind: "form", form: "document", title: "" }],
     ["draft a resolution", { kind: "go", href: "/resolutions", label: "Resolutions" }],
     ["What needs me?", { kind: "view", view: "needs" }],
+    ["What has the board decided, and who approved it?", { kind: "view", view: "decided" }],
+    ["Who opposed a decision, and what was their reason?", { kind: "view", view: "opposed" }],
+    ["Which earlier decisions were later reversed, and why?", { kind: "view", view: "reversed" }],
+    ["show me overdue", { kind: "view", view: "commitments" }],
+    ["get me ready for the next meeting", { kind: "go", href: "/prepare", label: "Prepare" }],
+    ["who is on my board", { kind: "go", href: "/people", label: "People" }],
     ["What’s overdue?", { kind: "view", view: "commitments" }],
     ["show me our latest decisions", { kind: "view", view: "decisions" }],
     ["approve facts", { kind: "view", view: "facts" }],
@@ -21,8 +27,6 @@ describe("what the panel does without the AI", () => {
 
   // A question taken for a command is an answer the reader never gets.
   it.each([
-    "What has the board decided, and who approved it?",
-    "Which decisions were later reversed, and why?",
     "Who opposed the pricing decision?",
     "Which action items are recorded, and who owns them?",
     "Why did we make a decision on pricing?",

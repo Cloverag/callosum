@@ -64,7 +64,7 @@ it("puts the agenda, the pack, open actions and this meeting's notes on one page
   // One in the pack, one in the material assigned beside it.
   expect(await agenda.findAllByText("1 withheld")).toHaveLength(2);
 
-  const actions = await panel("Open actions");
+  const actions = await panel("Every open commitment");
   expect((await actions.findAllByRole("listitem")).map((li) => li.textContent)).toEqual([
     "Send the forecastOwner not in the visible directory · Due Jan 1, 2026, overdue",
     "SRHire a CFOSam Roy · No due date",

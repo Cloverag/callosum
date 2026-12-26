@@ -1,9 +1,11 @@
 "use client";
 
+import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Entry } from "@/components/ui/entry";
 import { RecordText } from "@/components/ui/record-text";
+import { DECISION_STATUS_LABEL, DECISION_STATUS_TONE, stanceCount, type Decision } from "@/lib/decisions";
 import { cn, formatDate } from "@/lib/utils";
 import { MINUTES_STATUS_LABEL, MINUTES_STATUS_TONE, supersededBy, type Minutes } from "@/lib/minutes";
 
@@ -14,6 +16,7 @@ import { MINUTES_STATUS_LABEL, MINUTES_STATUS_TONE, supersededBy, type Minutes }
 export function MinutesCard({
   minutes,
   all,
+  decided,
   meetingTitle,
   meetingDate,
   onEdit,
@@ -22,6 +25,8 @@ export function MinutesCard({
 }: {
   minutes: Minutes;
   all: Minutes[];
+  /** What the meeting decided. Null when that could not be read. */
+  decided: Decision[] | null;
   meetingTitle?: string;
   meetingDate?: string | null;
   /** Absent when the reader may not, or the record no longer allows it. */
@@ -44,10 +49,37 @@ export function MinutesCard({
           </span>
         </>
       }
+      aside={
+        <div className="text-sm">
+          <h3 className="font-semibold text-foreground">Decided at this meeting</h3>
+          {decided === null ? (
+            <p className="mt-1 text-muted-foreground">The decisions could not be loaded.</p>
+          ) : decided.length === 0 ? (
+            <p className="mt-1 text-muted-foreground">No decision is recorded.</p>
+          ) : (
+            <ul className="mt-2 space-y-3">
+              {decided.map((d) => (
+                <li key={d.id}>
+                  <Link href={`/decisions#${d.id}`} className="font-medium break-words text-accent-emphasis underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">{d.title}</Link>
+                  <p className="mt-0.5 flex flex-wrap items-center gap-x-3 text-xs text-muted-foreground"><Badge tone={DECISION_STATUS_TONE[d.status]}>{DECISION_STATUS_LABEL[d.status]}</Badge>{stanceCount(d)}</p>
+                </li>
+              ))}
+            </ul>
+          )}
+          <Link href={`/meetings/${minutes.meeting_id}`} className="mt-4 inline-block py-0.5 font-medium text-accent-emphasis underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">Open the meeting</Link>
+        </div>
+      }
+      actions={(onEdit || onFinalise || onCorrect) && (
+        <>
+          {onFinalise && <Button size="sm" variant="secondary" onClick={onFinalise}>Finalise</Button>}
+          {onEdit && <Button size="sm" variant="ghost" onClick={onEdit}>Edit</Button>}
+          {onCorrect && <Button size="sm" variant="secondary" onClick={onCorrect}>Correct</Button>}
+        </>
+      )}
     >
       <h2
         className={cn(
-          "text-base font-semibold break-words text-foreground",
+          "text-lg leading-snug font-semibold break-words text-foreground",
           minutes.superseded_by_id && !drafted && "text-muted-foreground",
         )}
       >
@@ -62,14 +94,6 @@ export function MinutesCard({
         </a>
       )}
       <RecordText className="mt-3">{minutes.body}</RecordText>
-
-      {(onEdit || onFinalise || onCorrect) && (
-        <div className="mt-4 flex flex-wrap gap-2">
-          {onFinalise && <Button size="sm" variant="secondary" onClick={onFinalise}>Finalise</Button>}
-          {onEdit && <Button size="sm" variant="ghost" onClick={onEdit}>Edit</Button>}
-          {onCorrect && <Button size="sm" variant="secondary" onClick={onCorrect}>Correct</Button>}
-        </div>
-      )}
     </Entry>
   );
 }

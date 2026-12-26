@@ -1,0 +1,150 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import { useParams } from "next/navigation";
+import { Badge } from "@/components/ui/badge";
+import { buttonVariants } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { ListLoading } from "@/components/ui/list-loading";
+import { LoadFailed, asApiError } from "@/components/ui/load-failed";
+import { PageHeader } from "@/components/ui/page-header";
+import { Passage } from "@/components/ui/passage";
+import { useCanEdit } from "@/components/session-gate";
+import { Proof } from "@/app/memory/proof";
+import { DOC_TYPE_LABEL, documentsApi, type Document, type QuarantineItem } from "@/lib/documents";
+import { factsApi, type Fact } from "@/lib/facts";
+import { graphApi, sayingFirst, sentence, type GraphView } from "@/lib/graph";
+import type { ApiError } from "@/lib/http";
+import { packsApi, type BoardPack } from "@/lib/packs";
+import { placed, usePlace } from "@/lib/use-place";
+import { formatDate } from "@/lib/utils";
+import { WHO_SEES } from "../who-sees";
+import { VersionChain } from "../version-chain";
+
+type Loaded = { doc: Document | undefined; memory: GraphView | null; packs: BoardPack[] | null; waiting: Fact[] | null; leftOut: QuarantineItem[] | null };
+
+const orNull = <T,>(read: Promise<T>) => read.catch(() => null);
+const link = "font-medium text-accent-emphasis underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus";
+
+export default function DocumentPage() {
+  const { id } = useParams<{ id: string }>();
+  return <DocumentView key={id} id={id} />;
+}
+
+/**
+ * One document: every passage of it that is on record, and where it is used. Never its whole text,
+ * which the server does not send to a browser (`meridian/documents.py`); the page says so.
+ */
+function DocumentView({ id }: { id: string }) {
+  const canEdit = useCanEdit();
+  const [data, setData] = useState<Loaded | null>(null);
+  const [error, setError] = useState<ApiError | null>(null);
+
+  useEffect(() => {
+    let live = true;
+    // Only the list decides whether there is a page. The rest is said to be missing where it belongs.
+    Promise.all([
+      documentsApi.list(), orNull(graphApi.get()), orNull(packsApi.list()),
+      canEdit ? orNull(factsApi.list()) : null, orNull(documentsApi.quarantine()),
+    ]).then(
+      ([all, memory, packs, queue, leftOut]) => live && setData({
+        doc: all.find((d) => d.id === id),
+        memory,
+        packs: packs?.filter((p) => p.items.some((i) => i.document_id === id)) ?? null,
+        waiting: queue?.facts.filter((f) => f.document_id === id) ?? null,
+        leftOut: leftOut?.filter((q) => q.document_id === id) ?? null,
+      }),
+      (e) => live && setError(asApiError(e)),
+    );
+    return () => {
+      live = false;
+    };
+  }, [id, canEdit]);
+  usePlace(data !== null);
+
+  if (error) return <div className="page"><LoadFailed what="This document" error={error} /></div>;
+  if (!data) return <div className="page"><ListLoading what="the document" /></div>;
+  const { doc, memory, packs, waiting, leftOut } = data;
+  if (!doc) {
+    return (
+      <div className="page">
+        <PageHeader title="Document not found" description="The link may be wrong, or the document is above your clearance." />
+        <Link href="/documents" className={buttonVariants({ variant: "secondary", className: "mt-6" })}>See all documents</Link>
+      </div>
+    );
+  }
+
+  const proofs = sayingFirst(memory?.edges.filter((e) => e.documentId === id && e.quote) ?? []);
+  const original = doc.source_uri && /^https?:\/\//i.test(doc.source_uri) ? doc.source_uri : null;
+
+  return (
+    <div className="page @container">
+      <Link href="/documents" className={`${link} text-sm`}>All documents</Link>
+      <div className="mt-2">
+        <PageHeader
+          title={doc.title}
+          description={`${DOC_TYPE_LABEL[doc.doc_type] ?? doc.doc_type}, added ${formatDate(doc.ingested_at)}. ${WHO_SEES[doc.sensitivity]}.`}
+          actions={original && <a href={original} target="_blank" rel="noreferrer" className={buttonVariants({ variant: "secondary" })}>Open the original</a>}
+        />
+      </div>
+      {doc.superseded_by_id && (
+        <p className="mt-3 text-sm text-foreground">A newer version has replaced this one. <Link href={`/documents/${doc.superseded_by_id}`} className={link}>Open the newer version</Link></p>
+      )}
+
+      <div className="mt-6 grid items-start gap-6 @4xl:grid-cols-[minmax(0,1fr)_20rem]">
+        <Card>
+          <h2 className="px-5 pt-5 text-lg font-semibold text-foreground sm:px-6">Passages on record</h2>
+          <p className="px-5 pt-1 pb-5 text-sm text-pretty text-muted-foreground sm:px-6">
+            {memory === null
+              ? "They could not be loaded. Reload the page to try again."
+              : proofs.length === 0
+                ? "No approved fact comes from this document yet."
+                : "Each was found here, letter for letter, and a person approved what it proves. The rest of the document is not shown."}
+          </p>
+          {proofs.length > 0 && (
+            <ul className="divide-y divide-border border-t border-border">
+              {proofs.map((e) => <li key={e.id} id={e.id} className={`${placed} px-5 py-5 sm:px-6`}><Proof edge={e} here /></li>)}
+            </ul>
+          )}
+        </Card>
+
+        <Card className="divide-y divide-border text-sm [&>section]:px-5 [&>section]:py-5">
+          {waiting && waiting.length > 0 && (
+            <section>
+              <h2 className="font-semibold text-foreground">Waiting for approval</h2>
+              <p className="mt-1 text-muted-foreground">{waiting.map((f) => (f.target ? sentence(f.source, f.type, f.target) : f.source)).slice(0, 3).join(". ")}{waiting.length > 3 && `, and ${waiting.length - 3} more`}.</p>
+              <Link href="/facts" className={`${link} mt-1 inline-block py-0.5`}>Review {waiting.length === 1 ? "it" : "them"}</Link>
+            </section>
+          )}
+          <section>
+            <h2 className="font-semibold text-foreground">Board packs that hold it</h2>
+            {packs === null ? (
+              <p className="mt-1 text-muted-foreground">They could not be loaded.</p>
+            ) : packs.length === 0 ? (
+              <p className="mt-1 text-muted-foreground">None.</p>
+            ) : (
+              <ul className="mt-1">{packs.map((p) => <li key={p.id}><Link href={`/packs#${p.id}`} className={`${link} inline-block py-0.5`}>{p.title}, version {p.version_no}</Link></li>)}</ul>
+            )}
+          </section>
+          {leftOut && leftOut.length > 0 && (
+            <section>
+              <h2 className="font-semibold text-foreground">Left out of the record</h2>
+              <p className="mt-1 text-muted-foreground">The AI said this came from the document, and the words were not found in it.</p>
+              <ul className="mt-3 space-y-4">
+                {leftOut.slice(0, 3).map((q) => (
+                  <li key={q.id}>{q.quote ? <Passage verified={false} quote={q.quote} /> : <Badge tone="warning">No quote was given</Badge>}</li>
+                ))}
+              </ul>
+              {leftOut.length > 3 && <p className="mt-3 text-muted-foreground">And {leftOut.length - 3} more, under Documents, Left out.</p>}
+            </section>
+          )}
+          <section>
+            <h2 className="mb-2 font-semibold text-foreground">Versions</h2>
+            <VersionChain document={doc} />
+          </section>
+        </Card>
+      </div>
+    </div>
+  );
+}

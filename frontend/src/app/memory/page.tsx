@@ -14,7 +14,7 @@ import { Segmented } from "@/components/ui/segmented";
 import { Skeleton } from "@/components/vendor/skeleton";
 import { documentsApi } from "@/lib/documents";
 import { factsApi } from "@/lib/facts";
-import { graphApi, relation, type GraphView } from "@/lib/graph";
+import { graphApi, relation, sayingFirst, type GraphView } from "@/lib/graph";
 import { entityTypeDistribution, relationTypeDistribution } from "@/lib/graph-stats";
 import type { ApiError } from "@/lib/http";
 import { insightsOf } from "@/lib/insights";
@@ -243,8 +243,7 @@ export default function MemoryPage() {
 
 /** The list keeps to the same filter as the map. */
 function listed(view: GraphView, focus: GraphFocus | null) {
-  // Two words that only name a meeting prove little, so they come after what somebody said.
-  const edges = [...view.edges].sort((a, b) => Number(b.quote.split(" ").length > 3) - Number(a.quote.split(" ").length > 3));
+  const edges = sayingFirst(view.edges);
   if (!focus) return edges;
   const ofKind = new Set(view.nodes.filter((n) => n.type === focus.value).map((n) => n.id));
   return edges.filter((e) =>

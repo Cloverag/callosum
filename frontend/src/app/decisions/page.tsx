@@ -5,9 +5,10 @@ import { RecordDialog, type RecordField } from "@/components/record-dialog";
 import { useCanEdit } from "@/components/session-gate";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page-header";
-import { Said } from "@/components/ui/said";
+import { Said, useSaid } from "@/components/ui/said";
 import { ListLoading } from "@/components/ui/list-loading";
 import { LoadFailed, asApiError } from "@/components/ui/load-failed";
+import { useFilter } from "@/lib/use-filter";
 import { StatusFilter } from "@/components/ui/status-filter";
 import type { ApiError } from "@/lib/http";
 import { Card } from "@/components/ui/card";
@@ -62,12 +63,12 @@ export default function DecisionsPage() {
   const [decisions, setDecisions] = useState<Decision[] | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
   const [meetings, setMeetings] = useState<Meeting[] | null>(null);
-  const [active, setActive] = useState<Set<DecisionStatus>>(new Set());
+  const [active, setActive] = useFilter(DECISION_STATUSES);
   const canEdit = useCanEdit();
   // The decision as it was when "Correct" was pressed, so a reload behind the form cannot
   // quietly hand it a newer version to overwrite.
   const [editing, setEditing] = useState<Editing | null>(null);
-  const [announcement, setAnnouncement] = useState("");
+  const [announcement, setAnnouncement] = useSaid();
 
   const load = useCallback(
     () =>
@@ -129,14 +130,14 @@ export default function DecisionsPage() {
       />
       <Said>{announcement}</Said>
 
-      <div className="mt-6 flex min-h-8 flex-wrap items-center gap-2">
+      <div className="mt-6 flex flex-wrap items-center gap-2 empty:hidden">
         <StatusFilter statuses={DECISION_STATUSES} label={DECISION_STATUS_LABEL} tone={DECISION_STATUS_TONE} counts={decisions && counts} active={active} onChange={setActive} />
         {active.size > 0 && (
           <Button size="sm" variant="ghost" onClick={() => setActive(new Set())}>Clear</Button>
         )}
       </div>
 
-      <div className="mt-4">
+      <div className="mt-6">
         {error ? (
           <LoadFailed what="Decisions" error={error} />
         ) : visible === null ? (
@@ -182,6 +183,7 @@ export default function DecisionsPage() {
           title={FORM[editing.to].title}
           description={FORM[editing.to].description}
           correcting={editing.to === "correct"}
+          saveLabel={editing.to === "settle" ? "Record outcome" : undefined}
           fields={fieldsFor(editing, openMeetings)}
           onSave={save}
           onStale={load}

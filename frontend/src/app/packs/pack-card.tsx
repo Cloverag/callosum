@@ -1,7 +1,9 @@
 "use client";
 
+import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { DocumentLink } from "@/components/ui/document-link";
 import { Entry } from "@/components/ui/entry";
 import { FieldValue } from "@/components/ui/field-value";
 import { withheld as withheldState } from "@/lib/field-state";
@@ -16,7 +18,8 @@ import {
   versionTrail,
   type BoardPack,
 } from "@/lib/packs";
-import { DOC_TYPE_LABEL, SENSITIVITY_LABEL, type Document } from "@/lib/documents";
+import { WHO_SEES } from "@/app/documents/who-sees";
+import { DOC_TYPE_LABEL, type Document } from "@/lib/documents";
 
 const link =
   "text-accent-emphasis underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus";
@@ -65,6 +68,41 @@ export function PackCard({
           <span>{pack.published_at ? `Published ${formatDate(pack.published_at)}` : `Created ${formatDate(pack.created_at)}`}</span>
         </>
       }
+      aside={
+        <div className="text-sm">
+          <h3 className="font-semibold text-foreground">For the meeting</h3>
+          <p className="mt-1 break-words text-muted-foreground">
+            {meetingTitle ? <Link href={`/meetings/${pack.meeting_id}`} className={link}>{meetingTitle}</Link> : "Meeting not found"}
+          </p>
+          {trail.length > 1 && (
+            <nav
+              aria-label={`Versions of ${pack.title}, from version ${pack.version_no}`}
+              className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs"
+            >
+              <span className="text-muted-foreground">Versions</span>
+              {trail.map((v) =>
+                v.id === pack.id ? (
+                  <span key={v.id} aria-current="true" className="py-1 font-medium text-foreground">
+                    {v.version_no} · {PACK_STATUS_LABEL[v.status]}
+                  </span>
+                ) : (
+                  <a key={v.id} href={`#${v.id}`} className={cn("py-1", link)}>
+                    {v.version_no} · {PACK_STATUS_LABEL[v.status]}
+                  </a>
+                ),
+              )}
+            </nav>
+          )}
+        </div>
+      }
+      actions={
+        (canEdit || canIssueNew) && (
+          <>
+            {canEdit && <Button variant="secondary" size="sm" onClick={onEdit}>Edit pack</Button>}
+            {canIssueNew && <Button variant="secondary" size="sm" onClick={onNewVersion}>New version</Button>}
+          </>
+        )
+      }
     >
       <h2
         className={cn(
@@ -75,7 +113,6 @@ export function PackCard({
       >
         {pack.title}
       </h2>
-      <p className="mt-0.5 text-sm break-words text-muted-foreground">{meetingTitle ?? "Meeting not found"}</p>
 
       {replacement && (
         <a href={`#${replacement.id}`} className={cn("inline-block py-0.5 text-sm font-medium", link)}>
@@ -91,12 +128,10 @@ export function PackCard({
               <span className="text-muted-foreground" aria-hidden>{item.position}</span>
               <div className="min-w-0">
                 {document ? (
-                  <p className="break-words text-foreground">
-                    {document.title}{" "}
-                    <span className="text-xs text-muted-foreground">
-                      {DOC_TYPE_LABEL[document.doc_type]} · {SENSITIVITY_LABEL[document.sensitivity]}
-                    </span>
-                  </p>
+                  <>
+                    <DocumentLink id={document.id}>{document.title}</DocumentLink>
+                    <p className="text-xs text-muted-foreground">{DOC_TYPE_LABEL[document.doc_type]}. {WHO_SEES[document.sensitivity]}.</p>
+                  </>
                 ) : (
                   // A broken link, not a withheld document: those never arrive.
                   <p className="text-muted-foreground">Document not found</p>
@@ -118,32 +153,6 @@ export function PackCard({
         </p>
       )}
 
-      {trail.length > 1 && (
-        <nav
-          aria-label={`Versions of ${pack.title}, from version ${pack.version_no}`}
-          className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs"
-        >
-          <span className="text-muted-foreground">Versions</span>
-          {trail.map((v) =>
-            v.id === pack.id ? (
-              <span key={v.id} aria-current="true" className="py-1 font-medium text-foreground">
-                {v.version_no} · {PACK_STATUS_LABEL[v.status]}
-              </span>
-            ) : (
-              <a key={v.id} href={`#${v.id}`} className={cn("py-1", link)}>
-                {v.version_no} · {PACK_STATUS_LABEL[v.status]}
-              </a>
-            ),
-          )}
-        </nav>
-      )}
-
-      {(canEdit || canIssueNew) && (
-        <div className="mt-4 flex flex-wrap gap-2">
-          {canEdit && <Button variant="secondary" size="sm" onClick={onEdit}>Edit pack</Button>}
-          {canIssueNew && <Button variant="secondary" size="sm" onClick={onNewVersion}>New version</Button>}
-        </div>
-      )}
     </Entry>
   );
 }

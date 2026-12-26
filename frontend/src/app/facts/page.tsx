@@ -3,19 +3,20 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useCanEdit } from "@/components/session-gate";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { EmptyList } from "@/components/ui/empty-list";
+import { DocumentLink } from "@/components/ui/document-link";
 import { Entry } from "@/components/ui/entry";
 import { ListLoading } from "@/components/ui/list-loading";
 import { LoadFailed, asApiError } from "@/components/ui/load-failed";
 import { PageHeader } from "@/components/ui/page-header";
-import { Said } from "@/components/ui/said";
+import { Said, useSaid } from "@/components/ui/said";
 import { Passage } from "@/components/ui/passage";
 import { serverMessage } from "@/lib/error-text";
 import { factsApi, type Fact, type FactQueue } from "@/lib/facts";
 import { nodeTypeLabel, sentence } from "@/lib/graph";
 import type { ApiError } from "@/lib/http";
+import { DecideFact } from "./decide-fact";
 import { useSaved } from "@/lib/saved";
 import { formatDate } from "@/lib/utils";
 
@@ -28,7 +29,9 @@ export default function FactsPage() {
   const [error, setError] = useState<ApiError | null>(null);
   const [failed, setFailed] = useState<{ id: string; text: string } | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
-  const [announcement, setAnnouncement] = useState("");
+  const [announcement, setAnnouncement] = useSaid();
+  /** Left where they stand until the reader moves on: a list that closes up puts the next Approve under the same click. */
+  const [decided, setDecided] = useState<Record<string, "approve" | "reject">>({});
   const listRef = useRef<HTMLDivElement>(null);
 
   const load = useCallback(() => factsApi.list().then(setQueue).catch((e) => setError(asApiError(e))), []);
@@ -40,12 +43,14 @@ export default function FactsPage() {
     setFailed(null);
     try {
       await factsApi.decide(fact.id, action);
-      const left = (queue?.facts ?? []).filter((f) => f.id !== fact.id);
-      // The server sends a page at a time, so an empty page may have another behind it.
-      if (left.length === 0) await load();
-      else setQueue((q) => q && { ...q, facts: left, total: q.total - 1 });
-      setAnnouncement(`${action === "approve" ? "Approved" : "Rejected"}: ${fact.target ? sentence(fact.source, fact.type, fact.target) : fact.source}.`);
-      // The button that had focus has gone with its fact.
+      const settled = { ...decided, [fact.id]: action };
+      setAnnouncement(`${action === "approve" ? "Approved" : "Rejected"}: ${nameOf(fact)}.`);
+      // The next ones, once all of these are done.
+      if (queue && queue.total - Object.keys(settled).length > 0 && queue.facts.every((f) => settled[f.id])) {
+        await load();
+        setDecided({});
+      } else setDecided(settled);
+      // The button that had focus has gone.
       listRef.current?.focus();
     } catch (e) {
       setFailed({ id: fact.id, text: serverMessage(asApiError(e)) });
@@ -53,6 +58,8 @@ export default function FactsPage() {
       setBusy(null);
     }
   }
+
+  const waiting = queue ? queue.total - Object.keys(decided).length : 0;
 
   return (
     <div className="page">
@@ -69,10 +76,10 @@ export default function FactsPage() {
           <ListLoading what="facts" />
         ) : (
           <>
-            {(queue.total > 0 || queue.withheld > 0) && (
+            {(waiting > 0 || queue.withheld > 0) && (
               <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
-                {queue.total > 0 && (
-                  <span>{queue.total} waiting{queue.total > queue.facts.length && `, showing the first ${queue.facts.length}`}</span>
+                {waiting > 0 && (
+                  <span>{waiting} waiting{queue.total > queue.facts.length && `, showing the first ${queue.facts.length}`}</span>
                 )}
                 {queue.withheld > 0 && <Badge tone="warning">{queue.withheld} above your clearance</Badge>}
                 {queue.facts.some((f) => f.quote) && <span className="text-xs">Marked words were found, letter for letter, in the document.</span>}
@@ -89,6 +96,7 @@ export default function FactsPage() {
                     <li key={f.id}>
                       <FactEntry
                         fact={f}
+                        decided={decided[f.id]}
                         busy={busy === f.id}
                         disabled={busy !== null}
                         failed={failed?.id === f.id ? failed.text : null}
@@ -106,42 +114,30 @@ export default function FactsPage() {
   );
 }
 
-function FactEntry({ fact, busy, disabled, failed, onDecide }: {
+const nameOf = (fact: Fact) => (fact.target ? sentence(fact.source, fact.type, fact.target) : fact.source);
+
+function FactEntry({ fact, decided, busy, disabled, failed, onDecide }: {
   fact: Fact;
+  decided?: "approve" | "reject";
   busy: boolean;
   disabled: boolean;
   failed: string | null;
   onDecide: (action: "approve" | "reject") => void;
 }) {
   const canEdit = useCanEdit();
-  const name = fact.target ? sentence(fact.source, fact.type, fact.target) : fact.source;
-
-  const [doubting, setDoubting] = useState(false);
+  const name = nameOf(fact);
 
   return (
     <Entry
       className="py-6 sm:py-7"
-      aside={canEdit && (
-        <div className="flex flex-wrap gap-2">
-          {doubting ? (
-            <>
-              <p className="w-full text-sm text-foreground">Reject it? It will not come back to this list.</p>
-              <Button size="sm" variant="danger" autoFocus loading={busy} disabled={disabled} onClick={() => onDecide("reject")} aria-label={`Yes, reject: ${name}`}>Yes, reject</Button>
-              <Button size="sm" variant="ghost" disabled={disabled} onClick={() => setDoubting(false)}>Keep it</Button>
-            </>
-          ) : (
-            <>
-              <Button size="sm" loading={busy} disabled={disabled} onClick={() => onDecide("approve")} aria-label={`Approve: ${name}`}>Approve</Button>
-              <Button size="sm" variant="secondary" disabled={disabled} onClick={() => setDoubting(true)} aria-label={`Reject: ${name}`}>Reject</Button>
-            </>
-          )}
-        </div>
-      )}
-      margin={<><span>{formatDate(fact.created_at)}</span><span className="max-w-full break-words">{fact.document_title}</span></>}
+      aside={decided
+        ? <div className="flex min-h-8 items-center max-sm:min-h-11"><Badge tone={decided === "approve" ? "success" : "neutral"}>{decided === "approve" ? "Approved" : "Rejected"}</Badge></div>
+        : canEdit && <DecideFact name={name} busy={busy} disabled={disabled} onDecide={onDecide} />}
+      margin={<><span>{formatDate(fact.created_at)}</span><DocumentLink id={fact.document_id}>{fact.document_title}</DocumentLink></>}
     >
       <p className="text-lg font-semibold break-words text-foreground">{name}</p>
       {!fact.target && (
-        <p className="mt-1 text-sm text-muted-foreground">A {nodeTypeLabel(fact.type).toLowerCase()} named in {fact.document_title}</p>
+        <p className="mt-1 text-sm text-muted-foreground">{nodeTypeLabel(fact.type)}. {fact.in_text && "This name is in the document, spelled this way."}</p>
       )}
       {/* All of it goes into the memory, so all of it is shown. */}
       {Object.entries(fact.attributes).map(([key, value]) => (

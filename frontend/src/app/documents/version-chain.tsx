@@ -50,7 +50,7 @@ export function VersionChain({ document }: { document: Document }) {
   if (chain.revisions.length === 1 && chain.withheld === 0) {
     return (
       <p className="text-sm text-muted-foreground">
-        This is the only version. Revise it to add a corrected one; the original is never changed.
+        This is the only version. A corrected one can be added beside it. The original is never changed.
       </p>
     );
   }

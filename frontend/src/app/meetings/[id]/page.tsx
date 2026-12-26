@@ -7,7 +7,8 @@ import { useCanEdit } from "@/components/session-gate";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { Dialog } from "@/components/ui/dialog";
+import { Dialog, DialogCancel } from "@/components/ui/dialog";
+import { DocumentLink } from "@/components/ui/document-link";
 import { Entry } from "@/components/ui/entry";
 import { FieldValue } from "@/components/ui/field-value";
 import { ListLoading } from "@/components/ui/list-loading";
@@ -16,7 +17,7 @@ import { Monogram } from "@/components/ui/monogram";
 import { PageHeader } from "@/components/ui/page-header";
 import { RecordText } from "@/components/ui/record-text";
 import { agendaApi, type AgendaItem } from "@/lib/agenda";
-import { formatDayFull, formatTime } from "@/lib/calendar";
+import { formatDayFull, formatTime, startOfDay } from "@/lib/calendar";
 import { SENSITIVITY_LABEL, documentsApi } from "@/lib/documents";
 import { DECISION_STATUS_LABEL, DECISION_STATUS_TONE, decisionsApi, stanceCount } from "@/lib/decisions";
 import { loadFailedText, serverMessage } from "@/lib/error-text";
@@ -69,6 +70,9 @@ function MeetingView({ id }: { id: string }) {
   const [changed, setChanged] = useState<Meeting | null>(null);
   const [recorded, setRecorded] = useState(0);
   const meeting = changed ?? loaded.data;
+  const canEdit = useCanEdit();
+  // Until the day itself, the thing to do with a meeting is to get ready for it.
+  const mayPrepare = canEdit && !!meeting && (meeting.status === "draft" || (meeting.status === "scheduled" && isScheduled(meeting) && startOfDay(new Date(meeting.scheduled_start)) > new Date()));
 
   // An address that is no meeting's id is refused rather than not found, and means the same here.
   if (!meeting) {
@@ -102,7 +106,8 @@ function MeetingView({ id }: { id: string }) {
             <span role="status">
               <Badge tone={meetingState(meeting).tone}>{meetingState(meeting).label}</Badge>
             </span>
-            <StatusControl meeting={meeting} onChange={setChanged} />
+            {mayPrepare && <Link href={`/prepare?meeting=${meeting.id}`} className={buttonVariants()}>Prepare meeting</Link>}
+            <StatusControl meeting={meeting} quiet={mayPrepare} onChange={setChanged} />
           </>
         }
       />
@@ -157,7 +162,7 @@ const MOVES = {
 } as const;
 type Move = (typeof MOVES)[keyof typeof MOVES];
 
-function StatusControl({ meeting, onChange }: { meeting: Meeting; onChange: (m: Meeting) => void }) {
+function StatusControl({ meeting, quiet, onChange }: { meeting: Meeting; /** Something else comes first today. */ quiet: boolean; onChange: (m: Meeting) => void }) {
   const canEdit = useCanEdit();
   // The move being asked about, kept while the dialog closes: once a meeting has started, the
   // same dialog must not turn into "End meeting?" under a second click.
@@ -196,7 +201,7 @@ function StatusControl({ meeting, onChange }: { meeting: Meeting; onChange: (m: 
     <>
       {/* While the meeting runs, the main thing to do is take notes. */}
       <Button
-        variant={meeting.status === "scheduled" ? "primary" : "secondary"}
+        variant={meeting.status === "scheduled" && !quiet ? "primary" : "secondary"}
         onClick={() => {
           setAsked(move);
           setAsking(true);
@@ -211,9 +216,7 @@ function StatusControl({ meeting, onChange }: { meeting: Meeting; onChange: (m: 
         description={asked?.warning}
         footer={
           <>
-            <Button variant="secondary" onClick={close} disabled={busy}>
-              Cancel
-            </Button>
+            <DialogCancel />
             <Button onClick={confirm} loading={busy}>
               {asked?.label}
             </Button>
@@ -319,7 +322,7 @@ function Documents({ rows }: { rows: PackRow[] }) {
     <ul className="mt-2 space-y-1.5 text-sm">
       {rows.map(({ item, document }) => (
         <li key={item.id} className="break-words text-foreground">
-          {document ? document.title : "Document not found"}
+          {document ? <DocumentLink id={document.id}>{document.title}</DocumentLink> : "Document not found"}
           {document && <span className="text-xs text-muted-foreground"> · {SENSITIVITY_LABEL[document.sensitivity]}</span>}
           {item.note && <p className="font-record text-muted-foreground">{item.note}</p>}
         </li>
@@ -384,7 +387,8 @@ function OpenActions({ meetingId }: { meetingId: string }) {
   const open = [...(data?.open_commitments ?? [])].sort((a, b) => Number(b.overdue) - Number(a.overdue));
 
   return (
-    <Panel id="actions-heading" title="Open actions">
+    <Panel id="actions-heading" title="Every open commitment">
+      <p className="px-5 pt-1 text-sm text-muted-foreground sm:px-6">From all meetings, for the board to follow up.</p>
       {error ? (
         <Failed what="Open actions" error={error} />
       ) : !data ? (
@@ -396,7 +400,7 @@ function OpenActions({ meetingId }: { meetingId: string }) {
               <li key={c.id} className="flex gap-3">
                 {c.owner_name && <Monogram name={c.owner_name} />}
                 <div className="min-w-0">
-                <p className="break-words text-foreground">{c.title}</p>
+                <p><Link href={`/commitments#${c.id}`} className="break-words text-foreground underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">{c.title}</Link></p>
                 <p className="mt-0.5 text-xs">
                   {c.owner_name ?? "Owner not in the visible directory"}
                   {" · "}

@@ -23,8 +23,11 @@ const ROWS: { key: keyof ActionCounts; label: string; href: string; icon: Lucide
   { key: "meetings", label: "Prepare meetings", href: "/prepare", icon: CalendarDays },
 ];
 
+/** The first thing in each count, by name, and where it is. */
+export type FirstOf = Partial<Record<keyof ActionCounts, { what: string; href: string }>>;
+
 /** Only what is waiting, or could not be counted. A row that says 0 is one more line to read past. */
-export function NeedsYou({ counts }: { counts: ActionCounts | null }) {
+export function NeedsYou({ counts, first = {} }: { counts: ActionCounts | null; first?: FirstOf }) {
   const waiting = counts && ROWS.filter((r) => counts[r.key] !== undefined && counts[r.key] !== 0);
   return (
     <Card className="flex flex-col overflow-hidden">
@@ -43,15 +46,18 @@ export function NeedsYou({ counts }: { counts: ActionCounts | null }) {
           {waiting.map(({ key, label, href, icon: Icon }) => (
             <li key={key} className="flex flex-1">
               <Link
-                href={href}
+                href={first[key]?.href ?? href}
                 className="flex flex-1 items-center gap-4 px-5 py-4 text-base font-medium text-foreground transition-colors duration-(--duration-hover) hover:bg-surface-alt focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus sm:px-6"
               >
                 <Icon className={cn("size-5 shrink-0 text-accent-emphasis", key === "overdue" && "text-danger-emphasis")} aria-hidden />
-                <span className="mr-auto">{label}</span>
+                <span className="mr-auto min-w-0">
+                  <span className="block">{label}</span>
+                  {first[key] && <span className={cn("mt-0.5 block text-sm font-normal break-words text-muted-foreground", key === "overdue" && "text-danger-emphasis")}>{first[key].what}</span>}
+                </span>
                 {counts![key] === null ? (
                   <span className="text-muted-foreground" title="Not counted: the list could not be read">—</span>
                 ) : (
-                  <span className={cn("text-3xl font-bold tracking-[-0.03em] tabular-nums", key === "overdue" && "text-danger-emphasis")}>{counts![key]}</span>
+                  <span className={cn("text-xl font-bold tabular-nums", key === "overdue" && "text-danger-emphasis")}>{counts![key]}</span>
                 )}
               </Link>
             </li>

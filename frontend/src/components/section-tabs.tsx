@@ -20,6 +20,7 @@ export function SectionTabs({ className }: { className?: string }) {
             // On a phone the tab you are on can start beyond the edge.
             ref={here ? (tab) => tab?.scrollIntoView?.({ block: "nearest", inline: "center" }) : undefined}
             href={href}
+            prefetch
             aria-current={here ? "page" : undefined}
             className={cn(
               "shrink-0 rounded-(--radius-control) px-3 py-2 text-sm max-lg:py-3 whitespace-nowrap transition-colors duration-(--duration-hover)",

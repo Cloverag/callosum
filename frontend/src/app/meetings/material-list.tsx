@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { DocumentLink } from "@/components/ui/document-link";
 import { FieldValue } from "@/components/ui/field-value";
 import { withheld as withheldState } from "@/lib/field-state";
 import { ApiError } from "@/lib/http";
@@ -64,7 +65,7 @@ export function MaterialList({ meetingId, besides }: {
       {documents.length > 0 && <ul className="space-y-1">
         {documents.map((doc) => (
           <li key={doc.id} className="flex flex-wrap items-baseline gap-x-2">
-            <span className="min-w-0 break-words text-foreground">{doc.title}</span>
+            <DocumentLink id={doc.id}>{doc.title}</DocumentLink>
             <span className="text-xs text-muted-foreground">
               {doc.revision > 1 && <><span>v{doc.revision}</span> · </>}
               {SENSITIVITY_LABEL[doc.sensitivity]}

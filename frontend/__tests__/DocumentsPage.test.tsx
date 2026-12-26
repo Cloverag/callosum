@@ -317,7 +317,7 @@ describe("filing a revision", () => {
   async function openRevision() {
     render(<DocumentsPage />);
     await waitFor(() => expect(screen.getByText("Q3 Board Transcript")).toBeInTheDocument());
-    fireEvent.click(screen.getByRole("button", { name: /revise/i }));
+    fireEvent.click(screen.getByRole("button", { name: /^New version/ }));
     return screen.getByLabelText(/who may see it/i) as HTMLSelectElement;
   }
 

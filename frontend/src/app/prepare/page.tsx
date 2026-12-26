@@ -28,6 +28,7 @@ import {
   suggestAgenda,
   type AgendaSuggestion,
 } from "@/lib/prep";
+import { PackCreateDialog } from "../packs/pack-create-dialog";
 import { STAGES, Stages } from "./stages";
 import { AgendaEditor } from "./agenda-editor";
 
@@ -56,7 +57,10 @@ export default function PreparePage() {
     let stale = false;
 
     (async () => {
-      const meeting = nextMeetingToPrepare(await meetingsApi.list());
+      const all = await meetingsApi.list();
+      // A meeting's own page names it. Read here, in the browser, so the page can still be built ahead of time.
+      const named = new URLSearchParams(window.location.search).get("meeting");
+      const meeting = all.find((m) => m.id === named && (m.status === "draft" || m.status === "scheduled")) ?? nextMeetingToPrepare(all);
       if (!meeting) {
         if (!stale) setNone(true);
         return;
@@ -100,14 +104,15 @@ export default function PreparePage() {
       ) : data === null ? (
         <div className="mt-6"><ListLoading what="the meeting" /></div>
       ) : (
-        <Preparation data={data} onAgenda={(change) => setData((prev) => prev && { ...prev, agenda: change(prev.agenda) })} />
+        <Preparation data={data} onPack={(pack) => setData((prev) => prev && { ...prev, packs: [...prev.packs, pack] })} onAgenda={(change) => setData((prev) => prev && { ...prev, agenda: change(prev.agenda) })} />
       )}
     </div>
   );
 }
 
-function Preparation({ data, onAgenda }: { data: Loaded; onAgenda: (change: (agenda: AgendaItem[]) => AgendaItem[]) => void }) {
+function Preparation({ data, onPack, onAgenda }: { data: Loaded; onPack: (pack: BoardPack) => void; onAgenda: (change: (agenda: AgendaItem[]) => AgendaItem[]) => void }) {
   const canEdit = useCanEdit();
+  const [making, setMaking] = useState(false);
   const { meeting, commitments, decisions, agenda, packs } = data;
   const today = todayLocal();
   const unfinished = suggestAgenda(commitments, decisions, [], today);
@@ -205,9 +210,24 @@ function Preparation({ data, onAgenda }: { data: Loaded; onAgenda: (change: (age
           </ul>
         )}
         <div className="px-5 pt-3 pb-6 sm:px-6">
-          <Link href="/packs" className={buttonVariants({ variant: "secondary", size: "sm" })}>Open board packs</Link>
+          {packs.length > 0 ? (
+            <Link href={`/packs#${packs.at(-1)!.id}`} className={buttonVariants({ variant: "secondary", size: "sm" })}>{canEdit ? "Add documents to the pack" : "Open the pack"}</Link>
+          ) : (
+            canEdit && <Button size="sm" onClick={() => setMaking(true)}>Create the pack</Button>
+          )}
         </div>
       </Stage>
+      {making && (
+        <PackCreateDialog
+          meetings={[meeting]}
+          meeting={meeting}
+          onClose={() => setMaking(false)}
+          onCreated={(pack) => {
+            onPack(pack);
+            setMaking(false);
+          }}
+        />
+      )}
     </>
   );
 }
@@ -294,7 +314,7 @@ function UnfinishedRow({
           {onAgenda ? (
             <a ref={onAgendaLink} href="#agenda" className={`py-1 text-sm text-accent-emphasis ${link}`}>On the agenda</a>
           ) : (
-            onAdd && <Button variant="secondary" size="sm" onClick={add} loading={busy}>Add to agenda</Button>
+            onAdd && <Button variant="secondary" size="sm" onClick={add} loading={busy} aria-label={`Add to agenda: ${item.title}`}>Add to agenda</Button>
           )}
         </div>
         {failed && <p role="alert" className="mt-2 text-sm text-danger-emphasis">{failed}</p>}

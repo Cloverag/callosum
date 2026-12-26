@@ -1,0 +1,13 @@
+import Link from "next/link";
+
+/** The name of a source, which opens it: at the words themselves, when `at` names the approved connection they prove. */
+export function DocumentLink({ id, at, children }: { id: string; at?: string; children: React.ReactNode }) {
+  return (
+    <Link
+      href={`/documents/${encodeURIComponent(id)}${at ? `#${encodeURIComponent(at)}` : ""}`}
+      className="break-words text-accent-emphasis underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+    >
+      {children}
+    </Link>
+  );
+}

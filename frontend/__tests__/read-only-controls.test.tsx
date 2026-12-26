@@ -41,13 +41,13 @@ function open(Page: ComponentType, can_edit: boolean | undefined) {
 }
 
 const PAGES: [string, ComponentType, string, (string | RegExp)[]][] = [
-  ["documents", DocumentsPage, "Q3 transcript", ["Add a document", /^Revise/, "Read again"]],
+  ["documents", DocumentsPage, "Q3 transcript", ["Add a document", /^New version/, "Read again"]],
   ["duplicate names", EntityConflictsPage, "Raj Patel", [/^Same: merge them/, /^Different: keep both/]],
   ["facts", FactsPage, "Raj leads it", [/^Approve/, /^Reject/]],
-  ["decisions", DecisionsPage, "Adopt the plan", ["Record outcome", "Correct", "Add decision"]],
-  ["commitments", CommitmentsPage, "Send the forecast", ["Record update", "Correct", "Add commitment"]],
+  ["decisions", DecisionsPage, "Adopt the plan", [/^Record outcome/, /^Correct/, "Add decision"]],
+  ["commitments", CommitmentsPage, "Send the forecast", [/^Record update/, /^Correct/, "Add commitment"]],
   ["packs", PacksPage, "Draft pack", ["New pack", "Edit pack", "New version"]],
-  ["prepare", PreparePage, "Runway", [/^Move/, /^Edit/, /^Remove/, "Add to agenda", "Add item"]],
+  ["prepare", PreparePage, "Runway", [/^Move/, /^Edit/, /^Remove/, /^Add to agenda/, "Add item"]],
   ["calendar", CalendarPage, "Q3 board", ["New meeting"]],
 ];
 

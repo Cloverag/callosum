@@ -8,18 +8,20 @@ import type { Meeting } from "@/lib/meetings";
 
 export const openMeetingsOf = (meetings: Meeting[]) => meetings.filter((m) => !DECISION_LOCKED_MEETING_STATUSES.has(m.status));
 
-export const decisionsForWork = (decisions: Decision[]): RecordField => ({
+const decisionsForWork = (decisions: Decision[]): RecordField => ({
   name: "decision_id", label: "Decision it belongs to", kind: "select", required: true,
   options: decisions.filter(takesWork).map((d) => ({ id: d.id, label: d.title })),
 });
 
-export const commitmentFields = (members: BoardMember[], was?: Partial<Commitment> | null): RecordField[] => [
+/** With `decisions`, it also asks which one the work comes from. A correction does not: that never moves. */
+export const commitmentFields = (members: BoardMember[], was?: Partial<Commitment> | null, decisions?: Decision[]): RecordField[] => [
   { name: "title", label: "What will be done", required: true, value: was?.title },
   {
     name: "owner_board_member_id", label: "Owner", kind: "select", required: true, value: was?.owner_board_member_id,
     // Someone who has left cannot take on work, but still shows as the owner they were.
     options: members.filter((m) => m.active || m.id === was?.owner_board_member_id).map((m) => ({ id: m.id, label: m.full_name })),
   },
+  ...(decisions ? [decisionsForWork(decisions)] : []),
   { name: "due_date", label: "Due date", kind: "date", value: was?.due_date },
   { name: "accountable_team", label: "Team", value: was?.accountable_team },
   { name: "detail", label: "Detail", kind: "long", value: was?.detail },

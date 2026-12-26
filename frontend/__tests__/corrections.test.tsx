@@ -18,7 +18,9 @@ async function open(Page: ComponentType, title: string, name: string, id?: strin
   const server = serve(switches) as unknown as jest.Mock;
   render(<Page />);
   await screen.findByText(title);
-  fireEvent.click(id ? card(id).getByRole("button", { name }) : await screen.findByRole("button", { name }));
+  // Each button names its record after the verb, so a list of them can be told apart by ear.
+  const button = { name: (n: string) => n === name || n.startsWith(`${name}: `) };
+  fireEvent.click(id ? card(id).getByRole("button", button) : await screen.findByRole("button", button));
   const dialog = within(await screen.findByRole("dialog"));
   const type = (field: string, value: string) => fireEvent.change(dialog.getByLabelText(field), { target: { value } });
   return { server, dialog, type, save: () => dialog.getByRole("button", { name: "Save" }) };
@@ -138,8 +140,8 @@ it("offers Correct only where the server would accept it", async () => {
   serve();
   render(<DecisionsPage />);
   await screen.findByText("Hire a CFO");
-  expect(card("x1").getByRole("button", { name: "Correct" })).toBeInTheDocument();
-  expect(card("x2").queryByRole("button", { name: "Correct" })).toBeNull(); // approved
+  expect(card("x1").getByRole("button", { name: /^Correct: / })).toBeInTheDocument();
+  expect(card("x2").queryByRole("button", { name: /^Correct: / })).toBeNull(); // approved
 });
 
 it.each([["decisions", DecisionsPage, "Adopt the plan"], ["commitments", CommitmentsPage, "Send the forecast"]])(

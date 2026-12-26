@@ -1,8 +1,9 @@
 "use client";
 
-import { Badge } from "@/components/ui/badge";
+import { Badge, type BadgeTone } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Entry } from "@/components/ui/entry";
+import { Monogram } from "@/components/ui/monogram";
 import { RecordText } from "@/components/ui/record-text";
 import { cn, formatDate } from "@/lib/utils";
 import {
@@ -13,8 +14,11 @@ import {
   outcomeDivergesFromTally,
   supersededBy,
   type Resolution,
+  type Vote,
 } from "@/lib/resolutions";
 import { nameOf, type BoardMember } from "@/lib/board-members";
+
+const VOTE_TONE: Record<Vote, BadgeTone> = { for: "success", against: "danger", abstain: "neutral", recused: "neutral" };
 
 /**
  * One resolution: its text, and who voted which way.
@@ -51,10 +55,35 @@ export function ResolutionCard({
           <span>Version {resolution.version_no}</span>
         </>
       }
+      aside={
+        <div className="text-sm">
+          <h3 className="font-semibold text-foreground">Votes{votes.length > 0 && `: ${votes.map(({ vote, cast }) => `${cast.length} ${VOTE_LABEL[vote].toLowerCase()}`).join(", ")}`}</h3>
+          {votes.length === 0 ? (
+            <p className="mt-1 text-muted-foreground">None recorded.</p>
+          ) : (
+            <ul className="mt-3 space-y-3">
+              {votes.flatMap(({ vote, cast }) => cast.map((v) => {
+                // A name the reader cannot see is said to be missing, never made up.
+                const name = nameOf(v.board_member_id, members ?? []);
+                return (
+                  <li key={v.board_member_id} className="flex items-center gap-3">
+                    {name && <Monogram name={name} />}
+                    <span className="min-w-0 break-words text-foreground">{name ?? (members ? "Director not in the visible directory" : "Director name not loaded")}</span>
+                    <Badge tone={VOTE_TONE[vote]} className="ml-auto">{VOTE_LABEL[vote]}</Badge>
+                  </li>
+                );
+              }))}
+            </ul>
+          )}
+        </div>
+      }
+      actions={actions.length > 0 && actions.map(({ label, onClick }, i) => (
+        <Button key={label} size="sm" variant={i === 0 ? "secondary" : "ghost"} onClick={onClick} aria-label={`${label}: ${resolution.title}`}>{label}</Button>
+      ))}
     >
       <h2
         className={cn(
-          "text-base font-semibold break-words text-foreground",
+          "text-lg leading-snug font-semibold break-words text-foreground",
           resolution.status === "superseded" && "text-muted-foreground",
         )}
       >
@@ -70,36 +99,11 @@ export function ResolutionCard({
       )}
       <RecordText className="mt-2">{resolution.body}</RecordText>
 
-      {votes.length === 0 ? (
-        <p className="mt-4 text-sm text-muted-foreground">No votes recorded.</p>
-      ) : (
-        <dl className="mt-4 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-sm">
-          {votes.map(({ vote, cast }) => (
-            <div key={vote} className="contents">
-              <dt className="font-medium text-foreground">{cast.length} {VOTE_LABEL[vote].toLowerCase()}</dt>
-              {/* A name the reader cannot see is said to be missing, never made up. */}
-              <dd className="break-words text-muted-foreground">
-                {cast.map((v) => nameOf(v.board_member_id, members ?? []) ?? (members ? "Director not in the visible directory" : "Director name not loaded")).join(", ")}
-              </dd>
-            </div>
-          ))}
-        </dl>
-      )}
       {outcomeDivergesFromTally(resolution) && (
         <p className="mt-3 max-w-prose text-sm text-muted-foreground">
           The outcome is what the board recorded. It differs from a simple majority of these votes, and
           your board’s quorum and majority rules are not kept here.
         </p>
-      )}
-
-      {actions.length > 0 && (
-        <div className="mt-4 flex flex-wrap gap-2">
-          {actions.map(({ label, onClick }, i) => (
-            <Button key={label} size="sm" variant={i === 0 ? "secondary" : "ghost"} onClick={onClick}>
-              {label}
-            </Button>
-          ))}
-        </div>
       )}
     </Entry>
   );

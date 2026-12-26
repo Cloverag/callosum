@@ -111,6 +111,12 @@ export const isProved = (proofs: GraphEdgeData[], words: string) => {
   return said !== "" && proofs.some((e) => flat(e.quote).includes(said));
 };
 
+/** What somebody said first: two words that only name a meeting prove little. */
+export const sayingFirst = (edges: GraphEdgeData[]) => {
+  const says = (e: GraphEdgeData) => Number(e.quote.split(" ").length > 3);
+  return [...edges].sort((a, b) => says(b) - says(a));
+};
+
 export function toGraphView(response: GraphResponse): GraphView {
   const documents = response.documents.map((d) => ({ ...d, title: readableTitle(d.title) }));
   const titles = new Map(documents.map((d) => [d.id, d.title]));

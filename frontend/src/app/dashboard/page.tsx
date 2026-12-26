@@ -9,17 +9,19 @@ import {
   scheduledOnly,
 } from "@/lib/meetings";
 import { apiClient, type EntityConflict } from "@/lib/api";
+import { sentence } from "@/lib/graph";
 import { insightsApi, type DashboardInsights } from "@/lib/insights";
-import { commitmentsApi, isOverdue, todayLocal } from "@/lib/commitments";
-import { factsApi } from "@/lib/facts";
+import { commitmentsApi, isOverdue, todayLocal, type Commitment } from "@/lib/commitments";
+import { boardMembersApi, nameOf, type BoardMember } from "@/lib/board-members";
+import { factsApi, type FactQueue } from "@/lib/facts";
 import { peopleApi } from "@/lib/people";
 import { useCanEdit, useSession } from "@/components/session-gate";
 import { decisionsApi, type Decision } from "@/lib/decisions";
 import { useSaved } from "@/lib/saved";
-import { addDays, formatDayFull, startOfDay, startOfWeek } from "@/lib/calendar";
+import { addDays, formatDayFull, startOfDay } from "@/lib/calendar";
 import { AskHero } from "./ask-hero";
-import { BoardTimeline } from "./board-timeline";
-import { NeedsYou, type ActionCounts } from "./needs-you";
+import { BoardTimeline, relativeDay } from "./board-timeline";
+import { NeedsYou, type ActionCounts, type FirstOf } from "./needs-you";
 import { OwnWords } from "./own-words";
 
 type Source = "Commitments" | "Meetings" | "Decisions" | "Facts to approve" | "Access requests" | "Duplicate names" | "Institutional memory";
@@ -33,10 +35,13 @@ export default function DashboardPage() {
   const [conflicts, setConflicts] = useState<EntityConflict[] | null>(null);
   const [insights, setInsights] = useState<DashboardInsights | null>(null);
   const [decisions, setDecisions] = useState<Decision[] | null>(null);
-  const [facts, setFacts] = useState<number | null>(null);
+  const [queue, setQueue] = useState<FactQueue | null>(null);
+  const facts = queue?.total ?? null;
   const [requests, setRequests] = useState<number | null>(null);
 
-  const [overdue, setOverdue] = useState<number | null>(null);
+  const [late, setLate] = useState<Commitment[] | null>(null);
+  const [members, setMembers] = useState<BoardMember[]>([]);
+  const overdue = late?.length ?? null;
   const canEdit = useCanEdit();
   const role = useSession()?.context.role;
   const seesAccess = role === "founder" || role === "admin";
@@ -47,8 +52,9 @@ export default function DashboardPage() {
     meetingsApi.list().then(setMeetings).catch(failed("Meetings"));
     commitmentsApi
       .list()
-      .then((all) => setOverdue(all.filter((c) => isOverdue(c, todayLocal())).length))
+      .then((all) => setLate(all.filter((c) => isOverdue(c, todayLocal())).sort((a, b) => a.due_date!.localeCompare(b.due_date!))))
       .catch(failed("Commitments"));
+    boardMembersApi.list({ active: "all" }).then(setMembers).catch(() => {}); // an owner without a name is left out, not made up
     decisionsApi.list().then(setDecisions).catch(failed("Decisions"));
     // Routed into `errors` like the meetings load, not into an empty array.
     // This call returned 500 for four days while the page showed "2 name conflicts
@@ -57,7 +63,7 @@ export default function DashboardPage() {
     // stand behind must not appear at all.
     apiClient.getPendingConflicts().then(setConflicts).catch(failed("Duplicate names"));
     insightsApi.get().then(setInsights).catch(failed("Institutional memory"));
-    if (canEdit) factsApi.list().then((queue) => setFacts(queue.total)).catch(failed("Facts to approve"));
+    if (canEdit) factsApi.list().then(setQueue).catch(failed("Facts to approve"));
     if (seesAccess) peopleApi.requests().then((list) => setRequests(list.length)).catch(failed("Access requests"));
   }, [canEdit, seesAccess]);
   useEffect(load, [load]);
@@ -82,35 +88,51 @@ export default function DashboardPage() {
     };
   }, [meetings, conflicts, overdue, decisions, upcoming, facts, requests, canEdit, seesAccess]);
 
+  /** What each count holds, by name. A number says how much; this says what. */
+  const first: FirstOf = useMemo(() => {
+    const more = (n: number) => (n > 1 ? `, and ${n - 1} more` : "");
+    const [work] = late ?? [];
+    const owner = work && nameOf(work.owner_board_member_id, members);
+    const days = work && Math.round((Date.parse(todayLocal()) - Date.parse(work.due_date!)) / 86_400_000);
+    const waiting = decisions?.filter((d) => d.status === "proposed") ?? [];
+    const fact = queue?.facts[0];
+    const [pair] = conflicts ?? [];
+    const next = upcoming.filter((m) => m.status === "draft" || m.status === "scheduled");
+    return {
+      ...(work && { overdue: { what: `${work.title}${owner ? `, ${owner}` : ""}, ${days} ${days === 1 ? "day" : "days"} late${more(late!.length)}`, href: `/commitments#${work.id}` } }),
+      ...(waiting[0] && { decisions: { what: waiting[0].title + more(waiting.length), href: `/decisions#${waiting[0].id}` } }),
+      ...(fact && { facts: { what: (fact.target ? sentence(fact.source, fact.type, fact.target) : fact.source) + more(queue!.total), href: "/facts" } }),
+      ...(pair && { conflicts: { what: `${pair.name_a} and ${pair.name_b}${more(conflicts!.length)}`, href: "/entity-conflicts" } }),
+      ...(next[0] && { meetings: { what: `${next[0].title}, ${relativeDay(new Date(next[0].scheduled_start)).toLowerCase()}${more(next.length)}`, href: `/prepare?meeting=${next[0].id}` } }),
+    };
+  }, [late, members, decisions, queue, conflicts, upcoming]);
+
   /**
    * The orientation line, assembled here rather than stored as prose.
    *
    * Every number is counted from the records the cards render, so the brief cannot
    * contradict the page beneath it. Clauses with nothing to report are dropped.
    */
-  const brief: string | null = useMemo(() => {
+  const brief: { lead: string; rest?: string } | null = useMemo(() => {
     if (!meetings || !conflicts || (overdue === null && !errors.Commitments)) return null;
-    const weekStart = startOfWeek(new Date());
-    const weekEnd = addDays(weekStart, 7);
-    const thisWeek = scheduledOnly(meetings).filter((m) => {
-      const start = new Date(m.scheduled_start);
-      return start >= weekStart && start < weekEnd && isAhead(m);
-    }).length;
+    // The next meeting leads once it is near: everything else is there to be ready for it.
+    const [next] = [...upcoming].sort((a, b) => a.scheduled_start.localeCompare(b.scheduled_start));
+    const near = next && new Date(next.scheduled_start) < addDays(startOfDay(new Date()), 15);
 
     const clauses: string[] = [];
     if (overdue) clauses.push(`${overdue} overdue commitment${overdue === 1 ? "" : "s"}`);
     if (facts) clauses.push(`${facts} fact${facts === 1 ? "" : "s"} to approve`);
-    if (thisWeek > 0) clauses.push(`${thisWeek} meeting${thisWeek === 1 ? "" : "s"} this week`);
     if (conflicts.length > 0) {
       clauses.push(`${conflicts.length} duplicate name${conflicts.length === 1 ? "" : "s"} to settle`);
     }
+    const waiting = clauses.length ? new Intl.ListFormat("en").format(clauses) : overdue === null ? undefined : "Nothing is overdue";
 
-    return clauses.length
-      ? new Intl.ListFormat("en").format(clauses)
-      : overdue === null
-        ? "No meetings this week"
-        : "No meetings this week, and nothing is overdue";
-  }, [meetings, conflicts, overdue, facts, errors.Commitments]);
+    if (near) {
+      const when = relativeDay(new Date(next.scheduled_start)).toLowerCase();
+      return { lead: `${next.title} is ${when}`, rest: waiting && `${waiting}.` };
+    }
+    return { lead: waiting ?? "No meeting in the next two weeks", rest: waiting && "No meeting in the next two weeks." };
+  }, [meetings, conflicts, overdue, facts, upcoming, errors.Commitments]);
 
   const firstError = Object.values(errors)[0];
   const noCounts = errors.Meetings !== undefined || errors["Duplicate names"] !== undefined;
@@ -128,7 +150,7 @@ export default function DashboardPage() {
 
       {/* What to do on the left, what is proved on the right. */}
       <div className="rise-in mt-6 grid gap-6 @4xl:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
-        {!noCounts && <NeedsYou counts={counts} />}
+        {!noCounts && <NeedsYou counts={counts} first={first} />}
         {!errors["Institutional memory"] && <OwnWords facts={insights?.approvedFacts ?? null} />}
       </div>
 

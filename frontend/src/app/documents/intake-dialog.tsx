@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Dialog } from "@/components/ui/dialog";
+import { Dialog, DialogCancel } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { asApiError } from "@/components/ui/load-failed";
@@ -103,8 +103,9 @@ export function IntakeDialog({
   return (
     <Dialog
       open={open}
+      needed={[...(title.trim() === "" ? ["title"] : []), ...(sensitivity === null ? ["who may see it"] : []), ...(rawText.trim() === "" ? ["source text"] : [])]}
       onClose={onClose}
-      title={supersedes ? "Revise a document" : "Add a document"}
+      title={supersedes ? "Add a new version" : "Add a document"}
       description={
         supersedes
           ? `Add a corrected version of “${supersedes.title}”. The original stays on record, marked as superseded.`
@@ -112,7 +113,7 @@ export function IntakeDialog({
       }
       footer={
         <>
-          <Button variant="secondary" onClick={onClose} disabled={submitting}>Cancel</Button>
+          <DialogCancel />
           <Button onClick={submit} disabled={!ready} loading={submitting}>{supersedes ? "Add version" : "Add document"}</Button>
         </>
       }

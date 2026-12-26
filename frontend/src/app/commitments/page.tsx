@@ -5,7 +5,7 @@ import { RecordDialog } from "@/components/record-dialog";
 import { useCanEdit } from "@/components/session-gate";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page-header";
-import { Said } from "@/components/ui/said";
+import { Said, useSaid } from "@/components/ui/said";
 import { ListLoading } from "@/components/ui/list-loading";
 import { LoadFailed, asApiError } from "@/components/ui/load-failed";
 import { StatusFilter, filterButton } from "@/components/ui/status-filter";
@@ -30,8 +30,9 @@ import {
 import { boardMembersApi, type BoardMember } from "@/lib/board-members";
 import { decisionsApi, type Decision } from "@/lib/decisions";
 import { loadFailedText } from "@/lib/error-text";
-import { commitmentFields, decisionsForWork, progressFields } from "@/lib/record-fields";
+import { commitmentFields, progressFields } from "@/lib/record-fields";
 import { useSaved } from "@/lib/saved";
+import { useFilter } from "@/lib/use-filter";
 import { placed, usePlace } from "@/lib/use-place";
 import { CommitmentCard } from "./commitment-card";
 
@@ -41,7 +42,7 @@ export default function CommitmentsPage() {
   const [members, setMembers] = useState<BoardMember[] | null>(null);
   const [titles, setTitles] = useState<ReadonlyMap<string, string>>(new Map());
   const [membersError, setMembersError] = useState<ApiError | null>(null);
-  const [active, setActive] = useState<Set<CommitmentStatus>>(new Set());
+  const [active, setActive] = useFilter(COMMITMENT_STATUSES);
   const [openOnly, setOpenOnly] = useState(false);
 
   // Read once, so every entry agrees on what day it is.
@@ -52,7 +53,7 @@ export default function CommitmentsPage() {
   const [editing, setEditing] = useState<{ was: Commitment } | { decisions: Decision[] } | null>(null);
   const [updating, setUpdating] = useState<Commitment | null>(null);
   const [decisionsError, setDecisionsError] = useState<ApiError | null>(null);
-  const [announcement, setAnnouncement] = useState("");
+  const [announcement, setAnnouncement] = useSaid();
   const was = editing && "was" in editing ? editing.was : null;
 
   const load = useCallback(
@@ -129,7 +130,7 @@ export default function CommitmentsPage() {
         <p role="alert" className="mt-4 text-sm text-danger-emphasis">{loadFailedText("Decisions", decisionsError)}</p>
       )}
 
-      <div className="mt-6 flex min-h-8 flex-wrap items-center gap-2">
+      <div className="mt-6 flex flex-wrap items-center gap-2 empty:hidden">
         {/* Open, in progress and blocked are all still owed, so no one status answers "what is left?" */}
         {commitments && commitments.length > 0 && (
           <button type="button" onClick={() => setOpenOnly((v) => !v)} aria-pressed={openOnly} className={filterButton(openOnly)}>
@@ -155,7 +156,7 @@ export default function CommitmentsPage() {
         </p>
       )}
 
-      <div className="mt-4">
+      <div className="mt-6">
         {error ? (
           <LoadFailed what="Commitments" error={error} />
         ) : visible === null ? (
@@ -200,7 +201,7 @@ export default function CommitmentsPage() {
           title={was ? "Correct this commitment" : "Add a commitment"}
           description={was ? "For a change of status, record an update instead." : "Whoever can read the decision can read this."}
           correcting={was !== null}
-          fields={[...commitmentFields(members ?? [], was), ...("decisions" in editing ? [decisionsForWork(editing.decisions)] : [])]}
+          fields={commitmentFields(members ?? [], was, "decisions" in editing ? editing.decisions : undefined)}
           onSave={save}
           onStale={load}
           onClose={() => setEditing(null)}

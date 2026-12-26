@@ -1,7 +1,7 @@
 import * as React from "react";
 import { cn } from "@/lib/utils";
 
-export type BadgeTone = "neutral" | "accent" | "success" | "warning" | "danger" | "info" | "memory";
+export type BadgeTone = "neutral" | "accent" | "success" | "warning" | "danger" | "info" | "memory" | "open";
 
 export const DOT: Record<BadgeTone, string> = {
   neutral: "bg-subtle-foreground",
@@ -11,6 +11,8 @@ export const DOT: Record<BadgeTone, string> = {
   danger: "bg-danger",
   info: "bg-info",
   memory: "bg-memory",
+  // A ring: not begun. Filled once it is.
+  open: "border-2 border-accent",
 };
 
 /** A status: a word with a coloured dot. The word carries it; the colour only helps the eye find it. */

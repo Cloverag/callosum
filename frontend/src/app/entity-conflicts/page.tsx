@@ -9,7 +9,7 @@ import { Entry } from "@/components/ui/entry";
 import { ListLoading } from "@/components/ui/list-loading";
 import { LoadFailed, asApiError } from "@/components/ui/load-failed";
 import { PageHeader } from "@/components/ui/page-header";
-import { Said } from "@/components/ui/said";
+import { Said, useSaid } from "@/components/ui/said";
 import { Passage } from "@/components/ui/passage";
 import { apiClient, type EntityConflict } from "@/lib/api";
 import { serverMessage } from "@/lib/error-text";
@@ -23,7 +23,7 @@ export default function DuplicateNamesPage() {
   const [error, setError] = useState<ApiError | null>(null);
   const [writeError, setWriteError] = useState<ApiError | null>(null);
   const [processingId, setProcessingId] = useState<string | null>(null);
-  const [announcement, setAnnouncement] = useState("");
+  const [announcement, setAnnouncement] = useSaid();
   const queueRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -41,6 +41,8 @@ export default function DuplicateNamesPage() {
       setAnnouncement(action === "approve" ? "Names merged." : "Both names kept.");
       // The button that had focus has gone with its pair.
       queueRef.current?.focus();
+      // The next pair slides under the pointer. A second click meant for this one must not decide that one.
+      await new Promise((done) => setTimeout(done, 700));
     } catch (e) {
       // Not the load error: the list is still here and still true.
       setWriteError(asApiError(e));

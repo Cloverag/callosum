@@ -88,10 +88,25 @@ it("opens a page it is asked for", async () => {
 it("shows matching records when the AI is down, and does not call them an answer", async () => {
   await open({ fail: ["POST /api/ask"] });
   await say("Why did we want to hire a CFO?");
-  expect(await panel().findByText("Until then, this is what the record says in the same words:")).toBeInTheDocument();
+  expect(await panel().findByText("Here is what the record says in the same words:")).toBeInTheDocument();
   expect(panel().getByRole("link", { name: "Hire a CFO" })).toHaveAttribute("href", "/decisions#x2");
   expect(panel().getByRole("button", { name: "Ask again" })).toBeInTheDocument();
   expect(panel().queryByRole("button", { name: "Copy" })).toBeNull();
+});
+
+it("offers what can be asked when the AI is down and nothing matches", async () => {
+  await open({ fail: ["POST /api/ask"] });
+  await say("Zebra umbrella?");
+  expect(await panel().findByText(/Nothing on record uses these words/)).toBeInTheDocument();
+  expect(panel().getByRole("button", { name: "What needs me?" })).toBeInTheDocument();
+});
+
+it("says who decided what without the AI", async () => {
+  const server = await open();
+  await say("What has the board decided, and who approved it?");
+  expect(await panel().findByText("The board has approved 1 decision.")).toBeInTheDocument();
+  expect(panel().getByRole("link", { name: "Hire a CFO" })).toBeInTheDocument();
+  expect(server.mock.calls.map(([url]) => String(url))).not.toContain("/api/ask");
 });
 
 it("drops an answer that lands after Stop", async () => {

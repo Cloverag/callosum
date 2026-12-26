@@ -8,7 +8,7 @@ import { MeridianMark } from "@/components/meridian-mark";
 const QUICK = ["What needs me?", "What has the board decided, and who approved it?", "Who opposed a decision, and what was their reason?"];
 
 /** The day in one sentence, and the way to ask or do anything about it. */
-export function AskHero({ brief, date }: { brief: string | null; date: string }) {
+export function AskHero({ brief, date }: { brief: { lead: string; rest?: string } | null; date: string }) {
   const ask = useAsk();
   const [text, setText] = useState("");
 
@@ -17,11 +17,12 @@ export function AskHero({ brief, date }: { brief: string | null; date: string })
       <title>Today · Meridian</title>
       <MeridianMark className="pointer-events-none absolute -right-16 -bottom-72 size-[26rem] max-sm:hidden stroke-[0.12] text-cover-muted opacity-50" />
       {/* Room for the sentence and the date from the start, so nothing below jumps when they arrive. */}
-      <div className="relative min-h-25 sm:min-h-21">
+      <div className="relative min-h-33 sm:min-h-29">
         <p className="min-h-5 text-sm text-cover-muted">{brief && date}</p>
         <h1 className="mt-2 max-w-[24ch] text-[1.75rem] leading-[1.15] font-bold tracking-[-0.03em] text-balance text-cover-foreground sm:max-w-none sm:text-[2.75rem]">
-          {brief ?? "Today"}
+          {brief?.lead ?? "Today"}
         </h1>
+        {brief?.rest && <p className="mt-2 text-base text-cover-foreground">{brief.rest}</p>}
       </div>
 
       <form

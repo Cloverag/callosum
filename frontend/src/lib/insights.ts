@@ -50,13 +50,15 @@ export type ApprovedFact = {
   quote: string;
   /** Where the quote was located. */
   source: string;
+  documentId: string;
 };
 
 export type DashboardInsights = {
   memory: MemoryHealth;
   quality: GraphQuality;
   approvedFacts: ApprovedFact[];
-  decidedIn: Record<string, string[]>;
+  /** By the meeting's title: how many, and the document that says so. */
+  decidedIn: Record<string, { count: number; documentId: string }>;
   /** Institutional memory accumulating, document by document. Empty when it cannot be charted. */
   memoryGrowth: MemoryGrowthPoint[];
 };
@@ -93,13 +95,14 @@ function approvedFactsOf(view: GraphView): ApprovedFact[] {
       statement: `${sentence(e.sourceLabel, e.relation, e.targetLabel)}.`,
       quote: e.quote,
       source: e.document,
+      documentId: e.documentId,
     }));
 }
 
 /** What the memory says each meeting decided, by the meeting's title. The board's own record may not hold it yet. */
-function decidedInOf(view: GraphView): Record<string, string[]> {
-  const found: Record<string, string[]> = {};
-  for (const e of view.edges) if (e.relation === "MADE_IN") (found[e.targetLabel] ??= []).push(e.sourceLabel);
+function decidedInOf(view: GraphView): DashboardInsights["decidedIn"] {
+  const found: DashboardInsights["decidedIn"] = {};
+  for (const e of view.edges) if (e.relation === "MADE_IN") (found[e.targetLabel] ??= { count: 0, documentId: e.documentId }).count += 1;
   return found;
 }
 

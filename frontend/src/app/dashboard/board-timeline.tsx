@@ -12,7 +12,7 @@ import { cn, formatDate } from "@/lib/utils";
 const PAST = 3;
 const AHEAD = 2;
 
-function relativeDay(start: Date): string {
+export function relativeDay(start: Date): string {
   const days = Math.round((startOfDay(start).getTime() - startOfDay(new Date()).getTime()) / 86_400_000);
   if (days <= 0) return "Today";
   if (days === 1) return "Tomorrow";
@@ -31,7 +31,7 @@ export function BoardTimeline({ meetings, decisions, inMemory = {} }: {
   meetings: Meeting[] | null;
   decisions: Decision[] | null;
   /** What the approved facts say each meeting decided, by title: more than the board has recorded, sometimes. */
-  inMemory?: Record<string, string[]>;
+  inMemory?: Record<string, { count: number; documentId: string }>;
 }) {
   const canEdit = useCanEdit();
   const now = startOfDay(new Date());
@@ -79,7 +79,7 @@ export function BoardTimeline({ meetings, decisions, inMemory = {} }: {
                   decisions && (
                     <p className="mt-3 text-sm text-muted-foreground">
                       No decision recorded
-                      {inMemory[m.title] && <>, but <Link href="/memory" className={cn(link, "text-accent-emphasis")}>{inMemory[m.title].length} in the transcript</Link></>}
+                      {inMemory[m.title] && <>, but <Link href={`/documents/${inMemory[m.title].documentId}`} className={cn(link, "text-accent-emphasis")}>{inMemory[m.title].count} in the transcript</Link></>}
                     </p>
                   )
                 )}

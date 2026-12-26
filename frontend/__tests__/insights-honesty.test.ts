@@ -14,7 +14,7 @@ const of = (overrides?: object) => insightsOf(toGraphView(response(overrides)));
 describe("figures come from the graph the server sent", () => {
   it("quotes approved facts from it, with the document each quote is in", () => {
     expect(of().approvedFacts).toEqual([
-      { id: "r0", statement: "Ana approved “Sign the lease”.", quote: "Ana signed the lease.", source: "Lease memo" },
+      { id: "r0", statement: "Ana approved “Sign the lease”.", quote: "Ana signed the lease.", source: "Lease memo", documentId: "d1" },
     ]);
   });
 

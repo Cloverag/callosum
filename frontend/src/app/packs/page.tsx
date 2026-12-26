@@ -7,6 +7,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { ListLoading } from "@/components/ui/list-loading";
 import { LoadFailed, asApiError } from "@/components/ui/load-failed";
 import { EmptyList } from "@/components/ui/empty-list";
+import { useFilter } from "@/lib/use-filter";
 import { StatusFilter } from "@/components/ui/status-filter";
 import type { ApiError } from "@/lib/http";
 import { Card } from "@/components/ui/card";
@@ -32,7 +33,7 @@ export default function PacksPage() {
   const [data, setData] = useState<Loaded | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
   const [meetings, setMeetings] = useState<Meeting[] | null>(null);
-  const [active, setActive] = useState<Set<PackStatus>>(new Set());
+  const [active, setActive] = useFilter(PACK_STATUSES);
   // Which dialog is open. The builder holds its own copy of the pack and reports every
   // server response back through `upsert`, so the cards behind it stay current.
   const [creating, setCreating] = useState(false);
@@ -98,12 +99,12 @@ export default function PacksPage() {
         }
       />
 
-      <div className="mt-6 flex flex-wrap items-center gap-2">
+      <div className="mt-6 flex flex-wrap items-center gap-2 empty:hidden">
         <StatusFilter statuses={PACK_STATUSES} label={PACK_STATUS_LABEL} tone={PACK_STATUS_TONE} counts={packs && counts} active={active} onChange={setActive} />
         {active.size > 0 && <Button variant="ghost" size="sm" onClick={() => setActive(new Set())}>Clear</Button>}
       </div>
 
-      <div className="mt-4">
+      <div className="mt-6">
         {error ? (
           <LoadFailed what="Board packs" error={error} />
         ) : visible === null ? (

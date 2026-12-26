@@ -6,6 +6,7 @@ import { ResolutionCard } from "../src/app/resolutions/resolution-card";
 import type { BoardMember } from "../src/lib/board-members";
 import type { Commitment } from "../src/lib/commitments";
 import type { Decision } from "../src/lib/decisions";
+import type { GraphView } from "../src/lib/graph";
 import type { Resolution } from "../src/lib/resolutions";
 
 /** What an entry says in one line has to match the record it stands for. */
@@ -37,8 +38,9 @@ it("a resolution names each voter beside the count", () => {
     votes: [vote("1", "b1", "against"), vote("2", "b2", "abstain"), vote("3", "gone", "against")],
   } as unknown as Resolution;
   render(<ResolutionCard resolution={resolution} all={[resolution]} members={members} />);
-  expect(screen.getAllByRole("term").map((t) => [t.textContent, t.nextSibling?.textContent])).toEqual([
-    ["2 against", "Pat Lee, Director not in the visible directory"], ["1 abstained", "Sam Roy"],
+  expect(screen.getByRole("heading", { name: "Votes: 2 against, 1 abstained" })).toBeInTheDocument();
+  expect(screen.getAllByRole("listitem").map((li) => li.textContent)).toEqual([
+    "PLPat LeeAgainst", "Director not in the visible directoryAgainst", "SRSam RoyAbstained",
   ]);
   expect(screen.getByText(/differs from a simple majority/)).toBeInTheDocument();
 });
@@ -54,4 +56,19 @@ it("a commitment opens with its latest update and keeps the earlier ones", () =>
   expect(screen.getByText("Stuck.").closest("details")).toBeNull();
   expect(screen.getByText("Jul 1, 2026, Pat Lee, moved to blocked")).toBeInTheDocument();
   expect(screen.getByText("Started.").closest("details")).toHaveTextContent("1 earlier update");
+});
+
+it("a stance with no words on the record borrows the ones a document proves, and links to them", () => {
+  const decision = {
+    id: "x", title: "Hire", status: "approved", sensitivity: 0, superseded_by_id: null, withheld_stances: 0,
+    stances: [{ id: "1", person_name: "Pat Lee", stance: "SUPPORTED", comment: null }, { id: "2", person_name: "Sam Roy", stance: "OPPOSED", comment: null }],
+  } as unknown as Decision;
+  const edge = (id: string, sourceLabel: string, relation: string) =>
+    ({ id, source: id, target: "x", sourceLabel, targetLabel: "Hire", relation, quote: `${sourceLabel} said so.`, documentId: "d1", document: "Memo" });
+  // Sam's words are for it, so they cannot stand under a vote against.
+  const memory = { edges: [edge("e1", "Pat Lee", "SUPPORTED"), edge("e2", "Sam Roy", "SUPPORTED")] } as unknown as GraphView;
+  render(<DecisionCard decision={decision} all={[decision]} memory={memory} />);
+  expect(screen.getByText("Pat Lee said so.")).toHaveClass("mark-found");
+  expect(screen.queryByText("Sam Roy said so.")).toBeNull();
+  expect(screen.getByRole("link", { name: "See the source" })).toHaveAttribute("href", "/documents/d1#e1");
 });

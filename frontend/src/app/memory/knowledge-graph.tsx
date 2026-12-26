@@ -17,9 +17,11 @@ import {
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { X } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { nodeTypeLabel, relation, type GraphNodeData, type GraphView } from "@/lib/graph";
 import { cn } from "@/lib/utils";
 import { useForceLayout } from "./force-layout";
+import { aroundLayout } from "./around-layout";
 import { hierarchyLayout } from "./hierarchy-layout";
 import { Proof } from "./proof";
 
@@ -50,7 +52,7 @@ function MemoryNode({ data }: NodeProps<Node<NodePayload>>) {
     <div
       className={cn(
         "rounded-(--radius-control) border bg-surface-raised px-3 py-1.5 text-center shadow-card",
-        state === "dim" && "opacity-40",
+        state === "dim" && "opacity-65",
         state === "focus"
           ? "border-accent ring-2 ring-accent-border"
           : isDecision
@@ -160,9 +162,7 @@ export function KnowledgeGraph({
   /** The line under the cursor, or the one that was tapped. */
   const [hovered, setHovered] = useState<string | null>(null);
 
-  // What is chosen, with all it is joined to; or everything. A name picked by hand on the canvas is
-  // in sight already, and moving the graph under the pointer would lose the reader's place.
-  const pickedHere = useRef<string | null>(null);
+  // What is chosen, with all it is joined to; or everything.
   const wanted = useRef<Set<string> | null>(null);
   const refit = useCallback(() => {
     const nodes = wanted.current && [...wanted.current].map((id) => ({ id }));
@@ -170,9 +170,11 @@ export function KnowledgeGraph({
   }, []);
   useEffect(() => {
     wanted.current = neighbours;
-    if (selected === null || selected !== pickedHere.current) refit();
-  }, [neighbours, selected, refit]);
+  }, [neighbours]);
 
+  // A chosen name is shown with what it is joined to and nothing else, or its lines cross forty strangers.
+  const shownNodes = useMemo(() => (selected && neighbours ? view.nodes.filter((n) => neighbours.has(n.id)) : view.nodes), [selected, neighbours, view.nodes]);
+  const shownEdges = useMemo(() => (selected ? view.edges.filter((e) => e.source === selected || e.target === selected) : view.edges), [selected, view.edges]);
   const layout = useForceLayout(view.nodes, view.edges, refit, mode === "force");
 
   // `useForceLayout` frames the graph once, so a pane that changes size later (a phone turned,
@@ -198,8 +200,8 @@ export function KnowledgeGraph({
   // Recomputed only when the graph or the mode changes: dagre is deterministic,
   // so the layered picture is stable across renders without being baked anywhere.
   const ranked = useMemo(
-    () => (mode === "hierarchy" ? hierarchyLayout(view.nodes, view.edges) : null),
-    [mode, view.nodes, view.edges]
+    () => (mode === "hierarchy" ? hierarchyLayout(shownNodes, shownEdges) : selected ? aroundLayout(selected, shownNodes) : null),
+    [mode, selected, shownNodes, shownEdges]
   );
 
   // Framed again once React Flow has measured the names, which takes it a moment. Hidden until then.
@@ -218,7 +220,7 @@ export function KnowledgeGraph({
 
   useEffect(() => {
     setNodes(
-      view.nodes.map((n) => ({
+      shownNodes.map((n) => ({
         id: n.id,
         type: "memory",
         position: { x: 0, y: 0 },
@@ -226,13 +228,13 @@ export function KnowledgeGraph({
         data: { node: n, state: "normal" } as NodePayload,
       }))
     );
-  }, [view.nodes, setNodes]);
+  }, [shownNodes, setNodes]);
 
   useEffect(() => {
     setNodes((current) =>
       current.map((n) => ({ ...n, position: ranked?.get(n.id) ?? layout.positionOf(n.id) }))
     );
-  }, [layout.tick, ranked, layout, setNodes]);
+  }, [layout.tick, ranked, layout, shownNodes, setNodes]);
 
   useEffect(() => {
     setNodes((current) =>
@@ -240,15 +242,15 @@ export function KnowledgeGraph({
         ...n,
         data: {
           ...n.data,
-          state: !neighbours ? "normal" : neighbours.has(n.id) ? "focus" : "dim",
+          state: selected ? (n.id === selected ? "focus" : "normal") : !neighbours ? "normal" : neighbours.has(n.id) ? "focus" : "dim",
         } as NodePayload,
       }))
     );
-  }, [neighbours, setNodes]);
+  }, [selected, neighbours, shownNodes, setNodes]);
 
   const edges: Edge[] = useMemo(
     () =>
-      view.edges.map((e) => {
+      shownEdges.map((e) => {
         const matched = focusEdges?.has(e.id) ?? false;
         const lit =
           selected !== null || !focus
@@ -289,15 +291,12 @@ export function KnowledgeGraph({
           },
         };
       }),
-    [view.edges, neighbours, selected, focus, focusEdges, hovered]
+    [shownEdges, neighbours, selected, focus, focusEdges, hovered]
   );
 
   const hoveredEdge = view.edges.find((e) => e.id === hovered);
 
-  const pick = (id: string | null) => {
-    pickedHere.current = id;
-    onSelect(id);
-  };
+  const pick = onSelect;
 
   return (
     <div
@@ -331,7 +330,7 @@ export function KnowledgeGraph({
         }}
         // A dropped node springs back, so following it would leave the pane on empty space.
         autoPanOnNodeDrag={false}
-        nodesDraggable={mode === "force"}
+        nodesDraggable={mode === "force" && !selected}
         onNodeDragStart={(_, node) => layout.onDragStart(node.id)}
         onNodeDrag={(_, node) => layout.onDrag(node.id, node.position)}
         onNodeDragStop={(_, node) => layout.onDragStop(node.id)}
@@ -353,6 +352,11 @@ export function KnowledgeGraph({
         // React Flow takes the outline off a node that has focus; the ring puts it back.
         className="[&_.react-flow\_\_pane]:cursor-grab [&_.react-flow\_\_node:focus-visible>div]:ring-2 [&_.react-flow\_\_node:focus-visible>div]:ring-focus"
       >
+        {selected && (
+          <Panel position="top-left">
+            <Button size="sm" variant="secondary" onClick={() => pick(null)}>Show every name</Button>
+          </Panel>
+        )}
         {hoveredEdge && (
           <Panel position="bottom-center" className="!mb-3 max-w-[calc(100%-1rem)] sm:max-w-[26rem]">
             {/* Only the button takes the pointer, so the words never block the canvas. */}

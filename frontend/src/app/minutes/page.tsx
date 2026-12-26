@@ -6,9 +6,10 @@ import { RecordDialog } from "@/components/record-dialog";
 import { useCanEdit } from "@/components/session-gate";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page-header";
-import { Said } from "@/components/ui/said";
+import { Said, useSaid } from "@/components/ui/said";
 import { ListLoading } from "@/components/ui/list-loading";
 import { LoadFailed, asApiError } from "@/components/ui/load-failed";
+import { useFilter } from "@/lib/use-filter";
 import { StatusFilter } from "@/components/ui/status-filter";
 import type { ApiError } from "@/lib/http";
 import { Card } from "@/components/ui/card";
@@ -24,6 +25,7 @@ import {
   type Minutes,
   type MinutesStatus,
 } from "@/lib/minutes";
+import { decisionsApi, type Decision } from "@/lib/decisions";
 import { byMeetingOrder, meetingsApi, type Meeting } from "@/lib/meetings";
 import { MinutesCard } from "./minutes-card";
 
@@ -51,15 +53,17 @@ export default function MinutesPage() {
   const [minutes, setMinutes] = useState<Minutes[] | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
   const [meetings, setMeetings] = useState<Meeting[] | null>(null);
-  const [active, setActive] = useState<Set<MinutesStatus>>(new Set());
+  const [decisions, setDecisions] = useState<Decision[] | null>(null);
+  const [active, setActive] = useFilter(MINUTES_STATUSES);
 
   const canEdit = useCanEdit();
   const [editing, setEditing] = useState<Editing | null>(null);
-  const [announcement, setAnnouncement] = useState("");
+  const [announcement, setAnnouncement] = useSaid();
 
   const load = useCallback(() =>
-    Promise.all([meetingsApi.list(), minutesApi.list()])
-      .then(([ms, all]) => {
+    Promise.all([meetingsApi.list(), minutesApi.list(), decisionsApi.list().catch(() => null)])
+      .then(([ms, all, made]) => {
+        setDecisions(made);
         setMeetings(ms);
         setMinutes(byMeetingOrder(all, ms));
       })
@@ -113,14 +117,14 @@ export default function MinutesPage() {
       />
       <Said>{announcement}</Said>
 
-      <div className="mt-6 flex min-h-8 flex-wrap items-center gap-2">
+      <div className="mt-6 flex flex-wrap items-center gap-2 empty:hidden">
         <StatusFilter statuses={MINUTES_STATUSES} label={MINUTES_STATUS_LABEL} tone={MINUTES_STATUS_TONE} counts={minutes && counts} active={active} onChange={setActive} />
         {active.size > 0 && (
           <Button size="sm" variant="ghost" onClick={() => setActive(new Set())}>Clear</Button>
         )}
       </div>
 
-      <div className="mt-4">
+      <div className="mt-6">
         {error ? (
           <LoadFailed what="Minutes" error={error} />
         ) : visible === null ? (
@@ -140,6 +144,7 @@ export default function MinutesPage() {
                     <MinutesCard
                       minutes={m}
                       all={minutes ?? []}
+                      decided={decisions && decisions.filter((d) => d.meeting_id === m.meeting_id)}
                       meetingTitle={meeting?.title}
                       meetingDate={meeting?.scheduled_start}
                       {...(canEdit && isEditable(m, meeting?.status) && {
@@ -165,6 +170,7 @@ export default function MinutesPage() {
           title={FORM[editing.to].title}
           description={FORM[editing.to].description}
           saveLabel={editing.to === "finalise" ? "Finalise" : undefined}
+          mustChange={editing.to === "edit" || editing.to === "correct"}
           fields={[
             ...(editing.to === "write"
               ? [{ name: "meeting_id", label: "Meeting", kind: "select" as const, required: true, options: unwritten.map((m) => ({ id: m.id, label: m.title })) }]

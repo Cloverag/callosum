@@ -16,6 +16,8 @@ export interface DialogProps {
   className?: string;
   /** The dialog saves each change as it is made, so closing it loses nothing. */
   savesAsYouGo?: boolean;
+  /** Text from before is already in it, so closing it would lose that too. */
+  unsaved?: boolean;
   /** The fields that must still be filled in before it can be saved. Said beside the grey button. */
   needed?: string[];
 }
@@ -33,7 +35,7 @@ export interface DialogProps {
  * generated ids, so the defect is structurally impossible here rather than
  * fixed by hand.
  */
-export function Dialog({ open, onClose, title, description, children, footer, className, savesAsYouGo, needed = [] }: DialogProps) {
+export function Dialog({ open, onClose, title, description, children, footer, className, savesAsYouGo, unsaved = false, needed = [] }: DialogProps) {
   const popup = React.useRef<HTMLDivElement>(null);
   const typed = React.useRef(false);
   const [asking, setAsking] = React.useState(false);
@@ -62,8 +64,10 @@ export function Dialog({ open, onClose, title, description, children, footer, cl
       open={open}
       onOpenChange={(next) => {
         if (next) return;
-        // Escape, the cross and a click outside are easy to hit by accident.
-        if (typed.current && !savesAsYouGo) setAsking((was) => !was);
+        // It is being saved. Closing now would look like it was not.
+        if (popup.current?.querySelector("[aria-busy=true]")) return;
+        // Every way out asks alike: Escape, the cross, a click outside and Cancel.
+        if ((typed.current || unsaved) && !savesAsYouGo) setAsking((was) => !was);
         else onClose();
       }}
     >
@@ -128,4 +132,9 @@ export function Dialog({ open, onClose, title, description, children, footer, cl
       </DialogPrimitive.Portal>
     </DialogPrimitive.Root>
   );
+}
+
+/** Leaves without saving, and asks first when something was typed. For the footer of a form. */
+export function DialogCancel() {
+  return <DialogPrimitive.Close render={<Button variant="secondary" type="button">Cancel</Button>} />;
 }

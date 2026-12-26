@@ -8,7 +8,7 @@ export function Segmented<V extends string>({ label, options, value, onChange }:
   onChange: (value: V) => void;
 }) {
   return (
-    <div role="group" aria-label={label} className="flex shrink-0 rounded-(--radius-control) bg-surface-sunken p-1 text-sm">
+    <div role="group" aria-label={label} className="flex w-fit shrink-0 rounded-(--radius-control) bg-surface-sunken p-1 text-sm">
       {options.map(([v, text]) => (
         <button
           key={v}

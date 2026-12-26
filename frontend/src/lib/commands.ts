@@ -6,7 +6,7 @@ import { PAGES } from "@/lib/pages";
  * still fills it in and saves it.
  */
 export type FormId = "commitment" | "decision" | "meeting" | "notes" | "document";
-export type ViewId = "needs" | "commitments" | "decisions" | "facts" | "meeting" | "help";
+export type ViewId = "needs" | "commitments" | "decisions" | "facts" | "meeting" | "decided" | "opposed" | "reversed" | "help";
 export type Command =
   | { kind: "form"; form: FormId; title: string; /** All that followed the name, which may hold a day and an hour. */ rest?: string }
   | { kind: "view"; view: ViewId }
@@ -32,8 +32,12 @@ const MADE_ON_A_PAGE: [RegExp, string][] = [
 
 const SEE = "(?:(?:show|list|see|view|open)(?: me)? )?(?:(?:all|the|my|our|open|overdue|outstanding|recent|latest|last) )*";
 const VIEWS: [ViewId, RegExp][] = [
+  // Questions the record answers by itself: no model is needed to list who opposed what.
+  ["decided", /^what (?:has|did) (?:the|our|my) board (?:decided?|approved?)(?:,? and who (?:approved|decided|supported) (?:it|them|what))?$/i],
+  ["opposed", /^who (?:has )?(?:opposed|objected to|voted against|disagreed with) (?:a|any|the|our|which|what)? ?decisions?(?:,? and (?:what was their reason|why))?$/i],
+  ["reversed", /^(?:which|what) (?:earlier |past |old )?decisions (?:were|have been|got) (?:later )?(?:reversed|replaced|changed|overturned)(?:,? and why)?$/i],
   ["needs", /^(?:what(?:'s| is)? (?:needs (?:me|doing|my attention)|waiting(?: for me)?)|what (?:do i need to|should i) do(?: next| today| now)?|my to-?do list)$/i],
-  ["commitments", new RegExp(`^(?:${SEE}(?:commitments|actions|action items|tasks)|what(?:'s| is) (?:overdue|late|outstanding|still open))$`, "i")],
+  ["commitments", new RegExp(`^(?:${SEE}(?:commitments|actions|action items|tasks)|(?:what(?:'s| is) |what are we |(?:show|list|see)(?: me)? (?:what(?:'s| is) )?(?:everything )?)(?:overdue|late|outstanding|still open)|who (?:owes|is late|has overdue)(?: what)?)$`, "i")],
   ["decisions", new RegExp(`^${SEE}decisions$`, "i")],
   ["facts", /^(?:(?:show|list|see|review|approve|check)(?: me)? )?(?:(?:the|new|waiting) )*facts(?: to approve| waiting)?$/i],
   ["meeting", /^(?:(?:when|what)(?:'s| is) |show(?: me)? )?(?:the |our |my )?next (?:board )?meeting$/i],
@@ -62,12 +66,14 @@ export function readCommand(text: string): Command | null {
     if (page) return go(page);
   }
 
-  if (/^(?:prepare|get ready|prep)(?: me)? (?:for )?(?:(?:the|our|my|a) )?(?:next )?(?:board )?meeting$/i.test(said)) return go("/prepare");
+  if (/^(?:prepare|get (?:me |us )?ready|prep|help me (?:prepare|get ready))(?: me| us)? (?:for )?(?:(?:the|our|my|a) )?(?:next )?(?:board )?meeting$/i.test(said)) return go("/prepare");
   if (/^(?:mark|close|complete|finish|update) .*\b(?:commitment|action|task|done|complete|completed)$/i.test(said)) return { kind: "view", view: "commitments" };
   if (/^(?:e-?mail|send|forward|message|text|call|notify|remind|ping|slack) /i.test(said)) {
     return { kind: "cannot", why: "Meridian cannot send messages yet. “Show overdue commitments” gives you a reminder to copy and send yourself." };
   }
   if (/^(?:delete|remove|erase) /i.test(said)) return { kind: "cannot", why: "Nothing on the record is deleted. Open it and correct or replace it, and the earlier version is kept." };
+
+  if (/^(?:who(?:'s| is| are)? (?:is |are )?(?:on|in) (?:the|my|our) board|(?:show|list)(?: me)? (?:the |my |our )?board members)$/i.test(said)) return go("/people");
 
   const view = VIEWS.find(([, phrase]) => phrase.test(said))?.[0];
   if (view) return { kind: "view", view };

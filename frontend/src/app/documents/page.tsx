@@ -1,10 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import { Tabs } from "@base-ui/react/tabs";
+import { Passage } from "@/components/ui/passage";
 import { PageHeader } from "@/components/ui/page-header";
 import { Card } from "@/components/ui/card";
 import { EmptyList } from "@/components/ui/empty-list";
+import { DocumentLink } from "@/components/ui/document-link";
 import { Entry } from "@/components/ui/entry";
 import { ListLoading } from "@/components/ui/list-loading";
 import { useCanEdit } from "@/components/session-gate";
@@ -14,6 +17,7 @@ import { LoadFailed, asApiError } from "@/components/ui/load-failed";
 import { useSaved } from "@/lib/saved";
 import type { ApiError } from "@/lib/http";
 import { serverMessage } from "@/lib/error-text";
+import { useMemory } from "@/lib/use-memory";
 import { cn, formatDate } from "@/lib/utils";
 import { documentsApi, DOC_TYPE_LABEL, type Document, type QuarantineItem } from "@/lib/documents";
 import { IntakeDialog } from "./intake-dialog";
@@ -170,6 +174,7 @@ function DocumentList({ documents, onAdd, onRevise, onRetry, expanded, onToggle 
   onToggle: (id: string) => void;
 }) {
   const canEdit = useCanEdit();
+  const memory = useMemory();
   if (documents === null) return <ListLoading what="documents" />;
   if (documents.length === 0) {
     return (
@@ -188,6 +193,9 @@ function DocumentList({ documents, onAdd, onRevise, onRetry, expanded, onToggle 
         {documents.map((doc) => {
           const isOpen = expanded === doc.id;
           const [tone, reading] = READING[doc.extraction];
+          const proofs = memory?.edges.filter((e) => e.documentId === doc.id && e.quote && e.relation !== "ALIAS_OF") ?? [];
+          // The longest says the most; two words that name a meeting say nothing about the document.
+          const best = proofs.reduce<(typeof proofs)[number] | null>((a, b) => (a && a.quote.length >= b.quote.length ? a : b), null);
           return (
             <li key={doc.id}>
               <Entry
@@ -198,24 +206,31 @@ function DocumentList({ documents, onAdd, onRevise, onRetry, expanded, onToggle 
                     {doc.superseded_by_id !== null && <Badge>Superseded</Badge>}
                   </>
                 }
-              >
-                {/* A superseded one is quieter, not struck out: it is still the record. */}
-                <p className={cn("font-semibold break-words", doc.superseded_by_id === null ? "text-foreground" : "text-muted-foreground")}>
-                  {doc.title}
-                </p>
-                <p className="mt-0.5 text-sm text-muted-foreground">{DOC_TYPE_LABEL[doc.doc_type] ?? doc.doc_type}. {WHO_SEES[doc.sensitivity]}.</p>
-                <Badge tone={tone} className="mt-2">{reading}</Badge>
-
-                <div className="mt-2 -ml-3 flex flex-wrap gap-1">
+                actions={
+                  <>
                   {canEdit && doc.extraction === "failed" && (
                     <Button size="sm" variant="ghost" onClick={() => onRetry(doc)}>Read again</Button>
                   )}
-                  <Button size="sm" variant="ghost" onClick={() => onToggle(doc.id)} aria-expanded={isOpen} aria-controls={isOpen ? `chain-${doc.id}` : undefined}>
+                  <Button size="sm" variant="ghost" onClick={() => onToggle(doc.id)} aria-label={`History: ${doc.title}`} aria-expanded={isOpen} aria-controls={isOpen ? `chain-${doc.id}` : undefined}>
                     History
                   </Button>
                   {/* On superseded ones too: the server says what to revise instead, which a missing button would not. */}
-                  {canEdit && <Button size="sm" variant="ghost" onClick={() => onRevise(doc)} aria-label={`Revise: ${doc.title}`}>Revise</Button>}
-                </div>
+                  {canEdit && <Button size="sm" variant="ghost" onClick={() => onRevise(doc)} aria-label={`New version: ${doc.title}`}>New version</Button>}
+                  </>
+                }
+                aside={memory && (
+                  <div className="text-sm">
+                    <h3 className="font-semibold text-foreground">{proofs.length === 0 ? "Nothing on record yet" : `${proofs.length} ${proofs.length === 1 ? "passage" : "passages"} on record`}</h3>
+                    {best && <Passage verified quote={best.quote} className="mt-2" source={<DocumentLink id={doc.id}>{proofs.length === 1 ? "Open the document" : "See them all"}</DocumentLink>} />}
+                  </div>
+                )}
+              >
+                {/* A superseded one is quieter, not struck out: it is still the record. */}
+                <h2 className={cn("text-lg leading-snug font-semibold break-words", doc.superseded_by_id === null ? "text-foreground" : "text-muted-foreground")}>
+                  <Link href={`/documents/${doc.id}`} className="underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">{doc.title}</Link>
+                </h2>
+                <p className="mt-0.5 text-sm text-muted-foreground">{DOC_TYPE_LABEL[doc.doc_type] ?? doc.doc_type}. {WHO_SEES[doc.sensitivity]}.</p>
+                <Badge tone={tone} className="mt-2">{reading}</Badge>
 
                 {isOpen && (
                   <div id={`chain-${doc.id}`} className="mt-3 border-t border-border pt-4">

@@ -12,7 +12,7 @@ import { Entry } from "@/components/ui/entry";
 import { ListLoading } from "@/components/ui/list-loading";
 import { LoadFailed, asApiError } from "@/components/ui/load-failed";
 import { PageHeader } from "@/components/ui/page-header";
-import { Said } from "@/components/ui/said";
+import { Said, useSaid } from "@/components/ui/said";
 import {
   BOARD_ROLE_LABEL,
   VOTING_STATUS_LABEL,
@@ -54,7 +54,7 @@ export default function PeoplePage() {
   const [failed, setFailed] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [form, setForm] = useState<Form | null>(null);
-  const [announcement, setAnnouncement] = useState("");
+  const [announcement, setAnnouncement] = useSaid();
 
   const load = useCallback(async () => {
     const board = boardMembersApi.list({ active: "all" }).then(setMembers).catch((e) => setMembersError(asApiError(e)));
@@ -126,6 +126,17 @@ export default function PeoplePage() {
     });
   }
 
+  function markAsLeft(m: BoardMember) {
+    setForm({
+      title: `Mark ${m.full_name} as having left?`,
+      description: "They can take on no new work or votes. Everything they did stays on record, and you can bring them back.",
+      saveLabel: "Mark as left",
+      done: `${m.full_name} is marked as having left.`,
+      fields: [],
+      save: () => boardMembersApi.setActive(m.id, false, m.version),
+    });
+  }
+
   function removeAccess(person: Person) {
     setForm({
       title: `Remove ${person.name}'s access?`,
@@ -172,7 +183,7 @@ export default function PeoplePage() {
                   </>
                 }
                 name={m.full_name}
-                detail={[m.organization, m.contact_email].filter(Boolean).join(", ")}
+                detail={[m.organization, m.contact_email, m.active && m.role === "observer" && m.voting === "voting" && "Observers do not usually vote. Check this seat"].filter(Boolean).join(". ")}
               >
                 {canEdit && m.active && (
                   <Button size="sm" variant="secondary" disabled={busy} onClick={() => editMember(m)} aria-label={`Edit ${m.full_name}`}>
@@ -182,11 +193,8 @@ export default function PeoplePage() {
                 {canEdit && (
                   <Button
                     size="sm" variant="ghost" disabled={busy}
-                    aria-label={m.active ? `${m.full_name} left the board` : `${m.full_name} is back on the board`}
-                    onClick={() => run(
-                      () => boardMembersApi.setActive(m.id, !m.active, m.version),
-                      m.active ? "Marked as having left the board." : "Back on the board.",
-                    )}
+                    aria-label={`${m.active ? "Mark as left" : "Bring back"}: ${m.full_name}`}
+                    onClick={() => m.active ? markAsLeft(m) : run(() => boardMembersApi.setActive(m.id, true, m.version), `${m.full_name} is back on the board.`)}
                   >
                     {m.active ? "Mark as left" : "Bring back"}
                   </Button>
@@ -203,9 +211,10 @@ export default function PeoplePage() {
           <div className="mt-10 flex flex-wrap items-end justify-between gap-3">
             <div className="min-w-0">
               <h2 className="text-lg font-semibold text-foreground">Who can sign in</h2>
-              <p className="mt-1 text-sm text-muted-foreground">
-                Workspace ID: <span className="break-all text-foreground">{context?.workspace_id}</span>
-              </p>
+              <details className="mt-1 text-sm text-muted-foreground">
+                <summary className="w-fit cursor-pointer py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">Workspace ID, to send to someone new</summary>
+                <span className="break-all text-foreground">{context?.workspace_id}</span>
+              </details>
             </div>
             {canEdit && !peopleError && <Button variant="secondary" disabled={!people} onClick={() => giveAccess()}>Give access</Button>}
           </div>

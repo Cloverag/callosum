@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Card } from "@/components/ui/card";
+import { DocumentLink } from "@/components/ui/document-link";
 import { Passage } from "@/components/ui/passage";
 import { Skeleton } from "@/components/vendor/skeleton";
 import type { ApprovedFact } from "@/lib/insights";
@@ -43,6 +44,6 @@ export function OwnWords({ facts }: { facts: ApprovedFact[] | null }) {
   );
 }
 
-function Fact({ statement, source }: ApprovedFact) {
-  return <><span className="font-medium text-foreground">{statement}</span> From {source}.</>;
+function Fact({ id, statement, source, documentId }: ApprovedFact) {
+  return <><span className="font-medium text-foreground">{statement}</span> From <DocumentLink id={documentId} at={id}>{source}</DocumentLink>.</>;
 }

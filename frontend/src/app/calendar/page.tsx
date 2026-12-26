@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { ChevronLeft, ChevronRight, Search } from "lucide-react";
+import { useFilter } from "@/lib/use-filter";
 import { PageHeader } from "@/components/ui/page-header";
 import { Card } from "@/components/ui/card";
 import { filterButton } from "@/components/ui/status-filter";
@@ -59,7 +60,7 @@ export default function CalendarPage() {
   const [editing, setEditing] = useState<Meeting | null>(null);
   const [formDate, setFormDate] = useState<Date | null>(null);
   const [query, setQuery] = useState("");
-  const [statuses, setStatuses] = useState<Set<MeetingStatus>>(new Set());
+  const [statuses, setStatuses] = useFilter(MEETING_STATUSES);
   const [focusedDate, setFocusedDate] = useState<Date>(() => startOfDay(new Date()));
 
   const load = useCallback(() => {
@@ -98,13 +99,11 @@ export default function CalendarPage() {
     return map;
   }, [filtered]);
 
-  const toggleStatus = (s: MeetingStatus) =>
-    setStatuses((prev) => {
-      const next = new Set(prev);
-      if (next.has(s)) next.delete(s);
-      else next.add(s);
-      return next;
-    });
+  const toggleStatus = (s: MeetingStatus) => {
+    const next = new Set(statuses);
+    if (!next.delete(s)) next.add(s);
+    setStatuses(next);
+  };
 
   const showGrid = meetings !== null && !error;
   const filtersActive = query.trim() !== "" || statuses.size > 0;

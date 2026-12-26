@@ -7,6 +7,7 @@ import { useCanEdit } from "@/components/session-gate";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { asApiError } from "@/components/ui/load-failed";
+import { DocumentLink } from "@/components/ui/document-link";
 import { Monogram } from "@/components/ui/monogram";
 import { Passage } from "@/components/ui/passage";
 import { RecordText } from "@/components/ui/record-text";
@@ -25,6 +26,7 @@ import { meetingsApi, scheduledOnly } from "@/lib/meetings";
 import { outcomeFields, progressFields } from "@/lib/record-fields";
 import { announceSaved, useSaved } from "@/lib/saved";
 import { cn, formatDate, formatDay } from "@/lib/utils";
+import { DecideFact } from "@/app/facts/decide-fact";
 import { Proof } from "@/app/memory/proof";
 
 /** Reads a list now, and again whenever something is saved. `read` must be stable. */
@@ -164,6 +166,7 @@ function Decisions() {
       {settling && (
         <RecordDialog
           title="Record the outcome"
+          saveLabel="Record outcome"
           description="This cannot be undone. An approved decision can only be replaced by a new one."
           fields={outcomeFields}
           onSave={async (values) => {
@@ -187,8 +190,10 @@ function Facts() {
   const canEdit = useCanEdit();
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
+  /** What was just decided. It keeps its place until the reader asks for the next, or a second click would decide that one unread. */
+  const [done, setDone] = useState<string | null>(null);
   const total = read.data?.total ?? 0;
-  const fact = read.data?.facts[0];
+  const fact = done ? undefined : read.data?.facts[0];
   const name = fact && (fact.target ? sentence(fact.source, fact.type, fact.target) : fact.source);
 
   async function decide(action: "approve" | "reject") {
@@ -197,6 +202,7 @@ function Facts() {
     setFailed(null);
     try {
       await factsApi.decide(fact.id, action);
+      setDone(`${action === "approve" ? "Approved" : "Rejected"}: ${name}.`);
       announceSaved();
     } catch (e) {
       setFailed(`That was not recorded. ${serverMessage(asApiError(e))}`);
@@ -209,14 +215,14 @@ function Facts() {
     <View
       what="Facts"
       read={read}
-      says={total === 0 ? (read.data?.withheld ? "Nothing you can read is waiting." : "No facts are waiting for approval.") : `${plural(total, "fact")} waiting. ${total === 1 ? "Here it is" : "Here is the first"}.`}
+      says={done ?? (total === 0 ? (read.data?.withheld ? "Nothing you can read is waiting." : "No facts are waiting for approval.") : `${plural(total, "fact")} waiting. ${total === 1 ? "Here it is" : "Here is the first"}.`)}
       more={{ href: "/facts", label: "All facts to approve" }}
     >
       {fact && (
         <div className="rounded-(--radius-card) border border-border bg-surface-raised p-4">
           <p className="font-semibold break-words text-foreground">{name}</p>
           <p className="mt-0.5 text-xs break-words text-muted-foreground">
-            {!fact.target && `A ${nodeTypeLabel(fact.type).toLowerCase()}. `}From {fact.document_title}, {formatDate(fact.created_at)}
+            {!fact.target && `A ${nodeTypeLabel(fact.type).toLowerCase()}. `}From <DocumentLink id={fact.document_id}>{fact.document_title}</DocumentLink>, {formatDate(fact.created_at)}
           </p>
           {/* All of it goes into the memory, so all of it is shown. */}
           {Object.entries(fact.attributes).map(([key, value]) => (
@@ -225,13 +231,11 @@ function Facts() {
           {!fact.in_text && <Badge tone="warning" className="mt-2">This name is not in the document</Badge>}
           {fact.quote && <Passage verified={fact.in_text} quote={fact.quote} className="mt-3" />}
           {canEdit && (
-            <div className="mt-4 flex gap-2">
-              <Button size="sm" loading={busy} onClick={() => decide("approve")} aria-label={`Approve: ${name}`}>Approve</Button>
-              <Button size="sm" variant="secondary" disabled={busy} onClick={() => decide("reject")} aria-label={`Reject: ${name}`}>Reject</Button>
-            </div>
+            <div className="mt-4"><DecideFact key={fact.id} name={name!} busy={busy} disabled={busy} onDecide={decide} /></div>
           )}
         </div>
       )}
+      {done && total > 0 && <Button size="sm" variant="secondary" onClick={() => setDone(null)}>Show the next fact, {total} waiting</Button>}
       {failed && <p role="alert" className="text-sm text-danger-emphasis">{failed}</p>}
     </View>
   );
@@ -302,12 +306,12 @@ function Needs({ say }: { say: (text: string) => void }) {
   );
 }
 
-const HELP = ["What needs me?", "Show overdue commitments", "Approve facts", "Add a commitment to send the forecast", "Schedule a meeting", "Open Board packs"];
+const HELP = ["What needs me?", "What has the board decided, and who approved it?", "Show overdue commitments", "Approve facts", "Add a commitment to send the forecast", "Schedule a meeting", "Open Board packs"];
 
-function Help({ say }: { say: (text: string) => void }) {
+function Help({ say, says = "Ask anything about your board’s record, or say what to do. For example:" }: { say: (text: string) => void; says?: string }) {
   return (
     <div className="space-y-3 text-sm">
-      <p className="text-foreground">Ask anything about your board’s record, or say what to do. For example:</p>
+      <p className="text-foreground">{says}</p>
       <ul className="space-y-1">
         {HELP.map((h) => <li key={h}><button type="button" onClick={() => say(h)} className={cn(textLink, "text-left")}>{h}</button></li>)}
       </ul>
@@ -322,6 +326,7 @@ export function AssistantView({ view, say }: { view: ViewId; say: (text: string)
   if (view === "facts") return <Facts />;
   if (view === "meeting") return <NextMeeting />;
   if (view === "needs") return <Needs say={say} />;
+  if (view === "decided" || view === "opposed" || view === "reversed") return <FromTheRecord ask={view} />;
   return <Help say={say} />;
 }
 
@@ -340,7 +345,7 @@ const readAll = async () => {
     records: [
       ...commitments.map((c) => ({ id: c.id, kind: "Commitment", title: c.title, href: `/commitments#${c.id}`, words: `${c.title} ${c.detail ?? ""}` })),
       ...meetings.map((m) => ({ id: m.id, kind: "Meeting", title: m.title, href: `/meetings/${m.id}`, words: m.title })),
-      ...documents.map((d) => ({ id: d.id, kind: "Document", title: d.title, href: "/documents", words: d.title })),
+      ...documents.map((d) => ({ id: d.id, kind: "Document", title: d.title, href: `/documents/${d.id}`, words: d.title })),
     ],
   };
 };
@@ -350,7 +355,7 @@ const readAll = async () => {
  * where, then approved facts with their proof, then the rest. Found by matching words, not by the AI,
  * and it says so. It is here at once, and it is all there is when the AI is down.
  */
-export function Matches({ question, title }: { question: string; title: string }) {
+export function Matches({ question, title, say }: { question: string; title: string; /** Offers what can be asked when nothing matches. Absent while an answer may still come. */ say?: (text: string) => void }) {
   const { data } = useLive(readAll);
   if (!data) return null;
   const decisions = matching(question, data.decisions, 2);
@@ -358,7 +363,7 @@ export function Matches({ question, title }: { question: string; title: string }
   const shown = new Set(decisions.flatMap(({ d }) => proofsOf(data.graph, d.title).map((e) => e.id)));
   const proofs = matching(question, data.proofs.filter(({ edge }) => !shown.has(edge.id)), decisions.length > 0 ? 1 : 3);
   const records = matching(question, data.records, 3);
-  if (decisions.length + proofs.length + records.length === 0) return null;
+  if (decisions.length + proofs.length + records.length === 0) return say ? <Help says="Nothing on record uses these words. You can ask these at any time:" say={say} /> : null;
   return (
     <div className="space-y-5">
       <p className="text-sm text-muted-foreground">{title}</p>
@@ -375,6 +380,36 @@ export function Matches({ question, title }: { question: string; title: string }
         </Rows>
       )}
     </div>
+  );
+}
+
+const readDecided = () => Promise.all([decisionsApi.list(), graphApi.get().catch(() => null)]);
+
+/** The questions a board asks most, read straight from the record: whole, exact, and there when the AI is not. */
+function FromTheRecord({ ask }: { ask: "decided" | "opposed" | "reversed" }) {
+  const read = useLive(readDecided);
+  const [all, graph] = read.data ?? [[], null];
+  const holds = {
+    decided: (d: Decision) => d.status === "approved",
+    opposed: (d: Decision) => d.stances.some((s) => s.stance === "OPPOSED"),
+    reversed: (d: Decision) => d.status === "superseded",
+  }[ask];
+  const found = all.filter(holds);
+  // What the documents prove and the board's own record does not say.
+  const relation = { decided: null, opposed: "OPPOSED", reversed: "SUPERSEDES" }[ask];
+  const told = new Set(found.map((d) => d.title));
+  const proofs = (graph?.edges ?? []).filter((e) => e.relation === relation && e.quote && !told.has(e.targetLabel));
+  const n = found.length + proofs.length;
+  const says = {
+    decided: n ? `The board has approved ${plural(n, "decision")}.` : "No decision is approved yet.",
+    opposed: n ? `${plural(n, "decision")} on record ${n === 1 ? "was" : "were"} opposed.` : "Nobody is on record as opposing a decision.",
+    reversed: n ? `${plural(n, "decision")} on record ${n === 1 ? "was" : "were"} replaced by a later one.` : "No decision on record was reversed.",
+  }[ask];
+  return (
+    <View what="Decisions" read={read} says={says} more={{ href: "/decisions", label: "All decisions" }}>
+      {found.slice(0, MOST).map((d) => <DecisionAnswer key={d.id} decision={d} graph={graph} />)}
+      {proofs.slice(0, MOST).map((e) => <Proof key={e.id} edge={e} />)}
+    </View>
   );
 }
 

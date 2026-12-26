@@ -302,6 +302,11 @@
     min-height: 100vh;
   }
 
+  /* Bold, tight headings close up the gap before a "1". */
+  h1 {
+    word-spacing: 0.06em;
+  }
+
   ::selection {
     background-color: var(--accent-subtle);
     color: var(--accent-emphasis);

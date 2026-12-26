@@ -24,7 +24,7 @@ const buttonVariants = cva(
   "inline-flex items-center justify-center gap-2 rounded-(--radius-control) font-medium whitespace-nowrap select-none " +
     "transition-[color,background-color,border-color,box-shadow] duration-(--duration-hover) ease-out " +
     "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-surface " +
-    "disabled:pointer-events-none disabled:opacity-50 " +
+    "disabled:pointer-events-none disabled:opacity-50 aria-disabled:cursor-default aria-disabled:opacity-50 " +
     // Icons size themselves unless a call site says otherwise.
     "[&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
@@ -62,6 +62,8 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
       ref={ref}
       data-slot="button"
       disabled={disabled || loading}
+      // A button that works keeps the focus, so whoever pressed it is still there when it fails.
+      focusableWhenDisabled={loading}
       aria-busy={loading || undefined}
       className={cn(buttonVariants({ variant, size }), className)}
       {...props}

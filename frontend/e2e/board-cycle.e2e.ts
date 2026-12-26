@@ -80,8 +80,9 @@ test("a founder adds a board member and sees who can sign in", async ({ page }) 
   await expect(page.getByRole("heading", { name: "Who can sign in" })).toBeVisible();
   await page.getByRole("button", { name: "Add board member" }).click();
   await fill(page, { Name: "Bo Lind" }, { "Role on the board": "Observer", Voting: "Non-voting" });
-  await page.getByRole("button", { name: "Bo Lind left the board" }).click();
-  await expect(page.getByRole("button", { name: "Bo Lind is back on the board" })).toBeVisible();
+  await page.getByRole("button", { name: "Mark as left: Bo Lind" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Mark as left" }).click();
+  await expect(page.getByRole("button", { name: "Bring back: Bo Lind" })).toBeVisible();
 });
 
 test("a fact reaches the memory only once somebody approves it", async ({ page }) => {
@@ -90,11 +91,12 @@ test("a fact reaches the memory only once somebody approves it", async ({ page }
   await expect(page.getByText("No approved facts yet.")).toBeVisible({ timeout: 25_000 });
   await page.goto("/facts");
   await page.getByRole("button", { name: "Approve: Ana Ito" }).click();
-  await expect(page.getByText("Fact approved.")).toBeAttached();
+  await expect(page.getByText("Approved: Ana Ito.")).toBeVisible();
   await page.getByRole("button", { name: "Reject: Project Harbor" }).click();
-  await expect(page.getByText("No facts are waiting yet.")).toBeVisible();
+  await page.getByRole("button", { name: "Yes, reject: Project Harbor" }).click();
+  await expect(page.getByText("Rejected: Project Harbor.")).toBeVisible();
   await page.goto("/memory");
-  await expect(page.getByText("1 name", { exact: true })).toBeVisible();
+  await expect(page.getByText(/^1 name, /)).toBeVisible();
 });
 
 test("every page loads its data", async ({ page }) => {

@@ -252,7 +252,8 @@ function Panel({ turns, input, setInput, waiting, canEdit, say, stop, reopen, re
 }) {
   const scrollRef = useRef<HTMLDivElement>(null);
 
-  // To the newest question, not to the end: an answer is read from its first line.
+  // To the newest question, not to the end: an answer is read from its first line. The newest turn is at
+  // least as tall as the panel, so its question always reaches the top, before the answer has arrived.
   const newest = turns.at(-1)?.id;
   useEffect(() => {
     const box = scrollRef.current;
@@ -282,7 +283,7 @@ function Panel({ turns, input, setInput, waiting, canEdit, say, stop, reopen, re
         </button>
       </div>
 
-      <div ref={scrollRef} aria-live={turns.length > 0 ? "polite" : "off"} className="flex-1 space-y-8 overflow-y-auto px-5 py-5">
+      <div ref={scrollRef} aria-live={turns.length > 0 ? "polite" : "off"} className="min-h-0 flex-1 space-y-8 overflow-y-auto px-5 pt-5 pb-8">
         {turns.length === 0 ? <Welcome canEdit={canEdit} say={say} /> : turns.map((t) => <Turn key={t.id} turn={t} say={say} reopen={() => reopen(t)} />)}
       </div>
 
@@ -291,7 +292,7 @@ function Panel({ turns, input, setInput, waiting, canEdit, say, stop, reopen, re
           e.preventDefault();
           say(input);
         }}
-        className="shrink-0 px-4 pb-4"
+        className="shrink-0 border-t border-border px-4 pt-3 pb-3"
       >
         <div className="rounded-(--radius-modal) border border-border-strong bg-surface-raised p-2 has-[textarea:focus-visible]:border-focus has-[textarea:focus-visible]:ring-1 has-[textarea:focus-visible]:ring-focus">
           <textarea
@@ -323,7 +324,7 @@ function Panel({ turns, input, setInput, waiting, canEdit, say, stop, reopen, re
             )}
           </div>
         </div>
-        <p className="mt-2 text-center text-xs text-muted-foreground">AI can be wrong. Check the marked words before you rely on it.</p>
+        <p className="mt-2 text-center text-xs text-muted-foreground">AI can be wrong. Check the marked words.</p>
       </form>
     </>
   );
@@ -397,7 +398,7 @@ function Welcome({ canEdit, say }: { canEdit: boolean; say: (text: string) => vo
 
 function Turn({ turn, say, reopen }: { turn: AssistantTurn; say: (text: string) => void; reopen: () => void }) {
   return (
-    <div className="rise-in space-y-4">
+    <div className="rise-in space-y-4 last:min-h-full">
       <p className="ml-auto w-fit max-w-[88%] rounded-(--radius-modal) rounded-br-sm bg-accent px-4 py-2.5 text-sm break-words whitespace-pre-wrap text-accent-foreground">{turn.said}</p>
       <ReplyBody turn={turn} say={say} reopen={reopen} />
     </div>
@@ -421,9 +422,10 @@ function ReplyBody({ turn: { said, reply }, say, reopen }: { turn: AssistantTurn
     case "error":
       return (
         <div className="space-y-4">
-          <div role="alert" className="text-sm text-danger-emphasis">{reply.text}</div>
+          {/* What can be read comes first; that the AI did not answer is a note under it, not the answer. */}
+          {reply.down && <Matches question={said} title="Here is what the record says in the same words:" say={say} />}
+          <div role="alert" className={cn("text-sm", reply.down ? "text-muted-foreground" : "text-danger-emphasis")}>{reply.text}</div>
           <Button size="sm" variant="secondary" onClick={() => say(said)}>Ask again</Button>
-          {reply.down && <Matches question={said} title="Until then, this is what the record says in the same words:" />}
         </div>
       );
     case "note":

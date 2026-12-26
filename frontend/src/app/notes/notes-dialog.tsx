@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { asApiError } from "@/components/ui/load-failed";
 import { Button } from "@/components/ui/button";
-import { Dialog } from "@/components/ui/dialog";
+import { Dialog, DialogCancel } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { INTAKE_SENSITIVITIES, SENSITIVITY_HINT, SENSITIVITY_LABEL, type Sensitivity } from "@/lib/documents";
 import { serverMessage } from "@/lib/error-text";
@@ -95,9 +95,7 @@ export function NotesDialog({
       description="The AI suggests decisions, actions and positions from them. You approve each one before it is recorded."
       footer={
         <>
-          <Button variant="secondary" onClick={close} disabled={busy}>
-            Cancel
-          </Button>
+          <DialogCancel />
           <Button onClick={submit} disabled={needed.length > 0} loading={busy}>
             Add notes
           </Button>
