@@ -203,9 +203,10 @@ export default function CalendarPage() {
           <h2 className="ml-1 min-h-7 text-lg font-semibold text-foreground">{label}</h2>
         </div>
         <div className="flex items-center gap-1">
-          <Button variant="ghost" size="sm" className="mr-2" onClick={() => goToDate(new Date())}>
+          <Button variant="secondary" size="sm" className="mr-2" onClick={() => goToDate(new Date())}>
             Today
           </Button>
+          <div role="group" aria-label="Show a" className="flex rounded-(--radius-control) bg-surface-sunken p-1">
           {VIEWS.map((v) => (
             <Button
               key={v}
@@ -219,10 +220,11 @@ export default function CalendarPage() {
               {v}
             </Button>
           ))}
+          </div>
         </div>
       </div>
 
-      <div className="mt-3 flex flex-wrap items-center gap-1">
+      <div className="mt-3 flex flex-wrap items-center gap-2">
         <div className="w-full sm:mr-2 sm:w-52">
           <Input
             icon={<Search />}
@@ -231,7 +233,7 @@ export default function CalendarPage() {
             aria-label="Search meetings"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            className="h-8"
+            className="h-8 max-sm:h-11"
           />
         </div>
         <StatusFilter statuses={MEETING_STATUSES} label={MEETING_STATUS_LABEL} tone={MEETING_STATUS_TONE} counts={meetings && counts} active={statuses} onChange={setStatuses} />

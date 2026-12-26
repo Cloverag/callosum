@@ -23,7 +23,7 @@ async function open(Page: ComponentType, title: string, name: string, id?: strin
   fireEvent.click(id ? card(id).getByRole("button", button) : await screen.findByRole("button", button));
   const dialog = within(await screen.findByRole("dialog"));
   const type = (field: string, value: string) => fireEvent.change(dialog.getByLabelText(field), { target: { value } });
-  return { server, dialog, type, save: () => dialog.getByRole("button", { name: "Save" }) };
+  return { server, dialog, type, save: () => dialog.getByRole("button", { name: /^(Save|(Add|Record|Replace|Give|Change|Take|Mark|Finalise|Remove)\b.*)$/ }) };
 }
 
 it("corrects a decision only with a reason, and sends only what moved", async () => {

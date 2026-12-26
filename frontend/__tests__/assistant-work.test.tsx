@@ -52,7 +52,7 @@ it("adds a commitment only when the person saves the form, and refreshes the pag
   fireEvent.change(form.getByLabelText("Owner"), { target: { value: "b1" } });
   const reads = () => server.mock.calls.filter(([url]) => String(url) === "/api/commitments").length;
   const before = reads();
-  await act(async () => fireEvent.click(form.getByRole("button", { name: "Save" })));
+  await act(async () => fireEvent.click(form.getByRole("button", { name: "Add commitment" })));
   expect(writes(server)).toEqual(["POST /api/commitments"]);
   expect(await screen.findByText(/Commitment added\./)).toBeInTheDocument();
   await waitFor(() => expect(reads()).toBeGreaterThan(before));
@@ -89,15 +89,12 @@ it("finds the commitment said to be done, says what must come first, and records
   expect(writes(server)).toEqual([]);
 });
 
-it("offers three next questions beside the box, and asks the one that is pressed", async () => {
+it("offers three next questions after the reply, and asks the one that is pressed", async () => {
   await open();
   await say("Who opposed a decision, and what was their reason?");
   const next = await panel().findByRole("list", { name: "Ask next" });
   expect(within(next).getAllByRole("button")).toHaveLength(3);
-  fireEvent.change(panel().getByLabelText("Ask Meridian anything"), { target: { value: "my own" } });
-  expect(panel().queryByRole("list", { name: "Ask next" })).toBeNull(); // out of the way of typing
-  fireEvent.change(panel().getByLabelText("Ask Meridian anything"), { target: { value: "" } });
-  const first = within(await panel().findByRole("list", { name: "Ask next" })).getAllByRole("button")[0];
+  const first = within(next).getAllByRole("button")[0];
   const asked = first.textContent!;
   await act(async () => fireEvent.click(first));
   expect(await panel().findByText(asked, { selector: "p" })).toBeInTheDocument();
@@ -113,7 +110,7 @@ it("opens a page it is asked for", async () => {
 it("shows matching records when the AI is down, and does not call them an answer", async () => {
   await open({ fail: ["POST /api/ask"] });
   await say("Why did we want to hire a CFO?");
-  expect(await panel().findByText("The record uses the same words here:")).toBeInTheDocument();
+  expect(await panel().findByText(/^Here is what is on record:|^The reason on record:/)).toBeInTheDocument();
   expect(panel().getByRole("link", { name: "Hire a CFO" })).toHaveAttribute("href", "/decisions#x2");
   expect(panel().getByRole("button", { name: "Ask again" })).toBeInTheDocument();
   expect(panel().queryByRole("button", { name: "Copy" })).toBeNull();
@@ -122,7 +119,7 @@ it("shows matching records when the AI is down, and does not call them an answer
 it("offers what can be asked when the AI is down and nothing matches", async () => {
   await open({ fail: ["POST /api/ask"] });
   await say("Zebra umbrella?");
-  expect(await panel().findByText(/no record I could read uses these words/)).toBeInTheDocument();
+  expect(await panel().findByText(/No record I could read uses these words/)).toBeInTheDocument();
   expect(within(await panel().findByRole("list", { name: "Ask next" })).getAllByRole("button")).toHaveLength(3);
 });
 

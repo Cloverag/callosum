@@ -1,4 +1,4 @@
-import { awaitsOutcome, stanceLabel, type Decision } from "@/lib/decisions";
+import { awaitsOutcome, decisionState, stanceLabel, type Decision } from "@/lib/decisions";
 import { joinAliases, sentence, type GraphView } from "@/lib/graph";
 
 const node = (id: string, label: string) => ({ id, label, type: "Person", documentId: "d", document: "", degree: 1 });
@@ -28,4 +28,10 @@ it("asks for an outcome only once the board has met", () => {
   const d = { status: "proposed", meeting_id: "m" } as Decision;
   const at = (days: number) => [{ id: "m", scheduled_start: new Date(Date.now() + days * 86_400_000).toISOString() }];
   expect([awaitsOutcome(d, at(7)), awaitsOutcome(d, at(-1)), awaitsOutcome(d, [])]).toEqual([false, true, true]);
+});
+
+it("says that a passed decision was replaced, and leaves the others as they are", () => {
+  const d = (status: string) => ({ status }) as Decision;
+  expect(decisionState(d("approved"), true)).toEqual({ label: "Passed, later replaced", tone: "neutral" });
+  expect([decisionState(d("approved"), false).label, decisionState(d("proposed"), true).label]).toEqual(["Passed", "Proposed"]);
 });

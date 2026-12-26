@@ -1,5 +1,6 @@
 "use client";
 
+import { DecisionBadge } from "@/components/decision-badge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DocumentLink } from "@/components/ui/document-link";
@@ -13,8 +14,6 @@ import { alsoSaid, sentence, type GraphView } from "@/lib/graph";
 import { SENSITIVITY_LABEL } from "@/lib/documents";
 import { cn, formatDate } from "@/lib/utils";
 import {
-  DECISION_STATUS_LABEL,
-  DECISION_STATUS_TONE,
   decisionsApi,
   supersededBy,
   type Decision,
@@ -54,7 +53,7 @@ export function DecisionCard({
       margin={
         <>
           {meetingDate && <span>{formatDate(meetingDate)}</span>}
-          <Badge tone={DECISION_STATUS_TONE[decision.status]}>{DECISION_STATUS_LABEL[decision.status]}</Badge>
+          <DecisionBadge decision={decision} memory={memory} />
           {decision.sensitivity > 0 && <Badge>{SENSITIVITY_LABEL[decision.sensitivity]}</Badge>}
           <span className="max-w-full break-words">{meetingTitle ?? "Meeting not found"}</span>
         </>

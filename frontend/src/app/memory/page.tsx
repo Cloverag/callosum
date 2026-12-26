@@ -7,6 +7,7 @@ import { ChevronDown, Search } from "lucide-react";
 import { useCanEdit } from "@/components/session-gate";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
+import { DocumentLink } from "@/components/ui/document-link";
 import { EmptyList } from "@/components/ui/empty-list";
 import { Entry } from "@/components/ui/entry";
 import { Input } from "@/components/ui/input";
@@ -161,7 +162,7 @@ export default function MemoryPage() {
             </label>
           </>
         ) : (
-          <span>Loading the memory…</span>
+          <span role="status">Loading the memory…</span>
         )}
       </div>
 
@@ -262,8 +263,9 @@ function WordList({ edges }: { edges: GraphEdgeData[] }) {
               <ChevronDown className="size-4 shrink-0 text-muted-foreground transition-transform duration-(--duration-hover) group-open:rotate-180" aria-hidden />
             </summary>
             <ul aria-label={`From ${own[0].document}`} className="grid divide-y divide-border border-t border-border @4xl:grid-cols-2 @4xl:divide-y-0">
-              {own.map((e) => <li key={e.id} className="border-border p-5 sm:px-6 @4xl:border-b @4xl:odd:border-r"><Proof edge={e} /></li>)}
+              {own.map((e) => <li key={e.id} className="border-border p-5 sm:px-6 @4xl:border-b @4xl:odd:border-r"><Proof edge={e} here /></li>)}
             </ul>
+            <p className="px-5 py-3 text-sm sm:px-6"><DocumentLink id={id}>Open {own[0].document}</DocumentLink></p>
           </details>
         </Card>
       ))}

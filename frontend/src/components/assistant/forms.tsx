@@ -64,6 +64,7 @@ function NeedsLists({ form, title, onSaved, onClose, onBlocked }: Props) {
   return (
     <RecordDialog
       title={commitment ? "Add a commitment" : "Add a decision"}
+      saveLabel={commitment ? "Add commitment" : "Add decision"}
       description={commitment ? "Whoever can read the decision can read this." : "It is recorded as proposed. Everyone in this workspace can read it."}
       fields={commitment
         ? commitmentFields(lists.members, readWork(title, lists.members.filter((m) => m.active)), lists.decisions)

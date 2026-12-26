@@ -103,7 +103,7 @@ export function IntakeDialog({
   return (
     <Dialog
       open={open}
-      needed={[...(title.trim() === "" ? ["title"] : []), ...(sensitivity === null ? ["who may see it"] : []), ...(rawText.trim() === "" ? ["source text"] : [])]}
+      needed={[...(title.trim() === "" ? ["title"] : []), ...(sensitivity === null ? ["who may read it"] : []), ...(rawText.trim() === "" ? ["source text"] : [])]}
       onClose={onClose}
       title={supersedes ? "Add a new version" : "Add a document"}
       description={
@@ -144,7 +144,7 @@ export function IntakeDialog({
               value={sensitivity === null ? "" : String(sensitivity)}
               onChange={(e) => setSensitivity(e.target.value === "" ? null : (Number(e.target.value) as Sensitivity))}
             >
-              <option value="">Choose who may see it…</option>
+              <option value="">Choose who may read it…</option>
               {offered.map((level) => (
                 <option key={level} value={level}>
                   {SENSITIVITY_LABEL[level]}: {SENSITIVITY_HINT[level]}

@@ -112,14 +112,14 @@ export default function DocumentsPage() {
       />
 
       <Tabs.Root defaultValue="documents" className="mt-6">
-        <Tabs.List aria-label="Documents, and what was left out of the record" className="flex gap-6 border-b border-border-strong">
+        <Tabs.List aria-label="Documents, and what was left out of the record" className="flex w-fit rounded-(--radius-control) bg-surface-sunken p-1">
           {(["documents", "quarantine"] as const).map((key) => (
             <Tabs.Tab
               key={key}
               value={key}
               className={({ active }) =>
-                "-mb-px border-b-2 py-2 text-sm font-medium transition-colors duration-(--duration-hover) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus " +
-                (active ? "border-accent text-foreground" : "border-transparent text-muted-foreground hover:text-foreground")
+                "rounded-(--radius-control) px-3 py-1 text-sm font-medium transition-colors duration-(--duration-hover) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus " +
+                (active ? "bg-surface-raised text-foreground" : "text-muted-foreground hover:text-foreground")
               }
             >
               {TABS[key]}
@@ -207,8 +207,9 @@ function DocumentList({ documents, onAdd, onRevise, onRetry, expanded, onToggle 
           const isOpen = expanded === doc.id;
           const [tone, reading] = READING[doc.extraction];
           const proofs = memory?.edges.filter((e) => e.documentId === doc.id && e.quote && e.relation !== "ALIAS_OF") ?? [];
-          // The longest says the most; two words that name a meeting say nothing about the document.
-          const best = proofs.reduce<(typeof proofs)[number] | null>((a, b) => (a && a.quote.length >= b.quote.length ? a : b), null);
+          // The longest that fits a line or two; two words that name a meeting say nothing about the document.
+          const short = proofs.filter((e) => e.quote.length <= 80);
+          const best = (short.length ? short : proofs).reduce<(typeof proofs)[number] | null>((a, b) => (a && a.quote.length >= b.quote.length ? a : b), null);
           return (
             <li key={doc.id}>
               <Entry
@@ -233,10 +234,12 @@ function DocumentList({ documents, onAdd, onRevise, onRetry, expanded, onToggle 
                 }
                 aside={memory && (
                   <div className="text-sm">
-                    <h3 className="font-semibold text-foreground">{proofs.length === 0 ? "Nothing on record yet" : `${proofs.length} ${proofs.length === 1 ? "passage" : "passages"} on record`}</h3>
+                    {proofs.length === 0
+                      ? <p className="text-muted-foreground">Nothing on record yet</p>
+                      : <DocumentLink id={doc.id}>{proofs.length} {proofs.length === 1 ? "passage" : "passages"} on record</DocumentLink>}
                     {/* A list is read over a shoulder. What few may read is a click away. */}
-                    {best && doc.sensitivity >= 3 && <p className="mt-1 text-muted-foreground">Not shown in the list, because few may read it. <DocumentLink id={doc.id}>Open the document</DocumentLink></p>}
-                    {best && doc.sensitivity < 3 && <Passage verified quote={best.quote} className="mt-2" source={<DocumentLink id={doc.id}>{proofs.length === 1 ? "Open the document" : "See them all"}</DocumentLink>} />}
+                    {best && doc.sensitivity >= 3 && <p className="mt-1 text-muted-foreground">Not shown in the list, because few may read it.</p>}
+                    {best && doc.sensitivity < 3 && <Passage verified quote={best.quote} className="mt-1" />}
                   </div>
                 )}
               >
@@ -245,8 +248,9 @@ function DocumentList({ documents, onAdd, onRevise, onRetry, expanded, onToggle 
                   <Link href={`/documents/${doc.id}`} className="max-sm:inline-block max-sm:py-1 underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">{doc.title}</Link>
                 </h2>
                 <p className="mt-0.5 text-sm text-muted-foreground">{DOC_TYPE_LABEL[doc.doc_type] ?? doc.doc_type}. {WHO_SEES[doc.sensitivity]}.</p>
-                <p className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
-                  <Badge tone={tone}>{reading}</Badge>
+                {/* Read is what every document should be. Only what is not needs a word. */}
+                <p className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm empty:hidden">
+                  {doc.extraction !== "done" && <Badge tone={tone}>{reading}</Badge>}
                   {!!waiting?.[doc.id] && <Link href="/facts" className="font-medium text-accent-emphasis underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">{waiting[doc.id]} {waiting[doc.id] === 1 ? "fact" : "facts"} to approve</Link>}
                 </p>
 

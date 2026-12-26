@@ -162,13 +162,20 @@ export default function DashboardPage() {
     return { lead: waiting ?? "No meeting in the next two weeks", rest: waiting && "No meeting in the next two weeks." };
   }, [meetings, conflicts, overdue, facts, near, packMissing, errors]);
 
+  // A held meeting with no recorded decision, whose documents name some.
+  const untold = decisions && Object.entries(insights?.decidedIn ?? {}).find(([title]) => {
+    const m = meetings?.find((x) => x.title === title);
+    return m && !decisions.some((d) => d.meeting_id === m.id);
+  });
+
   /** What Memo says when pressed: the same work, one thing at a time. */
   const lines: MemoLine[] = [
     ...(packMissing ? [{ text: `${near!.title} has no board pack yet. Shall we start it?`, ask: "Prepare for the next meeting" }] : []),
+    ...(untold ? [{ text: `${untold[0]} made ${untold[1].count} ${untold[1].count === 1 ? "decision" : "decisions"} that nobody has recorded. I read it in the transcript.`, ask: `What did we decide in ${untold[0]}?` }] : []),
     ...(first.overdue ? [{ text: `${first.overdue.what}. I can write the reminder.`, ask: "Show overdue commitments" }] : []),
     ...(first.facts ? [{ text: `${facts} ${facts === 1 ? "fact needs" : "facts need"} your yes before I may remember ${facts === 1 ? "it" : "them"}.`, ask: "Approve facts" }] : []),
     ...(first.decisions ? [{ text: `Still waiting for an outcome: ${first.decisions.what}.`, ask: "What needs me?" }] : []),
-    { text: "I am Memo. I never forget a decision, or who opposed it.", ask: "Who opposed a decision, and why?" },
+    { text: "I am Memo. I never forget a decision, or who opposed it.", ask: "Who opposed a decision?" },
   ];
 
   const firstError = Object.values(errors)[0];
@@ -192,7 +199,7 @@ export default function DashboardPage() {
 
       {!errors.Meetings && (
         <div className="rise-in mt-6" style={{ "--rise-index": 1 } as CSSProperties}>
-          <BoardTimeline meetings={meetings} decisions={decisions} inMemory={insights?.decidedIn} />
+          <BoardTimeline meetings={meetings} decisions={decisions} inMemory={insights?.decidedIn} replaced={insights?.replaced} />
         </div>
       )}
     </div>

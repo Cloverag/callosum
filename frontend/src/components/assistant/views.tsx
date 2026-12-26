@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ReplacedNote } from "@/components/replaced-note";
 import { RecordDialog } from "@/components/record-dialog";
 import { useCanEdit } from "@/components/session-gate";
+import { DecisionBadge } from "@/components/decision-badge";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { asApiError } from "@/components/ui/load-failed";
@@ -133,6 +134,7 @@ function Commitments({ about: done, lateOnly = false }: { about?: string; lateOn
       {updating && (
         <RecordDialog
           title="Record an update"
+          saveLabel="Record update"
           about={updating.title}
           description="It is added to the trail and cannot be edited afterwards."
           fields={progressFields(updating, updating === meant && mayFinish ? "completed" : undefined)}
@@ -365,6 +367,7 @@ export function AssistantView({ view, about, say }: { view: ViewId; about?: stri
   if (view === "meeting") return <NextMeeting />;
   if (view === "needs") return <Needs say={say} />;
   if (view === "decided" || view === "opposed" || view === "reversed") return <FromTheRecord ask={view} />;
+  if (view === "met") return <Met about={about ?? ""} say={say} />;
   if (view === "outcome") return <Outcome about={about ?? ""} />;
   return <Help say={say} />;
 }
@@ -376,7 +379,7 @@ export function NextQuestions({ asked, say }: { asked: string[]; say: (text: str
   if (!data && !error) return null;
   const [decisions, graph] = data ?? [[], null];
   return (
-    <ul aria-label="Ask next" className="mb-2 space-y-0.5 [@media(max-height:34rem)]:hidden">
+    <ul aria-label="Ask next" aria-live="off" className="-mx-2 space-y-0.5 border-t border-border pt-3">
       {nextQuestions(asked, decisions, (title) => replacedBy(graph, title)?.sourceLabel, canEdit).map((q) => (
         <li key={q}>
           <button
@@ -418,7 +421,7 @@ const readAll = async () => {
  * where, then approved facts with their proof, then the rest. Found by matching words, not by the AI,
  * and it says so. It is here at once, and it is all there is when the AI is down.
  */
-export function Matches({ question, title, down, again }: { question: string; title: string; /** Said before what matches, with `again` after it. Absent while an answer may still come. */ down?: ReactNode; again?: ReactNode }) {
+export function Matches({ question, title = "Here is what is on record:", down }: { question: string; title?: string; /** Said after what matches, with the way to ask again. Absent while an answer may still come. */ down?: ReactNode }) {
   const { data } = useLive(readAll);
   if (!data) return down;
   // "What did Marcus say about pricing" wants Marcus, and nobody else.
@@ -430,25 +433,26 @@ export function Matches({ question, title, down, again }: { question: string; ti
     const words = best.length > 0 ? best : own.slice(0, 4);
     if (words.length > 0) return (
       <div className="space-y-5">
-        {down}
         <p className="text-sm text-muted-foreground">{speaker.label}, in the documents:</p>
         {words.map(({ edge }) => <Proof key={edge.id} edge={edge} />)}
-        {again}
+        {down}
       </div>
     );
   }
   const decisions = matching(question, data.decisions, 2);
+  // "Why" has an answer when somebody wrote the reason down.
+  const reason = /^why\b/i.test(question.trim()) ? decisions[0]?.d.rationale : null;
+  const against = /\b(?:oppos|object|against|disagree)/i.test(question);
   // Said already under the decision it belongs to.
   const shown = new Set(decisions.flatMap(({ d }) => proofsOf(data.graph, d.title).map((e) => e.id)));
   const proofs = matching(question, data.proofs.filter(({ edge }) => !shown.has(edge.id)), decisions.length > 0 ? 1 : 3);
   // Beside a decision that answers, other records only distract.
   const records = decisions.length > 0 ? [] : matching(question, data.records, 3);
-  if (decisions.length + proofs.length + records.length === 0) return down && <><p role="alert" className="text-sm text-foreground">I cannot write an answer right now, and no record I could read uses these words. Try a name, or the title of a decision.</p>{again}</>;
+  if (decisions.length + proofs.length + records.length === 0) return down && <><p className="text-sm text-foreground">No record I could read uses these words. Try a name, or the title of a decision.</p>{down}</>;
   return (
     <div className="space-y-5">
-      {down}
-      <p className="text-sm text-muted-foreground">{title}</p>
-      {decisions.map(({ d }) => <DecisionAnswer key={d.id} decision={d} all={data.decisions.map((x) => x.d)} graph={data.graph} />)}
+      <p className="text-sm text-foreground">{reason ? `The reason on record: ${reason}` : title}</p>
+      {decisions.map(({ d }) => <DecisionAnswer key={d.id} decision={against ? opponentsFirst(d) : d} opposed={against || !!reason} all={data.decisions.map((x) => x.d)} graph={data.graph} />)}
       {proofs.map(({ edge }) => <Proof key={edge.id} edge={edge} />)}
       {records.length > 0 && (
         <Rows>
@@ -460,7 +464,7 @@ export function Matches({ question, title, down, again }: { question: string; ti
           ))}
         </Rows>
       )}
-      {again}
+      {down}
     </div>
   );
 }
@@ -507,6 +511,49 @@ function Outcome({ about }: { about: string }) {
   );
 }
 
+const opponentsFirst = (d: Decision): Decision => ({ ...d, stances: [...d.stances].sort((a, b) => Number(b.stance === "OPPOSED") - Number(a.stance === "OPPOSED")) });
+
+const readMet = async () => {
+  const [[decisions, graph], meetings] = await Promise.all([readDecided(), meetingsApi.list()]);
+  return { decisions, graph, meetings };
+};
+
+/** "What did we decide in Board Meeting 14?": what the board recorded, and what only its documents say. */
+function Met({ about, say }: { about: string; say: (text: string) => void }) {
+  const read = useLive(readMet);
+  const canEdit = useCanEdit();
+  const { decisions = [], graph = null, meetings = [] } = read.data ?? {};
+  const short = (title: string) => title.toLowerCase().replace(/^(?:the |our )*(?:board )?/, "").trim();
+  const m = meetings.find((x) => short(x.title) === short(about));
+  const made = decisions.filter((d) => m && d.meeting_id === m.id);
+  const told = new Set(made.map((d) => d.title));
+  const named = (graph?.edges ?? []).filter((e) => m && e.relation === "MADE_IN" && e.targetLabel === m.title && !told.has(e.sourceLabel));
+  return (
+    <View
+      what="Decisions"
+      read={read}
+      says={!m ? "No meeting you can read goes by that name."
+        : `${m.title} has ${made.length ? plural(made.length, "recorded decision") : "no recorded decision"}${named.length ? `, and its documents name ${named.length}${made.length ? " more" : ""}` : ""}${made.length + named.length ? ":" : "."}`}
+      more={m ? { href: `/meetings/${m.id}`, label: "Open the meeting" } : { href: "/meetings", label: "All meetings" }}
+    >
+      {made.map((d) => <DecisionAnswer key={d.id} decision={d} all={decisions} graph={graph} />)}
+      {named.length > 0 && (
+        <Rows>
+          {named.map((e) => (
+            <li key={e.id} className="flex flex-wrap items-center justify-between gap-2 p-3 text-sm">
+              <div className="min-w-0">
+                <p className="font-semibold break-words text-foreground">{e.sourceLabel}</p>
+                <p className="text-xs text-muted-foreground">Not recorded. From <DocumentLink id={e.documentId} at={e.id}>{e.document}</DocumentLink></p>
+              </div>
+              {canEdit && <Button size="sm" variant="secondary" onClick={() => say(`Add a decision: ${e.sourceLabel}`)} aria-label={`Record it: ${e.sourceLabel}`}>Record it</Button>}
+            </li>
+          ))}
+        </Rows>
+      )}
+    </View>
+  );
+}
+
 /** The questions a board asks most, read straight from the record: whole, exact, and there when the AI is not. */
 function FromTheRecord({ ask }: { ask: "decided" | "opposed" | "reversed" }) {
   const read = useLive(readDecided);
@@ -530,7 +577,7 @@ function FromTheRecord({ ask }: { ask: "decided" | "opposed" | "reversed" }) {
   }[ask];
   return (
     <View what="Decisions" read={read} says={says} more={{ href: "/decisions", label: "All decisions" }}>
-      {found.slice(0, MOST).map((d) => <DecisionAnswer key={d.id} decision={ask === "opposed" ? { ...d, stances: [...d.stances].sort((a, b) => Number(b.stance === "OPPOSED") - Number(a.stance === "OPPOSED")) } : d} all={all} graph={graph} opposed={ask === "opposed"} />)}
+      {found.slice(0, MOST).map((d) => <DecisionAnswer key={d.id} decision={ask === "opposed" ? opponentsFirst(d) : d} all={all} graph={graph} opposed={ask === "opposed"} />)}
       {proofs.slice(0, MOST).map((e) => <Proof key={e.id} edge={e} />)}
     </View>
   );
@@ -541,7 +588,7 @@ function DecisionAnswer({ decision: d, all, graph, opposed = false }: { decision
   return (
     <article className="rounded-(--radius-card) border border-border bg-surface-raised p-4 text-sm">
       <Link href={`/decisions#${d.id}`} className={link}>{d.title}</Link>
-      <p className="mt-1 text-xs"><Badge tone={DECISION_STATUS_TONE[d.status]}>{DECISION_STATUS_LABEL[d.status]}</Badge></p>
+      <p className="mt-1 text-xs"><DecisionBadge decision={d} memory={graph} /></p>
       <ReplacedNote decision={d} all={all} memory={graph} />
       {d.rationale && !opposed && <RecordText className="mt-3">{d.rationale}</RecordText>}
       {d.stances.length > 0 && (

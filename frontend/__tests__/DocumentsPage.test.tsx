@@ -80,7 +80,7 @@ describe("the sensitivity control", () => {
     // The empty string is "not chosen" and is deliberately distinct from level 0.
     // A default of 0 here would be the fail-open behaviour #143 removed server-side.
     expect(select.value).toBe("");
-    expect(screen.getByRole("option", { name: /choose who may see it/i })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: /choose who may read it/i })).toBeInTheDocument();
   });
 
   it("will not submit until somebody has chosen", async () => {

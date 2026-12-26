@@ -76,3 +76,11 @@
   --cover-foreground: #f5f6f8;                       --cover-muted: #b9bec7;
   --ribbon: #ff9457;
 }
+
+/* A grey or a brown link looks like the words around it, so here it is underlined. */
+:is([data-palette="graphite"], [data-palette="marigold"]) main a.text-accent-emphasis,
+:is([data-palette="graphite"], [data-palette="marigold"]) :is(aside, [role="dialog"]) a.text-accent-emphasis {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}

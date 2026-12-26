@@ -6,7 +6,7 @@ import { PAGES } from "@/lib/pages";
  * still fills it in and saves it.
  */
 export type FormId = "commitment" | "decision" | "meeting" | "notes" | "document";
-export type ViewId = "needs" | "commitments" | "late" | "decisions" | "facts" | "meeting" | "decided" | "opposed" | "reversed" | "outcome" | "help";
+export type ViewId = "needs" | "commitments" | "late" | "decisions" | "facts" | "meeting" | "decided" | "opposed" | "reversed" | "outcome" | "met" | "help";
 export type Command =
   | { kind: "form"; form: FormId; title: string; /** All that followed the name, which may hold a day and an hour. */ rest?: string }
   | { kind: "view"; view: ViewId; /** The record it is about, as the reader named it. */ about?: string }
@@ -85,6 +85,9 @@ export function readCommand(text: string): Command | null {
 
   const outcome = /^what (?:came of|followed(?: from)?|happened (?:after|with|to)) (.+)$/i.exec(said);
   if (outcome) return { kind: "view", view: "outcome", about: outcome[1] };
+
+  const met = /^what (?:did (?:we|the board|our board) (?:decide|agree|approve)(?: on)?|was decided|happened) (?:in|at|during) ((?:.*\bmeeting\b.*|.*\bboard\b.*))$/i.exec(said);
+  if (met) return { kind: "view", view: "met", about: met[1] };
 
   const view = VIEWS.find(([, phrase]) => phrase.test(said))?.[0];
   if (view) return { kind: "view", view };

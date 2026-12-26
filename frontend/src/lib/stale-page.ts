@@ -5,7 +5,8 @@ const KEY = "meridian:reloaded-at";
 
 /** Loads the new version by itself. Once a minute at most, or a release that is itself broken would reload for ever. */
 export function reloadIfStale(error: Error, reload = () => window.location.reload()) {
-  if (!isStale(error) || Date.now() - Number(sessionStorage.getItem(KEY)) < 60_000) return;
+  // Offline, the file is missing for another reason, and a reload would lose the page as well.
+  if (!navigator.onLine || !isStale(error) || Date.now() - Number(sessionStorage.getItem(KEY)) < 60_000) return;
   sessionStorage.setItem(KEY, String(Date.now()));
   reload();
 }

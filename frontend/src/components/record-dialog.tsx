@@ -20,6 +20,8 @@ export type RecordField = {
   options?: { id: string; label: string }[];
   /** Said under the field, for what the label cannot say. */
   hint?: string;
+  /** What to look at again in what was typed. It does not stop anybody. */
+  warn?: (value: string) => string | false | undefined;
   /** Height of a "long" field. */
   rows?: number;
 };
@@ -144,6 +146,7 @@ export function RecordDialog({
                 <Input {...props} type={f.kind === "date" || f.kind === "email" ? f.kind : "text"} />
               )}
               {f.hint && <p id={`${id}-${f.name}-hint`} className="text-xs text-muted-foreground">{f.hint}</p>}
+              {f.warn?.(values[f.name]) && <p role="status" className="text-sm text-warning-emphasis">{f.warn(values[f.name])}</p>}
               {f.kind === "email" && badEmail && <p role="alert" className="text-sm text-danger-emphasis">This is not a whole email address.</p>}
             </div>
           );

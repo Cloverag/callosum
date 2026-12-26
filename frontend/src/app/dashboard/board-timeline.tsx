@@ -5,7 +5,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/vendor/skeleton";
 import { formatTime, startOfDay } from "@/lib/calendar";
-import { DECISION_STATUS_LABEL, DECISION_STATUS_TONE, type Decision } from "@/lib/decisions";
+import { decisionState, type Decision } from "@/lib/decisions";
 import { scheduledOnly, type Meeting, type ScheduledMeeting } from "@/lib/meetings";
 import { cn, formatDate } from "@/lib/utils";
 
@@ -27,9 +27,11 @@ const stop =
 const link = "break-words max-sm:inline-block max-sm:py-1.5 underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus";
 
 /** The board's meetings in order, what each one decided, and where today falls between them. */
-export function BoardTimeline({ meetings, decisions, inMemory = {} }: {
+export function BoardTimeline({ meetings, decisions, inMemory = {}, replaced = [] }: {
   meetings: Meeting[] | null;
   decisions: Decision[] | null;
+  /** Titles a later decision replaced, as the memory has it. */
+  replaced?: string[];
   /** What the approved facts say each meeting decided, by title: more than the board has recorded, sometimes. */
   inMemory?: Record<string, { count: number; documentId: string }>;
 }) {
@@ -69,8 +71,8 @@ export function BoardTimeline({ meetings, decisions, inMemory = {} }: {
                   <ul className="mt-3 space-y-3">
                     {made.slice(0, 3).map((d) => (
                       <li key={d.id}>
-                        <Link href={`/decisions#${d.id}`} className={cn(link, "block text-sm text-foreground")}>{d.title}</Link>
-                        <Badge tone={DECISION_STATUS_TONE[d.status]} className="mt-0.5 font-normal text-muted-foreground">{DECISION_STATUS_LABEL[d.status]}</Badge>
+                        <Link href={`/decisions#${d.id}`} className={cn(link, "block text-sm text-foreground max-sm:block")}>{d.title}</Link>
+                        <Badge tone={decisionState(d, replaced.includes(d.title)).tone} className="mt-0.5 font-normal text-muted-foreground">{decisionState(d, replaced.includes(d.title)).label}</Badge>
                       </li>
                     ))}
                     {made.length > 3 && <li className="text-xs text-muted-foreground">and {made.length - 3} more</li>}

@@ -3,7 +3,7 @@ import { Passage } from "@/components/ui/passage";
 import { sentence, type GraphEdgeData } from "@/lib/graph";
 
 /** An approved connection, as the words that prove it. */
-export function Proof({ edge, here = false }: { edge: GraphEdgeData; /** On the page of the document itself, which need not be named again. */ here?: boolean }) {
+export function Proof({ edge, here = false }: { edge: GraphEdgeData; /** Under the name of the document, which need not be said again. */ here?: boolean }) {
   const source = (
     <>
       <span className="font-medium text-foreground">{sentence(edge.sourceLabel, edge.relation, edge.targetLabel)}.</span>

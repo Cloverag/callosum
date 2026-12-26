@@ -2,7 +2,7 @@ import { matching, readCommand, type ViewId } from "./commands";
 import type { Decision } from "./decisions";
 
 const DECIDED = "What has the board decided?";
-const OPPOSED = "Who opposed a decision, and why?";
+const OPPOSED = "Who opposed a decision?";
 const REVERSED = "Which decisions were reversed?";
 const NEEDS = "What needs me?";
 const LATE = "Show overdue commitments";
@@ -20,6 +20,7 @@ const AFTER: Record<ViewId, string[]> = {
   decided: [OPPOSED, REVERSED, LATE],
   opposed: [REVERSED, DECIDED, LATE],
   reversed: [OPPOSED, DECIDED, NEEDS],
+  met: [NEEDS, DECIDED, LATE],
   outcome: [LATE, REVERSED, OPPOSED],
   help: [],
 };

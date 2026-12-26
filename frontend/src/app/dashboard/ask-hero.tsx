@@ -5,7 +5,7 @@ import { ArrowUp } from "lucide-react";
 import { useAsk } from "@/components/assistant/ask-context";
 import { Memo, type MemoLine } from "@/components/memo";
 
-const QUICK = ["What needs me?", "What has the board decided?", "Who opposed a decision, and why?"];
+const QUICK = ["What needs me?", "What has the board decided?", "Who opposed a decision?"];
 
 /** The day in one sentence, and the way to ask or do anything about it. */
 export function AskHero({ brief, date, lines }: { brief: { lead: string; rest?: string } | null; date: string; lines: MemoLine[] }) {
@@ -23,6 +23,16 @@ export function AskHero({ brief, date, lines }: { brief: { lead: string; rest?: 
         </h1>
         {brief?.rest && <p className="mt-2 text-base text-cover-foreground">{brief.rest}</p>}
       </div>
+
+      {/* On a small screen it stands in the corner by the date, and speaks under the headline. Gone while the panel, which has one too, stands beside the page. */}
+      <Memo
+        lines={lines}
+        say={ask}
+        figure="absolute! top-4 right-4 @3xl:static!"
+        bubble="static mt-4 w-full max-w-none empty:hidden @3xl:absolute @3xl:mt-0 @3xl:w-60 @3xl:top-auto @3xl:right-full @3xl:bottom-[12.5em] @3xl:mt-0"
+        tail="before:-top-1.5 before:right-8 before:-rotate-45 @3xl:before:top-4 @3xl:before:-right-1.5 @3xl:before:rotate-45"
+        className="w-full text-[0.2rem] text-cover-foreground @max-3xl:static @3xl:absolute @3xl:right-8 @3xl:bottom-6 @3xl:w-fit @3xl:text-[0.625rem] xl:in-data-ask:hidden"
+      />
 
       <form
         className="relative mt-5 flex max-w-3xl items-center @3xl:mr-60 xl:in-data-ask:mr-0 gap-2 rounded-(--radius-modal) bg-surface-raised p-2 pl-5 has-[input:focus-visible]:ring-2 has-[input:focus-visible]:ring-ribbon"
@@ -64,15 +74,6 @@ export function AskHero({ brief, date, lines }: { brief: { lead: string; rest?: 
           </li>
         ))}
       </ul>
-
-      {/* Last in the order of reading; on a small screen it stands in the corner by the date and speaks under the questions. Gone while the panel, which has one too, stands beside the page. */}
-      <Memo
-        lines={lines}
-        say={ask}
-        figure="absolute! top-4 right-4 @3xl:static!"
-        bubble="static mt-4 w-full max-w-none empty:hidden @3xl:absolute @3xl:mt-0 @3xl:w-60 @3xl:top-auto @3xl:right-full @3xl:bottom-[12.5em] @3xl:mt-0"
-        className="w-full text-[0.2rem] text-cover-foreground @max-3xl:static @3xl:absolute @3xl:right-8 @3xl:bottom-6 @3xl:w-fit @3xl:text-[0.625rem] xl:in-data-ask:hidden"
-      />
     </section>
   );
 }

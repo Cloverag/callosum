@@ -15,8 +15,6 @@ export function MemoFlat({ className, face = false }: { className?: string; face
     <svg viewBox={face ? "0 0 20 13" : "0 0 20 18"} shapeRendering={face ? "auto" : "crispEdges"} className={cn("memo", className)} aria-hidden>
       <g className="fill-memo-shade">
         <rect x="4" y="9" width="12" height="6" />
-        <rect x="4.5" y="15" width="3" height="3" />
-        <rect x="12" y="15" width="3" height="3" />
         <rect x="0" y="2" width="5" height="8" />
         <rect x="15" y="2" width="5" height="8" />
       </g>
@@ -24,9 +22,9 @@ export function MemoFlat({ className, face = false }: { className?: string; face
         <rect x="1" y="4" width="3" height="4" />
         <rect x="16" y="4" width="3" height="4" />
       </g>
-      <g className="fill-memo-cloth">
-        <rect x="4" y="11" width="2" height="3" />
-        <rect x="14" y="11" width="2" height="3" />
+      <g className="fill-memo">
+        <rect x="4.5" y="13" width="3" height="5" />
+        <rect x="12.5" y="13" width="3" height="5" />
       </g>
       <rect x="8" y="0" width="4" height="1" className="fill-memo-shade" />
       <rect x="4" y="1" width="12" height="10" className="fill-memo" />
@@ -38,14 +36,14 @@ export function MemoFlat({ className, face = false }: { className?: string; face
         <rect x="6" y="10" width="1" height="2" />
         <rect x="13" y="10" width="1" height="2" />
       </g>
-      <g className="fill-memo-light">
-        <rect x="8.5" y="7" width="3" height="10" />
-        <rect x="8.5" y="15" width="5" height="2" />
-      </g>
+      {/* The trunk, in the colour of the head and with a dark edge, as on the one made of blocks. */}
       <g className="fill-memo-shade">
-        <rect x="8.5" y="9" width="3" height="0.5" />
-        <rect x="8.5" y="11.5" width="3" height="0.5" />
-        <rect x="8.5" y="14" width="3" height="0.5" />
+        <rect x="8" y="7" width="4" height="10" />
+        <rect x="8" y="14" width="6" height="3" />
+      </g>
+      <g className="fill-memo">
+        <rect x="8.5" y="6.5" width="3" height="10" />
+        <rect x="8.5" y="14.5" width="5" height="2" />
       </g>
     </svg>
   );
@@ -107,6 +105,7 @@ function Blocks({ of }: { of: Block[] }) {
   ));
 }
 
+const FRONT = -34;
 const TRICKS = ["memo-hop", "memo-spin", "memo-nod"];
 /** What Memo can say, and what pressing "Show me" asks the panel. */
 export type MemoLine = { text: string; ask?: string };
@@ -115,7 +114,7 @@ export type MemoLine = { text: string; ask?: string };
  * Memo to play with. A press: a trick, and the next thing it has to say. A drag, or the arrow keys, turns the
  * one made of blocks. Size it with the font size: it is about 20em wide and 18em tall.
  */
-export function Memo({ lines = [], say, className, figure, bubble = "right-full top-0 mr-2" }: {
+export function Memo({ lines = [], say, className, figure, bubble = "right-full top-0 mr-3", tail = "before:top-4 before:-right-1.5" }: {
   lines?: MemoLine[];
   say?: (text: string) => void;
   className?: string;
@@ -123,10 +122,12 @@ export function Memo({ lines = [], say, className, figure, bubble = "right-full 
   figure?: string;
   /** Where the words go. */
   bubble?: string;
+  /** Which side of them points at the animal. */
+  tail?: string;
 }) {
   const look = useMemoLook();
   const [presses, setPresses] = useState(0);
-  const [turn, setTurn] = useState(-34);
+  const [turn, setTurn] = useState(FRONT);
   const [quiet, setQuiet] = useState(true);
   const drag = useRef<{ x: number; from: number } | null>(null);
   const dragged = useRef(false);
@@ -138,6 +139,7 @@ export function Memo({ lines = [], say, className, figure, bubble = "right-full 
   function press() {
     if (dragged.current) return void (dragged.current = false); // the end of a turn is not a press
     setPresses((n) => n + 1);
+    setTurn(FRONT); // it talks to the reader, not away from them
     setQuiet(false);
   }
   function move(e: PointerEvent) {
@@ -194,7 +196,7 @@ export function Memo({ lines = [], say, className, figure, bubble = "right-full 
       </button>
       <div aria-live="polite" className={cn("absolute z-10 w-60 max-w-[70vw]", bubble)}>
         {line && (
-          <div key={presses} className="rise-in rounded-(--radius-card) bg-surface-raised p-3 text-left text-sm text-foreground shadow-overlay">
+          <div key={presses} className={cn("rise-in relative rounded-(--radius-card) border border-border bg-surface-raised p-3 text-left text-sm text-foreground", "before:absolute before:size-3 before:rotate-45 before:border-t before:border-r before:border-border before:bg-surface-raised", tail)}>
             <p className="text-pretty">{line.text}</p>
             {line.ask && say && (
               <button

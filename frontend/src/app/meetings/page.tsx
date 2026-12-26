@@ -10,6 +10,7 @@ import { ListLoading } from "@/components/ui/list-loading";
 import { LoadFailed, asApiError } from "@/components/ui/load-failed";
 import type { ApiError } from "@/lib/http";
 import { Card } from "@/components/ui/card";
+import { DecisionBadge } from "@/components/decision-badge";
 import { Badge } from "@/components/ui/badge";
 import { Entry } from "@/components/ui/entry";
 import {
@@ -20,8 +21,9 @@ import {
   type Meeting,
 } from "@/lib/meetings";
 import { formatTime, startOfDay } from "@/lib/calendar";
-import { DECISION_STATUS_LABEL, DECISION_STATUS_TONE, decisionsApi, type Decision } from "@/lib/decisions";
+import { decisionsApi, type Decision } from "@/lib/decisions";
 import { minutesApi, type Minutes } from "@/lib/minutes";
+import { graphApi, type GraphView } from "@/lib/graph";
 import { packsApi, type BoardPack } from "@/lib/packs";
 import { useSaved } from "@/lib/saved";
 import { cn, formatDate } from "@/lib/utils";
@@ -29,9 +31,10 @@ import { cn, formatDate } from "@/lib/utils";
 const link = "underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus";
 
 /** What each meeting left behind. A list that could not be read is left out, never shown as none. */
-type Outcome = { decisions?: Decision[]; minutes?: Minutes[]; packs?: BoardPack[] };
+type Outcome = { decisions?: Decision[]; minutes?: Minutes[]; packs?: BoardPack[]; memory?: GraphView };
 
 function MeetingEntry({ m, outcome }: { m: Meeting; outcome: Outcome }) {
+  const memory = outcome.memory;
   const state = meetingState(m);
   const ahead = m.status === "draft" || (m.status === "scheduled" && state.label !== "Not closed");
   const decided = outcome.decisions?.filter((d) => d.meeting_id === m.id);
@@ -56,11 +59,11 @@ function MeetingEntry({ m, outcome }: { m: Meeting; outcome: Outcome }) {
         </>
       }
       aside={lines.length > 0 && (
-        <dl className="grid grid-cols-[6.5rem_1fr] gap-y-1.5 text-sm">
+        <dl className="grid grid-cols-[6.5rem_1fr] items-baseline gap-y-1.5 text-sm">
           {lines.map(([what, how, href]) => (
             <Fragment key={what}>
               <dt className="text-muted-foreground">{what}</dt>
-              <dd>{how === "None yet" ? <span className="text-muted-foreground">{how}</span> : <Link href={href} className={cn(link, "text-accent-emphasis")}>{how}</Link>}</dd>
+              <dd>{how === "None yet" ? <span className="text-muted-foreground">{how}</span> : <Link href={href} className={cn(link, "text-accent-emphasis max-sm:inline-block max-sm:px-1 max-sm:py-1.5 max-sm:-mx-1")}>{how}</Link>}</dd>
             </Fragment>
           ))}
         </dl>
@@ -75,7 +78,7 @@ function MeetingEntry({ m, outcome }: { m: Meeting; outcome: Outcome }) {
           {decided.map((d) => (
             <li key={d.id} className="flex flex-wrap items-center gap-x-3 text-sm">
               <Link href={`/decisions#${d.id}`} className={cn(link, "min-w-0 break-words text-foreground")}>{d.title}</Link>
-              <Badge tone={DECISION_STATUS_TONE[d.status]}>{DECISION_STATUS_LABEL[d.status]}</Badge>
+              <DecisionBadge decision={d} memory={memory} />
             </li>
           ))}
         </ul>
@@ -117,6 +120,7 @@ export default function MeetingsPage() {
     decisionsApi.list().then((decisions) => setOutcome((o) => ({ ...o, decisions })), () => {});
     minutesApi.list().then((minutes) => setOutcome((o) => ({ ...o, minutes })), () => {});
     packsApi.list().then((packs) => setOutcome((o) => ({ ...o, packs })), () => {});
+    graphApi.get().then((memory) => setOutcome((o) => ({ ...o, memory })), () => {});
   }, []);
   useEffect(load, [load]);
   useSaved(load);

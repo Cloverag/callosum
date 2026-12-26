@@ -4,6 +4,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCanEdit } from "@/components/session-gate";
+import { DecisionBadge } from "@/components/decision-badge";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -24,7 +25,7 @@ import { agendaApi, type AgendaItem } from "@/lib/agenda";
 import { formatDayFull, formatTime, startOfDay } from "@/lib/calendar";
 import { documentsApi } from "@/lib/documents";
 import { WHO_SEES } from "@/app/documents/who-sees";
-import { DECISION_STATUS_LABEL, DECISION_STATUS_TONE, decisionsApi } from "@/lib/decisions";
+import { decisionsApi } from "@/lib/decisions";
 import { loadFailedText, serverMessage } from "@/lib/error-text";
 import { withheld as withheldState } from "@/lib/field-state";
 import type { ApiError } from "@/lib/http";
@@ -105,7 +106,7 @@ function MeetingView({ id }: { id: string }) {
         title={meeting.title}
         description={
           isScheduled(meeting)
-            ? `${formatDayFull(new Date(meeting.scheduled_start))}, ${formatTime(meeting.scheduled_start)} – ${formatTime(meeting.scheduled_end)}${meeting.location ? `, ${meeting.location}` : ""}`
+            ? `${formatDayFull(new Date(meeting.scheduled_start))}, ${new Date(meeting.scheduled_start).getFullYear()}, ${formatTime(meeting.scheduled_start)} – ${formatTime(meeting.scheduled_end)}${meeting.location ? `, ${meeting.location}` : ""}`
             : "Not scheduled"
         }
         actions={
@@ -122,7 +123,7 @@ function MeetingView({ id }: { id: string }) {
       {/* Before and during: what is on the table, and beside it what is still owed. Afterwards: what came out of it, first. */}
       {over ? (
         <>
-          <Card className="mt-8"><Recorded meetingId={id} /></Card>
+          <Card className="mt-8"><Recorded meetingId={id} title={meeting.title} /></Card>
           <Card className="mt-6"><LedTo meetingId={id} /></Card>
           <Card className="mt-6"><AgendaAndPack meetingId={id} /></Card>
         </>
@@ -135,7 +136,7 @@ function MeetingView({ id }: { id: string }) {
               <OpenActions key={recorded} meetingId={id} />
             </div>
           </Card>
-          <Card className="mt-6"><Recorded key={recorded} meetingId={id} /></Card>
+          <Card className="mt-6"><Recorded key={recorded} meetingId={id} title={meeting.title} /></Card>
         </>
       )}
 
@@ -146,7 +147,7 @@ function MeetingView({ id }: { id: string }) {
           heading={(addNotes) => (
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h2 className="text-xl font-bold tracking-[-0.02em] text-foreground">Notes</h2>
+                <h2 className="text-lg font-semibold text-foreground">Notes</h2>
                 <p className="mt-1 text-sm text-muted-foreground">
                   The AI suggests what to record. Nothing is recorded until you approve it.
                 </p>
@@ -259,7 +260,7 @@ function StatusControl({ meeting, quiet, onChange }: { meeting: Meeting; /** Som
 function Panel({ id, title, children }: { id: string; title: string; children: ReactNode }) {
   return (
     <section aria-labelledby={id} className="min-w-0 pt-5">
-      <h2 id={id} className="px-5 text-xl font-bold tracking-[-0.02em] text-foreground sm:px-6">{title}</h2>
+      <h2 id={id} className="px-5 text-lg font-semibold text-foreground sm:px-6">{title}</h2>
       {children}
     </section>
   );
@@ -358,9 +359,10 @@ const readRecorded = (meetingId: string) =>
   Promise.all([decisionsApi.list({ meeting_id: meetingId }), minutesApi.list({ meeting_id: meetingId })]);
 
 /** What came out of the meeting: each decision, who stood where, and the minutes in force. */
-function Recorded({ meetingId }: { meetingId: string }) {
+function Recorded({ meetingId, title }: { meetingId: string; title: string }) {
   const { data, error } = useRead(readRecorded, meetingId);
   const memory = useMemory() ?? null;
+  const named = memory?.edges.filter((e) => e.relation === "MADE_IN" && e.targetLabel === title) ?? [];
   const [decisions, versions] = data ?? [[], []];
   // The newest version that is final, or the draft if none is yet.
   const newest = [...versions].sort((a, b) => b.version_no - a.version_no);
@@ -375,12 +377,19 @@ function Recorded({ meetingId }: { meetingId: string }) {
       ) : (
         <>
           {decisions.length === 0 ? (
-            <p className={inset}>No decision is recorded for this meeting.</p>
+            <div className={inset}>
+              <p>No decision is recorded for this meeting{named.length > 0 && `, but its documents name ${named.length}`}.</p>
+              {named.length > 0 && (
+                <ul className="mt-2 space-y-1">
+                  {named.map((e) => <li key={e.id}><span className="font-medium text-foreground">{e.sourceLabel}</span>, <DocumentLink id={e.documentId} at={e.id}>see it in {e.document}</DocumentLink></li>)}
+                </ul>
+              )}
+            </div>
           ) : (
             <ul className="divide-y divide-border">
               {decisions.map((d) => (
                 <li key={d.id}>
-                  <Entry className="py-4" margin={<Badge tone={DECISION_STATUS_TONE[d.status]}>{DECISION_STATUS_LABEL[d.status]}</Badge>}>
+                  <Entry className="py-4" margin={<DecisionBadge decision={d} memory={memory} />}>
                     <Link href={`/decisions#${d.id}`} className="font-semibold break-words text-foreground underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">{d.title}</Link>
                     {d.rationale && <RecordText className="mt-1">{d.rationale}</RecordText>}
                     <Stances decision={d} memory={memory} />

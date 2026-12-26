@@ -45,7 +45,7 @@ async function form(Page: ComponentType, title: string, id: string, name: string
   fireEvent.click(card(id).getByRole("button", { name: (n) => n === name || n.startsWith(`${name}: `) }));
   const dialog = within(await screen.findByRole("dialog"));
   const type = (field: string, value: string) => fireEvent.change(dialog.getByLabelText(field), { target: { value } });
-  const save = () => dialog.getByRole("button", { name: /^(Save|Record outcome)$/ });
+  const save = () => dialog.getByRole("button", { name: /^(Save|(Add|Record|Replace|Give|Change|Take|Mark|Finalise|Remove)\b.*)$/ });
   return { dialog, type, save };
 }
 
@@ -140,7 +140,7 @@ describe("minutes", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Write minutes" }));
     fireEvent.change(await screen.findByLabelText("Meeting"), { target: { value: "m1" } });
     fireEvent.change(screen.getByLabelText("Minutes"), { target: { value: "We met." } });
-    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    fireEvent.click(screen.getByRole("button", { name: /^(Save|(Add|Record|Replace|Give|Change|Take|Mark|Finalise|Remove)\b.*)$/ }));
     await screen.findByText("Draft saved.");
     expect(posts(server)).toEqual([["/api/minutes", { meeting_id: "m1", body: "We met." }]]);
     cleanup();
@@ -163,7 +163,7 @@ describe("minutes", () => {
     fireEvent.click(await screen.findByRole("button", { name: /^Correct/ }));
     expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
     fireEvent.change(await screen.findByLabelText("Minutes"), { target: { value: "The board met twice." } });
-    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    fireEvent.click(screen.getByRole("button", { name: /^(Save|(Add|Record|Replace|Give|Change|Take|Mark|Finalise|Remove)\b.*)$/ }));
     await screen.findByText("Corrected version drafted.");
     expect(posts(server)).toEqual([["/api/minutes/n1/supersede", { new_body: "The board met twice.", expected_version: 4 }]]);
   });
@@ -182,7 +182,7 @@ describe("resolutions", () => {
     await screen.findByText("Vote recorded.");
     fireEvent.click(card("r1").getByRole("button", { name: /^Record outcome: / }));
     fireEvent.change(await screen.findByLabelText("What did the board decide?"), { target: { value: "adopted" } });
-    fireEvent.click(screen.getByRole("button", { name: /^(Save|Record outcome)$/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^(Save|(Add|Record|Replace|Give|Change|Take|Mark|Finalise|Remove)\b.*)$/ }));
     await screen.findByText("Outcome recorded.");
     expect(posts(server)).toEqual([
       ["/api/resolutions/r1/vote", { board_member_id: "b1", vote: "against" }],
@@ -197,7 +197,7 @@ describe("resolutions", () => {
     fireEvent.change(await screen.findByLabelText("Decision it carries out"), { target: { value: "x2" } });
     fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Hire" } });
     fireEvent.change(screen.getByLabelText("Text"), { target: { value: "We hire." } });
-    fireEvent.click(screen.getByRole("button", { name: /^(Save|Record outcome)$/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^(Save|(Add|Record|Replace|Give|Change|Take|Mark|Finalise|Remove)\b.*)$/ }));
     await screen.findByText("Resolution drafted.");
     expect(posts(server)).toEqual([["/api/resolutions", { decision_id: "x2", title: "Hire", body: "We hire." }]]);
   });
@@ -230,7 +230,7 @@ describe("resolutions", () => {
     await waitFor(() => expect(screen.queryByLabelText("Vote")).toBeNull());
     fireEvent.click(card("r1").getByRole("button", { name: /^Record outcome: / }));
     fireEvent.change(await screen.findByLabelText("What did the board decide?"), { target: { value: "adopted" } });
-    fireEvent.click(screen.getByRole("button", { name: /^(Save|Record outcome)$/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^(Save|(Add|Record|Replace|Give|Change|Take|Mark|Finalise|Remove)\b.*)$/ }));
     await screen.findByText("Outcome recorded.");
     expect(posts(server).at(-1)).toEqual(["/api/resolutions/r1/transition", { new_status: "adopted", expected_version: 4 }]);
   });
@@ -280,7 +280,7 @@ describe("people", () => {
     await screen.findByText("Sam Roy");
     fireEvent.click(screen.getByRole("button", { name: "Edit Pat Lee" }));
     fireEvent.change(await screen.findByLabelText("Their login (optional)"), { target: { value: "p" } });
-    fireEvent.click(screen.getByRole("button", { name: /^(Save|Record outcome)$/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^(Save|(Add|Record|Replace|Give|Change|Take|Mark|Finalise|Remove)\b.*)$/ }));
     await screen.findByText("Board member saved.");
     const [url, init] = server.mock.calls.find(([, i]) => i?.method === "PATCH")!;
     expect([url, JSON.parse(init.body)]).toEqual(["/api/board-members/b1", { expected_version: 1, principal_id: "p" }]);
@@ -297,7 +297,7 @@ describe("people", () => {
     fireEvent.click(screen.getByRole("button", { name: "Give access" }));
     fireEvent.change(await screen.findByLabelText("Account ID"), { target: { value: "p8" } });
     fireEvent.change(screen.getByLabelText("Role"), { target: { value: "observer" } });
-    fireEvent.click(screen.getByRole("button", { name: /^(Save|Record outcome)$/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^(Save|(Add|Record|Replace|Give|Change|Take|Mark|Finalise|Remove)\b.*)$/ }));
     await screen.findByText("Access given.");
     expect(posts(server)).toEqual([
       ["/api/membership/requests/q9/approve", undefined],

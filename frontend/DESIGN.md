@@ -150,6 +150,7 @@ A ring is not begun, a filled dot is. Colour never stands alone; the word is alw
 A decision has "Passed" or "Not passed", never "Approved": "Reject Model B, approved" reads as a contradiction. Late work
 says "Overdue" wherever it is shown (`commitmentState`). A stance on a decision to reject says so ("Against rejecting it",
 `stanceLabel`), or it reads as a double negative. An outcome is asked for only once the meeting has begun (`awaitsOutcome`).
+A passed decision that a later one replaced says so everywhere (`DecisionBadge`).
 
 Names a person joined are drawn as one, with "also" and the other names (`joinAliases`).
 
@@ -158,7 +159,7 @@ and the other is red when it takes something away.
 
 A fact that was decided keeps its place in the list. If the list closed up, a second click would decide the next one.
 
-After each reply the panel offers three next questions, docked over the text box. They are made from the
+After each reply the panel offers three next questions, at the end of the reply, where reading stops. They are made from the
 question and the record (`lib/next-questions.ts`), never by the AI, and none was asked before in this chat.
 
 Back closes what is open over the page first (`lib/use-back.ts`), and asks when something was typed.
@@ -195,6 +196,7 @@ Nothing loops but a loading sign. The highlighter is drawn at most once per page
 ## 8. Words
 
 - Name things as the reader does. "Add a document", not "Ingest". No endpoint, schema, id or rule number.
+- The last button of a form repeats the one that opened it ("Add decision", "Record update"). Enter in a line of text presses it.
 - A button says what happens, and the result uses the same verb: "Approve" gives "Approved: …", said on the page (`ui/said.tsx`).
 - A form names what is still needed beside its button. What was typed is kept if the form is closed, in the tab's memory
   only, never in browser storage: it may be confidential.

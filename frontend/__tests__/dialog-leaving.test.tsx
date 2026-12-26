@@ -1,4 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { DecideFact } from "../src/app/facts/decide-fact";
+import { reloadIfStale } from "../src/lib/stale-page";
 import { RecordDialog } from "../src/components/record-dialog";
 import { Said, useSaid } from "../src/components/ui/said";
 
@@ -87,4 +89,37 @@ it("says the same thing again when it happens again", () => {
   fireEvent.click(screen.getByText("add"));
   expect(screen.getByText("Decision added.")).toBeInTheDocument();
   jest.useRealTimers();
+});
+
+it("saves on Enter, once there is something to save", async () => {
+  const onSave = jest.fn(async () => {});
+  render(<RecordDialog title="Add another" description="" fields={fields} onSave={onSave} onClose={jest.fn()} />);
+  const line = screen.getByLabelText("Title");
+  fireEvent.keyDown(line, { key: "Enter" });
+  expect(onSave).not.toHaveBeenCalled();
+  fireEvent.change(line, { target: { value: "Hire" } });
+  await act(async () => void fireEvent.keyDown(line, { key: "Enter" }));
+  expect(onSave).toHaveBeenCalledTimes(1);
+});
+
+it.each(["Approve", "Reject"])("asks before %s, on the safe answer, and Escape takes it back", (press) => {
+  const onDecide = jest.fn();
+  render(<DecideFact name="Ana Ito" busy={false} disabled={false} onDecide={onDecide} />);
+  fireEvent.click(screen.getByRole("button", { name: `${press}: Ana Ito` }));
+  expect(screen.getByRole("button", { name: "Not yet" })).toHaveFocus();
+  fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+  expect(screen.getByRole("button", { name: `${press}: Ana Ito` })).toHaveFocus();
+  expect(onDecide).not.toHaveBeenCalled();
+});
+
+it("does not reload a page that is offline", () => {
+  const online = jest.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+  const reload = jest.fn();
+  const missing = Object.assign(new Error("gone"), { name: "ChunkLoadError" });
+  reloadIfStale(missing, reload);
+  expect(reload).not.toHaveBeenCalled();
+  online.mockReturnValue(true);
+  reloadIfStale(missing, reload);
+  expect(reload).toHaveBeenCalledTimes(1);
+  online.mockRestore();
 });

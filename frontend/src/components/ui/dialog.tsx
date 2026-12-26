@@ -39,6 +39,7 @@ export interface DialogProps {
 export function Dialog({ open, onClose, title, description, children, footer, className, savesAsYouGo, unsaved = false, needed = [] }: DialogProps) {
   const popup = React.useRef<HTMLDivElement>(null);
   const typed = React.useRef(false);
+  const field = React.useRef<HTMLElement | null>(null);
   const [asking, setAsking] = React.useState(false);
 
   React.useEffect(() => {
@@ -59,7 +60,10 @@ export function Dialog({ open, onClose, title, description, children, footer, cl
   function leave() {
     // It is being saved. Closing now would look like it was not.
     if (popup.current?.querySelector("[aria-busy=true]")) return;
-    if ((typed.current || unsaved) && !savesAsYouGo) setAsking((was) => !was);
+    if ((typed.current || unsaved) && !savesAsYouGo) {
+      setAsking(!asking);
+      if (asking) setTimeout(() => field.current?.focus()); // back to what was being written
+    }
     else onClose();
   }
   useBack(open, leave);
@@ -84,7 +88,17 @@ export function Dialog({ open, onClose, title, description, children, footer, cl
         />
         <DialogPrimitive.Popup
           ref={popup}
-          onChange={() => (typed.current = true)}
+          onChange={(e) => {
+            typed.current = true;
+            field.current = e.target as HTMLElement;
+          }}
+          onKeyDown={(e) => {
+            // Enter in a line of text saves, as in any form. Not where each change is saved as it is made.
+            const at = e.target;
+            if (e.key !== "Enter" || e.defaultPrevented || e.nativeEvent.isComposing || savesAsYouGo || asking || !(at instanceof HTMLInputElement) || at.form || /^(?:checkbox|radio|file)$/.test(at.type)) return;
+            e.preventDefault();
+            popup.current?.querySelector<HTMLElement>("[data-foot] button:last-of-type:not([data-cancel])")?.click();
+          }}
           initialFocus={() => popup.current?.querySelector<HTMLElement>("input, select, textarea") ?? popup.current?.querySelector<HTMLElement>("[data-cancel]") ?? true}
           className={cn(
             "border border-border bg-surface-raised shadow-overlay fixed top-1/2 left-1/2 z-50 flex max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-lg flex-col overflow-hidden -translate-x-1/2 -translate-y-1/2",
@@ -122,11 +136,11 @@ export function Dialog({ open, onClose, title, description, children, footer, cl
           {asking ? (
             <div role="group" aria-label="Unsaved text" className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-border px-6 py-5">
               <p role="alert" className="mr-auto text-sm text-foreground">Discard what you typed?</p>
-              <Button variant="secondary" autoFocus onClick={() => setAsking(false)}>Keep editing</Button>
+              <Button variant="secondary" autoFocus onClick={leave}>Keep editing</Button>
               <Button variant="danger" onClick={discard}>Discard</Button>
             </div>
           ) : footer && (
-            <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-border px-6 py-5">
+            <div data-foot className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-border px-6 py-5">
               {/* Said aloud as it shortens: the grey button cannot say it. */}
               <p role="status" className="mr-auto min-w-0 flex-[1_1_10rem] text-sm text-muted-foreground empty:hidden max-sm:basis-full">{needed.length > 0 && `Still needed: ${needed.join(", ")}`}</p>
               {footer}

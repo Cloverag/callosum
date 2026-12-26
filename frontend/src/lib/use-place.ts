@@ -15,7 +15,8 @@ export function usePlace(ready: boolean) {
       const record = id ? document.getElementById(id) : null;
       if (!record) return;
       record.tabIndex = -1;
-      record.scrollIntoView?.({ block: "start" });
+      // In the middle, or the edge of the page cuts what stands above it in half. A long one from its first line.
+      record.scrollIntoView?.({ block: record.offsetHeight > window.innerHeight * 0.6 ? "start" : "center" });
       record.focus({ preventScroll: true });
     };
     go();

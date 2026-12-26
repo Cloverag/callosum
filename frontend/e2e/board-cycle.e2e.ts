@@ -25,7 +25,7 @@ async function fill(page: Page, fields: Record<string, string>, selects: Record<
   const form = page.getByRole("dialog");
   for (const [label, value] of Object.entries(selects)) await form.getByLabel(label).selectOption({ label: value });
   for (const [label, value] of Object.entries(fields)) await form.getByLabel(label).fill(value);
-  await form.getByRole("button", { name: /^(Save|Record outcome)$/ }).click();
+  await form.getByRole("button", { name: /^(Save|(Add|Record) .+)$/ }).click();
   await expect(form).toBeHidden();
 }
 

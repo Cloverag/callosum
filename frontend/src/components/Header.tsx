@@ -3,6 +3,7 @@
 import { Menu, PanelRightOpen } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { MemoFlat } from "./memo";
+import { MeridianMark } from "./meridian-mark";
 import { SectionTabs } from "./section-tabs";
 import { Button } from "./ui/button";
 
@@ -18,10 +19,14 @@ export default function Header({ onMenuClick, onAskClick, askOpen = false }: {
         type="button"
         onClick={onMenuClick}
         aria-label="Open navigation"
-        className="-ml-2 grid size-10 shrink-0 place-items-center rounded-(--radius-control) text-foreground transition-colors duration-(--duration-hover) hover:bg-surface-sunken focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus lg:hidden"
+        className="-ml-2 grid size-11 shrink-0 place-items-center rounded-(--radius-control) text-foreground transition-colors duration-(--duration-hover) hover:bg-surface-sunken focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus lg:hidden"
       >
         <Menu className="size-5" aria-hidden />
       </button>
+      <span className="flex items-center gap-2 text-base font-bold tracking-[-0.02em] text-foreground lg:hidden">
+        <MeridianMark className="size-5 text-accent-emphasis" />
+        Meridian
+      </span>
       {/* On a line of its own where the button and the tabs do not fit side by side. */}
       <SectionTabs className="max-lg:order-last max-lg:-mx-4 max-lg:w-screen max-lg:px-4 lg:-ml-3" />
       {/* Gone while the panel stands beside the page: the panel has its own way to close. */}

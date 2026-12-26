@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState, type ReactNode } from "react";
+import Link from "next/link";
 import { useCanEdit } from "@/components/session-gate";
 import { Badge } from "@/components/ui/badge";
 import { Said, useSaid } from "@/components/ui/said";
@@ -46,7 +47,7 @@ export function NotesPanel({
   const [members, setMembers] = useState<BoardMember[]>([]);
   const [error, setError] = useState<ApiError | null>(null);
   const [writeError, setWriteError] = useState<ApiError | null>(null);
-  const [adding, setAdding] = useState(false);
+  const [adding, setAdding] = useState<boolean | Meeting>(false);
   const [announcement, setAnnouncement] = useSaid();
 
   const load = useCallback(
@@ -101,6 +102,9 @@ export function NotesPanel({
 
   const closed = meeting !== undefined && NOTES_CLOSED_MEETING_STATUSES.has(meeting.status);
 
+  // Held, not closed, and nothing written down yet.
+  const without = meetings.filter((m) => !NOTES_CLOSED_MEETING_STATUSES.has(m.status) && m.scheduled_start && new Date(m.scheduled_start) <= new Date() && !data?.notes.some((n) => n.meeting_id === m.id));
+
   return (
     <>
       {heading(canEdit && data && !closed ? (
@@ -128,6 +132,12 @@ export function NotesPanel({
             {data.notes.length === 0 && (
               <EmptyList title="No meeting notes yet.">
                 {canEdit && !closed && "Add your notes or a transcript, and the AI suggests the decisions and actions in it."}
+                {canEdit && !closed && !meeting && (
+                  <span className="mt-4 block border-t border-border pt-4">
+                    <span className="font-medium text-foreground">For example,</span> “Ana will send the forecast by Friday” comes back as a commitment, “Send the forecast”, for Ana,
+                    due on Friday, with those words beside it. You approve it, change it or reject it.
+                  </span>
+                )}
               </EmptyList>
             )}
             {data.notes.map((note) => (
@@ -145,10 +155,27 @@ export function NotesPanel({
         )}
       </div>
 
+      {!meeting && canEdit && data && without.length > 0 && (
+        <Card className="mt-6">
+          <h2 className="px-5 pt-5 pb-3 text-lg font-semibold text-foreground sm:px-6">Meetings without notes</h2>
+          <ul className="divide-y divide-border border-t border-border">
+            {without.map((m) => (
+              <li key={m.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 sm:px-6">
+                <div className="min-w-0">
+                  <Link href={`/meetings/${m.id}`} className="py-0.5 font-semibold break-words text-foreground underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">{m.title}</Link>
+                  <p className="text-sm text-muted-foreground">{formatDate(m.scheduled_start!)}</p>
+                </div>
+                <Button size="sm" variant="secondary" onClick={() => setAdding(m)} aria-label={`Add notes: ${m.title}`}>Add notes</Button>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
+
       {adding && (
         <NotesDialog
           meetings={meetings}
-          meetingId={meetingId}
+          meetingId={adding === true ? meetingId : adding.id}
           onClose={() => setAdding(false)}
           onAdded={() => {
             setAdding(false);

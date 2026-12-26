@@ -5,7 +5,7 @@ import Link from "next/link";
 import { placed, usePlace } from "@/lib/use-place";
 import { RecordDialog } from "@/components/record-dialog";
 import { useCanEdit } from "@/components/session-gate";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page-header";
 import { Said, useSaid } from "@/components/ui/said";
 import { ListLoading } from "@/components/ui/list-loading";
@@ -27,8 +27,9 @@ import {
   type MinutesStatus,
 } from "@/lib/minutes";
 import { decisionsApi, type Decision } from "@/lib/decisions";
-import { byMeetingOrder, meetingsApi, type Meeting } from "@/lib/meetings";
+import { byMeetingOrder, isPast, meetingsApi, type Meeting } from "@/lib/meetings";
 import { formatDate } from "@/lib/utils";
+import { useMemory } from "@/lib/use-memory";
 import { MinutesCard } from "./minutes-card";
 
 // Minutes have no access level of their own: everyone here can read them, and the page says so (#49).
@@ -59,6 +60,7 @@ export default function MinutesPage() {
   const [active, setActive] = useFilter(MINUTES_STATUSES);
 
   const canEdit = useCanEdit();
+  const memory = useMemory();
   const [editing, setEditing] = useState<Editing | null>(null);
   const [announcement, setAnnouncement] = useSaid();
 
@@ -93,6 +95,8 @@ export default function MinutesPage() {
   const unwritten = (meetings ?? []).filter(
     (m) => !MINUTES_LOCKED_MEETING_STATUSES.has(m.status) && !current(minutes ?? [], m.id),
   );
+
+  const unclosed = (meetings ?? []).filter((m) => isPast(m) && !current(minutes ?? [], m.id));
 
   // Of all the minutes, not of what the filter leaves.
   const counts = useMemo(() => {
@@ -146,6 +150,7 @@ export default function MinutesPage() {
                     <MinutesCard
                       minutes={m}
                       all={minutes ?? []}
+                      memory={memory}
                       decided={decisions && decisions.filter((d) => d.meeting_id === m.meeting_id)}
                       meetingTitle={meeting?.title}
                       meetingDate={meeting?.scheduled_start}
@@ -167,17 +172,18 @@ export default function MinutesPage() {
         )}
       </div>
 
-      {minutes && active.size === 0 && unwritten.length > 0 && (
+      {minutes && active.size === 0 && unwritten.length + unclosed.length > 0 && (
         <Card className="mt-6">
           <h2 className="px-5 pt-5 pb-3 text-lg font-semibold text-foreground sm:px-6">Meetings without minutes</h2>
           <ul className="divide-y divide-border border-t border-border">
-            {unwritten.map((m) => (
+            {[...unclosed, ...unwritten].map((m) => (
               <li key={m.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 sm:px-6">
                 <div className="min-w-0">
                   <Link href={`/meetings/${m.id}`} className="py-0.5 font-semibold break-words text-foreground underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">{m.title}</Link>
-                  <p className="text-sm text-muted-foreground">{m.scheduled_start ? formatDate(m.scheduled_start) : "No date"}</p>
+                  <p className="text-sm text-muted-foreground">{m.scheduled_start ? formatDate(m.scheduled_start) : "No date"}{isPast(m) && ". It was never closed, and minutes come after that."}</p>
                 </div>
-                {canEdit && <Button size="sm" variant="secondary" onClick={() => setEditing({ to: "write", meeting: m.id })} aria-label={`Write minutes: ${m.title}`}>Write minutes</Button>}
+                {canEdit && isPast(m) && <Link href={`/meetings/${m.id}`} className={buttonVariants({ size: "sm", variant: "secondary" })}>Close the meeting</Link>}
+                {canEdit && !isPast(m) && <Button size="sm" variant="secondary" onClick={() => setEditing({ to: "write", meeting: m.id })} aria-label={`Write minutes: ${m.title}`}>Write minutes</Button>}
               </li>
             ))}
           </ul>

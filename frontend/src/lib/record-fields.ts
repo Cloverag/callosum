@@ -43,6 +43,7 @@ export const outcomeFields: RecordField[] = [{
 
 export const meetingField = (openMeetings: Meeting[]): RecordField => ({
   name: "meeting_id", label: "Meeting", kind: "select", required: true,
+  hint: "Meetings that are completed or cancelled are not listed: their record is closed.",
   options: openMeetings.map((m) => ({ id: m.id, label: m.title })),
 });
 

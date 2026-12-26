@@ -102,6 +102,7 @@ export function PackCreateDialog({
                 </option>
               ))}
             </select>
+            <p className="text-xs text-muted-foreground">Only meetings that have not started. A pack is read before the meeting.</p>
           </div>
         )}
         <div className="flex flex-col gap-1.5">

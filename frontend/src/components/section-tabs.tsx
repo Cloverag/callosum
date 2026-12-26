@@ -23,9 +23,9 @@ export function SectionTabs({ className }: { className?: string }) {
             prefetch
             aria-current={here ? "page" : undefined}
             className={cn(
-              "shrink-0 rounded-(--radius-control) px-3 py-2 text-sm max-lg:py-3 whitespace-nowrap transition-colors duration-(--duration-hover)",
+              "shrink-0 rounded-(--radius-control) px-3 py-2 text-sm font-medium max-lg:py-3 whitespace-nowrap transition-colors duration-(--duration-hover)",
               "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus",
-              here ? "bg-surface-raised font-semibold text-foreground" : "text-muted-foreground hover:bg-surface-sunken hover:text-foreground",
+              here ? "bg-surface-raised text-foreground" : "text-muted-foreground hover:bg-surface-sunken hover:text-foreground",
             )}
           >
             {label}

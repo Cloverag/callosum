@@ -59,6 +59,8 @@ export type DashboardInsights = {
   approvedFacts: ApprovedFact[];
   /** By the meeting's title: how many, and the document that says so. */
   decidedIn: Record<string, { count: number; documentId: string }>;
+  /** Titles of decisions a later one replaced. */
+  replaced: string[];
   /** Institutional memory accumulating, document by document. Empty when it cannot be charted. */
   memoryGrowth: MemoryGrowthPoint[];
 };
@@ -155,6 +157,7 @@ export function insightsOf(view: GraphView): DashboardInsights {
     quality: QUALITY,
     approvedFacts: approvedFactsOf(view),
     decidedIn: decidedInOf(view),
+    replaced: view.edges.filter((e) => e.relation === "SUPERSEDES").map((e) => e.targetLabel),
     memoryGrowth: memoryGrowthOf(view),
   };
 }

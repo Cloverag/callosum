@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent as Pressed, type RefObject } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent as Pressed, type ReactNode, type RefObject } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -19,11 +19,13 @@ import { readCommand, type Command, type FormId } from "@/lib/commands";
 import { announceSaved } from "@/lib/saved";
 import { useCanEdit, useSession } from "@/components/session-gate";
 
-// Every page carries the panel, so what it opens comes only when it is asked for.
-const AssistantForm = dynamic(() => import("@/components/assistant/forms").then((m) => m.AssistantForm));
-const AssistantView = dynamic(() => import("@/components/assistant/views").then((m) => m.AssistantView));
-const NextQuestions = dynamic(() => import("@/components/assistant/views").then((m) => m.NextQuestions));
-const Matches = dynamic(() => import("@/components/assistant/views").then((m) => m.Matches));
+const loadViews = () => import("@/components/assistant/views");
+const loadForms = () => import("@/components/assistant/forms");
+// Every page carries the panel, so what it opens comes only once the panel does.
+const AssistantForm = dynamic(() => loadForms().then((m) => m.AssistantForm));
+const AssistantView = dynamic(() => loadViews().then((m) => m.AssistantView));
+const NextQuestions = dynamic(() => loadViews().then((m) => m.NextQuestions));
+const Matches = dynamic(() => loadViews().then((m) => m.Matches));
 
 /** What each form says once it has saved, and where the record now is. */
 const SAVED: Record<FormId, { text: string; href: string; see: string }> = {
@@ -52,7 +54,7 @@ type Reply =
 type AssistantTurn = { id: string; said: string; reply: Reply };
 
 // Questions any board's record can be asked, naming nothing that may not be in it.
-const STARTERS = ["What has the board decided?", "Who opposed a decision, and why?", "Which decisions were reversed?"];
+const STARTERS = ["What has the board decided?", "Who opposed a decision?", "Which decisions were reversed?"];
 
 const ACTIONS: { say: string; form: FormId; icon: typeof Plus }[] = [
   { say: "Add a commitment", form: "commitment", icon: ListTodo },
@@ -149,9 +151,10 @@ function Rail({ open = false, onOpenChange, sayRef }: Props) {
       const error = asApiError(e);
       settleWaiting(id, {
         kind: "error",
-        down: error.status === 0 || error.status >= 500,
+        // Offline the lists cannot be read either, and "no record" would be untrue.
+        down: navigator.onLine && (error.status === 0 || error.status >= 500),
         text:
-          error.status === 429
+          !navigator.onLine ? "You are offline. Ask again once you are back." : error.status === 429
             ? "Too many questions in a short time. Wait a minute, then ask again."
             : error.code === "http_error" && error.status >= 500
               ? "No answer arrived. The model may be slow or unavailable. Try again." // the proxy gave up, and said nothing useful
@@ -159,6 +162,11 @@ function Rail({ open = false, onOpenChange, sayRef }: Props) {
       });
     }
   }
+
+  // Here before the first question, so one asked after the network went still gets a reply.
+  useEffect(() => {
+    if (open) void Promise.all([loadViews(), loadForms()]).catch(() => {});
+  }, [open]);
 
   useEffect(() => {
     if (sayRef) sayRef.current = say;
@@ -310,7 +318,7 @@ function Panel({ turns, input, setInput, waiting, canEdit, say, stop, reopen, re
       </div>
 
       <div ref={scrollRef} aria-live={turns.length > 0 ? "polite" : "off"} className="min-h-0 flex-1 space-y-8 overflow-y-auto px-5 pt-5 pb-8">
-        {turns.length === 0 ? <Welcome canEdit={canEdit} say={say} /> : turns.map((t) => <Turn key={t.id} turn={t} say={say} reopen={() => reopen(t)} />)}
+        {turns.length === 0 ? <Welcome canEdit={canEdit} say={say} /> : turns.map((t) => <Turn key={t.id} turn={t} say={say} reopen={() => reopen(t)} next={settled && t.id === newest && <NextQuestions asked={turns.map((x) => x.said)} say={say} />} />)}
       </div>
 
       <form
@@ -320,8 +328,6 @@ function Panel({ turns, input, setInput, waiting, canEdit, say, stop, reopen, re
         }}
         className="shrink-0 border-t border-border px-4 pt-3 pb-3"
       >
-        {/* Beside the box and not under the reply, or a long reply would hide them. */}
-        {settled && !input && <NextQuestions asked={turns.map((t) => t.said)} say={say} />}
         <div className="rounded-(--radius-modal) border border-field bg-surface-raised p-2 has-[textarea:focus-visible]:border-focus has-[textarea:focus-visible]:ring-1 has-[textarea:focus-visible]:ring-focus">
           <textarea
             ref={boxRef}
@@ -400,7 +406,7 @@ function Welcome({ canEdit, say }: { canEdit: boolean; say: (text: string) => vo
   const name = useSession()?.context.name.split(" ")[0];
   return (
     <div>
-      <Memo lines={TIPS} say={say} bubble="left-full top-0 ml-1 w-48" className="mb-4 text-[0.4375rem]" />
+      <Memo lines={TIPS} say={say} bubble="left-full top-0 ml-3 w-48" tail="before:top-4 before:-left-1.5 before:-rotate-135" className="mb-4 text-[0.4375rem]" />
       <p className="text-2xl leading-tight font-bold tracking-[-0.02em] text-balance text-foreground">{name ? `What do you need, ${name}?` : "What do you need?"}</p>
       <p className="mt-2 text-sm text-pretty text-muted-foreground">Answers come only from documents and approved facts you may read, and they show their sources.</p>
 
@@ -434,11 +440,12 @@ function Welcome({ canEdit, say }: { canEdit: boolean; say: (text: string) => vo
   );
 }
 
-function Turn({ turn, say, reopen }: { turn: AssistantTurn; say: (text: string) => void; reopen: () => void }) {
+function Turn({ turn, say, reopen, next }: { turn: AssistantTurn; say: (text: string) => void; reopen: () => void; /** What to ask after it, at the end of the reply, where reading stops. */ next: ReactNode }) {
   return (
     <div className="rise-in space-y-4 last:min-h-full">
       <p className="ml-auto w-fit max-w-[88%] rounded-(--radius-modal) rounded-br-sm bg-accent px-4 py-2.5 text-sm break-words whitespace-pre-wrap text-accent-foreground">{turn.said}</p>
       <ReplyBody turn={turn} say={say} reopen={reopen} />
+      {next}
     </div>
   );
 }
@@ -453,7 +460,7 @@ function ReplyBody({ turn: { said, reply }, say, reopen }: { turn: AssistantTurn
             <MemoFlat className="h-7 w-auto shrink-0 animate-pulse" />
             Searching your board’s record. This can take a minute.
           </p>
-          <Matches question={said} title="While you wait, what the record says in the same words:" />
+          <Matches question={said} title="While you wait, this is on record:" />
         </div>
       );
     case "answer":
@@ -461,9 +468,9 @@ function ReplyBody({ turn: { said, reply }, say, reopen }: { turn: AssistantTurn
     case "error":
       return (
         <div className="space-y-4">
-          {/* One plain line, or the records under it would pass for the answer. */}
+          {/* The record first, for it often answers. Then one plain line, or it would pass for the AI's answer. */}
           {reply.down
-            ? <Matches question={said} title="The record uses the same words here:" down={<p role="alert" className="text-sm text-foreground">I cannot write an answer right now.</p>} again={again} />
+            ? <Matches question={said} down={<div className="space-y-3"><p role="alert" className="text-xs text-muted-foreground">I cannot write an answer right now, so this is only what the record holds.</p>{again}</div>} />
             : <><div role="alert" className="text-sm text-danger-emphasis">{reply.text}</div>{again}</>}
         </div>
       );

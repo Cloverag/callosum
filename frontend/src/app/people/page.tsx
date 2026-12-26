@@ -90,9 +90,16 @@ export default function PeoplePage() {
     setForm({
       title: was ? "Edit board member" : "Add a board member",
       description: "Everyone in this workspace can see the board. This does not let them sign in.",
+      saveLabel: was ? undefined : "Add member",
       done: was ? "Board member saved." : "Board member added.",
       fields: [
-        { name: "full_name", label: "Name", required: true, value: was?.full_name },
+        {
+          name: "full_name", label: "Name", required: true, value: was?.full_name,
+          warn: (typed) => {
+            const twin = members?.find((m) => m.id !== was?.id && m.full_name.trim().toLowerCase() === typed.trim().toLowerCase());
+            return twin && (twin.active ? `${twin.full_name} is already on the board.` : `${twin.full_name} was on the board before, and is still listed.`);
+          },
+        },
         { name: "role", label: "Role on the board", kind: "select", required: true, value: was?.role, options: options(BOARD_ROLE_LABEL) },
         { name: "voting", label: "Voting", kind: "select", required: true, value: was?.voting, options: options(VOTING_STATUS_LABEL) },
         { name: "organization", label: "Organisation", value: was?.organization },
@@ -118,6 +125,7 @@ export default function PeoplePage() {
       description: to
         ? "It takes effect at once."
         : "Ask them to sign in. Their account ID is on the screen that asks for a workspace. Then send them the workspace ID.",
+      saveLabel: to ? "Change role" : "Give access",
       done: to ? "Role changed." : "Access given.",
       fields: [
         ...(to ? [] : [{ name: "principal_id", label: "Account ID", required: true }]),

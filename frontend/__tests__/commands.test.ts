@@ -50,6 +50,8 @@ it.each([
   ["mark the forecast commitment as done", { kind: "view", view: "commitments", about: "forecast commitment" }],
   ["mark the forecast as done", { kind: "view", view: "commitments", about: "forecast" }],
   ["Remind Priya about the forecast", { kind: "view", view: "late" }],
+  ["What did we decide in Board Meeting 14?", { kind: "view", view: "met", about: "Board Meeting 14" }],
+  ["what did we decide on pricing", null],
   ["who is overdue?", { kind: "view", view: "late" }],
   ["Show overdue commitments", { kind: "view", view: "late" }],
   ["what should I do before the board meeting", { kind: "view", view: "needs" }],

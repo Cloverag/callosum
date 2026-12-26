@@ -188,6 +188,7 @@ export default function CommitmentsPage() {
       {updating && (
         <RecordDialog
           title="Record an update"
+          saveLabel="Record update"
           about={updating.title}
           description="It is added to the trail and cannot be edited afterwards."
           fields={progressFields(updating)}
@@ -200,6 +201,7 @@ export default function CommitmentsPage() {
       {editing && (
         <RecordDialog
           title={was ? "Correct this commitment" : "Add a commitment"}
+          saveLabel={was ? undefined : "Add commitment"}
           description={was ? "For a change of status, record an update instead." : "Whoever can read the decision can read this."}
           correcting={was !== null}
           fields={commitmentFields(members ?? [], was, "decisions" in editing ? editing.decisions : undefined)}

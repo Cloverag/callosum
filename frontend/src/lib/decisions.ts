@@ -71,6 +71,10 @@ export const DECISION_TRANSITIONS: Record<DecisionStatus, DecisionStatus[]> = {
 /** Work can be added to a decision unless the board turned it down or replaced it. */
 export const takesWork = (d: Decision) => d.status !== "rejected" && d.status !== "superseded";
 
+/** The status as a reader needs it. The record of an approved decision never changes, so what the documents say happened later is added. */
+export const decisionState = (d: Decision, replaced: boolean): { label: string; tone: BadgeTone } =>
+  replaced && d.status === "approved" ? { label: "Passed, later replaced", tone: "neutral" } : { label: DECISION_STATUS_LABEL[d.status], tone: DECISION_STATUS_TONE[d.status] };
+
 /** True when the only way forward is a new decision record. */
 export function isTerminal(status: DecisionStatus): boolean {
   return DECISION_TRANSITIONS[status].length === 0;

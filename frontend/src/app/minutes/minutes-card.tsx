@@ -1,11 +1,13 @@
 "use client";
 
 import Link from "next/link";
+import { DecisionBadge } from "@/components/decision-badge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Entry } from "@/components/ui/entry";
 import { RecordText } from "@/components/ui/record-text";
-import { DECISION_STATUS_LABEL, DECISION_STATUS_TONE, stanceCount, type Decision } from "@/lib/decisions";
+import type { GraphView } from "@/lib/graph";
+import { stanceCount, type Decision } from "@/lib/decisions";
 import { cn, formatDate } from "@/lib/utils";
 import { MINUTES_STATUS_LABEL, MINUTES_STATUS_TONE, supersededBy, type Minutes } from "@/lib/minutes";
 
@@ -17,6 +19,7 @@ export function MinutesCard({
   minutes,
   all,
   decided,
+  memory,
   meetingTitle,
   meetingDate,
   onEdit,
@@ -27,6 +30,7 @@ export function MinutesCard({
   all: Minutes[];
   /** What the meeting decided. Null when that could not be read. */
   decided: Decision[] | null;
+  memory: GraphView | null | undefined;
   meetingTitle?: string;
   meetingDate?: string | null;
   /** Absent when the reader may not, or the record no longer allows it. */
@@ -61,7 +65,7 @@ export function MinutesCard({
               {decided.map((d) => (
                 <li key={d.id}>
                   <Link href={`/decisions#${d.id}`} className="font-medium break-words text-accent-emphasis underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">{d.title}</Link>
-                  <p className="mt-0.5 flex flex-wrap items-center gap-x-3 text-xs text-muted-foreground"><Badge tone={DECISION_STATUS_TONE[d.status]}>{DECISION_STATUS_LABEL[d.status]}</Badge>{stanceCount(d)}</p>
+                  <p className="mt-0.5 flex flex-wrap items-center gap-x-3 text-xs text-muted-foreground"><DecisionBadge decision={d} memory={memory} />{stanceCount(d)}</p>
                 </li>
               ))}
             </ul>

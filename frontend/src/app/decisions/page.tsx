@@ -188,7 +188,7 @@ export default function DecisionsPage() {
           description={FORM[editing.to].description}
           about={"was" in editing ? editing.was.title : undefined}
           correcting={editing.to === "correct"}
-          saveLabel={editing.to === "settle" ? "Record outcome" : undefined}
+          saveLabel={{ add: "Add decision", settle: "Record outcome", replace: "Replace decision", revisit: "Take up again", correct: undefined }[editing.to]}
           fields={fieldsFor(editing, openMeetings)}
           onSave={save}
           onStale={load}
