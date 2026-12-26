@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import { ShieldAlert, Check, X, User } from "lucide-react";
 import { PageHeader } from "@/components/ui/page-header";
 import { Card } from "@/components/ui/card";
@@ -14,7 +13,6 @@ import { cn } from "@/lib/utils";
 import { serverMessage } from "@/lib/error-text";
 import type { ApiError } from "@/lib/http";
 import { apiClient, type EntityConflict } from "@/lib/api";
-import { transition } from "@/lib/motion";
 
 function EntityBlock({ name, quote }: { name: string; quote: string }) {
   return (
@@ -39,35 +37,18 @@ function ConflictCard({
   conflict,
   processing,
   disabled,
-  reduce,
   onResolve,
 }: {
   conflict: EntityConflict;
   processing: boolean;
   disabled: boolean;
-  reduce: boolean;
   onResolve: (id: string, action: "approve" | "reject") => void;
 }) {
   const canEdit = useCanEdit();
   const pct = Math.round(conflict.similarity * 100);
 
-  /*
-   * `layout` is opt-in on reduced motion, not unconditional. It was the one piece
-   * of motion here that ignored the preference outright: resolving a conflict
-   * animates every card below it to a new position, which is exactly the travel a
-   * reader who asked for no motion asked not to see. The fade stays — a crossfade
-   * is the alternative DESIGN.md's hierarchy calls for. The duration was a bare
-   * 0.35 under a `reduce` branch covering only the transforms, so a reduced-motion
-   * reader still got a 350ms animation.
-   */
   return (
-    <motion.div
-      layout={!reduce}
-      initial={reduce ? { opacity: 0 } : { opacity: 0, y: 12 }}
-      animate={{ opacity: 1, y: 0 }}
-      exit={reduce ? { opacity: 0 } : { opacity: 0, scale: 0.97, filter: "blur(6px)" }}
-      transition={transition("entrance", reduce)}
-    >
+    <div className="rise-in">
       {/* The hover affordance was a blue gradient sheen across the whole card.
           DESIGN.md §6 bans gradients outside the one named `body::before`
           exception ("It never appears on a card"), and the One-Action Rule
@@ -110,7 +91,7 @@ function ConflictCard({
           </div>
         )}
       </Card>
-    </motion.div>
+    </div>
   );
 }
 
@@ -163,7 +144,6 @@ export default function EntityConflictsPage() {
   const [processingId, setProcessingId] = useState<string | null>(null);
   const [announcement, setAnnouncement] = useState("");
   const queueRef = useRef<HTMLDivElement>(null);
-  const reduce = useReducedMotion() ?? false;
 
   useEffect(() => {
     // This was `.catch(() => setConflicts([]))`, which rendered the reassuring
@@ -237,20 +217,17 @@ export default function EntityConflictsPage() {
         ) : conflicts.length === 0 ? (
           <EmptyState />
         ) : (
-          <motion.div layout={!reduce} className="space-y-4">
-            <AnimatePresence mode="popLayout">
+          <div className="space-y-4">
               {conflicts.map((c) => (
                 <ConflictCard
                   key={c.id}
                   conflict={c}
                   processing={processingId === c.id}
                   disabled={!!processingId}
-                  reduce={reduce}
                   onResolve={resolve}
                 />
               ))}
-            </AnimatePresence>
-          </motion.div>
+          </div>
         )}
       </div>
     </div>

@@ -1,3 +1,4 @@
+import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { ApiError } from "@/lib/http";
 import { serverMessage } from "@/lib/error-text";
@@ -27,6 +28,10 @@ export function LoadFailed({ what, error }: { what: string; error: ApiError }) {
       <p className="mt-1 text-sm text-muted-foreground">
         {serverMessage(error)}
       </p>
+      {/* shortcut: reloads the whole page, so an open chat is lost; pass a retry in when that matters */}
+      <Button variant="secondary" className="mt-4" onClick={() => window.location.reload()}>
+        Try again
+      </Button>
     </Card>
   );
 }

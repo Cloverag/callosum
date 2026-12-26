@@ -2,7 +2,6 @@
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
-import { motion, useReducedMotion } from "framer-motion";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -15,7 +14,6 @@ import {
   type DemoIdentity,
   type DemoIdentityOption,
 } from "@/lib/demo";
-import { transition } from "@/lib/motion";
 
 /**
  * Stands between an unauthenticated browser and the application shell.
@@ -96,11 +94,6 @@ export function useCanEdit(): boolean {
   return useSession()?.context.can_edit !== false;
 }
 
-/* The local EASE was `[0.22, 1, 0.36, 1]` under a comment saying it mirrored
-   `--ease-out-quart`. That token is `cubic-bezier(0.16, 1, 0.3, 1)`, so the
-   claim was never true — and `needs-you.tsx`, cited as the house curve, was
-   copying the same wrong value. Both now import the one ease from `lib/motion`. */
-
 /**
  * The one route that must render without a session.
  *
@@ -121,8 +114,8 @@ export function useCanEdit(): boolean {
  */
 const UNGATED_ROUTES = new Set(["/demo", "/privacy"]);
 
-export function SessionGate({ children }: { children: ReactNode }) {
-  const [state, setState] = useState<State>({ phase: "checking" });
+export function SessionGate({ children, initial = null }: { children: ReactNode; initial?: AuthContext | null }) {
+  const [state, setState] = useState<State>(initial ? { phase: "ready", context: initial } : { phase: "checking" });
   const pathname = usePathname();
 
   const check = useCallback(async () => {
@@ -147,25 +140,9 @@ export function SessionGate({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- pre-existing, left as-is: initial session check; check() sets state from its fetch.
-    void check();
-  }, [check]);
-
   /**
-   * Re-check on navigation while not signed in.
-   *
-   * `check()` above runs once, on mount. A session established by an ungated route
-   * is therefore invisible to this component: the demo selector lives inside
-   * `children`, calls `POST /auth/demo/select` itself, and this gate never learns
-   * that the browser now holds a session. The symptom is specific and misleading —
-   * choosing an identity works, the pack renders with the right counts, and the very
-   * next navigation shows "Sign in to continue" while issuing NO network request at
-   * all, because nothing asked. Clicking that button then reaches `/auth/login`,
-   * which is 503 on a deployment with no IdP.
-   *
-   * Guarded on phase so an already-ready session does not re-fetch on every route
-   * change, and so the "Checking your session…" state never flashes mid-navigation.
+   * Checks on first load, and on each navigation while not signed in: `/demo` signs people in
+   * from inside `children`, and nothing tells this component that it did.
    */
   const phase = useRef(state.phase);
   // eslint-disable-next-line react-hooks/refs -- pre-existing, left as-is: latest-phase ref read by the pathname effect.
@@ -242,26 +219,12 @@ export function SessionGate({ children }: { children: ReactNode }) {
   );
 }
 
-/**
- * The card these three states share.
- *
- * Enter is `opacity` + a 6px rise over 200ms — the `--duration-state` tier, and the
- * only motion on this screen. It earns its place because the panel replaces a blank
- * viewport: without it the card appears with no indication of where it came from.
- * Frequency justifies it too — a sign-in screen is seen once a session, not hundreds
- * of times a day.
- */
+/** The card these three states share. */
 function Panel({ children }: { children: ReactNode }) {
-  const reduce = useReducedMotion();
   return (
-    <motion.div
-      initial={{ opacity: 0, y: reduce ? 0 : 6 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={transition("state", reduce)}
-      className="w-full max-w-sm"
-    >
+    <div className="rise-in w-full max-w-sm">
       <Card className="p-8">{children}</Card>
-    </motion.div>
+    </div>
   );
 }
 

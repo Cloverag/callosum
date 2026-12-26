@@ -665,7 +665,8 @@ def ask(
 
 def _render(graph_facts: list[str], evidence: list[Evidence], withheld: int) -> str:
     parts = []
-    n = 0
+    # A passage and its fence share one number, the one the answer cites. Facts count on after.
+    n = len(evidence)
 
     if graph_facts:
         fenced = []
@@ -677,10 +678,9 @@ def _render(graph_facts: list[str], evidence: list[Evidence], withheld: int) -> 
     if evidence:
         passages = []
         for i, e in enumerate(evidence, start=1):
-            n += 1
             # The title sits outside the fence, so keep it to one line of text.
             title = " ".join(e.document_title.split())
-            passages.append(f"[{i}] {title}\n{fence_source(n, e.text)}")
+            passages.append(f"[{i}] {title}\n{fence_source(i, e.text)}")
         parts.append("## Source passages\n" + "\n\n".join(passages))
 
     if withheld:

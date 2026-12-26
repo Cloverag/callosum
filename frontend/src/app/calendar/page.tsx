@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { CalendarDays, ChevronLeft, ChevronRight, Plus, Search } from "lucide-react";
 import { PageHeader } from "@/components/ui/page-header";
 import { Skeleton } from "@/components/vendor/skeleton";
@@ -66,6 +66,8 @@ export default function CalendarPage() {
   const canEdit = useCanEdit();
   const [view, setView] = useState<View>("month");
   const [cursor, setCursor] = useState(() => new Date());
+  // Today and its wording depend on the reader's clock and language, which the server does not know.
+  const inBrowser = useSyncExternalStore(() => () => {}, () => true, () => false);
   const [meetings, setMeetings] = useState<Meeting[] | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
   const [selected, setSelected] = useState<Meeting | null>(null);
@@ -130,12 +132,13 @@ export default function CalendarPage() {
     setCursor((c) => (view === "month" ? addMonths(c, dir) : addDays(c, view === "week" ? dir * 7 : dir)));
 
   const label = useMemo(() => {
+    if (!inBrowser) return "";
     if (view === "month") return formatMonthYear(cursor);
     if (view === "day") return formatDayFull(cursor);
     const d = weekDays(cursor);
     const fmt = (x: Date) => x.toLocaleDateString(undefined, { month: "short", day: "numeric" });
     return `${fmt(d[0])} – ${fmt(d[6])}`;
-  }, [view, cursor]);
+  }, [view, cursor, inBrowser]);
 
   // Keyboard navigation. `active` is the day that carries roving focus — the
   // focused day if it's on-screen, otherwise a sensible visible fallback so the

@@ -126,9 +126,7 @@
      published a hierarchy of two durations and one ease. A component picks a
      tier here; it does not pick a number.
 
-     Mirrored in `src/lib/motion.ts` for the Framer Motion call sites, which
-     animate inline styles from JS and cannot read a custom property.
-     `__tests__/motion-contract.test.ts` asserts the mirror agrees with these. */
+     `__tests__/motion-contract.test.ts` holds every component to these. */
   --ease-out-quart: cubic-bezier(0.16, 1, 0.3, 1);
   --duration-hover: 120ms;      /* L1 — hover / press feedback */
   --duration-state: 200ms;      /* L2 — dialog, reflow, progress fill */

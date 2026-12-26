@@ -14,18 +14,14 @@ export function PageHeader({ title, description, icon, actions, className, ...pr
   return (
     <div
       className={cn(
-        // Below `lg`: title and actions stack, and the actions row is allowed to
-        // wrap — several pages (calendar especially) carry a view switcher plus
-        // date nav plus a create button that is ~600px of controls and cannot
-        // share a row with the title on a phone or a tablet. At `lg` and up this
-        // is exactly the row it always was.
-        "flex flex-col gap-4 border-b border-border pb-4",
-        "lg:flex-row lg:items-start lg:justify-between",
+        // Wraps by the room there is, not by the window: the assistant panel takes 368px, so a
+        // breakpoint let the calendar's controls run off the column on a laptop.
+        "flex flex-wrap items-start justify-between gap-4 border-b border-border pb-4",
         className,
       )}
       {...props}
     >
-      <div className="flex items-start gap-3">
+      <div className="flex min-w-0 flex-[1_1_18rem] items-start gap-3">
         {icon && (
           <span
             className="mt-0.5 flex rounded-[12px] border border-border bg-surface-raised p-2 text-muted-foreground shadow-card [&_svg]:size-5"
@@ -42,7 +38,7 @@ export function PageHeader({ title, description, icon, actions, className, ...pr
         </div>
       </div>
       {actions && (
-        <div className="flex flex-wrap items-center gap-2 lg:shrink-0 lg:flex-nowrap">{actions}</div>
+        <div className="flex flex-wrap items-center gap-2">{actions}</div>
       )}
     </div>
   );

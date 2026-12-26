@@ -33,6 +33,7 @@ export function DecisionCard({
   decision,
   all,
   meetingTitle,
+  meetingDate,
   onCorrect,
   onSettle,
   onReplace,
@@ -41,6 +42,8 @@ export function DecisionCard({
   decision: Decision;
   all: Decision[];
   meetingTitle?: string;
+  /** When the board met. The day the record was typed in is not when it was decided. */
+  meetingDate?: string | null;
   /** Absent when the reader may not change it, or nobody may any more. */
   onCorrect?: () => void;
   onSettle?: () => void;
@@ -66,7 +69,7 @@ export function DecisionCard({
             {decision.title}
           </h2>
           <p className="mt-1 text-xs text-subtle-foreground">
-            {meetingTitle ?? decision.meeting_id} · {formatDate(decision.created_at)}
+            {meetingTitle ?? "Meeting not found"}{meetingDate && ` · ${formatDate(meetingDate)}`}
           </p>
         </div>
         <div className="flex items-center gap-2">

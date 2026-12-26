@@ -8,9 +8,9 @@ import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page-header";
 import { ListLoading } from "@/components/ui/list-loading";
 import { LoadFailed, asApiError } from "@/components/ui/load-failed";
+import { StatusFilter } from "@/components/ui/status-filter";
 import type { ApiError } from "@/lib/http";
 import { Card } from "@/components/ui/card";
-import { cn } from "@/lib/utils";
 import {
   DECISION_LOCKED_MEETING_STATUSES,
   DECISION_STATUSES,
@@ -97,10 +97,7 @@ export default function DecisionsPage() {
     setAnnouncement(FORM[editing.to].done);
   }
 
-  const meetingTitle = useMemo(() => {
-    const byId = new Map((meetings ?? []).map((m) => [m.id, m.title]));
-    return (id: string) => byId.get(id);
-  }, [meetings]);
+  const meetingById = useMemo(() => new Map((meetings ?? []).map((m) => [m.id, m])), [meetings]);
 
   // Counts come from the unfiltered set, so a filter chip never reports zero for
   // a status that exists — the count describes the data, not the current view.
@@ -114,15 +111,6 @@ export default function DecisionsPage() {
     if (!decisions) return null;
     return active.size === 0 ? decisions : decisions.filter((d) => active.has(d.status));
   }, [decisions, active]);
-
-  function toggle(s: DecisionStatus) {
-    setActive((prev) => {
-      const next = new Set(prev);
-      if (next.has(s)) next.delete(s);
-      else next.add(s);
-      return next;
-    });
-  }
 
   return (
     <div className="p-8">
@@ -142,31 +130,7 @@ export default function DecisionsPage() {
       {/* Filters. Empty selection means "everything" rather than "nothing" — the
           more useful default, and it makes the cleared state a single click. */}
       <div className="mt-6 flex flex-wrap items-center gap-2">
-        {DECISION_STATUSES.map((s) => {
-          const on = active.has(s);
-          const n = counts.get(s) ?? 0;
-          return (
-            <button
-              key={s}
-              type="button"
-              onClick={() => toggle(s)}
-              aria-pressed={on}
-              disabled={n === 0}
-              className={cn(
-                "inline-flex items-center gap-2 rounded-full border px-3 py-1 text-xs transition-colors",
-                "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-surface",
-                "disabled:cursor-not-allowed disabled:opacity-40",
-                on
-                  ? "border-accent-border bg-accent-subtle text-accent-emphasis"
-                  : "border-border text-muted-foreground hover:border-border-strong hover:text-foreground",
-              )}
-            >
-              <span className={cn("size-1.5 rounded-full", DECISION_STATUS_DOT[s])} aria-hidden />
-              {DECISION_STATUS_LABEL[s]}
-              <span className="tabular-nums">{n}</span>
-            </button>
-          );
-        })}
+        <StatusFilter statuses={DECISION_STATUSES} label={DECISION_STATUS_LABEL} dot={DECISION_STATUS_DOT} counts={decisions && counts} active={active} onChange={setActive} />
         {active.size > 0 && (
           <button
             type="button"
@@ -200,7 +164,8 @@ export default function DecisionsPage() {
               <DecisionCard
                 decision={d}
                 all={decisions ?? []}
-                meetingTitle={meetingTitle(d.meeting_id)}
+                meetingTitle={meetingById.get(d.meeting_id)?.title}
+                meetingDate={meetingById.get(d.meeting_id)?.scheduled_start}
                 onCorrect={mayCorrect(d) ? () => setEditing({ to: "correct", was: d }) : undefined}
                 onSettle={canEdit && d.status === "proposed" ? () => setEditing({ to: "settle", was: d }) : undefined}
                 onReplace={

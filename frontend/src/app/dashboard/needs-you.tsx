@@ -1,11 +1,9 @@
 "use client";
 
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import Link from "next/link";
-import { motion, useReducedMotion } from "framer-motion";
-import { FileSignature, GitMerge, CalendarClock, FileUp, ChevronRight, Check, ListChecks, UserPlus } from "lucide-react";
+import { AlarmClock, FileSignature, GitMerge, CalendarClock, FileUp, ChevronRight, Check, ListChecks, UserPlus } from "lucide-react";
 import { Card } from "@/components/ui/card";
-import { STAGGER, transition } from "@/lib/motion";
 
 export type ActionCounts = {
   /**
@@ -17,6 +15,8 @@ export type ActionCounts = {
   /** `null` until measured, like the others; absent when this reader cannot act on them. */
   facts?: number | null;
   requests?: number | null;
+  /** Unfinished commitments past their due date. */
+  overdue?: number | null;
   conflicts: number;
   meetings: number;
   docs: number | null;
@@ -24,6 +24,7 @@ export type ActionCounts = {
 
 // Ordered by urgency — actionability decreases as you move down.
 const ROWS: { key: keyof ActionCounts; label: string; href: string; icon: ReactNode }[] = [
+  { key: "overdue", label: "Chase overdue commitments", href: "/commitments", icon: <AlarmClock /> },
   { key: "decisions", label: "Approve decisions", href: "/decisions", icon: <FileSignature /> },
   { key: "facts", label: "Approve facts", href: "/facts", icon: <ListChecks /> },
   { key: "requests", label: "Answer access requests", href: "/people", icon: <UserPlus /> },
@@ -33,15 +34,14 @@ const ROWS: { key: keyof ActionCounts; label: string; href: string; icon: ReactN
 ];
 
 export function NeedsYou({ counts }: { counts: ActionCounts | null }) {
-  const reduce = useReducedMotion();
   const loading = counts === null;
   // Unmeasured rows are excluded from the total rather than counted as zero — a
   // total that silently absorbs a null is a number nobody can reconcile with the
   // rows above it.
   const total = counts
-    ? (counts.decisions ?? 0) + (counts.facts ?? 0) + (counts.requests ?? 0) + counts.conflicts + counts.meetings + (counts.docs ?? 0)
+    ? (counts.overdue ?? 0) + (counts.decisions ?? 0) + (counts.facts ?? 0) + (counts.requests ?? 0) + counts.conflicts + counts.meetings + (counts.docs ?? 0)
     : 0;
-  const known = counts !== null && ![counts.decisions, counts.facts, counts.requests].includes(null);
+  const known = counts !== null && ![counts.overdue, counts.decisions, counts.facts, counts.requests].includes(null);
 
   return (
     <Card className="flex h-full flex-col overflow-hidden">
@@ -68,23 +68,12 @@ export function NeedsYou({ counts }: { counts: ActionCounts | null }) {
           <p className="mt-0.5 text-xs text-muted-foreground">Nothing awaits your review.</p>
         </div>
       ) : (
-        <motion.ul
-          className="space-y-0.5 p-2.5"
-          initial="hidden"
-          animate="show"
-          variants={{ show: { transition: { staggerChildren: reduce ? 0 : STAGGER } } }}
-        >
-          {ROWS.map((r) => {
+        <ul className="space-y-0.5 p-2.5">
+          {ROWS.map((r, i) => {
             const count = counts[r.key];
             if (count === undefined) return null;
             return (
-              <motion.li
-                key={r.key}
-                variants={{
-                  hidden: { opacity: 0, y: reduce ? 0 : 6 },
-                  show: { opacity: 1, y: 0, transition: transition("state", reduce) },
-                }}
-              >
+              <li key={r.key} className="rise-in" style={{ "--rise-index": i } as CSSProperties}>
                 <Link
                   href={r.href}
                   className="group flex items-center gap-3 rounded-lg px-3 py-2.5 transition-colors duration-(--duration-hover) hover:bg-surface-sunken focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus"
@@ -111,10 +100,10 @@ export function NeedsYou({ counts }: { counts: ActionCounts | null }) {
                   )}
                   <ChevronRight className="size-4 text-subtle-foreground transition-colors group-hover:text-muted-foreground" aria-hidden />
                 </Link>
-              </motion.li>
+              </li>
             );
           })}
-        </motion.ul>
+        </ul>
       )}
     </Card>
   );

@@ -16,6 +16,7 @@ import {
 } from "@/lib/meetings";
 import { apiClient, type EntityConflict } from "@/lib/api";
 import { insightsApi, type DashboardInsights } from "@/lib/insights";
+import { commitmentsApi, isOverdue, todayLocal } from "@/lib/commitments";
 import { factsApi } from "@/lib/facts";
 import { peopleApi } from "@/lib/people";
 import { useCanEdit, useSession } from "@/components/session-gate";
@@ -32,7 +33,7 @@ import { MemoryGrowth } from "./memory-growth";
 import { RecentDecisions } from "./recent-decisions";
 import { ApprovedFacts } from "./approved-facts";
 
-type Source = "Meetings" | "Decisions" | "Facts to approve" | "Access requests" | "Entity conflicts" | "Institutional memory";
+type Source = "Commitments" | "Meetings" | "Decisions" | "Facts to approve" | "Access requests" | "Entity conflicts" | "Institutional memory";
 
 /** A cancelled or finished meeting is not one to get ready for. */
 const isAhead = (m: Meeting) => m.status !== "cancelled" && m.status !== "completed";
@@ -46,6 +47,7 @@ export default function DashboardPage() {
   const [facts, setFacts] = useState<number | null>(null);
   const [requests, setRequests] = useState<number | null>(null);
 
+  const [overdue, setOverdue] = useState<number | null>(null);
   const canEdit = useCanEdit();
   const role = useSession()?.context.role;
   const seesAccess = role === "founder" || role === "admin";
@@ -54,6 +56,10 @@ export default function DashboardPage() {
     const failed = (source: Source) => (e: unknown) =>
       setErrors((prev) => ({ ...prev, [source]: asApiError(e) }));
     meetingsApi.list().then(setMeetings).catch(failed("Meetings"));
+    commitmentsApi
+      .list()
+      .then((all) => setOverdue(all.filter((c) => isOverdue(c, todayLocal())).length))
+      .catch(failed("Commitments"));
     decisionsApi.list().then(setDecisions).catch(failed("Decisions"));
     // Routed into `errors` like the meetings load, not into an empty array.
     // This call returned 500 for four days while the page showed "2 name conflicts
@@ -78,6 +84,7 @@ export default function DashboardPage() {
     // Not gated on `insights`: a graph outage must not hide the work that is waiting.
     if (!meetings || !conflicts) return null;
     return {
+      overdue,
       decisions: decisions?.filter((d) => d.status === "proposed").length ?? insights?.pending.decisionsToSign ?? null,
       facts: canEdit ? facts : undefined,
       requests: seesAccess ? requests : undefined,
@@ -85,7 +92,7 @@ export default function DashboardPage() {
       meetings: upcoming.filter((m) => m.status === "draft" || m.status === "scheduled").length,
       docs: insights?.pending.docsToIngest ?? null,
     };
-  }, [meetings, conflicts, insights, decisions, upcoming, facts, requests, canEdit, seesAccess]);
+  }, [meetings, conflicts, overdue, insights, decisions, upcoming, facts, requests, canEdit, seesAccess]);
 
   /**
    * The orientation line, assembled here rather than stored as prose.
@@ -94,7 +101,7 @@ export default function DashboardPage() {
    * contradict the page beneath it. Clauses with nothing to report are dropped.
    */
   const brief: string | null = useMemo(() => {
-    if (!meetings || !conflicts) return null;
+    if (!meetings || !conflicts || (overdue === null && !errors.Commitments)) return null;
     const weekStart = startOfWeek(new Date());
     const weekEnd = addDays(weekStart, 7);
     const thisWeek = scheduledOnly(meetings).filter((m) => {
@@ -103,15 +110,19 @@ export default function DashboardPage() {
     }).length;
 
     const clauses: string[] = [];
+    if (overdue) clauses.push(`${overdue} overdue commitment${overdue === 1 ? "" : "s"}`);
+    if (facts) clauses.push(`${facts} fact${facts === 1 ? "" : "s"} to approve`);
     if (thisWeek > 0) clauses.push(`${thisWeek} meeting${thisWeek === 1 ? "" : "s"} this week`);
     if (conflicts.length > 0) {
       clauses.push(`${conflicts.length} name conflict${conflicts.length === 1 ? "" : "s"} awaiting your review`);
     }
 
     return clauses.length
-      ? `${clauses.join(" and ")}.`
-      : "No meetings this week, and no name conflicts to review.";
-  }, [meetings, conflicts]);
+      ? `${new Intl.ListFormat("en").format(clauses)}.`
+      : overdue === null
+        ? "No meetings this week."
+        : "No meetings this week, and nothing is overdue.";
+  }, [meetings, conflicts, overdue, facts, errors.Commitments]);
 
   const statusSegments: StatSegment[] = useMemo(() => {
     const byStatus = new Map<Meeting["status"], number>();

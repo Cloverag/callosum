@@ -1,9 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { motion, useReducedMotion } from "framer-motion";
 import { cn } from "@/lib/utils";
-import { transition } from "@/lib/motion";
 
 /**
  * A restrained radial progress ring. One sweep on mount, then still — it reports
@@ -27,7 +25,6 @@ export function Gauge({
   strokeWidth?: number;
   className?: string;
 }) {
-  const reduce = useReducedMotion();
   const clamped = Math.max(0, Math.min(100, value));
   const r = (size - strokeWidth) / 2;
   const c = 2 * Math.PI * r;
@@ -50,7 +47,7 @@ export function Gauge({
           strokeWidth={strokeWidth}
           className="text-border"
         />
-        <motion.circle
+        <circle
           cx={size / 2}
           cy={size / 2}
           r={r}
@@ -58,14 +55,9 @@ export function Gauge({
           stroke="currentColor"
           strokeWidth={strokeWidth}
           strokeLinecap="round"
-          className="text-memory-emphasis"
+          className="reveal-fade text-memory-emphasis"
           strokeDasharray={c}
-          initial={{ strokeDashoffset: reduce ? c - filled : c }}
-          animate={{ strokeDashoffset: c - filled }}
-          /* L5 reveal. The 1.1s and the ease used to be written here; the tier
-             was named around this value rather than the value retuned to fit a
-             tier, but it now lives in one place with the sparkline and the bar. */
-          transition={transition("reveal", reduce)}
+          strokeDashoffset={c - filled}
         />
       </svg>
       <div className="absolute inset-0 grid place-items-center text-center">

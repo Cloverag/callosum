@@ -3,6 +3,7 @@ import { Inter } from 'next/font/google';
 import './globals.css';
 import { AppShell } from '@/components/app-shell';
 import { SessionGate } from '@/components/session-gate';
+import { readSession } from '@/lib/server-session';
 import { TooltipProvider } from '@/components/vendor/tooltip';
 import { THEME_SCRIPT } from '@/components/theme';
 
@@ -13,7 +14,7 @@ export const metadata: Metadata = {
   description: 'The governed institutional-memory layer for startup boards.',
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
@@ -45,7 +46,7 @@ export default function RootLayout({
           Server Component across both client boundaries.
         */}
         <TooltipProvider>
-          <SessionGate>
+          <SessionGate initial={await readSession()}>
             <AppShell>{children}</AppShell>
           </SessionGate>
         </TooltipProvider>

@@ -3,6 +3,7 @@
 import * as React from "react";
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import { X } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 export interface DialogProps {
@@ -13,6 +14,8 @@ export interface DialogProps {
   children?: React.ReactNode;
   footer?: React.ReactNode;
   className?: string;
+  /** The dialog saves each change as it is made, so closing it loses nothing. */
+  savesAsYouGo?: boolean;
 }
 
 /**
@@ -28,12 +31,28 @@ export interface DialogProps {
  * generated ids, so the defect is structurally impossible here rather than
  * fixed by hand.
  */
-export function Dialog({ open, onClose, title, description, children, footer, className }: DialogProps) {
+export function Dialog({ open, onClose, title, description, children, footer, className, savesAsYouGo }: DialogProps) {
+  const popup = React.useRef<HTMLDivElement>(null);
+  const typed = React.useRef(false);
+  const [asking, setAsking] = React.useState(false);
+
+  React.useEffect(() => {
+    typed.current = false;
+  }, [open]);
+
+  function discard() {
+    setAsking(false);
+    onClose();
+  }
+
   return (
     <DialogPrimitive.Root
       open={open}
       onOpenChange={(next) => {
-        if (!next) onClose();
+        if (next) return;
+        // Escape, the cross and a click outside are easy to hit by accident.
+        if (typed.current && !savesAsYouGo) setAsking((was) => !was);
+        else onClose();
       }}
     >
       <DialogPrimitive.Portal>
@@ -45,6 +64,9 @@ export function Dialog({ open, onClose, title, description, children, footer, cl
           )}
         />
         <DialogPrimitive.Popup
+          ref={popup}
+          onChange={() => (typed.current = true)}
+          initialFocus={() => popup.current?.querySelector<HTMLElement>("input, select, textarea") ?? true}
           className={cn(
             // Level 3 — floating UI. The only surfaces that leave the page
             // plane (DESIGN.md — Elevation). Solid, because translucent white over the
@@ -80,7 +102,13 @@ export function Dialog({ open, onClose, title, description, children, footer, cl
           </div>
 
           {children && <div className="px-6 py-5">{children}</div>}
-          {footer && (
+          {asking ? (
+            <div role="group" aria-label="Unsaved text" className="flex flex-wrap items-center justify-end gap-2 border-t border-border px-6 py-5">
+              <p role="alert" className="mr-auto text-sm text-foreground">Discard what you typed?</p>
+              <Button variant="secondary" autoFocus onClick={() => setAsking(false)}>Keep editing</Button>
+              <Button variant="danger" onClick={discard}>Discard</Button>
+            </div>
+          ) : footer && (
             <div className="flex items-center justify-end gap-2 border-t border-border px-6 py-5">{footer}</div>
           )}
         </DialogPrimitive.Popup>

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import dynamic from "next/dynamic";
 import { Network } from "lucide-react";
 import { PageHeader } from "@/components/ui/page-header";
 import { Badge } from "@/components/ui/badge";
@@ -10,9 +11,16 @@ import { Skeleton } from "@/components/vendor/skeleton";
 import { graphApi, nodeTypeLabel, type GraphView } from "@/lib/graph";
 import type { ApiError } from "@/lib/http";
 import { entityTypeDistribution, relationTypeDistribution } from "@/lib/graph-stats";
-import { KnowledgeGraph, EvidencePanel, type GraphFocus } from "./knowledge-graph";
+import { EvidencePanel } from "./evidence-panel";
+import type { GraphFocus } from "./knowledge-graph";
 import { ProvenanceTimeline } from "./provenance-timeline";
 import { OntologyBars } from "./ontology-bars";
+
+/** The graph library is most of this page's weight. Loaded here, no other page prefetches it. */
+const KnowledgeGraph = dynamic(() => import("./knowledge-graph").then((m) => m.KnowledgeGraph), {
+  ssr: false,
+  loading: () => <Skeleton className="h-full w-full" />,
+});
 
 /**
  * Institutional Memory — the verified knowledge graph itself.

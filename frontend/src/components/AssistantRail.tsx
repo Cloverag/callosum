@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import { Sparkles, PanelRightClose, ArrowUp, BadgeCheck, Lock, FileText, X } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -11,7 +10,6 @@ import { assistantApi, citationsOf, sourcesOf, type AssistantAnswer } from "@/li
 import { decisionsApi, stanceCount, type Decision } from "@/lib/decisions";
 import { documentsApi, type Document } from "@/lib/documents";
 import { useSession } from "@/components/session-gate";
-import { transition } from "@/lib/motion";
 
 type AssistantTurn = {
   id: string;
@@ -226,11 +224,10 @@ function Panel({ turns, decisions, documents, input, setInput, busy, ask, close 
 }) {
   const session = useSession();
   const scrollRef = useRef<HTMLDivElement>(null);
-  const reduce = useReducedMotion();
 
   useEffect(() => {
-    scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: reduce ? "auto" : "smooth" });
-  }, [turns, reduce]);
+    scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight });
+  }, [turns]);
 
   return (
     <>
@@ -326,11 +323,7 @@ function Panel({ turns, decisions, documents, input, setInput, busy, ask, close 
             )}
           </>
         ) : (
-          <AnimatePresence initial={false}>
-            {turns.map((t) => (
-              <Turn key={t.id} turn={t} reduce={!!reduce} />
-            ))}
-          </AnimatePresence>
+          turns.map((t) => <Turn key={t.id} turn={t} />)
         )}
       </div>
 
@@ -380,14 +373,9 @@ function RailSection({ label, children }: { label: string; children: React.React
 /** Facts shown before the rest are folded into a count; the rail is 368px wide. */
 const MAX_CITATIONS = 4;
 
-function Turn({ turn, reduce }: { turn: AssistantTurn; reduce: boolean }) {
+function Turn({ turn }: { turn: AssistantTurn }) {
   return (
-    <motion.div
-      className="space-y-3"
-      initial={reduce ? false : { opacity: 0, y: 6 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={transition("state", reduce)}
-    >
+    <div className="rise-in space-y-3">
       <div className="flex justify-end">
         <p className="max-w-[85%] rounded-[14px] rounded-br-md bg-accent px-3.5 py-2 text-sm text-accent-foreground">
           {turn.question}
@@ -406,7 +394,7 @@ function Turn({ turn, reduce }: { turn: AssistantTurn; reduce: boolean }) {
       ) : (
         <Answer answer={turn.answer} />
       )}
-    </motion.div>
+    </div>
   );
 }
 

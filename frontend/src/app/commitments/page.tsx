@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page-header";
 import { ListLoading } from "@/components/ui/list-loading";
 import { LoadFailed, asApiError } from "@/components/ui/load-failed";
+import { StatusFilter } from "@/components/ui/status-filter";
 import type { ApiError } from "@/lib/http";
 import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
@@ -114,15 +115,6 @@ export default function CommitmentsPage() {
       .filter((c) => (openOnly ? isOpen(c) : true));
   }, [commitments, active, openOnly]);
 
-  function toggle(s: CommitmentStatus) {
-    setActive((prev) => {
-      const next = new Set(prev);
-      if (next.has(s)) next.delete(s);
-      else next.add(s);
-      return next;
-    });
-  }
-
   const filtersActive = active.size > 0 || openOnly;
 
   return (
@@ -163,31 +155,7 @@ export default function CommitmentsPage() {
 
         <span className="mx-1 h-4 w-px bg-border" aria-hidden />
 
-        {COMMITMENT_STATUSES.map((s) => {
-          const on = active.has(s);
-          const n = counts.get(s) ?? 0;
-          return (
-            <button
-              key={s}
-              type="button"
-              onClick={() => toggle(s)}
-              aria-pressed={on}
-              disabled={n === 0}
-              className={cn(
-                "inline-flex items-center gap-2 rounded-full border px-3 py-1 text-xs transition-colors",
-                "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-surface",
-                "disabled:cursor-not-allowed disabled:opacity-40",
-                on
-                  ? "border-accent-border bg-accent-subtle text-accent-emphasis"
-                  : "border-border text-muted-foreground hover:border-border-strong hover:text-foreground",
-              )}
-            >
-              <span className={cn("size-1.5 rounded-full", COMMITMENT_STATUS_DOT[s])} aria-hidden />
-              {COMMITMENT_STATUS_LABEL[s]}
-              <span className="tabular-nums">{n}</span>
-            </button>
-          );
-        })}
+        <StatusFilter statuses={COMMITMENT_STATUSES} label={COMMITMENT_STATUS_LABEL} dot={COMMITMENT_STATUS_DOT} counts={commitments && counts} active={active} onChange={setActive} />
 
         {filtersActive && (
           <button

@@ -37,10 +37,10 @@ function Row({ m }: { m: Meeting }) {
               : "—"}
           </div>
         </div>
-        <div className="min-w-0 flex-1">
+        <div className="order-first min-w-0 basis-full sm:order-none sm:flex-1 sm:basis-0">
           <Link
             href={`/meetings/${m.id}`}
-            className="block truncate rounded-[6px] text-sm font-medium text-accent-emphasis hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+            className="block rounded-[6px] text-sm sm:truncate font-medium text-accent-emphasis hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
           >
             {m.title}
           </Link>
@@ -57,7 +57,7 @@ function Row({ m }: { m: Meeting }) {
         </button>
         <Badge tone={MEETING_STATUS_TONE[m.status]}>{MEETING_STATUS_LABEL[m.status]}</Badge>
       </div>
-      {open && <MaterialList meetingId={m.id} className="mt-3 pl-[12rem]" />}
+      {open && <MaterialList meetingId={m.id} className="mt-3 sm:pl-48" />}
     </div>
   );
 }

@@ -8,9 +8,9 @@ import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page-header";
 import { ListLoading } from "@/components/ui/list-loading";
 import { LoadFailed, asApiError } from "@/components/ui/load-failed";
+import { StatusFilter } from "@/components/ui/status-filter";
 import type { ApiError } from "@/lib/http";
 import { Card } from "@/components/ui/card";
-import { cn } from "@/lib/utils";
 import {
   MINUTES_LOCKED_MEETING_STATUSES,
   MINUTES_STATUSES,
@@ -116,15 +116,6 @@ export default function MinutesPage() {
     return active.size === 0 ? minutes : minutes.filter((m) => active.has(m.status));
   }, [minutes, active]);
 
-  function toggle(s: MinutesStatus) {
-    setActive((prev) => {
-      const next = new Set(prev);
-      if (next.has(s)) next.delete(s);
-      else next.add(s);
-      return next;
-    });
-  }
-
   return (
     <div className="p-8">
       <PageHeader
@@ -143,31 +134,7 @@ export default function MinutesPage() {
       {/* Filters. Empty selection means "everything" rather than "nothing" — the
           more useful default, and it makes the cleared state a single click. */}
       <div className="mt-6 flex flex-wrap items-center gap-2">
-        {MINUTES_STATUSES.map((s) => {
-          const on = active.has(s);
-          const n = counts.get(s) ?? 0;
-          return (
-            <button
-              key={s}
-              type="button"
-              onClick={() => toggle(s)}
-              aria-pressed={on}
-              disabled={n === 0}
-              className={cn(
-                "inline-flex items-center gap-2 rounded-full border px-3 py-1 text-xs transition-colors",
-                "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-surface",
-                "disabled:cursor-not-allowed disabled:opacity-40",
-                on
-                  ? "border-accent-border bg-accent-subtle text-accent-emphasis"
-                  : "border-border text-muted-foreground hover:border-border-strong hover:text-foreground",
-              )}
-            >
-              <span className={cn("size-1.5 rounded-full", MINUTES_STATUS_DOT[s])} aria-hidden />
-              {MINUTES_STATUS_LABEL[s]}
-              <span className="tabular-nums">{n}</span>
-            </button>
-          );
-        })}
+        <StatusFilter statuses={MINUTES_STATUSES} label={MINUTES_STATUS_LABEL} dot={MINUTES_STATUS_DOT} counts={minutes && counts} active={active} onChange={setActive} />
         {active.size > 0 && (
           <button
             type="button"

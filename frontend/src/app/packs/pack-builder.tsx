@@ -243,6 +243,7 @@ export function PackBuilder({
   return (
     <Dialog
       open
+      savesAsYouGo
       onClose={confirming ? (busy ? () => undefined : closeConfirm) : onClose}
       title={confirming ? `Publish version ${pack.version_no}?` : pack.title}
       description={

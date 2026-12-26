@@ -57,7 +57,7 @@ Full system: [frontend/DESIGN.md](./frontend/DESIGN.md). Token syntax, palette c
 - Semantic tokens only — no raw hex, no palette steps. Tailwind v4 spelling `utility-(--token)`.
 - 95% neutral. Blue = action · green = success · amber = pending · red = critical · **violet = Institutional Memory only**.
 - Gradients: max two per page, deep-ink, anchored to a semantic family, never on buttons/badges/text; each registered in `palette-contrast.test.ts`.
-- Motion: one ease, four tiers (120 / 200 / 400 / 1100 ms); pick a tier, never a number; nothing loops; reduced motion handled in CSS **and** in every Framer call site.
+- Motion: one ease, four tiers (120 / 200 / 400 / 1100 ms); pick a tier, never a number; nothing loops; CSS only (no animation library), so the one reduced-motion rule reaches all of it.
 - Elevation over colour; one focal (level-4) surface per page.
 - Light-first, generated dark theme via tokens only.
 - **WCAG 2.2 AA is a hard floor**: ≥4.5:1 body text, visible focus, full keyboard paths.

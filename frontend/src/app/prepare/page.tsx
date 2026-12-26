@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { ClipboardList } from "lucide-react";
 import { PageHeader } from "@/components/ui/page-header";
 import { Card } from "@/components/ui/card";
@@ -68,6 +69,7 @@ type Loaded = {
 
 export default function PreparePage() {
   const [data, setData] = useState<Loaded | null>(null);
+  const [none, setNone] = useState(false);
   const [error, setError] = useState<ApiError | null>(null);
   const today = todayLocal();
 
@@ -78,7 +80,7 @@ export default function PreparePage() {
       const meetings = await meetingsApi.list();
       const meeting = nextMeetingToPrepare(meetings);
       if (!meeting) {
-        if (!stale) setData(null);
+        if (!stale) setNone(true);
         return;
       }
 
@@ -131,6 +133,20 @@ export default function PreparePage() {
     return (
       <div className="mx-auto max-w-3xl p-8">
         <LoadFailed what="Meeting preparation" error={error} />
+      </div>
+    );
+  }
+
+  if (none) {
+    return (
+      <div className="mx-auto max-w-3xl p-8">
+        <PageHeader title="Prepare meeting" description="Assembled from what the board has not finished." icon={<ClipboardList />} />
+        <Card className="mt-6 p-10 text-center">
+          <p className="text-sm text-foreground">No meeting to prepare yet.</p>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Add one in the <Link href="/calendar" className="text-accent-emphasis underline underline-offset-2">calendar</Link>, and its agenda and pack are put together here.
+          </p>
+        </Card>
       </div>
     );
   }
