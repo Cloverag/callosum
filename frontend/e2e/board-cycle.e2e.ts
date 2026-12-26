@@ -90,6 +90,8 @@ test("a fact reaches the memory only once somebody approves it", async ({ page }
   // A graph database that has just started takes seconds over its first question.
   await expect(page.getByText("No approved facts yet.")).toBeVisible({ timeout: 25_000 });
   await page.goto("/facts");
+  await page.getByRole("button", { name: "Read the lines round it" }).first().click();
+  await expect(page.locator("mark").first()).toHaveText("Ana Ito");
   await page.getByRole("button", { name: "Approve: Ana Ito" }).click();
   await page.getByRole("button", { name: "Yes, approve: Ana Ito" }).click();
   await expect(page.getByText("Approved: Ana Ito.")).toBeVisible();

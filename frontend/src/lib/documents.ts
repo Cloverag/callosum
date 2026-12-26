@@ -243,6 +243,11 @@ export const documentsApi = {
     return (await apiGet<Document[]>("/documents", { doc_type: opts?.doc_type })).map(named);
   },
 
+  /** The document's own words. 404 unless the caller may read all of it (ADR-020). */
+  async text(id: string): Promise<string> {
+    return (await apiGet<{ text: string }>(`/documents/${encodeURIComponent(id)}/text`)).text;
+  },
+
   /**
    * File a source document.
    *

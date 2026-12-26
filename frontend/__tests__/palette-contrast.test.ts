@@ -284,11 +284,11 @@ describe("the highlighter", () => {
     expect(css.replace(/mask-image:[^;]*;/g, "").replace(/\nselect \{[^}]*\}/, "").match(/\w+-gradient\([^;]*/g)).toEqual([expect.stringMatching(/^linear-gradient\(var\(--mark\), var\(--mark\)\)/)]);
   });
 
-  it("is drawn only by Passage, which asks whether the words were found", () => {
+  it("is drawn only where the words were found: by Passage, which asks, and by SourceText, which looks", () => {
     const src = join(__dirname, "..", "src");
     const users = readdirSync(src, { recursive: true, encoding: "utf8" })
       .filter((f) => f.endsWith(".tsx") && /mark-found|bg-mark/.test(readFileSync(join(src, f), "utf8")))
       .map((f) => f.replaceAll("\\", "/"));
-    expect(users).toEqual(["components/ui/passage.tsx"]);
+    expect(users).toEqual(["components/source-text.tsx", "components/ui/passage.tsx"]);
   });
 });

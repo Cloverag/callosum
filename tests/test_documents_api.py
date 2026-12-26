@@ -250,7 +250,7 @@ class TestReads:
     def test_never_returns_the_document_body(self, restore_client):
         """`raw_text`, `content_hash` and `metadata` are excluded in the SQL.
 
-        A board surface renders a document's identity, not the corpus. These are left
+        A list renders a document's identity; `/text` alone opens its words (ADR-020). These are left
         out of the query rather than dropped in Python, so they never leave the
         database at all.
         """
@@ -295,6 +295,42 @@ class TestClearance:
             assert "withheld" not in response.text.lower()
         finally:
             _cleanup([pid], [ws])
+
+    def test_the_text_opens_only_to_who_may_read_all_of_it(self, restore_client):
+        """ADR-020: the document's level, the level of every passage, and the workspace all hold."""
+        director, pid, ws = _signed_in("text", "director")
+        investor_subject = f"sub-{uuid.uuid4()}"
+        investor_pid = _principal_with_identity(investor_subject, "investor")
+        _member(investor_pid, ws, "investor")
+        investor = _client(investor_subject, ws)
+        # Cleared for everything, somewhere else.
+        stranger, stranger_pid, other = _signed_in("text-other", "founder")
+        try:
+            low = _document(ws, "Low.pdf", PUBLIC)
+            high = _document(ws, "High.pdf", CONFIDENTIAL)
+            mixed = _document(ws, "Mixed.pdf", PUBLIC)
+            _admin(
+                "INSERT INTO chunk (id, document_id, workspace_id, ordinal, text, start_char, end_char, sensitivity, embedding)"
+                " VALUES (%s, %s, %s, 0, 'Body', 0, 4, %s, %s)",
+                (uuid.uuid4(), uuid.UUID(mixed), uuid.UUID(ws), CONFIDENTIAL, str([0.1] * 1024)),
+            )
+
+            def status(client, doc):
+                response = client.get(f"/api/documents/{doc}/text")
+                assert ("Body text" in response.text) == (response.status_code == 200)
+                return response.status_code
+
+            assert [status(director, d) for d in (low, high, mixed)] == [200, 200, 200]
+            assert [status(investor, d) for d in (low, high, mixed)] == [200, 404, 404]
+            assert [status(stranger, d) for d in (low, high, mixed)] == [404, 404, 404]
+            # A refusal reads the same as a document that is not there.
+            missing = uuid.uuid4()
+            refused = investor.get(f"/api/documents/{high}/text").json()
+            absent = investor.get(f"/api/documents/{missing}/text").json()
+            assert str(refused).replace(high, "") == str(absent).replace(str(missing), "")
+            assert director.get(f"/api/documents/{low}/text").headers["cache-control"] == "no-store"
+        finally:
+            _cleanup([pid, investor_pid, stranger_pid], [ws, other])
 
     def test_fetching_a_restricted_document_is_404_not_403(self, restore_client):
         """403 would confirm it exists. 404 is the same answer as 'no such document'."""

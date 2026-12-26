@@ -7,8 +7,9 @@ reporting.
 ---------------------------------------------------------------------------
 INVARIANTS
 ---------------------------------------------------------------------------
-1. **Never returns raw corpus text**: `_COLUMNS` excludes `raw_text`, `content_hash`,
-   and `metadata`. A board surface renders a document's identity, not its contents.
+1. **One way to the raw text**: `read_text`, for one document at a time, under the
+   caller's clearance (ADR-020). `_COLUMNS` excludes `raw_text`, `content_hash`, and
+   `metadata`, so every other read returns a document's identity, not its contents.
 2. **Clearance-filtered (fail-closed)**: `clearance` is a required argument on **every**
    read path, quarantine included. A document above the caller's clearance is absent
    (404), never redacted.
@@ -384,6 +385,27 @@ def get_document(
     if row is None:
         raise DocumentNotFound(str(document_id))
     return _row_to_document(row)
+
+
+def read_text(document_id: str, *, workspace_id: str, clearance: int) -> str:
+    """A document's own words, or `DocumentNotFound` if absent or above clearance.
+
+    One passage above the caller's clearance refuses all of it: the text is a single
+    string, and cutting a hole in it would show where the withheld part stands.
+    """
+    with store.pg(workspace_id) as conn:
+        row = conn.execute(
+            """
+            SELECT raw_text FROM document d
+             WHERE d.id = %(id)s AND d.sensitivity <= %(c)s
+               AND NOT EXISTS (SELECT 1 FROM chunk c
+                                WHERE c.document_id = d.id AND c.sensitivity > %(c)s)
+            """,
+            {"id": uuid.UUID(str(document_id)), "c": clearance},
+        ).fetchone()
+    if row is None:
+        raise DocumentNotFound(str(document_id))
+    return row["raw_text"]
 
 
 def intake_document(

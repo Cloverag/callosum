@@ -10,6 +10,7 @@ import { ListLoading } from "@/components/ui/list-loading";
 import { LoadFailed, asApiError } from "@/components/ui/load-failed";
 import { PageHeader } from "@/components/ui/page-header";
 import { Passage } from "@/components/ui/passage";
+import { SourceText } from "@/components/source-text";
 import { useCanEdit } from "@/components/session-gate";
 import { Proof } from "@/app/memory/proof";
 import { DOC_TYPE_LABEL, documentsApi, type Document, type QuarantineItem } from "@/lib/documents";
@@ -18,12 +19,13 @@ import { factsApi, type Fact } from "@/lib/facts";
 import { graphApi, sayingFirst, sentence, type GraphEdgeData, type GraphView } from "@/lib/graph";
 import type { ApiError } from "@/lib/http";
 import { packsApi, type BoardPack } from "@/lib/packs";
+import { marksIn, paragraphs } from "@/lib/source-text";
 import { placed, usePlace } from "@/lib/use-place";
 import { formatDate } from "@/lib/utils";
 import { WHO_SEES } from "../who-sees";
 import { VersionChain } from "../version-chain";
 
-type Loaded = { doc: Document | undefined; memory: GraphView | null; packs: BoardPack[] | null; waiting: Fact[] | null; leftOut: QuarantineItem[] | null; /** The record of each decision, by its title. */ decisions: Record<string, string> };
+type Loaded = { doc: Document | undefined; text: string | null; memory: GraphView | null; packs: BoardPack[] | null; waiting: Fact[] | null; leftOut: QuarantineItem[] | null; /** The record of each decision, by its title. */ decisions: Record<string, string> };
 
 const orNull = <T,>(read: Promise<T>) => read.catch(() => null);
 const link = "font-medium text-accent-emphasis underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus";
@@ -45,8 +47,8 @@ export default function DocumentPage() {
 }
 
 /**
- * One document: every passage of it that is on record, and where it is used. Never its whole text,
- * which the server does not send to a browser (`meridian/documents.py`); the page says so.
+ * One document: every passage of it that is on record, and where it is used. Then all its words,
+ * for a reader cleared for the whole of it (ADR-020), with the passages marked where they stand.
  */
 function DocumentView({ id }: { id: string }) {
   const canEdit = useCanEdit();
@@ -58,10 +60,11 @@ function DocumentView({ id }: { id: string }) {
     // Only the list decides whether there is a page. The rest is said to be missing where it belongs.
     Promise.all([
       documentsApi.list(), orNull(graphApi.get()), orNull(packsApi.list()),
-      canEdit ? orNull(factsApi.list()) : null, orNull(documentsApi.quarantine()), orNull(decisionsApi.list()),
+      canEdit ? orNull(factsApi.list()) : null, orNull(documentsApi.quarantine()), orNull(decisionsApi.list()), orNull(documentsApi.text(id)),
     ]).then(
-      ([all, memory, packs, queue, leftOut, decisions]) => live && setData({
+      ([all, memory, packs, queue, leftOut, decisions, text]) => live && setData({
         doc: all.find((d) => d.id === id),
+        text,
         memory,
         packs: packs?.filter((p) => p.items.some((i) => i.document_id === id)) ?? null,
         waiting: queue?.facts.filter((f) => f.document_id === id) ?? null,
@@ -78,7 +81,7 @@ function DocumentView({ id }: { id: string }) {
 
   if (error) return <div className="page"><LoadFailed what="This document" error={error} /></div>;
   if (!data) return <div className="page"><ListLoading what="the document" /></div>;
-  const { doc, memory, packs, waiting, leftOut, decisions } = data;
+  const { doc, text, memory, packs, waiting, leftOut, decisions } = data;
   if (!doc) {
     return (
       <div className="page">
@@ -89,6 +92,9 @@ function DocumentView({ id }: { id: string }) {
   }
 
   const proofs = sayingFirst(memory?.edges.filter((e) => e.documentId === id && e.quote) ?? []);
+  const marks = text === null ? [] : marksIn(text, proofs.map((e) => ({ id: e.id, quote: e.quote })));
+  /** A link to a passage lands on the words themselves, or on the list when they cannot be shown in place. */
+  const inText = new Set(marks.flatMap((m) => m.ids));
   const original = doc.source_uri && /^https?:\/\//i.test(doc.source_uri) ? doc.source_uri : null;
 
   return (
@@ -98,7 +104,10 @@ function DocumentView({ id }: { id: string }) {
         <PageHeader
           title={doc.title}
           description={`${DOC_TYPE_LABEL[doc.doc_type] ?? doc.doc_type}, added ${formatDate(doc.ingested_at)}. ${WHO_SEES[doc.sensitivity]}.`}
-          actions={original && <a href={original} target="_blank" rel="noreferrer" className={buttonVariants({ variant: "secondary" })}>Open the original</a>}
+          actions={<>
+            {original && <a href={original} target="_blank" rel="noreferrer" className={buttonVariants({ variant: "secondary" })}>Open the original</a>}
+            {text !== null && proofs.length > 0 && <a href="#text" className={buttonVariants({ variant: "secondary" })}>Read the document</a>}
+          </>}
         />
       </div>
       {doc.superseded_by_id && (
@@ -113,7 +122,7 @@ function DocumentView({ id }: { id: string }) {
               ? "They could not be loaded. Reload the page to try again."
               : proofs.length === 0
                 ? "No approved fact comes from this document yet."
-                : "Each was found here, letter for letter, and a person approved what it proves. The rest of the document is not shown."}
+                : "A person approved what each one proves. Marked words were found here, letter for letter."}
           </p>
           {proofs.length > 0 && (
             byDecision(proofs, memory).map(([title, edges]) => (
@@ -122,7 +131,13 @@ function DocumentView({ id }: { id: string }) {
                   {decisions[title] ? <Link href={`/decisions#${decisions[title]}`} className="underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">{title}</Link> : title || "Also on record"}
                 </h3>
                 <ul className="divide-y divide-border">
-                  {edges.map((e) => <li key={e.id} id={e.id} className={`${placed} px-5 py-5 sm:px-6`}><Proof edge={e} here /></li>)}
+                  {edges.map((e) => (
+                    <li key={e.id} id={inText.has(e.id) ? undefined : e.id} className={`${placed} px-5 py-5 sm:px-6`}>
+                      <Proof edge={e} here found={text === null || inText.has(e.id)} />
+                      {text !== null && !inText.has(e.id) && <Badge tone="warning" className="mt-2">These words are not in the document</Badge>}
+                      {inText.has(e.id) && <a href={`#${encodeURIComponent(e.id)}`} aria-label={`See it in the text: ${e.quote}`} className={`${link} mt-1 inline-block py-1 text-xs`}>See it in the text</a>}
+                    </li>
+                  ))}
                 </ul>
               </section>
             ))
@@ -163,6 +178,14 @@ function DocumentView({ id }: { id: string }) {
             <h2 className="mb-2 font-semibold text-foreground">Versions</h2>
             <VersionChain document={doc} />
           </section>
+        </Card>
+
+        <Card id="text" className={`${placed} px-5 py-5 sm:px-6 @4xl:col-start-1`}>
+          <h2 className="text-lg font-semibold text-foreground">The document</h2>
+          <p className="pt-1 pb-5 text-sm text-pretty text-muted-foreground">
+            {text === null ? "Its text could not be loaded. Reload the page to try again." : marks.length > 0 ? "Its own words. The marked ones are on record." : "Its own words."}
+          </p>
+          {text !== null && <SourceText className="max-w-prose" blocks={paragraphs(text)} marks={marks} />}
         </Card>
       </div>
     </div>

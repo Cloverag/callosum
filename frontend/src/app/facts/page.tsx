@@ -12,6 +12,7 @@ import { ListLoading } from "@/components/ui/list-loading";
 import { LoadFailed, asApiError } from "@/components/ui/load-failed";
 import { PageHeader } from "@/components/ui/page-header";
 import { Said, useSaid } from "@/components/ui/said";
+import { LinesAround } from "@/components/source-text";
 import { Passage } from "@/components/ui/passage";
 import { serverMessage } from "@/lib/error-text";
 import { factsApi, type Fact, type FactQueue } from "@/lib/facts";
@@ -154,6 +155,7 @@ function FactEntry({ fact, decided, busy, disabled, failed, onDecide }: {
       ))}
       {!fact.in_text && <Badge tone="warning" className="mt-2">This name is not in the document</Badge>}
       {fact.quote && <Passage verified={fact.in_text} quote={fact.quote} className="mt-3 max-w-prose" />}
+      {(fact.quote || fact.in_text) && <LinesAround documentId={fact.document_id} words={fact.quote ?? fact.source} />}
       {failed && <p role="alert" className="mt-3 text-sm text-danger-emphasis">That was not recorded. {failed}</p>}
     </Entry>
   );

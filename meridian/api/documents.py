@@ -9,7 +9,7 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 
-from fastapi import APIRouter, BackgroundTasks, status
+from fastapi import APIRouter, BackgroundTasks, Response, status
 from pydantic import BaseModel, ConfigDict, Field
 
 from meridian import documents as domain
@@ -140,6 +140,22 @@ def get_document(document_id: uuid.UUID, principal: CurrentPrincipal) -> domain.
         document_id,
         workspace_id=principal.workspace_id,
         clearance=principal.clearance,
+    )
+
+
+class DocumentTextResponse(BaseModel):
+    text: str
+
+
+@router.get("/{document_id}/text", response_model=DocumentTextResponse)
+def read_document_text(document_id: uuid.UUID, principal: CurrentPrincipal, response: Response) -> DocumentTextResponse:
+    """A document's own words, for a caller cleared for the document and every passage of it (ADR-020)."""
+    # No copy may stay in a shared browser after the reader signs out.
+    response.headers["Cache-Control"] = "no-store"
+    return DocumentTextResponse(
+        text=domain.read_text(
+            str(document_id), workspace_id=principal.workspace_id, clearance=principal.clearance
+        )
     )
 
 

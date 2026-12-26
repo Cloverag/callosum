@@ -374,3 +374,17 @@ The discriminator is whether a reader will *act on what is shown as if it were t
 - **An admin may still demote a founder directly, and a grant still ignores the target's current clearance.** This ADR narrows *who may grant without a second signature*; it does not add a target-side check to `grant_membership`, which remains asymmetric with `revoke_membership` (that one does compare against the target's current clearance). The approval requirement reduces the blast radius — every non-approver's demotion now needs a founder or admin to sign it — but it does not close the hole for approvers themselves. Raised separately rather than folded in here, because whether an admin may demote a founder is a governance decision for the maintainer, not an implementation choice.
 
 **Status:** Accepted (follow-up to P4, which was accepted 2026-10-08). Implements the maintainer's requirement in #225. Does not re-open or re-claim any gate.
+
+## ADR-020 — A document's text may be read in Meridian by whoever is cleared for all of it
+
+**Decision:** `GET /api/documents/{id}/text` returns the text of one document. The caller must be cleared for the document **and for every passage of it**; anyone else gets the 404 that a missing document gives. No list, search or other read returns the text.
+
+**Origin:** Until now no surface returned `raw_text` (`meridian/documents.py`, invariant 1, P4). Reviewers of the redesigned frontend kept saying that a quote cannot be judged without the lines round it, and that a person approving a fact had to open the original elsewhere. Devguru decided on 2026-12-26 that people may read a document's text when their role allows that document.
+
+**Alternatives:** (a) keep the text out of the product; (b) send only the lines round a quote; (c) send the text with the restricted passages cut out.
+
+**Why:** (a) asks a person to sign a fact they cannot check. (b) is the same disclosure in more requests, since a caller could walk the document quote by quote. (c) shows where a withheld passage stands, which `rules.md` §2 forbids. The clearance that already decides who sees a document's title and quotes decides this too, so nobody gains a document they could not see before.
+
+**Consequences:** The filter is in the SQL, before anything is read. The response is `no-store`. Reading a document is **not** recorded in the audit trail, as with every other read. Lowering a document's sensitivity stays impossible (ADR-017), so filing it at the right level matters more than before.
+
+**Status:** Accepted by Devguru, 2026-12-26.

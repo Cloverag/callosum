@@ -41,8 +41,9 @@ in a source. This is the signature of the product, and it is a claim:
 - Use `<Passage>` (`components/ui/passage.tsx`). Never draw the mark by hand.
 - `verified` draws the mark. A quote that was not found, or that nobody has checked, is set in
   the same face **without** it. What the AI wrote itself is never marked, even beside a marked quote. The difference between the two is the point.
-- The name of a source is a link (`DocumentLink`) to that document's page, at the words. The page shows the passages
-  on record and says that the rest is not shown.
+- The name of a source is a link (`DocumentLink`) to that document's page, at the words. The page lists the passages
+  on record, then gives the whole text with each one marked where it stands (`SourceText`, which looks for the words itself).
+  A fact that waits for approval can open the lines round it (`LinesAround`).
 - Never highlight for emphasis, for selection or for decoration.
 - Violet stays reserved for Institutional Memory: the mark, the graph, its charts.
 

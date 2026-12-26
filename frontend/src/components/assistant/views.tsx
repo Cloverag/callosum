@@ -12,6 +12,7 @@ import { asApiError } from "@/components/ui/load-failed";
 import { DocumentLink } from "@/components/ui/document-link";
 import { CornerDownRight } from "lucide-react";
 import { Monogram } from "@/components/ui/monogram";
+import { LinesAround } from "@/components/source-text";
 import { Passage } from "@/components/ui/passage";
 import { RecordText } from "@/components/ui/record-text";
 import { CopyReminder } from "@/components/copy-reminder";
@@ -257,6 +258,7 @@ function Facts() {
           ))}
           {!fact.in_text && <Badge tone="warning" className="mt-2">This name is not in the document</Badge>}
           {fact.quote && <Passage verified={fact.in_text} quote={fact.quote} className="mt-3" />}
+          {(fact.quote || fact.in_text) && <LinesAround key={fact.id} documentId={fact.document_id} words={fact.quote ?? fact.source} />}
           {canEdit && (
             <div className="mt-4"><DecideFact key={fact.id} name={name!} busy={busy} disabled={busy} onDecide={decide} /></div>
           )}
