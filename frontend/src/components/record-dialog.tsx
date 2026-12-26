@@ -7,7 +7,7 @@ import { Dialog } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { serverMessage } from "@/lib/error-text";
 import { cn } from "@/lib/utils";
-import { control, field, label } from "../app/notes/notes-dialog";
+import { control, field, label, writing } from "../app/notes/notes-dialog";
 
 export type RecordField = {
   name: string;
@@ -23,9 +23,7 @@ export type RecordField = {
 
 /**
  * Adds or changes one record by hand. With no fields it only asks "are you sure?".
- *
- * A correction sends only what moved, and asks why: the server keeps the reason beside the
- * old words (FR-LIVE-04).
+ * A correction sends only what moved, and asks why.
  */
 export function RecordDialog({
   title,
@@ -76,7 +74,7 @@ export function RecordDialog({
     }
   }
 
-  const area = cn(control, "h-auto resize-y py-2.5");
+  const area = cn(control, writing);
 
   return (
     <Dialog

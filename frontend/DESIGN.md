@@ -36,8 +36,8 @@ selected thing. One primary button per view.
 in a source. This is the signature of the product, and it is a claim:
 
 - Use `<Passage>` (`components/ui/passage.tsx`). Never draw the mark by hand.
-- `verified` draws the mark. A quote that was not found, was rejected, or is still only a suggestion
-  is set in the same face **without** it. The difference between the two is the point.
+- `verified` draws the mark. A quote that was not found, or that nobody has checked, is set in
+  the same face **without** it. What the AI wrote itself is never marked, even beside a marked quote. The difference between the two is the point.
 - Never highlight for emphasis, for selection or for decoration.
 - Violet stays reserved for Institutional Memory: the mark, the graph, its charts.
 
@@ -62,7 +62,8 @@ record face, and never set a quotation in the app face.
 | Small | `text-xs` | dates, sources, counts. The smallest size there is |
 | Passage | `font-record text-[1.0625rem]`, and one at `text-2xl` | from `Passage` |
 
-Sentence case everywhere. No capitals, no letter-spaced labels, no monospace.
+Sentence case everywhere. No capitals, no letter-spaced labels, no monospace. `tabular-nums` only for numbers in a
+column: in a date or a sentence it opens gaps around the commas.
 
 ## 4. Layout: a sheet with a margin
 

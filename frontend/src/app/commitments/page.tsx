@@ -1,17 +1,16 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Plus } from "lucide-react";
 import { RecordDialog } from "@/components/record-dialog";
 import { useCanEdit } from "@/components/session-gate";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page-header";
 import { ListLoading } from "@/components/ui/list-loading";
 import { LoadFailed, asApiError } from "@/components/ui/load-failed";
-import { StatusFilter } from "@/components/ui/status-filter";
+import { StatusFilter, filterButton } from "@/components/ui/status-filter";
 import type { ApiError } from "@/lib/http";
 import { Card } from "@/components/ui/card";
-import { cn } from "@/lib/utils";
+import { EmptyList } from "@/components/ui/empty-list";
 import {
   COMMITMENT_STATUSES,
   COMMITMENT_STATUS_DOT,
@@ -33,18 +32,6 @@ import { decisionsApi, takesWork, type Decision } from "@/lib/decisions";
 import { loadFailedText } from "@/lib/error-text";
 import { CommitmentCard } from "./commitment-card";
 
-/**
- * Commitments — what the board asked for, who owes it, and by when.
- *
- * "Today" is computed **once**, here, and passed down. `isOverdue` takes it as a
- * parameter for the same reason the Python does: a value that changes under the
- * caller makes a report irreproducible, and every card on this page must agree about
- * what day it is.
- *
- * The directory is fetched with `active: "all"` — a departed director may
- * still own historic work, and filtering them out would render those commitments as
- * ownerless rather than as inherited.
- */
 export default function CommitmentsPage() {
   const [commitments, setCommitments] = useState<Commitment[] | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
@@ -53,7 +40,7 @@ export default function CommitmentsPage() {
   const [active, setActive] = useState<Set<CommitmentStatus>>(new Set());
   const [openOnly, setOpenOnly] = useState(false);
 
-  // One value for the whole render, not one per card.
+  // Read once, so every entry agrees on what day it is.
   const today = useMemo(() => todayLocal(), []);
 
   const canEdit = useCanEdit();
@@ -92,11 +79,11 @@ export default function CommitmentsPage() {
 
   useEffect(() => {
     void load();
+    // Including people who have left: they may still own something here.
     boardMembersApi.list({ active: "all" }).then(setMembers).catch((e) => setMembersError(asApiError(e)));
   }, [load]);
 
-  // Counts describe the data, not the current view, so a chip never reports zero for
-  // a status that exists.
+  // Of every commitment, not of what the filter leaves.
   const counts = useMemo(() => {
     const c = new Map<CommitmentStatus, number>();
     for (const x of commitments ?? []) c.set(x.status, (c.get(x.status) ?? 0) + 1);
@@ -124,7 +111,6 @@ export default function CommitmentsPage() {
         description="What the board asked for, who owes it, and by when."
         actions={canEdit && members && (
           <Button onClick={add}>
-            <Plus />
             Add commitment
           </Button>
         )}
@@ -134,48 +120,23 @@ export default function CommitmentsPage() {
         <p role="alert" className="mt-4 text-sm text-danger-emphasis">{loadFailedText("Decisions", decisionsError)}</p>
       )}
 
-      <div className="mt-6 flex flex-wrap items-center gap-2">
-        {/* "Outstanding" is the question a board actually asks, and no single status
-            answers it — open, in progress and blocked are all still owed. */}
-        <button
-          type="button"
-          onClick={() => setOpenOnly((v) => !v)}
-          aria-pressed={openOnly}
-          className={cn(
-            "inline-flex items-center gap-2 rounded-full border px-3 py-1 text-xs transition-colors",
-            "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-surface",
-            openOnly
-              ? "border-accent-border bg-accent-subtle text-accent-emphasis"
-              : "border-border text-muted-foreground hover:border-border-strong hover:text-foreground",
-          )}
-        >
-          Outstanding only
-        </button>
-
-        <span className="mx-1 h-4 w-px bg-border" aria-hidden />
-
+      <div className="mt-6 flex min-h-8 flex-wrap items-center gap-2">
+        {/* Open, in progress and blocked are all still owed, so no one status answers "what is left?" */}
+        {commitments && commitments.length > 0 && (
+          <button type="button" onClick={() => setOpenOnly((v) => !v)} aria-pressed={openOnly} className={filterButton(openOnly)}>
+            Outstanding only
+          </button>
+        )}
         <StatusFilter statuses={COMMITMENT_STATUSES} label={COMMITMENT_STATUS_LABEL} dot={COMMITMENT_STATUS_DOT} counts={commitments && counts} active={active} onChange={setActive} />
 
         {filtersActive && (
-          <button
-            type="button"
-            onClick={() => {
-              setActive(new Set());
-              setOpenOnly(false);
-            }}
-            className="rounded-[6px] px-2 py-1 text-xs text-accent-emphasis hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
-          >
-            Clear
-          </button>
+          <Button size="sm" variant="ghost" onClick={() => { setActive(new Set()); setOpenOnly(false); }}>Clear</Button>
         )}
       </div>
 
-      {/* Counted from the same `today` every card uses, so the summary cannot
-          disagree with the rows beneath it. */}
       {overdueCount > 0 && (
-        <p className="mt-4 text-xs font-medium text-danger-emphasis">
-          {overdueCount} outstanding {overdueCount === 1 ? "commitment is" : "commitments are"} past
-          its due date.
+        <p className="mt-4 text-sm font-medium text-danger-emphasis">
+          {overdueCount} {overdueCount === 1 ? "commitment is" : "commitments are"} overdue.
         </p>
       )}
 
@@ -185,29 +146,31 @@ export default function CommitmentsPage() {
         </p>
       )}
 
-      <div className="mt-6 space-y-4">
+      <div className="mt-4">
         {error ? (
           <LoadFailed what="Commitments" error={error} />
         ) : visible === null ? (
           <ListLoading what="commitments" />
         ) : visible.length === 0 ? (
-          <Card className="p-10 text-center">
-            <p className="text-sm text-muted-foreground">
-              {filtersActive ? "No commitments match these filters." : "No commitments yet."}
-            </p>
-          </Card>
+          <EmptyList title={filtersActive ? "No commitments match these filters." : "No commitments yet."}>
+            {!filtersActive && (canEdit ? "Add what somebody agreed to do, or approve an action the AI suggests from your meeting notes." : "They appear here once somebody owns one.")}
+          </EmptyList>
         ) : (
-          visible.map((c) => (
-            <div key={c.id} id={c.id} className="scroll-mt-8">
-              <CommitmentCard
-                commitment={c}
-                members={members}
-                today={today}
-                onCorrect={canEdit && members && !isTerminal(c.status) ? () => setEditing({ was: c }) : undefined}
-                onUpdate={canEdit && !isTerminal(c.status) ? () => setUpdating(c) : undefined}
-              />
-            </div>
-          ))
+          <Card>
+            <ul className="divide-y divide-border">
+              {visible.map((c) => (
+                <li key={c.id} id={c.id} className="scroll-mt-8">
+                  <CommitmentCard
+                    commitment={c}
+                    members={members}
+                    today={today}
+                    onCorrect={canEdit && members && !isTerminal(c.status) ? () => setEditing({ was: c }) : undefined}
+                    onUpdate={canEdit && !isTerminal(c.status) ? () => setUpdating(c) : undefined}
+                  />
+                </li>
+              ))}
+            </ul>
+          </Card>
         )}
       </div>
 

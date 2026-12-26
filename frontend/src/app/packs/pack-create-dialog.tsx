@@ -10,27 +10,12 @@ import { serverMessage } from "@/lib/error-text";
 import { PACK_LOCKED_MEETING_STATUSES, packsApi, type BoardPack } from "@/lib/packs";
 import type { Meeting } from "@/lib/meetings";
 
-const field = "flex flex-col gap-1.5";
-const label = "text-xs font-medium text-muted-foreground";
-const control =
-  "h-10 w-full rounded-(--radius-control) border border-border bg-surface-raised px-3 text-sm text-foreground " +
-  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 " +
-  "focus-visible:ring-offset-surface-raised";
+const label = "text-sm font-medium text-foreground";
 
 /**
- * Starts a draft pack for a meeting that has not begun, or — given `supersedes` — issues
- * the next version of a published one.
- *
- * Two modes in one form for the reason `IntakeDialog` gives: a new version IS a create
- * plus a link, with the same title rule and the same refusals.
- *
- * **Nothing is pre-selected in create mode.** The meeting is a deliberate choice; a
- * default would file the pack against whichever meeting happened to sort first. A new
- * version starts from the published title because the title is the one field the
- * author is about to change, not a value invented for them.
- *
- * Meetings the server would refuse (`in_progress`, `completed`, `cancelled`) are not
- * offered. That is a convenience; the server enforces it regardless.
+ * Starts a draft pack for a meeting that has not begun, or, given `supersedes`, the next version
+ * of a published one. No meeting is chosen in advance: a default would file the pack against
+ * whichever happened to sort first.
  */
 export function PackCreateDialog({
   meetings,
@@ -79,8 +64,8 @@ export function PackCreateDialog({
       title={supersedes ? `Issue version ${supersedes.version_no + 1}` : "New board pack"}
       description={
         supersedes
-          ? `A new draft that starts from version ${supersedes.version_no}’s documents. Version ${supersedes.version_no} stays on record as published.`
-          : "A draft you fill from the meeting’s assigned material."
+          ? `It starts as a draft with version ${supersedes.version_no}’s documents. Version ${supersedes.version_no} stays on record as published.`
+          : "It starts as a draft. You add the meeting’s documents next."
       }
       footer={
         <>
@@ -95,13 +80,16 @@ export function PackCreateDialog({
     >
       <div className="flex flex-col gap-4">
         {!supersedes && (
-          <div className={field}>
+          <div className="flex flex-col gap-1.5">
             <label className={label} htmlFor="pack-meeting">
               Meeting
             </label>
             <select
               id="pack-meeting"
-              className={cn(control, meetingId === "" && "text-muted-foreground")}
+              className={cn(
+                "h-10 w-full rounded-(--radius-control) border border-border-strong bg-surface-raised px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus",
+                meetingId === "" && "text-muted-foreground",
+              )}
               value={meetingId}
               onChange={(e) => setMeetingId(e.target.value)}
             >
@@ -114,7 +102,7 @@ export function PackCreateDialog({
             </select>
           </div>
         )}
-        <div className={field}>
+        <div className="flex flex-col gap-1.5">
           <label className={label} htmlFor="pack-title">
             Title
           </label>

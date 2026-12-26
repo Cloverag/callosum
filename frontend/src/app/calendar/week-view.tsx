@@ -5,6 +5,7 @@ import type { ScheduledMeeting } from "@/lib/meetings";
 import { MeetingChip } from "./meeting-chip";
 import { useDayGridKeys } from "./use-day-keys";
 
+/** Seven columns where they fit, seven rows where they do not. */
 export function WeekView({
   cursor,
   byDay,
@@ -20,42 +21,35 @@ export function WeekView({
   onNavigate: (next: Date) => void;
   onActivate: (day: Date) => void;
 }) {
-  const days = weekDays(cursor);
   const { gridProps, cellProps } = useDayGridKeys({ active, columns: 7, onNavigate, onActivate });
 
   return (
-    <Card className="mt-6 overflow-hidden">
-      <div className="grid grid-cols-7 divide-x divide-border" {...gridProps}>
-        {days.map((day, i) => {
+    <Card className="@container overflow-hidden">
+      <div className="grid divide-y divide-border @3xl:grid-cols-7 @3xl:divide-x @3xl:divide-y-0" {...gridProps}>
+        {weekDays(cursor).map((day, i) => {
           const list = byDay.get(dayKey(day)) ?? [];
-          const today = isToday(day);
 
           return (
             <div
               key={dayKey(day)}
               {...cellProps(day, list.length, formatDayFull(day))}
-              className="min-h-[30rem] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus"
+              className="flex min-w-0 gap-3 px-4 py-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus @3xl:block @3xl:min-h-96 @3xl:px-2"
             >
-              <div className="border-b border-border px-2 py-2 text-center">
-                <div className="text-xs font-medium text-muted-foreground">
-                  {WEEKDAYS[i]}
-                </div>
-                <div
+              <div className="flex w-16 shrink-0 items-center gap-1.5 self-start text-xs font-medium text-muted-foreground @3xl:w-auto @3xl:px-1">
+                {WEEKDAYS[i]}
+                <span
                   className={cn(
-                    "mx-auto mt-1 flex size-7 items-center justify-center rounded-full text-sm tabular-nums",
-                    today ? "bg-accent font-medium text-accent-foreground" : "text-foreground"
+                    "flex size-6 items-center justify-center text-sm",
+                    isToday(day) ? "rounded-full bg-accent font-semibold text-accent-foreground" : "text-foreground",
                   )}
                 >
                   {day.getDate()}
-                </div>
+                </span>
               </div>
-              <div className="space-y-1 p-1.5">
+              <div className="min-w-0 flex-1 @3xl:mt-2">
                 {list.map((m) => (
                   <MeetingChip key={m.id} meeting={m} onSelect={onSelect} />
                 ))}
-                {list.length === 0 && (
-                  <p className="px-1.5 py-2 text-center text-xs text-subtle-foreground">—</p>
-                )}
               </div>
             </div>
           );

@@ -1,13 +1,14 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
+import Link from "next/link";
 import { useParams } from "next/navigation";
-import { FileText, Lock } from "lucide-react";
 import { useCanEdit } from "@/components/session-gate";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Dialog } from "@/components/ui/dialog";
+import { Entry } from "@/components/ui/entry";
 import { FieldValue } from "@/components/ui/field-value";
 import { ListLoading } from "@/components/ui/list-loading";
 import { LoadFailed, asApiError } from "@/components/ui/load-failed";
@@ -20,7 +21,7 @@ import { withheld as withheldState } from "@/lib/field-state";
 import type { ApiError } from "@/lib/http";
 import { MEETING_STATUS_LABEL, MEETING_STATUS_TONE, isScheduled, meetingsApi, type Meeting } from "@/lib/meetings";
 import { packsApi, resolveItems } from "@/lib/packs";
-import { formatDay } from "@/lib/utils";
+import { cn, formatDay } from "@/lib/utils";
 import { NotesPanel } from "../../notes/notes-panel";
 
 type Read<T> = { data?: T; error?: ApiError };
@@ -70,9 +71,10 @@ function MeetingView({ id }: { id: string }) {
         {loaded.error ? (
           <LoadFailed what="This meeting" error={loaded.error} />
         ) : meeting === null ? (
-          <Card className="p-10 text-center">
-            <h1 className="text-base font-semibold text-foreground">Meeting not found</h1>
-          </Card>
+          <>
+            <PageHeader title="Meeting not found" description="The link may be wrong, or the meeting was removed." />
+            <Link href="/meetings" className={buttonVariants({ variant: "secondary", className: "mt-6" })}>See all meetings</Link>
+          </>
         ) : (
           <ListLoading what="the meeting" />
         )}
@@ -86,7 +88,7 @@ function MeetingView({ id }: { id: string }) {
         title={meeting.title}
         description={
           isScheduled(meeting)
-            ? `${formatDayFull(new Date(meeting.scheduled_start))}, ${formatTime(meeting.scheduled_start)} – ${formatTime(meeting.scheduled_end)}${meeting.location ? ` · ${meeting.location}` : ""}`
+            ? `${formatDayFull(new Date(meeting.scheduled_start))}, ${formatTime(meeting.scheduled_start)} – ${formatTime(meeting.scheduled_end)}${meeting.location ? `, ${meeting.location}` : ""}`
             : "Not scheduled"
         }
         actions={
@@ -99,13 +101,16 @@ function MeetingView({ id }: { id: string }) {
         }
       />
 
-      <div className="mt-6 grid items-start gap-6 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-        <AgendaAndPack meetingId={id} />
-        {/* Read again when a suggestion is approved: it may have been an action. */}
-        <OpenActions key={recorded} meetingId={id} />
-      </div>
+      {/* What is on the table, and beside it what is still owed. */}
+      <Card className="@container mt-8">
+        <div className="grid divide-y divide-border @4xl:grid-cols-[minmax(0,5fr)_minmax(0,3fr)] @4xl:divide-x @4xl:divide-y-0">
+          <AgendaAndPack meetingId={id} />
+          {/* Read again when a suggestion is approved: it may have been an action. */}
+          <OpenActions key={recorded} meetingId={id} />
+        </div>
+      </Card>
 
-      <div className="mt-8">
+      <div className="mt-10">
         <NotesPanel
           meeting={meeting}
           onRecorded={() => setRecorded((n) => n + 1)}
@@ -113,7 +118,7 @@ function MeetingView({ id }: { id: string }) {
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h2 className="text-lg font-semibold text-foreground">Notes</h2>
-                <p className="text-sm text-muted-foreground">
+                <p className="mt-1 text-sm text-muted-foreground">
                   The AI suggests what to record. Nothing is recorded until you approve it.
                 </p>
               </div>
@@ -179,7 +184,9 @@ function StatusControl({ meeting, onChange }: { meeting: Meeting; onChange: (m: 
 
   return (
     <>
+      {/* While the meeting runs, the main thing to do is take notes. */}
       <Button
+        variant={meeting.status === "scheduled" ? "primary" : "secondary"}
         onClick={() => {
           setAsked(move);
           setAsking(true);
@@ -215,19 +222,18 @@ function StatusControl({ meeting, onChange }: { meeting: Meeting; onChange: (m: 
 
 function Panel({ id, title, children }: { id: string; title: string; children: ReactNode }) {
   return (
-    <Card role="region" aria-labelledby={id} className="p-6">
-      <h2 id={id} className="text-base font-semibold text-foreground">{title}</h2>
-      <div className="mt-4 space-y-4">{children}</div>
-    </Card>
+    <section aria-labelledby={id} className="min-w-0 pt-5">
+      <h2 id={id} className="px-5 text-sm font-semibold text-foreground sm:px-6">{title}</h2>
+      {children}
+    </section>
   );
 }
 
-function Failed({ what, error }: { what: string; error: ApiError }) {
-  return <p role="alert" className="text-sm text-foreground">{loadFailedText(what, error)}</p>;
-}
+/** Text on the sheet, in line with the entries. */
+const inset = "px-5 pt-3 pb-5 text-sm text-muted-foreground sm:px-6";
 
-function Quiet({ children }: { children: ReactNode }) {
-  return <p className="text-sm text-muted-foreground">{children}</p>;
+function Failed({ what, error }: { what: string; error: ApiError }) {
+  return <p role="alert" className={cn(inset, "text-foreground")}>{loadFailedText(what, error)}</p>;
 }
 
 function AgendaAndPack({ meetingId }: { meetingId: string }) {
@@ -243,52 +249,50 @@ function AgendaAndPack({ meetingId }: { meetingId: string }) {
       {agenda.error ? (
         <Failed what="The agenda" error={agenda.error} />
       ) : !agenda.data ? (
-        <p role="status" className="text-sm text-muted-foreground">Loading the agenda…</p>
+        <p role="status" className={inset}>Loading the agenda…</p>
       ) : agenda.data.length === 0 ? (
-        <Quiet>This meeting has no agenda.</Quiet>
+        <p className={inset}>This meeting has no agenda.</p>
       ) : (
-        <ol className="space-y-4">
+        <ol className="divide-y divide-border">
           {agenda.data.map((item) => (
-            <li key={item.id} className="flex gap-3">
-              <span className="w-5 shrink-0 text-right text-sm tabular-nums text-subtle-foreground">{item.position}</span>
-              <div className="min-w-0 flex-1">
-                <p className="text-sm font-medium text-foreground">{item.title}</p>
-                {(item.presenter || item.duration_minutes !== null) && (
-                  <p className="mt-0.5 text-xs text-muted-foreground">
-                    {[item.presenter, item.duration_minutes !== null && `${item.duration_minutes} min`].filter(Boolean).join(" · ")}
-                  </p>
-                )}
-                {item.description && <p className="mt-1 text-sm text-muted-foreground">{item.description}</p>}
+            <li key={item.id}>
+              <Entry
+                className="py-4"
+                margin={
+                  <>
+                    <span>Item {item.position}</span>
+                    {item.duration_minutes !== null && <span>{item.duration_minutes} min</span>}
+                    {item.presenter && <span className="break-words">{item.presenter}</span>}
+                  </>
+                }
+              >
+                <p className="font-semibold break-words text-foreground">{item.title}</p>
+                {item.description && <p className="mt-1 text-sm break-words text-muted-foreground">{item.description}</p>}
                 <Documents rows={rows.filter((r) => r.item.agenda_item_id === item.id)} />
-              </div>
+              </Entry>
             </li>
           ))}
         </ol>
       )}
 
-      <div className="space-y-2 border-t border-border pt-4">
+      <div className="border-t border-border">
         {read.error ? (
           <Failed what="The board pack" error={read.error} />
         ) : !read.data ? (
-          <p role="status" className="text-sm text-muted-foreground">Loading the board pack…</p>
+          <p role="status" className={inset}>Loading the board pack…</p>
         ) : !pack ? (
-          <Quiet>No board pack has been published for this meeting.</Quiet>
+          <p className={inset}>No board pack has been published for this meeting.</p>
         ) : (
-          <>
-            <h3 className="text-sm font-medium text-foreground">
+          <div className={cn(inset, "pt-4")}>
+            <h3 className="font-semibold break-words text-foreground">
               {pack.title} · version {pack.version_no}
             </h3>
-            {others.length > 0 ? (
-              <Documents rows={others} />
-            ) : (
-              pack.withheld_items === 0 && (
-                <Quiet>{rows.length > 0 ? "Every document is listed under its agenda item." : "This pack has no documents."}</Quiet>
-              )
+            <Documents rows={others} />
+            {others.length === 0 && pack.withheld_items === 0 && (
+              <p className="mt-1">{rows.length > 0 ? "Every document is listed under its agenda item." : "This pack has no documents."}</p>
             )}
-            {pack.withheld_items > 0 && (
-              <Withheld count={pack.withheld_items} one="document is" many="documents are" />
-            )}
-          </>
+            <Withheld count={pack.withheld_items} one="document is" many="documents are" />
+          </div>
         )}
       </div>
     </Panel>
@@ -298,17 +302,12 @@ function AgendaAndPack({ meetingId }: { meetingId: string }) {
 function Documents({ rows }: { rows: PackRow[] }) {
   if (rows.length === 0) return null;
   return (
-    <ul className="mt-2 space-y-2">
+    <ul className="mt-2 space-y-1.5 text-sm">
       {rows.map(({ item, document }) => (
-        <li key={item.id} className="flex gap-2 text-sm">
-          <FileText className="mt-0.5 size-4 shrink-0 text-subtle-foreground" aria-hidden />
-          <div className="min-w-0">
-            <p className="text-foreground">
-              {document ? document.title : "Document reference could not be resolved"}
-              {document && <span className="text-xs text-subtle-foreground"> · {SENSITIVITY_LABEL[document.sensitivity]}</span>}
-            </p>
-            {item.note && <p className="text-xs text-muted-foreground">{item.note}</p>}
-          </div>
+        <li key={item.id} className="break-words text-foreground">
+          {document ? document.title : "Document not found"}
+          {document && <span className="text-xs text-muted-foreground"> · {SENSITIVITY_LABEL[document.sensitivity]}</span>}
+          {item.note && <p className="font-record text-muted-foreground">{item.note}</p>}
         </li>
       ))}
     </ul>
@@ -325,35 +324,30 @@ function OpenActions({ meetingId }: { meetingId: string }) {
       {error ? (
         <Failed what="Open actions" error={error} />
       ) : !data ? (
-        <p role="status" className="text-sm text-muted-foreground">Loading open actions…</p>
+        <p role="status" className={inset}>Loading open actions…</p>
       ) : (
-        <>
-          {open.length > 0 ? (
-            <ul className="space-y-3">
-              {open.map((c) => (
-                <li key={c.id}>
-                  <p className="text-sm text-foreground">{c.title}</p>
-                  <p className="mt-0.5 text-xs text-muted-foreground">
-                    {c.owner_name ?? "Owner not in the visible directory"}
-                    {" · "}
-                    {c.due_date ? (
-                      <span className={c.overdue ? "font-medium text-danger-emphasis" : undefined}>
-                        Due {formatDay(c.due_date)}{c.overdue && ", overdue"}
-                      </span>
-                    ) : (
-                      "No deadline set"
-                    )}
-                  </p>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            data.open_commitments_withheld === 0 && <Quiet>No open actions.</Quiet>
-          )}
-          {data.open_commitments_withheld > 0 && (
-            <Withheld count={data.open_commitments_withheld} one="open action is" many="open actions are" />
-          )}
-        </>
+        <div className={inset}>
+          {open.length > 0 && <ul className="space-y-4">
+            {open.map((c) => (
+              <li key={c.id}>
+                <p className="break-words text-foreground">{c.title}</p>
+                <p className="mt-0.5 text-xs">
+                  {c.owner_name ?? "Owner not in the visible directory"}
+                  {" · "}
+                  {c.due_date ? (
+                    <span className={c.overdue ? "font-medium text-danger-emphasis" : undefined}>
+                      Due {formatDay(c.due_date)}{c.overdue && ", overdue"}
+                    </span>
+                  ) : (
+                    "No deadline set"
+                  )}
+                </p>
+              </li>
+            ))}
+          </ul>}
+          {open.length === 0 && data.open_commitments_withheld === 0 && <p>No open actions.</p>}
+          <Withheld count={data.open_commitments_withheld} one="open action is" many="open actions are" />
+        </div>
       )}
     </Panel>
   );
@@ -361,10 +355,10 @@ function OpenActions({ meetingId }: { meetingId: string }) {
 
 /** ADR-018: this page claims to be the whole meeting, so what is hidden is counted, and only counted. */
 function Withheld({ count, one, many }: { count: number; one: string; many: string }) {
+  if (count === 0) return null;
   return (
-    <p className="flex items-center gap-2 text-sm text-muted-foreground">
-      <Lock className="size-4 shrink-0" aria-hidden />
-      <FieldValue state={withheldState<number>(count)} />
+    <p className="mt-3">
+      <FieldValue state={withheldState<number>(count)} />{" "}
       <span>{count === 1 ? one : many} above your clearance.</span>
     </p>
   );

@@ -9,6 +9,7 @@ import { LoadFailed, asApiError } from "@/components/ui/load-failed";
 import type { ApiError } from "@/lib/http";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { Entry } from "@/components/ui/entry";
 import {
   isScheduled,
   meetingsApi,
@@ -17,68 +18,64 @@ import {
   MEETING_STATUS_TONE,
   type Meeting,
 } from "@/lib/meetings";
-import { formatDayFull, formatTime, startOfDay } from "@/lib/calendar";
+import { formatTime, startOfDay } from "@/lib/calendar";
 import { MaterialList } from "./material-list";
-import { cn } from "@/lib/utils";
+import { cn, formatDate } from "@/lib/utils";
 
-function Row({ m }: { m: Meeting }) {
-  // Material is fetched only once opened. A meetings list is a landing surface, and one
-  // request per row on mount would be N+1 for a panel most readers never expand.
+function MeetingEntry({ m }: { m: Meeting }) {
+  // Material is read only once opened: one request a meeting is too many for a list.
   const [open, setOpen] = useState(false);
 
   return (
-    <div className="px-5 py-3">
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 sm:flex-nowrap">
-        <div className="w-40 shrink-0 sm:w-44">
-          <div className="truncate text-sm font-medium text-foreground">{m.scheduled_start ? formatDayFull(new Date(m.scheduled_start)) : "Not scheduled"}</div>
-          <div className="text-xs tabular-nums text-muted-foreground">
-            {m.scheduled_start && m.scheduled_end
-              ? `${formatTime(m.scheduled_start)} – ${formatTime(m.scheduled_end)}`
-              : "—"}
-          </div>
-        </div>
-        <div className="order-first min-w-0 basis-full sm:order-none sm:flex-1 sm:basis-0">
-          <Link
-            href={`/meetings/${m.id}`}
-            className="block rounded-[6px] text-sm sm:truncate font-medium text-accent-emphasis hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
-          >
-            {m.title}
-          </Link>
-          {m.location && <div className="truncate text-xs text-muted-foreground">{m.location}</div>}
-        </div>
-        <button
-          type="button"
-          onClick={() => setOpen((v) => !v)}
-          aria-expanded={open}
-          className="flex items-center gap-1 rounded-(--radius-control) px-2 py-1 text-xs text-muted-foreground transition-colors duration-(--duration-hover) hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
-        >
-          Material
-          <ChevronDown className={cn("size-3.5 transition-transform duration-(--duration-hover)", open && "rotate-180")} aria-hidden="true" />
-        </button>
-        <Badge tone={MEETING_STATUS_TONE[m.status]}>{MEETING_STATUS_LABEL[m.status]}</Badge>
-      </div>
-      {open && <MaterialList meetingId={m.id} className="mt-3 sm:pl-48" />}
-    </div>
+    <Entry
+      margin={
+        <>
+          {isScheduled(m) && (
+            <>
+              <span className="font-medium text-foreground">{formatDate(m.scheduled_start)}</span>
+              <span>{formatTime(m.scheduled_start)} – {formatTime(m.scheduled_end)}</span>
+            </>
+          )}
+          <Badge tone={MEETING_STATUS_TONE[m.status]}>{MEETING_STATUS_LABEL[m.status]}</Badge>
+        </>
+      }
+    >
+      <Link
+        href={`/meetings/${m.id}`}
+        className="inline-block max-w-full py-0.5 font-semibold break-words text-foreground underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+      >
+        {m.title}
+      </Link>
+      {m.location && <p className="text-sm break-words text-muted-foreground">{m.location}</p>}
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+        className="mt-1 flex items-center gap-1 rounded py-1 text-sm text-accent-emphasis underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+      >
+        Material
+        <ChevronDown className={cn("size-4 transition-transform duration-(--duration-hover)", open && "rotate-180")} aria-hidden />
+      </button>
+      {open && <MaterialList meetingId={m.id} />}
+    </Entry>
   );
 }
 
-function Section({ title, meetings }: { title: string; meetings: Meeting[] }) {
+function Section({ title, meetings, children }: { title: string; meetings: Meeting[]; children?: React.ReactNode }) {
   return (
     <section>
-      <h2 className="mb-2 text-xs font-semibold text-muted-foreground">
+      <h2 className="px-5 pt-5 text-sm font-semibold text-foreground sm:px-6">
         {title} · {meetings.length}
       </h2>
-      <Card className="overflow-hidden">
-        {meetings.length === 0 ? (
-          <p className="px-5 py-8 text-center text-sm text-muted-foreground">No {title.toLowerCase()} meetings.</p>
-        ) : (
-          <div className="divide-y divide-border">
-            {meetings.map((m) => (
-              <Row key={m.id} m={m} />
-            ))}
-          </div>
-        )}
-      </Card>
+      {meetings.length === 0 ? (
+        children
+      ) : (
+        <ul className="divide-y divide-border">
+          {meetings.map((m) => (
+            <li key={m.id}><MeetingEntry m={m} /></li>
+          ))}
+        </ul>
+      )}
     </section>
   );
 }
@@ -95,26 +92,32 @@ export default function MeetingsPage() {
     const now = startOfDay(new Date());
     const up: Meeting[] = [];
     const pa: Meeting[] = [];
-    // Undated meetings are neither upcoming nor past — they are unscheduled, and
-    // sorting them into either bucket would assert a date the record does not have.
     for (const m of scheduledOnly(meetings ?? [])) (new Date(m.scheduled_start) >= now ? up : pa).push(m);
+    // A meeting with no date is neither upcoming nor past.
     return { upcoming: up, past: pa.reverse(), unscheduled: (meetings ?? []).filter((m) => !isScheduled(m)) };
   }, [meetings]);
 
   return (
-    <div className="p-6">
-      <PageHeader title="Meetings" description="Every board meeting in this workspace." />
-      <div className="mt-6 space-y-6">
+    <div className="page">
+      <PageHeader title="Meetings" />
+      <div className="mt-6">
         {error ? (
           <LoadFailed what="Meetings" error={error} />
         ) : meetings === null ? (
           <ListLoading what="meetings" />
         ) : (
-          <>
-            <Section title="Upcoming" meetings={upcoming} />
-            <Section title="Past" meetings={past} />
+          <Card className="divide-y divide-border">
+            <Section title="Upcoming" meetings={upcoming}>
+              <div className="px-5 pt-3 pb-6 text-sm text-muted-foreground sm:px-6">
+                <p>No upcoming meetings.</p>
+                <Link href="/calendar" className="mt-1 inline-block py-0.5 text-accent-emphasis underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">
+                  Open the calendar
+                </Link>
+              </div>
+            </Section>
+            {past.length > 0 && <Section title="Past" meetings={past} />}
             {unscheduled.length > 0 && <Section title="Not scheduled" meetings={unscheduled} />}
-          </>
+          </Card>
         )}
       </div>
     </div>

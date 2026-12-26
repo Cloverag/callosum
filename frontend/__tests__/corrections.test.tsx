@@ -111,8 +111,8 @@ it("shows where a decision came from and what it said before", async () => {
   fireEvent.click(card("x1").getByRole("button", { name: "History" }));
   expect(await card("x1").findByText("Title changed from “Adopt the pan” to “Adopt the plan”")).toBeInTheDocument();
   expect(card("x1").getByText("Rationale added: “It is cheaper.”")).toBeInTheDocument();
-  expect(card("x1").getByText(/Sam Roy · Jul 1, 2026 · Reason: Typo/)).toBeInTheDocument();
-  expect(card("x1").getByText("“Adopt the plan, then.”")).toBeInTheDocument();
+  for (const said of ["Sam Roy", "Jul 1, 2026", "Reason: Typo", "Adopt the plan, then."])
+    expect(card("x1").getByText(said)).toBeInTheDocument();
 });
 
 it("shows people and dates, not ids, and does not invent a missing name", async () => {

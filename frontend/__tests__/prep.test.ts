@@ -3,7 +3,6 @@ import {
   nextMeetingToPrepare,
   openDecisions,
   prepReadiness,
-  prepSignals,
   suggestAgenda,
   unresolvedCommitments,
 } from '../src/lib/prep';
@@ -142,34 +141,6 @@ describe('open decisions', () => {
   });
 });
 
-describe('every derived claim carries its source', () => {
-  it('gives each signal a source id that came from the input', () => {
-    const commitments = [commitment({ id: 'c-1', title: 'Ship pricing', due_date: '2026-07-02' })];
-    const decisions = [decision({ id: 'd-1', title: 'Adopt usage pricing' })];
-
-    const signals = prepSignals(commitments, decisions, TODAY);
-    const inputIds = new Set(['c-1', 'd-1']);
-
-    expect(signals).toHaveLength(2);
-    for (const s of signals) {
-      // The load-bearing assertion. A generated suggestion would have nothing to put
-      // here, so this is what fails if this module ever stops being a query.
-      expect(inputIds.has(s.source.id)).toBe(true);
-    }
-  });
-
-  it('marks a commitment past its due date as critical and says the date', () => {
-    const signals = prepSignals(
-      [commitment({ id: 'c-1', title: 'Ship pricing', due_date: '2026-07-02' })],
-      [],
-      TODAY,
-    );
-
-    expect(signals[0].tone).toBe('critical');
-    expect(signals[0].statement).toContain('2026-07-02');
-  });
-});
-
 describe('agenda suggestions', () => {
   it('does not re-suggest what the agenda links to, even after a rename', () => {
     const commitments = [commitment({ id: 'c-1', title: 'Finalize pricing tiers' })];
@@ -207,7 +178,7 @@ describe('agenda suggestions', () => {
     const suggestions = suggestAgenda(commitments, decisions, [], TODAY);
 
     expect(suggestions.map((s) => s.title)).toEqual(['Ship pricing', 'Adopt usage pricing']);
-    expect(suggestions[0].reason).toContain('2026-07-02');
+    expect(suggestions[0].reason).toContain('Jul 2, 2026');
     expect(suggestions[0].source).toEqual({ kind: 'commitment', id: 'c-1', label: 'Commitment' });
     expect(suggestions[1].source.kind).toBe('decision');
   });
@@ -220,7 +191,7 @@ describe('where an agenda item came from', () => {
     const late = commitment({ id: 'c-1', title: 'Ship pricing', due_date: '2026-07-02' });
 
     expect(agendaItemSource(linked, [late], [], TODAY)).toEqual({
-      reason: 'Open commitment, past its due date of 2026-07-02.',
+      reason: 'Open commitment, past its due date of Jul 2, 2026.',
       source: { kind: 'commitment', id: 'c-1', label: 'Ship pricing' },
     });
     // Finished since it was added: a stored reason would still say "open".

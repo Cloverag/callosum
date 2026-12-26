@@ -1,12 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Plus } from "lucide-react";
 import { RecordDialog, type RecordField } from "@/components/record-dialog";
 import { useCanEdit, useSession } from "@/components/session-gate";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { EmptyList } from "@/components/ui/empty-list";
+import { Entry } from "@/components/ui/entry";
 import { ListLoading } from "@/components/ui/list-loading";
 import { LoadFailed, asApiError } from "@/components/ui/load-failed";
 import { PageHeader } from "@/components/ui/page-header";
@@ -141,12 +142,8 @@ export default function PeoplePage() {
       <PageHeader
         title="People"
         description="Who sits on the board, and who can sign in."
-        actions={canEdit && members && (
-          <Button onClick={() => editMember()}>
-            <Plus />
-            Add board member
-          </Button>
-        )}
+        // There from the start: a button that arrives with the list pushes the page down on a phone.
+        actions={canEdit && !membersError && <Button disabled={!members} onClick={() => editMember()}>Add board member</Button>}
       />
       <p aria-live="polite" className="sr-only">{announcement}</p>
       {failed && <p role="alert" className="mt-4 text-sm text-danger-emphasis">That was not saved. {failed}</p>}
@@ -158,19 +155,22 @@ export default function PeoplePage() {
         ) : members === null ? (
           <ListLoading what="board members" />
         ) : members.length === 0 ? (
-          <Card className="p-10 text-center">
-            <p className="text-sm text-muted-foreground">No board members yet. Actions need one as their owner.</p>
-          </Card>
+          <EmptyList title="No board members yet">Every vote and every commitment needs one of them.</EmptyList>
         ) : (
-          <Rows>
+          <Sheet>
             {members.map((m) => (
               <Row
                 key={m.id}
+                margin={
+                  <>
+                    <span>{BOARD_ROLE_LABEL[m.role]}</span>
+                    {m.active
+                      ? <Badge tone={VOTING_STATUS_TONE[m.voting]}>{VOTING_STATUS_LABEL[m.voting]}</Badge>
+                      : <Badge>Left the board</Badge>}
+                  </>
+                }
                 name={m.full_name}
-                detail={[BOARD_ROLE_LABEL[m.role], m.organization, m.contact_email].filter(Boolean).join(" · ")}
-                badge={m.active
-                  ? <Badge tone={VOTING_STATUS_TONE[m.voting]}>{VOTING_STATUS_LABEL[m.voting]}</Badge>
-                  : <Badge>Left the board</Badge>}
+                detail={[m.organization, m.contact_email].filter(Boolean).join(", ")}
               >
                 {canEdit && m.active && (
                   <Button size="sm" variant="secondary" disabled={busy} onClick={() => editMember(m)} aria-label={`Edit ${m.full_name}`}>
@@ -191,73 +191,69 @@ export default function PeoplePage() {
                 )}
               </Row>
             ))}
-          </Rows>
+          </Sheet>
         )}
       </div>
 
-      {seesAccess && (
+      {/* After the board has its real height, so that nothing on screen moves. */}
+      {seesAccess && (members || membersError) && (
         <>
           <div className="mt-10 flex flex-wrap items-end justify-between gap-3">
-            <div>
+            <div className="min-w-0">
               <h2 className="text-lg font-semibold text-foreground">Who can sign in</h2>
               <p className="mt-1 text-sm text-muted-foreground">
-                Workspace ID: <span className="font-mono text-[13px] text-foreground">{context?.workspace_id}</span>
+                Workspace ID: <span className="break-all text-foreground">{context?.workspace_id}</span>
               </p>
             </div>
-            {canEdit && people && <Button variant="secondary" onClick={() => giveAccess()}>Give access</Button>}
+            {canEdit && !peopleError && <Button variant="secondary" disabled={!people} onClick={() => giveAccess()}>Give access</Button>}
           </div>
-          <div className="mt-3 space-y-4">
+          <div className="mt-3">
             {peopleError ? (
               <LoadFailed what="Access" error={peopleError} />
             ) : people === null ? (
               <ListLoading what="who can sign in" />
             ) : (
-              <>
-                {requests.length > 0 && (
-                  <Rows>
-                    {requests.map((r) => {
-                      const who = nameOf(r.principal_id) ?? `Account ${r.principal_id}`;
-                      return (
-                        <Row
-                          key={r.id}
-                          name={who}
-                          detail={`${nameOf(r.requested_by) ?? "Somebody"} asked for them to be ${roleName(r.role)}`}
-                          badge={<Badge tone="warning">Waiting for approval</Badge>}
-                        >
-                          {canEdit && (
-                            <>
-                              <Button size="sm" variant="ghost" disabled={busy} aria-label={`Reject: ${who}`}
-                                onClick={() => run(() => peopleApi.decide(r.id, "reject"), "Request rejected.")}>
-                                Reject
-                              </Button>
-                              <Button size="sm" variant="secondary" disabled={busy} aria-label={`Approve: ${who}`}
-                                onClick={() => run(() => peopleApi.decide(r.id, "approve"), "Access given.")}>
-                                Approve
-                              </Button>
-                            </>
-                          )}
-                        </Row>
-                      );
-                    })}
-                  </Rows>
-                )}
-                <Rows>
-                  {people.map((p) => (
-                    <Row key={p.principal_id} name={p.name} detail={roleName(p.role)}>
+              <Sheet>
+                {/* What waits for an answer comes first. */}
+                {requests.map((r) => {
+                  const who = nameOf(r.principal_id) ?? `Account ${r.principal_id}`;
+                  return (
+                    <Row
+                      key={r.id}
+                      margin={<Badge tone="warning">Asked for access</Badge>}
+                      name={who}
+                      detail={`${nameOf(r.requested_by) ?? "Somebody"} asked for them to be ${roleName(r.role)}`}
+                    >
                       {canEdit && (
                         <>
-                          <Button size="sm" variant="secondary" disabled={busy} onClick={() => giveAccess(p)} aria-label={`Change ${p.name}'s role`}>
-                            Change role
+                          <Button size="sm" variant="secondary" disabled={busy} aria-label={`Approve: ${who}`}
+                            onClick={() => run(() => peopleApi.decide(r.id, "approve"), "Access given.")}>
+                            Approve
                           </Button>
-                          <Button size="sm" variant="ghost" disabled={busy} onClick={() => removeAccess(p)} aria-label={`Remove ${p.name}'s access`}>
-                            Remove
+                          <Button size="sm" variant="ghost" disabled={busy} aria-label={`Reject: ${who}`}
+                            onClick={() => run(() => peopleApi.decide(r.id, "reject"), "Request rejected.")}>
+                            Reject
                           </Button>
                         </>
                       )}
                     </Row>
-                  ))}
-                </Rows>
-              </>
+                  );
+                })}
+                {people.map((p) => (
+                  <Row key={p.principal_id} margin={<span>{roleName(p.role)}</span>} name={p.name}>
+                    {canEdit && (
+                      <>
+                        <Button size="sm" variant="secondary" disabled={busy} onClick={() => giveAccess(p)} aria-label={`Change ${p.name}'s role`}>
+                          Change role
+                        </Button>
+                        <Button size="sm" variant="ghost" disabled={busy} onClick={() => removeAccess(p)} aria-label={`Remove ${p.name}'s access`}>
+                          Remove
+                        </Button>
+                      </>
+                    )}
+                  </Row>
+                ))}
+              </Sheet>
             )}
           </div>
         </>
@@ -287,25 +283,26 @@ export default function PeoplePage() {
 const changed = (values: Record<string, string | null>, was: BoardMember): Partial<BoardMemberFields> =>
   Object.fromEntries(Object.entries(values).filter(([name, value]) => value !== was[name as keyof BoardMember]));
 
-function Rows({ children }: { children: React.ReactNode }) {
+function Sheet({ children }: { children: React.ReactNode }) {
   return (
-    <Card className="overflow-hidden">
+    <Card>
       <ul className="divide-y divide-border">{children}</ul>
     </Card>
   );
 }
 
-function Row({ name, detail, badge, children }: { name: string; detail: string; badge?: React.ReactNode; children?: React.ReactNode }) {
+function Row({ margin, name, detail, children }: { margin: React.ReactNode; name: string; detail?: string; children?: React.ReactNode }) {
   return (
-    <li className="flex flex-wrap items-center justify-between gap-4 px-5 py-4">
-      <div className="min-w-0 flex-1 basis-[16rem]">
-        <p className="flex flex-wrap items-center gap-2 text-sm font-medium text-foreground">
-          <span className="min-w-0 break-words">{name}</span>
-          {badge}
-        </p>
-        <p className="mt-0.5 break-words text-xs text-muted-foreground">{detail}</p>
-      </div>
-      <div className="flex shrink-0 gap-2">{children}</div>
+    <li>
+      <Entry className="py-4" margin={margin}>
+        <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
+          <div className="min-w-0 flex-[1_1_12rem]">
+            <span className="block font-semibold break-words text-foreground">{name}</span>
+            {detail && <p className="mt-0.5 text-sm break-words text-muted-foreground">{detail}</p>}
+          </div>
+          <div className="flex flex-wrap gap-2">{children}</div>
+        </div>
+      </Entry>
     </li>
   );
 }

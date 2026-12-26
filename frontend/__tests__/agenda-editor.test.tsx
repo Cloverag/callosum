@@ -25,10 +25,10 @@ const B = item({ id: "a-2", title: "Hiring", position: 2, duration_minutes: null
 
 beforeEach(() => jest.clearAllMocks());
 
-it("shows each item, an untimed item as untimed, and the timeboxed total", () => {
+it("shows each item, an untimed item as untimed, and the total time", () => {
   render(<AgendaEditor meetingId="m-1" items={[A, B]} onChange={jest.fn()} />);
-  expect(screen.getByText("Untimed · No presenter")).toBeTruthy();
-  expect(screen.getByText(/min timeboxed/).textContent).toMatch(/15 min timeboxed across 1 of 2 items/);
+  expect(screen.getByText("Untimed")).toBeTruthy();
+  expect(screen.getByText(/min planned/)).toHaveTextContent("15 min planned across 1 of 2 items. Untimed items are not counted.");
 });
 
 it("move down sends the swapped order and adopts the server's list", async () => {

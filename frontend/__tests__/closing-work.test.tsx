@@ -259,7 +259,7 @@ describe("resolutions", () => {
     expect(within(await screen.findByLabelText("Board member")).getAllByRole("option").map((o) => o.textContent)).toEqual(["Choose…", "Pat Lee"]);
     cleanup();
     await as(null);
-    await screen.findByText(/no more votes|open for votes/);
+    await screen.findByText("Pat Lee", { selector: "dd" }); // the directory has loaded
     expect(names()).toEqual([]);
   });
 });
@@ -377,14 +377,14 @@ it("approves and rejects facts one at a time, and shows all of each", async () =
   render(<FactsPage />);
   expect(await screen.findByText("role: CFO")).toBeInTheDocument();
   expect(screen.getAllByText("This name is not in the document")).toHaveLength(1); // only the invented one
-  expect(screen.getByText("“Pat takes Plan B.”")).toBeInTheDocument();
+  expect(screen.getByText("Pat takes Plan B.")).toBeInTheDocument();
   expect(screen.getByText(/1 above your clearance/)).toBeInTheDocument();
 
   fireEvent.click(screen.getByRole("button", { name: "Approve: Pat Lee" }));
   await waitFor(() => expect(screen.queryByText("role: CFO")).toBeNull());
   fireEvent.click(screen.getByRole("button", { name: "Reject: Pat Lee assigned to Plan B" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("That was not recorded. Somebody already decided this one.");
-  expect(screen.getByText("“Pat takes Plan B.”")).toBeInTheDocument();
+  expect(screen.getByText("Pat takes Plan B.")).toBeInTheDocument();
   expect(posts(server).map(([url]) => url)).toEqual(["/api/facts/f1/approve", "/api/facts/f2/reject"]);
 });
 

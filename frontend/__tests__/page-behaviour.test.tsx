@@ -48,16 +48,17 @@ it("decisions: the date is when the board met, not when it was typed in", async 
   render(<DecisionsPage />);
   const card = within((await screen.findByText("Hire a CFO")).closest("[id]") as HTMLElement);
   const met = new Date(Date.now() + 86_400_000).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
-  expect(card.getByText(/Q3 board/)).toHaveTextContent(met);
+  expect(card.getByText("Q3 board")).toBeInTheDocument();
+  expect(card.getByText(met)).toBeInTheDocument();
   expect(card.queryByText(/Jul 1, 2026/)).not.toBeInTheDocument();
 });
 
-it("meetings: the name comes first on a phone and is not cut short", async () => {
+it("meetings: a long name wraps and is not cut short", async () => {
   serve();
   render(<MeetingsPage />);
   const link = await screen.findByRole("link", { name: "Q3 board" });
+  expect(link.className).toMatch(/break-words/);
   expect(link.className).not.toMatch(/(^|\s)truncate/);
-  expect(link.parentElement!.className).toMatch(/order-first.*basis-full/);
 });
 
 describe("a form keeps what was typed", () => {

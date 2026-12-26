@@ -88,12 +88,7 @@ function Rail({ open = false, onOpenChange }: Props) {
 
   const panel = <Panel turns={turns} input={input} setInput={setInput} busy={busy} ask={ask} close={() => onOpenChange?.(false)} />;
 
-  if (wide)
-    return open && (
-      <aside aria-label="Ask the record" className="flex w-[380px] shrink-0 flex-col border-l border-border bg-surface-elevated">
-        {panel}
-      </aside>
-    );
+  if (wide) return open && <Column>{panel}</Column>;
 
   return (
     <DialogPrimitive.Root open={open} onOpenChange={(next) => onOpenChange?.(next)}>
@@ -118,6 +113,23 @@ function Rail({ open = false, onOpenChange }: Props) {
         </DialogPrimitive.Popup>
       </DialogPrimitive.Portal>
     </DialogPrimitive.Root>
+  );
+}
+
+/** Takes the keyboard when it opens and gives it back when it closes, as the drawer does by itself. */
+function Column({ children }: { children: React.ReactNode }) {
+  const ref = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const before = document.activeElement;
+    ref.current?.querySelector("input")?.focus();
+    return () => {
+      if (before instanceof HTMLElement) before.focus();
+    };
+  }, []);
+  return (
+    <aside ref={ref} aria-label="Ask the record" className="flex w-[380px] shrink-0 flex-col border-l border-border bg-surface-elevated">
+      {children}
+    </aside>
   );
 }
 
@@ -245,7 +257,7 @@ function Answer({ answer }: { answer: AssistantAnswer }) {
       )}
 
       {citations.slice(0, MAX_CITATIONS).map((c) => (
-        <Passage key={`${c.statement}${c.quote}`} verified quote={c.quote} source={<span className="break-words">{c.statement}</span>} />
+        <Passage key={`${c.statement}${c.quote}`} verified={!c.statement.includes("—ALIAS_OF→")} quote={c.quote} source={<span className="break-words">{c.statement}</span>} />
       ))}
       {more > 0 && (
         <p className="text-xs text-muted-foreground">

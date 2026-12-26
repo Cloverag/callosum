@@ -24,27 +24,12 @@ import {
 import { ApiError } from "@/lib/http";
 import { serverMessage } from "@/lib/error-text";
 
-/**
- * A conflict the user has to decide about, not an error to dismiss.
- *
- * `theirs` is the server's current copy, fetched *after* the 409 — so the dialog can
- * show what actually changed rather than telling the user something went wrong and
- * leaving them to find out what.
- */
-type Conflict = {
-  theirs: Meeting;
-  expected: number;
-  current: number;
-};
+/** Somebody else saved first: their copy, read after ours was refused, so the reader can choose. */
+type Conflict = { theirs: Meeting; current: number };
 
-// Shared native-control styling, token-driven to match <Input>. color-scheme keeps
-// the browser date/time pickers legible in both themes.
-// Radius and focus ring match `ui/input.tsx` deliberately: these native
-// date/time controls sit in the same form as an <Input>, and at `rounded-md`
-// they gave that one form two different corner radii. Meridian's control
-// radius is 12px (DESIGN.md — Radius).
+// The browser's own date and time controls, dressed as <Input>.
 const field =
-  "h-10 w-full rounded-(--radius-control) border border-border bg-surface-raised px-3 text-sm text-foreground " +
+  "h-10 w-full rounded-(--radius-control) border border-border-strong bg-surface-raised px-3 text-sm text-foreground " +
   "transition-colors duration-(--duration-hover) " +
   "focus-visible:outline-none focus-visible:border-accent focus-visible:ring-2 focus-visible:ring-focus " +
   "disabled:opacity-50";
@@ -121,13 +106,7 @@ export function MeetingForm({
     return new Date(`${date}T${time}`).toISOString();
   }
 
-  /**
-   * Saves against a known version.
-   *
-   * Split out from the submit handler so "save mine anyway" can re-run it against the
-   * server's current version without duplicating any of the request building — a
-   * second copy is how the retry path ends up sending a subtly different body.
-   */
+  /** Saves against a known version, so "Keep my changes" can run the same save against theirs. */
   async function save(againstVersion: number | null) {
     setSaving(true);
     setSaveError(null);
@@ -184,29 +163,20 @@ export function MeetingForm({
       return;
     }
 
-    // A stale version is the one conflict a user can actually resolve, so it gets a
-    // decision rather than a message. Fetch what is actually there now — showing the
-    // other version without showing what it says would be an error dressed as help.
+    // The one refusal the reader can settle, so it is shown as a choice, with what is there now.
     if (error.isStale && editing) {
       // If their version cannot be read either, the message below still says what happened.
       const theirs = await meetingsApi.get(editing.id).catch(() => null);
       const versions = error.versions;
       if (theirs && versions) {
-        setConflict({ theirs, expected: versions.expected, current: versions.current });
+        setConflict({ theirs, current: versions.current });
         return;
       }
       setSaveError("This meeting changed while you were editing it. Reopen it to see the current version.");
       return;
     }
 
-    // Everything else 409 refuses the operation itself — a completed meeting, an
-    // illegal move. Retrying cannot help, so nothing here offers to.
-    if (error.isUnretryableConflict) {
-      setSaveError(serverMessage(error));
-      return;
-    }
-
-    // 422 and the rest: the request needs changing, and the server already said how.
+    // Everything else: the server already said why.
     setSaveError(serverMessage(error));
   }
 
@@ -232,41 +202,29 @@ export function MeetingForm({
       }
     >
       {saveError && (
-        <p role="alert" className="mb-3 rounded-(--radius-control) bg-surface-sunken px-3 py-2 text-xs text-muted-foreground">
+        <p role="alert" className="mb-4 text-sm text-danger-emphasis">
           {saveError}
         </p>
       )}
 
       {conflict && (
-        // The whole point of CP-D on this side: a 409 is a decision, not a toast.
-        // The user is told who changed what, shown the current values, and given the
-        // two choices that actually exist. Nothing is resolved automatically —
-        // silently keeping either version is how an edit disappears without anyone
-        // noticing.
-        <div
-          role="alert"
-          aria-live="assertive"
-          className="mb-4 rounded-(--radius-control) border border-warning-emphasis/30 bg-warning-subtle px-3 py-3"
-        >
+        // Nothing is settled for the reader: keeping either copy silently is how an edit is lost.
+        <div role="alert" aria-live="assertive" className="mb-5 border-b border-border pb-5">
           <p className="text-sm font-medium text-foreground">
             Someone else saved this meeting while you were editing.
           </p>
-          <p className="mt-1 text-xs text-muted-foreground">
-            You started from version {conflict.expected}; it is now version {conflict.current}.
-          </p>
-
-          <dl className="mt-3 space-y-1 text-xs">
+          <dl className="mt-2 space-y-1 text-sm">
             <div className="flex gap-2">
-              <dt className="w-20 shrink-0 text-muted-foreground">Their title</dt>
-              <dd className="text-foreground">{conflict.theirs.title}</dd>
+              <dt className="w-24 shrink-0 text-muted-foreground">Their title</dt>
+              <dd className="min-w-0 break-words text-foreground">{conflict.theirs.title}</dd>
             </div>
             <div className="flex gap-2">
-              <dt className="w-20 shrink-0 text-muted-foreground">Their location</dt>
-              <dd className="text-foreground">{conflict.theirs.location ?? "—"}</dd>
+              <dt className="w-24 shrink-0 text-muted-foreground">Their location</dt>
+              <dd className="min-w-0 break-words text-foreground">{conflict.theirs.location ?? "None"}</dd>
             </div>
             <div className="flex gap-2">
-              <dt className="w-20 shrink-0 text-muted-foreground">Their status</dt>
-              <dd className="text-foreground">{MEETING_STATUS_LABEL[conflict.theirs.status]}</dd>
+              <dt className="w-24 shrink-0 text-muted-foreground">Their status</dt>
+              <dd className="min-w-0 break-words text-foreground">{MEETING_STATUS_LABEL[conflict.theirs.status]}</dd>
             </div>
           </dl>
 
@@ -275,9 +233,6 @@ export function MeetingForm({
               type="button"
               variant="ghost"
               onClick={() => {
-                // Take theirs: load the current values into the form and let the user
-                // decide what to re-apply. Closing outright would throw away what they
-                // typed, which is the same data loss from the other direction.
                 const t = conflict.theirs;
                 setTitle(t.title);
                 setDate(t.scheduled_start ? toDateInput(t.scheduled_start) : todayInput());
@@ -295,10 +250,6 @@ export function MeetingForm({
               type="button"
               disabled={saving}
               onClick={() => {
-                // Keep mine: re-run the same save against the version that is actually
-                // current. Deliberately a button and not automatic — an overwrite the
-                // user did not ask for is exactly what optimistic concurrency exists
-                // to prevent.
                 const against = conflict.current;
                 setConflict(null);
                 void save(against);
@@ -324,8 +275,8 @@ export function MeetingForm({
           />
         </div>
 
-        <div className="grid grid-cols-3 gap-3">
-          <div className="space-y-1.5">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+          <div className="col-span-2 space-y-1.5 sm:col-span-1">
             <label htmlFor="mtg-date" className="text-sm font-medium text-foreground">
               Date
             </label>
@@ -349,41 +300,34 @@ export function MeetingForm({
           <label htmlFor="mtg-loc" className="text-sm font-medium text-foreground">
             Location <span className="text-muted-foreground">(optional)</span>
           </label>
-          <Input id="mtg-loc" value={location} onChange={(e) => setLocation(e.target.value)} placeholder="Zoom, HQ — Room A…" />
+          <Input id="mtg-loc" value={location} onChange={(e) => setLocation(e.target.value)} placeholder="Zoom, or a room" />
         </div>
 
-        <div className="grid grid-cols-2 gap-3">
-          <div className="space-y-1.5">
-            <label htmlFor="mtg-status" className="text-sm font-medium text-foreground">
-              Status
-            </label>
-            {/* Base UI's select rather than the native one: the native control
-                renders its list with the OS's own styling, so it was the single
-                surface in the app that ignored the Meridian design language.
-                `items` is what lets the closed trigger show the LABEL while the
-                form state stays the status code. */}
-            <Select
-              items={statuses.map((s) => ({ label: MEETING_STATUS_LABEL[s], value: s }))}
-              value={status}
-              onValueChange={(next) => setStatus(next as MeetingStatus)}
+        <div className="space-y-1.5">
+          <label htmlFor="mtg-status" className="text-sm font-medium text-foreground">
+            Status
+          </label>
+          <Select
+            items={statuses.map((s) => ({ label: MEETING_STATUS_LABEL[s], value: s }))}
+            value={status}
+            onValueChange={(next) => setStatus(next as MeetingStatus)}
+          >
+            <SelectTrigger
+              id="mtg-status"
+              className="h-10 w-full border-border-strong bg-surface-raised data-[size=default]:h-10"
             >
-              <SelectTrigger
-                id="mtg-status"
-                className="h-10 w-full rounded-(--radius-control) bg-surface-raised data-[size=default]:h-10"
-              >
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectGroup>
-                  {statuses.map((s) => (
-                    <SelectItem key={s} value={s}>
-                      {MEETING_STATUS_LABEL[s]}
-                    </SelectItem>
-                  ))}
-                </SelectGroup>
-              </SelectContent>
-            </Select>
-          </div>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectGroup>
+                {statuses.map((s) => (
+                  <SelectItem key={s} value={s}>
+                    {MEETING_STATUS_LABEL[s]}
+                  </SelectItem>
+                ))}
+              </SelectGroup>
+            </SelectContent>
+          </Select>
         </div>
       </form>
     </Dialog>

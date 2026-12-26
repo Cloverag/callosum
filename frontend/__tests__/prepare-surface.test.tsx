@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import { Stages, STAGES } from '../src/app/prepare/stages';
-import { sourceHref, prepSignals, suggestAgenda, type PrepSource } from '../src/lib/prep';
+import { sourceHref, suggestAgenda, type PrepSource } from '../src/lib/prep';
 import type { Commitment } from '../src/lib/commitments';
 import type { Decision } from '../src/lib/decisions';
 
@@ -20,11 +20,11 @@ import type { Decision } from '../src/lib/decisions';
 const TODAY = '2026-08-04';
 
 describe('the stages index makes no completion claim', () => {
-  it('renders all five stages as links, none marked complete or current', () => {
+  it('renders all three stages as links, none marked complete or current', () => {
     const { container } = render(<Stages />);
 
     const links = container.querySelectorAll('a');
-    expect(links).toHaveLength(5);
+    expect(links).toHaveLength(3);
 
     for (const link of Array.from(links)) {
       // A progress stepper marks state with aria-current or aria-disabled. An index
@@ -48,7 +48,7 @@ describe('the stages index makes no completion claim', () => {
     expect(Stages).toHaveLength(0);
   });
 
-  it('names the five stages in reading order', () => {
+  it('names the three stages in reading order', () => {
     render(<Stages />);
     for (const stage of STAGES) {
       expect(screen.getByText(stage.label)).toBeInTheDocument();
@@ -90,14 +90,11 @@ describe('every source resolves, or admits that it cannot', () => {
     ];
 
     const hrefs = [
-      ...prepSignals(commitments, decisions, TODAY),
       ...suggestAgenda(commitments, decisions, [], TODAY),
     ].map((x) => sourceHref(x.source));
 
     // Every derived claim can be checked against the row it came from.
     expect(hrefs).toEqual([
-      '/commitments#c-real-id',
-      '/decisions#d-real-id',
       '/commitments#c-real-id',
       '/decisions#d-real-id',
     ]);

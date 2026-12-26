@@ -1,95 +1,41 @@
-"use client";
+import { nodeTypeLabel, type GraphView } from "@/lib/graph";
+import { Proof } from "./proof";
 
-import { useMemo } from "react";
-import { Badge } from "@/components/ui/badge";
-import { nodeTypeLabel, type GraphEdgeData, type GraphView } from "@/lib/graph";
-
-/**
- * Evidence for the selected node. This is the thesis made operable: every edge
- * shows the verbatim quote that was located in the source, because an edge that
- * could not produce one does not exist in the graph at all.
- */
-export function EvidencePanel({
-  view,
-  selected,
-}: {
-  view: GraphView;
-  selected: string | null;
-}) {
-  const node = view.nodes.find((n) => n.id === selected) ?? null;
-  const edges = useMemo(
-    () =>
-      selected
-        ? view.edges.filter((e) => e.source === selected || e.target === selected)
-        : [],
-    [view.edges, selected]
-  );
-
-  if (!node) {
-    return (
-      <div className="flex h-full flex-col items-center justify-center gap-2 px-6 text-center">
-        <p className="text-sm text-muted-foreground">Select a node</p>
-        <p className="max-w-[22rem] text-xs text-subtle-foreground">
-          Tab to an entity to read every relationship touching it, with the
-          verbatim quote each edge was extracted from. Hover and tap on an edge
-          are pointer shortcuts; this panel is the keyboard path. Edges are not
-          tab stops — forty of them between the nodes would be worse.
-        </p>
-      </div>
-    );
-  }
+/** Every connection of the chosen name, each with the words it came from. */
+export function EvidencePanel({ view, selected }: { view: GraphView; selected: string | null }) {
+  const node = view.nodes.find((n) => n.id === selected);
+  const edges = node ? view.edges.filter((e) => e.source === node.id || e.target === node.id) : [];
 
   return (
-    <div className="flex h-full flex-col overflow-y-auto">
-      <div className="border-b border-border px-5 py-4">
-        <div className="text-xs font-medium text-subtle-foreground">
-          {nodeTypeLabel(node.type)}
-        </div>
-        <h3 className="mt-1 text-base font-semibold text-foreground">{node.label}</h3>
-        <p className="mt-2 text-xs text-subtle-foreground">
-          Extracted from <span className="text-muted-foreground">{node.document}</span>
-        </p>
+    <div className="p-5 sm:p-6">
+      <h2 className="text-sm font-semibold text-foreground">The words behind it</h2>
+      <div aria-live="polite">
+        {node ? (
+          <>
+            <h3 className="mt-3 text-lg font-semibold break-words text-foreground">{node.label}</h3>
+            <p className="mt-0.5 text-xs text-muted-foreground">
+              {nodeTypeLabel(node.type)}, {edges.length} connection{edges.length === 1 ? "" : "s"}
+            </p>
+          </>
+        ) : (
+          <div className="mt-3 space-y-3 text-sm text-muted-foreground">
+            <p>Choose a name to read what the board said about it, word for word.</p>
+            <p>Drag to move around. The square button shows the whole graph.</p>
+            <p>
+              Without a mouse: Tab to an entity and press Enter. Lines cannot be reached that way;
+              this panel is the keyboard path to their words.
+            </p>
+          </div>
+        )}
       </div>
-
-      <div className="px-5 py-4">
-        <div className="text-xs font-medium text-subtle-foreground">
-          {edges.length} relationship{edges.length === 1 ? "" : "s"}
-        </div>
-
-        <ul className="mt-3 flex flex-col gap-3">
-          {edges.map((e) => (
-            <EvidenceItem key={e.id} edge={e} from={node.id} />
-          ))}
-        </ul>
-      </div>
-    </div>
-  );
-}
-
-function EvidenceItem({ edge, from }: { edge: GraphEdgeData; from: string }) {
-  const outgoing = edge.source === from;
-  const other = outgoing ? edge.targetLabel : edge.sourceLabel;
-
-  return (
-    <li className="rounded-(--radius-control) border border-border bg-surface-raised p-3">
-      <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-1 text-sm">
-        <span className="font-mono text-xs font-medium text-accent-emphasis">
-          {edge.relation}
-        </span>
-        <span className="text-subtle-foreground">{outgoing ? "→" : "←"}</span>
-        <span className="font-medium text-foreground">{other}</span>
-      </div>
-
-      {edge.quote && (
-        <blockquote className="mt-2 rounded-[8px] bg-surface-sunken px-3 py-2 text-xs italic text-muted-foreground">
-          “{edge.quote}”
-        </blockquote>
+      {edges.length > 0 && (
+        <>
+          <ul className="mt-5 space-y-6">
+            {edges.map((e) => <li key={e.id}><Proof edge={e} /></li>)}
+          </ul>
+          <p className="mt-6 text-xs text-muted-foreground">Marked words were found, letter for letter, in the source.</p>
+        </>
       )}
-
-      <div className="mt-2 flex items-center justify-between gap-2">
-        <span className="truncate text-xs text-subtle-foreground">{edge.document}</span>
-        <Badge tone="success">Verified</Badge>
-      </div>
-    </li>
+    </div>
   );
 }

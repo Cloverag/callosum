@@ -52,13 +52,14 @@ Related: [PRD.md](./PRD.md) · [ROADMAP.md](./ROADMAP.md) · [AGENTS.md](./AGENT
 
 ## 6. Frontend design rules
 
-Full system: [frontend/DESIGN.md](./frontend/DESIGN.md). Token syntax, palette contrast/gradients and motion are enforced by `frontend/__tests__/` (`tailwind-var-syntax`, `palette-contrast`, `motion-contract`); the rest are review rules.
+Full system: [frontend/DESIGN.md](./frontend/DESIGN.md). Token syntax, palette contrast, the highlighter and motion are enforced by `frontend/__tests__/` (`tailwind-var-syntax`, `palette-contrast`, `motion-contract`); the rest are review rules.
 
 - Semantic tokens only — no raw hex, no palette steps. Tailwind v4 spelling `utility-(--token)`.
-- 95% neutral. Blue = action · green = success · amber = pending · red = critical · **violet = Institutional Memory only**.
-- Gradients: max two per page, deep-ink, anchored to a semantic family, never on buttons/badges/text; each registered in `palette-contrast.test.ts`.
+- Mostly neutral. Ink blue = what a person does · green = settled · amber = waiting · red = needs help · **violet = Institutional Memory only**.
+- The highlighter (`<Passage verified>`) goes only over words found, letter for letter, in a source. Never for emphasis.
+- The app speaks in `font-sans`; the board's words are set in `font-record`. No gradients.
 - Motion: one ease, four tiers (120 / 200 / 400 / 1100 ms); pick a tier, never a number; nothing loops; CSS only (no animation library), so the one reduced-motion rule reaches all of it.
-- Elevation over colour; one focal (level-4) surface per page.
+- A list of records is one sheet of entries with a margin (`Entry`), never a stack of cards. No card inside a card.
 - Light-first, generated dark theme via tokens only.
 - **WCAG 2.2 AA is a hard floor**: ≥4.5:1 body text, visible focus, full keyboard paths.
 

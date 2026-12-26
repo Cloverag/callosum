@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Plus } from "lucide-react";
 import { RecordDialog, type RecordField } from "@/components/record-dialog";
 import { useCanEdit, useSession } from "@/components/session-gate";
 import { Button } from "@/components/ui/button";
@@ -10,6 +9,7 @@ import { ListLoading } from "@/components/ui/list-loading";
 import { LoadFailed, asApiError } from "@/components/ui/load-failed";
 import { StatusFilter } from "@/components/ui/status-filter";
 import { Card } from "@/components/ui/card";
+import { EmptyList } from "@/components/ui/empty-list";
 import {
   RESOLUTION_STATUSES,
   RESOLUTION_STATUS_DOT,
@@ -55,14 +55,6 @@ const FORM = {
   commit: { title: "Make it an action", description: "It is added to Commitments, linked to this resolution.", done: "Added to Commitments." },
 };
 
-/**
- * Resolutions — the formal instruments the board passed, and how it voted.
- *
- * The directory is fetched with `active: "all"`, which looks wrong and is
- * not: a director who has since left still cast the votes on record. Fetching only
- * active members would make historic votes render as unresolvable, which reads as
- * data loss rather than as a departure.
- */
 export default function ResolutionsPage() {
   const [resolutions, setResolutions] = useState<Resolution[] | null>(null);
   const [members, setMembers] = useState<BoardMember[] | null>(null);
@@ -80,16 +72,10 @@ export default function ResolutionsPage() {
   const [announcement, setAnnouncement] = useState("");
 
   const load = useCallback(async () => {
-    // A real request can fail; the mock this replaced never could. Without a catch
-    // the page would sit on its loading skeleton forever and log an unhandled
-    // rejection, which reads as "still loading" rather than "something went wrong".
-    //
-    // Deliberately NOT `.catch(() => setResolutions([]))`. That renders "no
-    // resolutions match these filters" — a statement about the data — when the truth
-    // is that we do not know what the data is. Showing an empty state for a failed
-    // request is the same class of error as printing an unmeasured number.
+    // A failed request is not an empty list.
     await Promise.all([
       resolutionsApi.list().then(setResolutions).catch((e) => setError(asApiError(e))),
+      // Including people who have left: their votes are still on record.
       boardMembersApi.list({ active: "all" }).then(setMembers).catch((e) => setMembersError(asApiError(e))),
       Promise.all([decisionsApi.list(), meetingsApi.list(), commitmentsApi.list()])
         .then(([decisions, meetings, commitments]) => {
@@ -147,8 +133,7 @@ export default function ResolutionsPage() {
     setAnnouncement(FORM[editing.to].done);
   }
 
-  // Counts come from the unfiltered set, so a chip never reports zero for a status
-  // that exists — the count describes the data, not the current view.
+  // Of every resolution, not of what the filter leaves.
   const counts = useMemo(() => {
     const c = new Map<ResolutionStatus, number>();
     for (const r of resolutions ?? []) c.set(r.status, (c.get(r.status) ?? 0) + 1);
@@ -164,28 +149,19 @@ export default function ResolutionsPage() {
     <div className="page">
       <PageHeader
         title="Resolutions"
-        description="The formal instruments the board passed, and how each director voted."
+        description="The formal text the board passed, and how each director voted."
         actions={canEdit && decisions.length > 0 && (
           <Button onClick={() => setEditing({ to: "draft" })}>
-            <Plus />
             Draft resolution
           </Button>
         )}
       />
       <p aria-live="polite" className="sr-only">{announcement}</p>
 
-      {/* Filters. Empty selection means "everything" rather than "nothing" — the
-          more useful default, and it makes the cleared state a single click. */}
-      <div className="mt-6 flex flex-wrap items-center gap-2">
+      <div className="mt-6 flex min-h-8 flex-wrap items-center gap-2">
         <StatusFilter statuses={RESOLUTION_STATUSES} label={RESOLUTION_STATUS_LABEL} dot={RESOLUTION_STATUS_DOT} counts={resolutions && counts} active={active} onChange={setActive} />
         {active.size > 0 && (
-          <button
-            type="button"
-            onClick={() => setActive(new Set())}
-            className="rounded-[6px] px-2 py-1 text-xs text-accent-emphasis hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
-          >
-            Clear
-          </button>
+          <Button size="sm" variant="ghost" onClick={() => setActive(new Set())}>Clear</Button>
         )}
       </div>
 
@@ -201,24 +177,26 @@ export default function ResolutionsPage() {
         </p>
       )}
 
-      <div className="mt-6 space-y-4">
+      <div className="mt-4">
         {error ? (
           <LoadFailed what="Resolutions" error={error} />
         ) : visible === null ? (
           <ListLoading what="resolutions" />
         ) : visible.length === 0 ? (
-          <Card className="p-10 text-center">
-            <p className="text-sm text-muted-foreground">
-              {active.size > 0 ? "No resolutions match these filters." : "No resolutions yet."}
-            </p>
-          </Card>
+          <EmptyList title={active.size > 0 ? "No resolutions match these filters." : "No resolutions yet."}>
+            {active.size === 0 && (canEdit ? "Draft one when a decision needs formal wording and a vote." : "They appear here once one is drafted.")}
+          </EmptyList>
         ) : (
-          visible.map((r) => (
-            // id anchors the amendment links between cards.
-            <div key={r.id} id={r.id} className="scroll-mt-8">
-              <ResolutionCard resolution={r} all={resolutions ?? []} members={members} actions={actionsFor(r)} />
-            </div>
-          ))
+          <Card>
+            <ul className="divide-y divide-border">
+              {visible.map((r) => (
+                // An amended resolution links to the new version by id.
+                <li key={r.id} id={r.id} className="scroll-mt-8">
+                  <ResolutionCard resolution={r} all={resolutions ?? []} members={members} actions={actionsFor(r)} />
+                </li>
+              ))}
+            </ul>
+          </Card>
         )}
       </div>
 

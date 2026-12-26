@@ -182,7 +182,8 @@ export function SessionGate({ children, initial = null }: { children: ReactNode;
   // and a spinner would be looping motion for a wait that is normally imperceptible.
   if (state.phase === "checking") {
     return (
-      <div className="grid h-screen place-items-center bg-surface">
+      <div className="grid min-h-dvh place-items-center bg-surface">
+        <title>Meridian</title>
         <p className="text-sm text-muted-foreground" role="status">
           Checking your session…
         </p>
@@ -205,8 +206,8 @@ export function SessionGate({ children, initial = null }: { children: ReactNode;
   }
 
   return (
-    <div className="grid h-screen place-items-center bg-surface px-6">
-      <Panel>
+    <main className="grid min-h-dvh place-items-center bg-surface p-4">
+      <Card className="rise-in w-full max-w-md p-6 sm:p-8">
         {state.phase === "signed-out" ? (
           <SignedOut onSelected={check} />
         ) : state.phase === "needs-workspace" ? (
@@ -214,17 +215,8 @@ export function SessionGate({ children, initial = null }: { children: ReactNode;
         ) : (
           <Failed error={state.error} onRetry={check} />
         )}
-      </Panel>
-    </div>
-  );
-}
-
-/** The card these three states share. */
-function Panel({ children }: { children: ReactNode }) {
-  return (
-    <div className="rise-in w-full max-w-sm">
-      <Card className="p-8">{children}</Card>
-    </div>
+      </Card>
+    </main>
   );
 }
 
@@ -275,21 +267,22 @@ function SignedOut({ onSelected }: { onSelected: () => void }) {
 
   return (
     <>
-      <h1 className="text-lg font-semibold text-foreground">Meridian</h1>
-      <p className="mt-1 text-sm text-muted-foreground">
-        The governed institutional-memory layer for startup boards.
+      <title>Sign in · Meridian</title>
+      <h1 className="text-sm font-semibold text-foreground">Meridian</h1>
+      <p className="mt-3 font-record text-2xl leading-snug text-balance text-foreground">
+        What your board said, what it decided, and who owes what.
       </p>
 
       {options && options.length > 0 ? (
         <>
-          <p className="mt-6 text-sm text-foreground">Continue as one of the demo board members.</p>
-          <p className="mt-1 text-xs text-muted-foreground">
-            The same request returns different material depending on who you are.
+          <p className="mt-6 text-sm text-foreground">
+            Try it as one of these people. Each of them sees a different part of the same record.
           </p>
           <div className="mt-4 flex flex-col gap-2">
             {options.map((o) => (
               <Button
                 key={o.symbol}
+                variant="secondary"
                 className="w-full"
                 disabled={busy !== null}
                 onClick={() => void choose(o.symbol)}
@@ -299,29 +292,28 @@ function SignedOut({ onSelected }: { onSelected: () => void }) {
             ))}
           </div>
           {failed && (
-            <p role="alert" className="mt-3 text-xs text-danger-emphasis">
+            <p role="alert" className="mt-3 text-sm text-danger-emphasis">
               That did not work. Try again, or reload the page.
             </p>
           )}
           <p className="mt-6 text-xs text-muted-foreground">
-            Fictional board.{" "}
-            <a className="text-accent-emphasis underline" href="/privacy">
+            This board and its people are made up.{" "}
+            <a className="text-accent-emphasis underline underline-offset-2" href="/privacy">
               Privacy
             </a>
           </p>
         </>
       ) : (
         <>
-          <p className="mt-6 text-sm text-foreground">Sign in to continue.</p>
           {/*
             A full navigation, not a fetch. The OIDC flow redirects to the identity
             provider and back, which an XHR cannot follow.
           */}
-          <Button className="mt-4 w-full" onClick={() => { window.location.href = LOGIN_URL; }}>
+          <Button className="mt-6 w-full" onClick={() => { window.location.href = LOGIN_URL; }}>
             Sign in
           </Button>
           <p className="mt-6 text-xs text-muted-foreground">
-            <a className="text-accent-emphasis underline" href="/privacy">
+            <a className="text-accent-emphasis underline underline-offset-2" href="/privacy">
               Privacy
             </a>
           </p>
@@ -390,7 +382,8 @@ function ChooseWorkspace({ onSelected, stale }: { onSelected: () => void; stale?
 
   return (
     <form onSubmit={submit}>
-      <h1 className="text-lg font-semibold text-foreground">{creating ? "Create a workspace" : "Choose a workspace"}</h1>
+      <title>{`${creating ? "Create" : "Choose"} a workspace · Meridian`}</title>
+      <h1 className="text-2xl font-semibold tracking-[-0.02em] text-foreground">{creating ? "Create a workspace" : "Choose a workspace"}</h1>
       {/*
         The `stale` copy says the selection is no longer available and stops
         there. It does not say whether the membership was revoked, was never
@@ -398,12 +391,12 @@ function ChooseWorkspace({ onSelected, stale }: { onSelected: () => void; stale?
         distinguish those (a membership oracle), and a client that guessed would
         leak exactly what the API withholds.
       */}
-      <p className="mt-1 text-sm text-muted-foreground">
+      <p className="mt-2 text-sm text-muted-foreground">
         {creating
-          ? "One workspace is one company's board. You will be its founder."
+          ? "A workspace holds one company’s board. You will be its founder."
           : stale
-          ? "The workspace this session was using is no longer available to you. Choose one to continue."
-          : "You are signed in. Meridian acts inside one workspace at a time, so this session needs one before it can read anything."}
+          ? "The workspace you were using is no longer available to you. Choose one to continue."
+          : "You are signed in. Enter the ID of your company’s workspace. Its founder can find it under Settings."}
       </p>
 
       <label htmlFor="workspace-id" className="mt-6 block text-sm font-medium text-foreground">
@@ -414,7 +407,6 @@ function ChooseWorkspace({ onSelected, stale }: { onSelected: () => void; stale?
         className="mt-2"
         value={creating ? name : value}
         onChange={(e) => (creating ? setName : setValue)(e.target.value)}
-        placeholder={creating ? undefined : "00000000-0000-0000-0000-000000000000"}
         autoComplete="off"
         spellCheck={false}
         autoFocus
@@ -445,7 +437,7 @@ function ChooseWorkspace({ onSelected, stale }: { onSelected: () => void; stale?
       </Button>
       {account && !creating && (
         <p className="mt-4 text-xs text-muted-foreground">
-          Joining one? Send its founder your account ID: <span className="break-all font-mono text-foreground">{account}</span>
+          To join one, send its founder your account ID: <span className="break-all text-foreground">{account}</span>
         </p>
       )}
     </form>
@@ -455,8 +447,9 @@ function ChooseWorkspace({ onSelected, stale }: { onSelected: () => void; stale?
 function Failed({ error, onRetry }: { error: ApiError; onRetry: () => void }) {
   return (
     <>
-      <h1 className="text-lg font-semibold text-foreground">Meridian is unavailable</h1>
-      <p className="mt-1 text-sm text-muted-foreground">{serverMessage(error)}</p>
+      <title>Unavailable · Meridian</title>
+      <h1 className="text-2xl font-semibold tracking-[-0.02em] text-foreground">Meridian is unavailable</h1>
+      <p className="mt-2 text-sm text-muted-foreground">{serverMessage(error)}</p>
       <Button variant="secondary" className="mt-6 w-full" onClick={onRetry}>
         Try again
       </Button>

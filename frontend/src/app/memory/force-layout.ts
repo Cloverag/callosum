@@ -17,35 +17,9 @@ import {
 import type { GraphEdgeData, GraphNodeData } from "@/lib/graph";
 
 /**
- * A live force layout for the knowledge graph.
- *
- * ---------------------------------------------------------------------------
- * WHY THIS EXISTS
- * ---------------------------------------------------------------------------
- * Positions used to be baked into `lib/graph.ts` — "computed offline, seed 7, so
- * the picture is stable across loads and needs no layout library." Stable, but
- * the layout that got frozen had collapsed: of 34 nodes, **6 sat at exactly
- * y = 660.0** and **6 at exactly x = 0.0**. A fifth of the graph was on a
- * straight line or flat against the left edge, which is why it read as a diagram
- * that had failed rather than a graph.
- *
- * The picture was also not draggable, for a second and independent reason: the
- * `nodes` array was a `useMemo` over that constant with no `onNodesChange`
- * handler. React Flow v12 is controlled, so a drag was computed and then thrown
- * away on the next render. It looked interactive and was not.
- *
- * ---------------------------------------------------------------------------
- * WHAT THIS DOES
- * ---------------------------------------------------------------------------
- * The same simulation Obsidian's graph view uses: nodes repel, edges pull like
- * springs, the whole thing settles, and dragging re-heats it so the neighbourhood
- * rearranges around your hand. Positions are computed in the browser from the
- * graph's own topology, so they can never disagree with the data — a baked
- * coordinate silently survives an edge being added or removed.
- *
- * Released on drop rather than pinned, which is Obsidian's behaviour: a node you
- * let go of floats back into the layout instead of leaving a hole where the
- * forces still act but the node no longer moves.
+ * A live force layout: names repel, connections pull, and dragging one re-heats the rest. A
+ * dropped name floats back instead of staying pinned. Positions are computed from the graph, so
+ * they cannot disagree with it.
  */
 
 type SimNode = SimulationNodeDatum & { id: string; degree: number };
@@ -54,34 +28,21 @@ type SimLink = SimulationLinkDatum<SimNode>;
 export type Positioned = { x: number; y: number };
 
 /**
- * Tuned for ~34 nodes in a ~1200x800 pane, not for graphs in general.
- *
- * COLLIDE is the one that matters visually. These nodes are DOM boxes up to
- * 168px wide, not the dots d3's defaults assume, so a radius near the default 1
- * lets labelled boxes sit on top of each other while the simulation reports
- * itself perfectly settled.
+ * Tuned for about 40 names. COLLIDE matters most: these are boxes up to 192px wide, not the dots
+ * d3 assumes, and a smaller radius lets them overlap while the layout reports itself settled.
  */
-const CHARGE = -620;
-const LINK_DISTANCE = 104;
-const COLLIDE_RADIUS = 74;
+const CHARGE = -680;
+const LINK_DISTANCE = 120;
+const COLLIDE_RADIUS = 86;
 /** Gentle pull to origin so disconnected components cannot drift off-screen. */
 const GRAVITY = 0.11;
 
 export function useForceLayout(
   nodes: GraphNodeData[],
   edges: GraphEdgeData[],
-  /**
-   * Fired once, when the layout first comes to rest.
-   *
-   * `fitView` on mount is computed against the seed ring, which is a fraction of
-   * the settled graph's extent — so the picture opens zoomed far in on two or
-   * three nodes and never re-fits. Callers use this to frame it once the size is
-   * known. Deliberately once: re-fitting after every drag would yank the viewport
-   * out from under the hand that moved a node.
-   */
+  /** Fired once, when the layout first comes to rest: only then is its size known. */
   onFirstSettle?: () => void,
-  /** When false the simulation is not created at all — the hierarchy layout owns
-   *  positions and a running sim would be invisible work on every frame. */
+  /** False while the hierarchy layout owns the positions. */
   enabled = true
 ) {
   const simRef = useRef<Simulation<SimNode, SimLink> | null>(null);
@@ -193,17 +154,12 @@ export function useForceLayout(
     n.fy = null;
   }, []);
 
-  /** Re-heat from the UI — the equivalent of Obsidian's graph settling again. */
-  const reheat = useCallback(() => {
-    simRef.current?.alpha(0.9).restart();
-  }, []);
-
   // `tick` is returned so callers can depend on it. Without that the consuming
   // `useMemo` keeps its first result — every node at (0, 0) — while the
   // simulation runs correctly and invisibly underneath. Nothing renders wrong;
   // nothing renders at all.
   return useMemo(
-    () => ({ tick, positionOf, onDragStart, onDrag, onDragStop, reheat }),
-    [tick, positionOf, onDragStart, onDrag, onDragStop, reheat]
+    () => ({ tick, positionOf, onDragStart, onDrag, onDragStop }),
+    [tick, positionOf, onDragStart, onDrag, onDragStop]
   );
 }

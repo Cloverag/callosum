@@ -3,10 +3,15 @@
 import { useState } from "react";
 import { asApiError } from "@/components/ui/load-failed";
 import { Button } from "@/components/ui/button";
+import { Entry } from "@/components/ui/entry";
+import { Passage } from "@/components/ui/passage";
 import type { RecordHistory as History } from "@/lib/corrections";
 import { loadFailedText } from "@/lib/error-text";
 import type { ApiError } from "@/lib/http";
 import { formatDate } from "@/lib/utils";
+
+/** Already inside an entry, so without the padding of its own. */
+const flush = "p-0 sm:p-0";
 
 /** Where a record came from and every correction since, read only when somebody asks. */
 export function RecordHistory({
@@ -33,54 +38,52 @@ export function RecordHistory({
 
   return (
     <>
-      <Button size="sm" variant="ghost" onClick={toggle} aria-expanded={open}>
+      <Button size="sm" variant="ghost" className="first:-ml-3" onClick={toggle} aria-expanded={open}>
         History
       </Button>
       {open && (
-        <div className="w-full space-y-3 rounded-(--radius-control) bg-surface-sunken p-4 text-sm">
+        <div className="w-full border-t border-border pt-4 text-sm">
           {error ? (
             <p role="alert" className="text-foreground">{loadFailedText("The history", error)}</p>
           ) : !data ? (
             <p role="status" className="text-muted-foreground">Loading the history…</p>
           ) : (
-            <>
-              {data.source ? (
-                <div>
-                  <p className="text-foreground">
-                    From the notes “{data.source.notes_title}”
-                    {data.source.approved_by && `, approved by ${data.source.approved_by}`}
-                  </p>
-                  <blockquote className="mt-1 border-l-2 border-border-strong pl-3 text-muted-foreground">
-                    “{data.source.quote}”
-                  </blockquote>
-                  <p className="mt-1 text-xs text-muted-foreground">The AI wrote: {data.source.suggested_text}</p>
-                </div>
-              ) : (
-                <p className="text-muted-foreground">This did not come from meeting notes.</p>
-              )}
-              {data.corrections.length === 0 ? (
-                <p className="text-muted-foreground">No corrections on record.</p>
-              ) : (
-                <ol className="space-y-3 border-t border-border pt-3">
-                  {data.corrections.map((c) => (
-                    <li key={c.id}>
-                      {Object.entries(c.changes).map(([name, { from, to }]) => (
-                        <p key={name} className="text-foreground">
-                          {labels[name] ?? name}{" "}
-                          {from === null ? "added: " : to === null ? "removed. It said " : "changed from "}
-                          {from !== null && `“${show(name, from)}”`}
-                          {from !== null && to !== null && " to "}
-                          {to !== null && `“${show(name, to)}”`}
-                        </p>
-                      ))}
-                      <p className="mt-0.5 text-xs text-muted-foreground">
-                        {c.corrected_by ?? "Name not recorded"} · {formatDate(c.corrected_at)} · Reason: {c.reason}
+            <ol className="space-y-5">
+              <li>
+                {data.source ? (
+                  <Entry className={flush} margin={data.source.approved_by ? `Approved by ${data.source.approved_by}` : "Name not recorded"}>
+                    {/* Marked: approved notes keep only words the server found in them. */}
+                    <Passage
+                      verified
+                      quote={data.source.quote}
+                      source={`From the notes “${data.source.notes_title}”. The AI wrote: ${data.source.suggested_text}`}
+                    />
+                  </Entry>
+                ) : (
+                  <p className="text-muted-foreground">No meeting notes you can read are linked to this.</p>
+                )}
+              </li>
+              {data.corrections.length === 0 && <li className="text-muted-foreground">No corrections on record.</li>}
+              {data.corrections.map((c) => (
+                <li key={c.id}>
+                  <Entry
+                    className={flush}
+                    margin={<><span>{formatDate(c.corrected_at)}</span><span className="max-w-full break-words">{c.corrected_by ?? "Name not recorded"}</span></>}
+                  >
+                    {Object.entries(c.changes).map(([name, { from, to }]) => (
+                      <p key={name} className="break-words text-foreground">
+                        {labels[name] ?? name}{" "}
+                        {from === null ? "added: " : to === null ? "removed. It said " : "changed from "}
+                        {from !== null && `“${show(name, from)}”`}
+                        {from !== null && to !== null && " to "}
+                        {to !== null && `“${show(name, to)}”`}
                       </p>
-                    </li>
-                  ))}
-                </ol>
-              )}
-            </>
+                    ))}
+                    <p className="mt-0.5 break-words text-muted-foreground">Reason: {c.reason}</p>
+                  </Entry>
+                </li>
+              ))}
+            </ol>
           )}
         </div>
       )}

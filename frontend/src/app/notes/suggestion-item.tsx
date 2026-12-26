@@ -5,7 +5,9 @@ import { asApiError } from "@/components/ui/load-failed";
 import { useCanEdit } from "@/components/session-gate";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Entry } from "@/components/ui/entry";
 import { Input } from "@/components/ui/input";
+import { Passage } from "@/components/ui/passage";
 import type { BoardMember } from "@/lib/board-members";
 import { STANCE_LABEL, takesWork, type Decision } from "@/lib/decisions";
 import { SENSITIVITY_LABEL, type Sensitivity } from "@/lib/documents";
@@ -13,7 +15,7 @@ import { serverMessage } from "@/lib/error-text";
 import type { ApiError } from "@/lib/http";
 import { KIND_LABEL, notesApi, type Suggestion, type SuggestionApprove } from "@/lib/notes";
 import { cn } from "@/lib/utils";
-import { control, field, label } from "./notes-dialog";
+import { control, field, label, writing } from "./notes-dialog";
 
 const RECORDED: Record<Suggestion["kind"], string> = {
   decision: "Recorded as a proposed decision",
@@ -22,7 +24,7 @@ const RECORDED: Record<Suggestion["kind"], string> = {
 };
 
 /**
- * One suggestion beside the words it came from, and the form that turns it into a record.
+ * One suggestion above the words it came from, and the form that turns it into a record.
  *
  * Who, which decision, by when and which side all start empty, even when the notes seem to
  * say. The reviewer states them (FR-LIVE-05).
@@ -83,158 +85,159 @@ export function SuggestionItem({
   const id = (name: string) => `${name}-${s.id}`;
 
   return (
-    <li ref={row} tabIndex={-1} className="border-t border-border px-6 py-5 focus-visible:outline-none">
-      <div className="flex flex-wrap items-center gap-2">
-        <Badge>{KIND_LABEL[s.kind]}</Badge>
-        {s.status === "pending" ? (
-          <Badge tone="warning">AI suggestion, not recorded</Badge>
-        ) : (
-          <Badge tone={s.status === "approved" ? "success" : "neutral"}>
-            {s.status === "approved" ? RECORDED[s.kind] : "Rejected"}
-          </Badge>
+    <li ref={row} tabIndex={-1} className="focus-visible:outline-none">
+      <Entry
+        margin={
+          <>
+            <span>{KIND_LABEL[s.kind]}, suggested by AI</span>
+            <Badge tone={s.status === "pending" ? "warning" : s.status === "approved" ? "success" : "neutral"}>
+              {s.status === "pending" ? "Not recorded" : s.status === "approved" ? "Approved" : "Rejected"}
+            </Badge>
+            {s.decided_by && <span className="max-w-full break-words">by {s.decided_by}</span>}
+          </>
+        }
+      >
+        <p className="font-semibold break-words text-foreground">{s.final_text ?? s.suggested_text}</p>
+        {s.final_text && s.final_text !== s.suggested_text && (
+          <p className="mt-0.5 text-sm break-words text-muted-foreground">The AI wrote: {s.suggested_text}</p>
         )}
-        {s.decided_by && <span className="text-xs text-subtle-foreground">by {s.decided_by}</span>}
-      </div>
+        {/* Marked: the server keeps a suggestion only when it finds these words in the notes, and
+            copies them from there (`suggest` in meridian/notes.py). */}
+        <Passage verified quote={s.quote} className="mt-2 max-w-[34rem]" />
+        {s.status === "approved" && <p className="mt-2 text-sm text-muted-foreground">{RECORDED[s.kind]}.</p>}
 
-      <p className="mt-2 text-sm font-medium text-foreground">{s.final_text ?? s.suggested_text}</p>
-      {s.final_text && s.final_text !== s.suggested_text && (
-        <p className="mt-1 text-xs text-subtle-foreground">The AI wrote: {s.suggested_text}</p>
-      )}
-      <blockquote className="mt-2 border-l-2 border-border-strong pl-3 text-sm text-muted-foreground">
-        &ldquo;{s.quote}&rdquo;
-      </blockquote>
-
-      {canEdit && s.status === "pending" && !open && (
-        <div className="mt-3 flex gap-2">
-          <Button size="sm" variant="secondary" onClick={() => setOpen(true)} disabled={busy !== null}>
-            Review
-          </Button>
-          <Button size="sm" variant="ghost" onClick={() => send("reject")} loading={busy === "reject"}>
-            Reject
-          </Button>
-        </div>
-      )}
-
-      {open && (
-        <div role="group" aria-label={`Review: ${s.suggested_text}`} className="mt-4 flex flex-col gap-4">
-          <div className={field}>
-            <label className={label} htmlFor={id("text")}>Text to record</label>
-            <textarea
-              id={id("text")}
-              rows={2}
-              maxLength={2000}
-              value={text}
-              onChange={(e) => setText(e.target.value)}
-              className={cn(control, "h-auto resize-y py-2.5")}
-            />
-          </div>
-
-          {s.kind !== "decision" && (
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div className={field}>
-                <label className={label} htmlFor={id("decision")}>Decision it belongs to</label>
-                <select
-                  id={id("decision")}
-                  className={cn(control, decisionId === "" && "text-muted-foreground")}
-                  value={decisionId}
-                  onChange={(e) => setDecisionId(e.target.value)}
-                >
-                  <option value="">Choose a decision…</option>
-                  {offered.map((d) => (
-                    <option key={d.id} value={d.id}>{d.title}</option>
-                  ))}
-                </select>
-                {offered.length === 0 && (
-                  <p className="text-xs text-subtle-foreground">
-                    {s.kind === "position" ? "No open decision" : "No decision"} for this meeting yet. Approve one first.
-                  </p>
-                )}
-              </div>
-              <div className={field}>
-                <label className={label} htmlFor={id("member")}>{s.kind === "action" ? "Owner" : "Person"}</label>
-                <select
-                  id={id("member")}
-                  className={cn(control, memberId === "" && "text-muted-foreground")}
-                  value={memberId}
-                  onChange={(e) => setMemberId(e.target.value)}
-                >
-                  <option value="">Choose a person…</option>
-                  {members.map((m) => (
-                    <option key={m.id} value={m.id}>{m.full_name}</option>
-                  ))}
-                </select>
-                <p className="text-xs text-subtle-foreground">
-                  {s.person ? `The notes name ${s.person}.` : "The notes do not name anyone."}
-                </p>
-              </div>
-            </div>
-          )}
-
-          {s.kind === "action" && (
-            <div className={field}>
-              <label className={label} htmlFor={id("due")}>Due date</label>
-              <div className="flex flex-wrap items-center gap-4">
-                <Input
-                  id={id("due")}
-                  type="date"
-                  className="w-44"
-                  value={noDueDate ? "" : dueDate}
-                  disabled={noDueDate}
-                  onChange={(e) => setDueDate(e.target.value)}
-                />
-                <label className="flex items-center gap-2 text-sm text-foreground">
-                  <input
-                    type="checkbox"
-                    checked={noDueDate}
-                    onChange={(e) => setNoDueDate(e.target.checked)}
-                    className="size-4 accent-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
-                  />
-                  No due date
-                </label>
-              </div>
-            </div>
-          )}
-
-          {s.kind === "position" && (
-            <div className={field}>
-              <label className={label} htmlFor={id("stance")}>Position</label>
-              <select
-                id={id("stance")}
-                className={cn(control, "sm:w-60", stance === "" && "text-muted-foreground")}
-                value={stance}
-                onChange={(e) => setStance(e.target.value)}
-              >
-                <option value="">Choose a position…</option>
-                <option value="SUPPORTED">{STANCE_LABEL.SUPPORTED}</option>
-                <option value="OPPOSED">{STANCE_LABEL.OPPOSED}</option>
-              </select>
-            </div>
-          )}
-
-          <p className="text-xs text-subtle-foreground">
-            {sensitivity === 0
-              ? "Everyone in this workspace can read what you approve."
-              : `Marked ${SENSITIVITY_LABEL[sensitivity]}, like the notes. Only people who may read the notes can read what you approve.`}
-          </p>
-          <div className="flex gap-2">
-            <Button size="sm" onClick={() => send("approve")} disabled={!ready || busy !== null} loading={busy === "approve"}>
-              Approve
+        {canEdit && s.status === "pending" && !open && (
+          <div className="mt-3 flex gap-2">
+            <Button size="sm" variant="secondary" onClick={() => setOpen(true)} disabled={busy !== null}>
+              Review
             </Button>
-            <Button size="sm" variant="ghost" onClick={() => send("reject")} disabled={busy !== null} loading={busy === "reject"}>
+            <Button size="sm" variant="ghost" onClick={() => send("reject")} loading={busy === "reject"}>
               Reject
             </Button>
-            <Button size="sm" variant="ghost" onClick={() => setOpen(false)} disabled={busy !== null}>
-              Cancel
-            </Button>
           </div>
-        </div>
-      )}
+        )}
 
-      {error && (
-        <p role="alert" className="mt-3 text-sm text-danger-emphasis">
-          That was not recorded. {serverMessage(error)}
-        </p>
-      )}
+        {open && (
+          <div role="group" aria-label={`Review: ${s.suggested_text}`} className="mt-4 flex flex-col gap-4">
+            <div className={field}>
+              <label className={label} htmlFor={id("text")}>Text to record</label>
+              <textarea
+                id={id("text")}
+                rows={2}
+                maxLength={2000}
+                value={text}
+                onChange={(e) => setText(e.target.value)}
+                className={cn(control, writing)}
+              />
+            </div>
+
+            {s.kind !== "decision" && (
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className={field}>
+                  <label className={label} htmlFor={id("decision")}>Decision it belongs to</label>
+                  <select
+                    id={id("decision")}
+                    className={cn(control, decisionId === "" && "text-muted-foreground")}
+                    value={decisionId}
+                    onChange={(e) => setDecisionId(e.target.value)}
+                  >
+                    <option value="">Choose a decision…</option>
+                    {offered.map((d) => (
+                      <option key={d.id} value={d.id}>{d.title}</option>
+                    ))}
+                  </select>
+                  {offered.length === 0 && (
+                    <p className="text-xs text-muted-foreground">
+                      {s.kind === "position" ? "No open decision" : "No decision"} for this meeting yet. Approve one first.
+                    </p>
+                  )}
+                </div>
+                <div className={field}>
+                  <label className={label} htmlFor={id("member")}>{s.kind === "action" ? "Owner" : "Person"}</label>
+                  <select
+                    id={id("member")}
+                    className={cn(control, memberId === "" && "text-muted-foreground")}
+                    value={memberId}
+                    onChange={(e) => setMemberId(e.target.value)}
+                  >
+                    <option value="">Choose a person…</option>
+                    {members.map((m) => (
+                      <option key={m.id} value={m.id}>{m.full_name}</option>
+                    ))}
+                  </select>
+                  <p className="text-xs text-muted-foreground">
+                    {s.person ? `The notes name ${s.person}.` : "The notes do not name anyone."}
+                  </p>
+                </div>
+              </div>
+            )}
+
+            {s.kind === "action" && (
+              <div className={field}>
+                <label className={label} htmlFor={id("due")}>Due date</label>
+                <div className="flex flex-wrap items-center gap-4">
+                  <Input
+                    id={id("due")}
+                    type="date"
+                    className="w-44"
+                    value={noDueDate ? "" : dueDate}
+                    disabled={noDueDate}
+                    onChange={(e) => setDueDate(e.target.value)}
+                  />
+                  <label className="flex items-center gap-2 text-sm text-foreground">
+                    <input
+                      type="checkbox"
+                      checked={noDueDate}
+                      onChange={(e) => setNoDueDate(e.target.checked)}
+                      className="size-4 accent-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                    />
+                    No due date
+                  </label>
+                </div>
+              </div>
+            )}
+
+            {s.kind === "position" && (
+              <div className={field}>
+                <label className={label} htmlFor={id("stance")}>Position</label>
+                <select
+                  id={id("stance")}
+                  className={cn(control, "sm:w-60", stance === "" && "text-muted-foreground")}
+                  value={stance}
+                  onChange={(e) => setStance(e.target.value)}
+                >
+                  <option value="">Choose a position…</option>
+                  <option value="SUPPORTED">{STANCE_LABEL.SUPPORTED}</option>
+                  <option value="OPPOSED">{STANCE_LABEL.OPPOSED}</option>
+                </select>
+              </div>
+            )}
+
+            <p className="text-xs text-muted-foreground">
+              {sensitivity === 0
+                ? "Everyone in this workspace can read what you approve."
+                : `Marked ${SENSITIVITY_LABEL[sensitivity]}, like the notes. Only people who may read the notes can read what you approve.`}
+            </p>
+            <div className="flex gap-2">
+              <Button size="sm" onClick={() => send("approve")} disabled={!ready || busy !== null} loading={busy === "approve"}>
+                Approve
+              </Button>
+              <Button size="sm" variant="secondary" onClick={() => send("reject")} disabled={busy !== null} loading={busy === "reject"}>
+                Reject
+              </Button>
+              <Button size="sm" variant="ghost" onClick={() => setOpen(false)} disabled={busy !== null}>
+                Cancel
+              </Button>
+            </div>
+          </div>
+        )}
+
+        {error && (
+          <p role="alert" className="mt-3 text-sm text-danger-emphasis">
+            That was not recorded. {serverMessage(error)}
+          </p>
+        )}
+      </Entry>
     </li>
   );
 }

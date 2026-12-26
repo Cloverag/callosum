@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { AssistantRail } from "../src/components/AssistantRail";
 import { ApiError, apiPost } from "../src/lib/http";
+import { stubBrowser } from "../test-support/server";
 
 jest.mock("../src/lib/http", () => ({
   ...jest.requireActual("../src/lib/http"),
@@ -114,6 +115,19 @@ describe("the assistant rail asks the live engine", () => {
     expect(screen.queryByText("Who approved the lease?")).not.toBeInTheDocument();
     expect(screen.queryByText("Ana approved it [1].")).not.toBeInTheDocument();
   });
+});
+
+it("is a column on a wide screen, which takes the keyboard and gives it back", () => {
+  stubBrowser((query) => query === "(min-width: 1280px)");
+  const button = (open: boolean) => <><button>Ask</button><AssistantRail open={open} /></>;
+  const { rerender } = render(button(false));
+  screen.getByRole("button", { name: "Ask" }).focus();
+  rerender(button(true));
+  expect(screen.getByRole("complementary", { name: "Ask the record" })).toBeInTheDocument();
+  expect(screen.getByLabelText("Ask Meridian anything")).toHaveFocus();
+  rerender(button(false));
+  expect(screen.getByRole("button", { name: "Ask" })).toHaveFocus();
+  stubBrowser();
 });
 
 it("opens as a drawer on a small screen, and keeps the conversation when it closes", async () => {

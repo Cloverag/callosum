@@ -3,6 +3,7 @@ import { DECISION_STATUS_LABEL, type Decision } from "@/lib/decisions";
 import type { AgendaItem } from "@/lib/agenda";
 import type { BoardPack } from "@/lib/packs";
 import { startOfDay } from "@/lib/calendar";
+import { formatDay } from "@/lib/utils";
 
 /**
  * Meeting preparation, derived.
@@ -106,15 +107,6 @@ export function sourceHref(source: PrepSource): string | null {
   }
 }
 
-/** One observation about the state of the board, with the row it was read from. */
-export type PrepSignal = {
-  id: string;
-  /** Plain statement of fact. Never a recommendation the data cannot support. */
-  statement: string;
-  source: PrepSource;
-  tone: "attention" | "critical" | "neutral";
-};
-
 /** A proposed agenda item, and the unfinished business that proposes it. */
 export type AgendaSuggestion = {
   /** Stable across renders: derived from the source row, not a random id. */
@@ -162,50 +154,11 @@ export function openDecisions(decisions: Decision[]): Decision[] {
   return decisions.filter((d) => d.status === "proposed");
 }
 
-/**
- * What the board has not finished, stated as fact.
- *
- * Each signal is one row. There is no summarising across rows — "revenue grew but burn
- * rose, so discuss hiring pace" is the kind of sentence that requires data this product
- * does not hold, and inventing the join is how the prototype ended up citing a Finance
- * Module that does not exist.
- */
-export function prepSignals(
-  commitments: Commitment[],
-  decisions: Decision[],
-  today: string,
-): PrepSignal[] {
-  const signals: PrepSignal[] = [];
-
-  for (const c of unresolvedCommitments(commitments, today)) {
-    const late = isOverdue(c, today);
-    signals.push({
-      id: `commitment:${c.id}`,
-      statement: late
-        ? `"${c.title}" was due ${c.due_date} and is still open.`
-        : `"${c.title}" is still open.`,
-      source: { kind: "commitment", id: c.id, label: "Commitment" },
-      tone: late ? "critical" : "attention",
-    });
-  }
-
-  for (const d of openDecisions(decisions)) {
-    signals.push({
-      id: `decision:${d.id}`,
-      statement: `"${d.title}" is still proposed and has not been settled.`,
-      source: { kind: "decision", id: d.id, label: "Decision" },
-      tone: "attention",
-    });
-  }
-
-  return signals;
-}
-
 /** Why a commitment is on, or proposed for, the agenda, as the record stands now. */
 function commitmentReason(c: Commitment, today: string): string {
   if (!isOpen(c)) return `Commitment, now ${COMMITMENT_STATUS_LABEL[c.status].toLowerCase()}.`;
-  return isOverdue(c, today)
-    ? `Open commitment, past its due date of ${c.due_date}.`
+  return c.due_date && isOverdue(c, today)
+    ? `Open commitment, past its due date of ${formatDay(c.due_date)}.`
     : "Open commitment, not yet complete.";
 }
 

@@ -1,7 +1,7 @@
 # Meridian frontend
 
-Next.js 16 App Router UI for Callosum / Meridian. Light-mode **Calm Desk** design
-(`DESIGN.md`). The browser talks only to this origin; `/api/*`, `/auth/*` and
+Next.js 16 App Router UI for Callosum / Meridian. The design, "the pen and the highlighter",
+is in `DESIGN.md`. The browser talks only to this origin; `/api/*`, `/auth/*` and
 `/health` are rewritten to the FastAPI process (`next.config.ts`).
 
 Setup, identity, and the live demo are documented in the **repository root**

@@ -98,7 +98,7 @@ const PAGES: [string, ComponentType, RegExp][] = [
   ["/prepare", PreparePage, /Runway/],
   ["/privacy", PrivacyPage, /What this demo stores/],
   ["/resolutions", ResolutionsPage, /Resolved to adopt/],
-  ["/settings", SettingsPage, /Your clearance/],
+  ["/settings", SettingsPage, /What you may see/],
 ];
 
 describe("every page", () => {
@@ -162,7 +162,7 @@ describe("every dialog", () => {
     ["meeting detail", "/calendar", CalendarPage, () => click(/Q3 board/)],
     ["new meeting", "/calendar", CalendarPage, () => click("New meeting")],
     ["edit meeting", "/calendar", CalendarPage, async () => { await click(/Q3 board/); await click("Edit"); }],
-    ["ingest", "/documents", DocumentsPage, () => click("Ingest document")],
+    ["add a document", "/documents", DocumentsPage, () => click("Add a document")],
     ["revise", "/documents", DocumentsPage, () => click("Revise")],
     ["add notes", "/notes", NotesPage, () => click("Add notes")],
     ["start meeting", "/meetings/m1", MeetingViewPage, () => click("Start meeting")],
@@ -188,11 +188,11 @@ describe("every dialog", () => {
     expect(await violations()).toEqual([]);
   });
 
-  it.each(["documents history", "quarantine", "meeting material", "week", "day"])("and the %s panel", async (panel) => {
+  it.each(["documents history", "left out", "meeting material", "week", "day"])("and the %s panel", async (panel) => {
     serve();
     const [Page, path] = panel === "meeting material" ? [MeetingsPage, "/meetings"] : /week|day/.test(panel) ? [CalendarPage, "/calendar"] : [DocumentsPage, "/documents"];
     await open(Page as ComponentType, path as string);
-    if (panel === "quarantine") fireEvent.click(await screen.findByRole("tab", { name: /Quarantine/ }));
+    if (panel === "left out") fireEvent.click(await screen.findByRole("tab", { name: /Left out/ }));
     else await click(panel === "documents history" ? "History" : panel === "meeting material" ? "Material" : panel);
     await act(async () => {});
     expect(await violations()).toEqual([]);

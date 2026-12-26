@@ -34,12 +34,3 @@ describe("figures come from the graph the server sent", () => {
     expect(of({ relationships: [], total_relationships: 0 }).memory.verifiedPct).toBeNull();
   });
 });
-
-describe("unmeasured figures are null, not zero and not invented", () => {
-  it("keeps every one of them null", () => {
-    const { memory, reviewVelocity } = of();
-    expect(memory.pendingReview).toBeNull();
-    expect(memory.quarantined).toBeNull();
-    expect(reviewVelocity).toBeNull();
-  });
-});

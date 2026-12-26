@@ -22,7 +22,7 @@ import { NextMeeting } from "./next-meeting";
 import { OwnWords } from "./own-words";
 import { RecentDecisions } from "./recent-decisions";
 
-type Source = "Commitments" | "Meetings" | "Decisions" | "Facts to approve" | "Access requests" | "Entity conflicts" | "Institutional memory";
+type Source = "Commitments" | "Meetings" | "Decisions" | "Facts to approve" | "Access requests" | "Duplicate names" | "Institutional memory";
 
 /** A cancelled or finished meeting is not one to get ready for. */
 const isAhead = (m: Meeting) => m.status !== "cancelled" && m.status !== "completed";
@@ -55,7 +55,7 @@ export default function DashboardPage() {
     // awaiting your review" from a client-side fallback — the daily brief and the
     // Needs You count were both reading invented rows. A count the page cannot
     // stand behind must not appear at all.
-    apiClient.getPendingConflicts().then(setConflicts).catch(failed("Entity conflicts"));
+    apiClient.getPendingConflicts().then(setConflicts).catch(failed("Duplicate names"));
     insightsApi.get().then(setInsights).catch(failed("Institutional memory"));
     if (canEdit) factsApi.list().then((queue) => setFacts(queue.total)).catch(failed("Facts to approve"));
     if (seesAccess) peopleApi.requests().then((list) => setRequests(list.length)).catch(failed("Access requests"));
@@ -111,11 +111,14 @@ export default function DashboardPage() {
   }, [meetings, conflicts, overdue, facts, errors.Commitments]);
 
   const firstError = Object.values(errors)[0];
-  const noCounts = errors.Meetings !== undefined || errors["Entity conflicts"] !== undefined;
+  const noCounts = errors.Meetings !== undefined || errors["Duplicate names"] !== undefined;
 
   return (
     <div className="page @container">
-      <PageHeader title={brief ?? "Today"} tab="Today" description={brief ? formatDayFull(new Date()) : undefined} />
+      {/* Tall enough for the sentence and the date from the start, so nothing below jumps when they arrive. */}
+      <div className="min-h-22 sm:min-h-17">
+        <PageHeader title={brief ?? "Today"} tab="Today" description={brief ? formatDayFull(new Date()) : undefined} />
+      </div>
 
       {/* Said once, by name. What needs the missing data is left out, not left loading. */}
       {firstError && (

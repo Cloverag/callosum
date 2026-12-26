@@ -83,7 +83,7 @@ describe("dialogs take focus and give it back to the control that opened them", 
   const OPENERS: [string, ComponentType, string | RegExp][] = [
     ["new meeting", CalendarPage, "New meeting"],
     ["meeting detail", CalendarPage, /Q3 board/],
-    ["ingest", DocumentsPage, "Ingest document"],
+    ["add a document", DocumentsPage, "Add a document"],
     ["revise", DocumentsPage, "Revise"],
     ["new pack", PacksPage, "New pack"],
     ["new pack version", PacksPage, "New version"],
@@ -103,7 +103,7 @@ describe("dialogs take focus and give it back to the control that opened them", 
 
   it("the close button does the same as Escape", async () => {
     render(<DocumentsPage />);
-    const opener = await button("Ingest document");
+    const opener = await button("Add a document");
     press(opener);
     press(within(await dialogHoldingFocus()).getByRole("button", { name: "Close" }));
     await closed();
@@ -171,14 +171,14 @@ describe("tabs and disclosures", () => {
   it("documents: one tab stop, arrows move, Enter shows the panel it names", async () => {
     render(<DocumentsPage />);
     await screen.findByText("CFO memo");
-    const [documents, quarantine] = screen.getAllByRole("tab");
-    expect([documents.tabIndex, quarantine.tabIndex]).toEqual([0, -1]);
+    const [documents, leftOut] = screen.getAllByRole("tab");
+    expect([documents.tabIndex, leftOut.tabIndex]).toEqual([0, -1]);
     act(() => documents.focus());
     fireEvent.keyDown(documents, { key: "ArrowRight" });
-    await waitFor(() => expect(quarantine).toHaveFocus());
-    press(quarantine);
-    expect(await screen.findByRole("tabpanel", { name: /Quarantine/ })).toHaveTextContent("Maybe later.");
-    expect(quarantine).toHaveAttribute("aria-selected", "true");
+    await waitFor(() => expect(leftOut).toHaveFocus());
+    press(leftOut);
+    expect(await screen.findByRole("tabpanel", { name: /Left out/ })).toHaveTextContent("Maybe later.");
+    expect(leftOut).toHaveAttribute("aria-selected", "true");
   });
 
   it.each([
@@ -194,9 +194,9 @@ describe("tabs and disclosures", () => {
   });
 });
 
-it("entity conflicts: when a card goes, focus stays in the queue and the result is announced", async () => {
+it("duplicate names: when a pair goes, focus stays in the queue and the result is announced", async () => {
   render(<EntityConflictsPage />);
-  press(await button("Approve merge"));
-  await waitFor(() => expect(screen.getByRole("region", { name: "Conflicts to review" })).toHaveFocus());
-  expect(screen.getByText("Merge approved.")).toHaveAttribute("aria-live", "polite");
+  press(await button(/^Same: merge them/));
+  await waitFor(() => expect(screen.getByRole("region", { name: "Names to settle" })).toHaveFocus());
+  expect(screen.getByText("Names merged.")).toHaveAttribute("aria-live", "polite");
 });

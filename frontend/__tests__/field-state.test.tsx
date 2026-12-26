@@ -1,5 +1,5 @@
 import { render, screen } from "@testing-library/react";
-import { FieldValue, fieldHint, NOT_MEASURED } from "../src/components/ui/field-value";
+import { FieldValue, NOT_MEASURED } from "../src/components/ui/field-value";
 import {
   fromNullable,
   measured,
@@ -50,13 +50,5 @@ describe("FieldState", () => {
   it("discloses withheld content as a count and not a title", () => {
     render(<FieldValue state={withheld<number>(3)} />);
     expect(screen.getByText("3 withheld")).toBeInTheDocument();
-  });
-
-  it("writes the metric's meaning once, whichever state applies", () => {
-    const meaning = "Facts waiting for a human to approve them.";
-    expect(fieldHint(measured(5), meaning)).toBe(meaning);
-    expect(fieldHint(notMeasured<number>("nothing ran"), meaning)).toBe(
-      `${meaning} Not measured — nothing ran`,
-    );
   });
 });

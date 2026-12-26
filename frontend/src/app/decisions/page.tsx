@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Plus } from "lucide-react";
 import { RecordDialog, type RecordField } from "@/components/record-dialog";
 import { useCanEdit } from "@/components/session-gate";
 import { Button } from "@/components/ui/button";
@@ -11,6 +10,7 @@ import { LoadFailed, asApiError } from "@/components/ui/load-failed";
 import { StatusFilter } from "@/components/ui/status-filter";
 import type { ApiError } from "@/lib/http";
 import { Card } from "@/components/ui/card";
+import { EmptyList } from "@/components/ui/empty-list";
 import {
   DECISION_LOCKED_MEETING_STATUSES,
   DECISION_STATUSES,
@@ -27,7 +27,6 @@ import {
 } from "@/lib/decisions";
 import { meetingsApi, type Meeting } from "@/lib/meetings";
 import { DecisionCard } from "./decision-card";
-import { StanceLegend } from "./stance-bar";
 
 /** What the open form is for, and the decision it is about. */
 type Editing = { to: "add" } | { to: "correct" | "settle" | "replace" | "revisit"; was: Decision };
@@ -99,8 +98,7 @@ export default function DecisionsPage() {
 
   const meetingById = useMemo(() => new Map((meetings ?? []).map((m) => [m.id, m])), [meetings]);
 
-  // Counts come from the unfiltered set, so a filter chip never reports zero for
-  // a status that exists — the count describes the data, not the current view.
+  // Of every decision, not of what the filter leaves.
   const counts = useMemo(() => {
     const c = new Map<DecisionStatus, number>();
     for (const d of decisions ?? []) c.set(d.status, (c.get(d.status) ?? 0) + 1);
@@ -119,67 +117,56 @@ export default function DecisionsPage() {
         description="What the board decided, who stood where, and what they said."
         actions={canEdit && meetings && (
           <Button onClick={() => setEditing({ to: "add" })}>
-            <Plus />
             Add decision
           </Button>
         )}
       />
       <p aria-live="polite" className="sr-only">{announcement}</p>
 
-      {/* Filters. Empty selection means "everything" rather than "nothing" — the
-          more useful default, and it makes the cleared state a single click. */}
-      <div className="mt-6 flex flex-wrap items-center gap-2">
+      <div className="mt-6 flex min-h-8 flex-wrap items-center gap-2">
         <StatusFilter statuses={DECISION_STATUSES} label={DECISION_STATUS_LABEL} dot={DECISION_STATUS_DOT} counts={decisions && counts} active={active} onChange={setActive} />
         {active.size > 0 && (
-          <button
-            type="button"
-            onClick={() => setActive(new Set())}
-            className="rounded-[6px] px-2 py-1 text-xs text-accent-emphasis hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
-          >
-            Clear
-          </button>
+          <Button size="sm" variant="ghost" onClick={() => setActive(new Set())}>Clear</Button>
         )}
       </div>
 
       <div className="mt-4">
-        <StanceLegend />
-      </div>
-
-      <div className="mt-6 space-y-4">
         {error ? (
           <LoadFailed what="Decisions" error={error} />
         ) : visible === null ? (
           <ListLoading what="decisions" />
         ) : visible.length === 0 ? (
-          <Card className="p-10 text-center">
-            <p className="text-sm text-muted-foreground">
-              {active.size > 0 ? "No decisions match these filters." : "No decisions yet."}
-            </p>
-          </Card>
+          <EmptyList title={active.size > 0 ? "No decisions match these filters." : "No decisions yet."}>
+            {active.size === 0 && (canEdit ? "Add one, or approve one the AI suggests from your meeting notes." : "They appear here once the board records one.")}
+          </EmptyList>
         ) : (
-          visible.map((d) => (
-            // id anchors the supersession links between cards.
-            <div key={d.id} id={d.id} className="scroll-mt-8">
-              <DecisionCard
-                decision={d}
-                all={decisions ?? []}
-                meetingTitle={meetingById.get(d.meeting_id)?.title}
-                meetingDate={meetingById.get(d.meeting_id)?.scheduled_start}
-                onCorrect={mayCorrect(d) ? () => setEditing({ to: "correct", was: d }) : undefined}
-                onSettle={canEdit && d.status === "proposed" ? () => setEditing({ to: "settle", was: d }) : undefined}
-                onReplace={
-                  canEdit && d.status === "approved" && !d.superseded_by_id && openMeetings.length > 0
-                    ? () => setEditing({ to: "replace", was: d })
-                    : undefined
-                }
-                onRevisit={
-                  canEdit && d.status === "deferred" && !d.superseded_by_id && openMeetings.length > 0
-                    ? () => setEditing({ to: "revisit", was: d })
-                    : undefined
-                }
-              />
-            </div>
-          ))
+          <Card>
+            <ul className="divide-y divide-border">
+              {visible.map((d) => (
+                // A replaced decision links to its replacement by id.
+                <li key={d.id} id={d.id} className="scroll-mt-8">
+                  <DecisionCard
+                    decision={d}
+                    all={decisions ?? []}
+                    meetingTitle={meetingById.get(d.meeting_id)?.title}
+                    meetingDate={meetingById.get(d.meeting_id)?.scheduled_start}
+                    onCorrect={mayCorrect(d) ? () => setEditing({ to: "correct", was: d }) : undefined}
+                    onSettle={canEdit && d.status === "proposed" ? () => setEditing({ to: "settle", was: d }) : undefined}
+                    onReplace={
+                      canEdit && d.status === "approved" && !d.superseded_by_id && openMeetings.length > 0
+                        ? () => setEditing({ to: "replace", was: d })
+                        : undefined
+                    }
+                    onRevisit={
+                      canEdit && d.status === "deferred" && !d.superseded_by_id && openMeetings.length > 0
+                        ? () => setEditing({ to: "revisit", was: d })
+                        : undefined
+                    }
+                  />
+                </li>
+              ))}
+            </ul>
+          </Card>
         )}
       </div>
 

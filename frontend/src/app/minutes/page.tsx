@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Plus } from "lucide-react";
 import { RecordDialog } from "@/components/record-dialog";
 import { useCanEdit } from "@/components/session-gate";
 import { Button } from "@/components/ui/button";
@@ -11,6 +10,7 @@ import { LoadFailed, asApiError } from "@/components/ui/load-failed";
 import { StatusFilter } from "@/components/ui/status-filter";
 import type { ApiError } from "@/lib/http";
 import { Card } from "@/components/ui/card";
+import { EmptyList } from "@/components/ui/empty-list";
 import {
   MINUTES_LOCKED_MEETING_STATUSES,
   MINUTES_STATUSES,
@@ -23,20 +23,10 @@ import {
   type MinutesStatus,
 } from "@/lib/minutes";
 import { byMeetingOrder, meetingsApi, type Meeting } from "@/lib/meetings";
-
 import { MinutesCard } from "./minutes-card";
 
-/**
- * Minutes — the record of what each meeting resolved.
- *
- * Note what this page does not have: a clearance switch. `/packs` filters by the
- * caller's clearance server-side; `list_minutes` takes no clearance at all, so
- * offering any such control here would imply a filter that does not exist. The
- * absence is the honest mirror of the contract — see issue #49.
- *
- * The status chips filter in the browser, over minutes already returned. That is
- * presentation, not a query, and emphatically not a security filter.
- */
+// Minutes have no access level of their own: everyone here can read them, and the page says so (#49).
+
 /** What the open form is for, and the record it is about. */
 type Editing = { to: "write" } | { to: "edit" | "finalise" | "correct"; was: Minutes };
 
@@ -71,10 +61,7 @@ export default function MinutesPage() {
         setMeetings(ms);
         setMinutes(byMeetingOrder(all, ms));
       })
-      // Deliberately NOT `.catch(() => setMinutes([]))`, which is what this was. That
-      // renders "No minutes match these filters" — a confident statement about the
-      // data — when the truth is that we do not know what the data is. A failed
-      // request is not an empty result.
+      // A failed request is not an empty list.
       .catch((e) => setError(asApiError(e))), []);
   useEffect(() => void load(), [load]);
 
@@ -92,19 +79,13 @@ export default function MinutesPage() {
     setAnnouncement(FORM[editing.to].done);
   }
 
-  const meetingStatus = (id: string) => meetings?.find((m) => m.id === id)?.status;
+  const meetingOf = useMemo(() => new Map((meetings ?? []).map((m) => [m.id, m])), [meetings]);
   // Minutes can be written once a meeting has started, and a meeting that has some is corrected instead.
   const unwritten = (meetings ?? []).filter(
     (m) => !MINUTES_LOCKED_MEETING_STATUSES.has(m.status) && !current(minutes ?? [], m.id),
   );
 
-  const meetingTitle = useMemo(() => {
-    const byId = new Map((meetings ?? []).map((m) => [m.id, m.title]));
-    return (id: string) => byId.get(id);
-  }, [meetings]);
-
-  // Counts come from the unfiltered set, so a filter chip never reports zero for
-  // a status that exists — the count describes the data, not the current view.
+  // Of all the minutes, not of what the filter leaves.
   const counts = useMemo(() => {
     const c = new Map<MinutesStatus, number>();
     for (const m of minutes ?? []) c.set(m.status, (c.get(m.status) ?? 0) + 1);
@@ -123,59 +104,56 @@ export default function MinutesPage() {
         description="What each meeting resolved, and every correction since."
         actions={canEdit && unwritten.length > 0 && (
           <Button onClick={() => setEditing({ to: "write" })}>
-            <Plus />
             Write minutes
           </Button>
         )}
       />
       <p aria-live="polite" className="sr-only">{announcement}</p>
 
-      {/* Filters. Empty selection means "everything" rather than "nothing" — the
-          more useful default, and it makes the cleared state a single click. */}
-      <div className="mt-6 flex flex-wrap items-center gap-2">
+      <div className="mt-6 flex min-h-8 flex-wrap items-center gap-2">
         <StatusFilter statuses={MINUTES_STATUSES} label={MINUTES_STATUS_LABEL} dot={MINUTES_STATUS_DOT} counts={minutes && counts} active={active} onChange={setActive} />
         {active.size > 0 && (
-          <button
-            type="button"
-            onClick={() => setActive(new Set())}
-            className="rounded-[6px] px-2 py-1 text-xs text-accent-emphasis hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
-          >
-            Clear
-          </button>
+          <Button size="sm" variant="ghost" onClick={() => setActive(new Set())}>Clear</Button>
         )}
       </div>
 
-      <div className="mt-6 space-y-4">
+      <div className="mt-4">
         {error ? (
           <LoadFailed what="Minutes" error={error} />
         ) : visible === null ? (
           <ListLoading what="minutes" />
         ) : visible.length === 0 ? (
-          <Card className="p-10 text-center">
-            <p className="text-sm text-muted-foreground">
-              {active.size > 0 ? "No minutes match these filters." : "No minutes yet."}
-            </p>
-          </Card>
+          <EmptyList title={active.size > 0 ? "No minutes match these filters." : "No minutes yet."}>
+            {active.size === 0 && (canEdit ? "Write them once a meeting has started, then finalise them." : "They appear here once a meeting has some.")}
+          </EmptyList>
         ) : (
-          visible.map((m) => (
-            // id anchors the correction links between cards.
-            <div key={m.id} id={m.id} className="scroll-mt-8">
-              <MinutesCard
-                minutes={m}
-                all={minutes ?? []}
-                meetingTitle={meetingTitle(m.meeting_id)}
-                {...(canEdit && isEditable(m, meetingStatus(m.meeting_id)) && {
-                  onEdit: () => setEditing({ to: "edit", was: m }),
-                  onFinalise: () => setEditing({ to: "finalise", was: m }),
-                })}
-                onCorrect={
-                  canEdit && m.status === "final" && !m.superseded_by_id && meetingStatus(m.meeting_id) !== "cancelled"
-                    ? () => setEditing({ to: "correct", was: m })
-                    : undefined
-                }
-              />
-            </div>
-          ))
+          <Card>
+            <ul className="divide-y divide-border">
+              {visible.map((m) => {
+                const meeting = meetingOf.get(m.meeting_id);
+                return (
+                  // Corrected minutes link to the new version by id.
+                  <li key={m.id} id={m.id} className="scroll-mt-8">
+                    <MinutesCard
+                      minutes={m}
+                      all={minutes ?? []}
+                      meetingTitle={meeting?.title}
+                      meetingDate={meeting?.scheduled_start}
+                      {...(canEdit && isEditable(m, meeting?.status) && {
+                        onEdit: () => setEditing({ to: "edit", was: m }),
+                        onFinalise: () => setEditing({ to: "finalise", was: m }),
+                      })}
+                      onCorrect={
+                        canEdit && m.status === "final" && !m.superseded_by_id && meeting?.status !== "cancelled"
+                          ? () => setEditing({ to: "correct", was: m })
+                          : undefined
+                      }
+                    />
+                  </li>
+                );
+              })}
+            </ul>
+          </Card>
         )}
       </div>
 

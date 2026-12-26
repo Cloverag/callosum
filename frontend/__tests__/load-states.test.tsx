@@ -22,16 +22,16 @@ import ResolutionsPage from "../src/app/resolutions/page";
 
 jest.mock("next/navigation", () => ({ usePathname: () => "/dashboard", useRouter: () => ({ push: jest.fn() }) }));
 
-const EMPTY = /no .* yet|no facts are|no .* match|no upcoming|nothing quarantined|no conflicts pending|all clear|no material|no meetings/i;
+const EMPTY = /no .* yet|no facts are|no .* match|no upcoming|nothing was left out|no duplicate names|all clear|no material|no meetings/i;
 
 /** Page, the request it cannot do without, and what it says when that answers with nothing. */
 const LISTS: [string, ComponentType, string, string | null][] = [
   ["commitments", CommitmentsPage, "/api/commitments", "No commitments yet."],
   ["decisions", DecisionsPage, "/api/decisions", "No decisions yet."],
   ["documents", DocumentsPage, "/api/documents", "No documents yet"],
-  ["entity conflicts", EntityConflictsPage, "/api/conflicts", "No conflicts pending review"],
-  ["people", PeoplePage, "/api/board-members", "No board members yet. Actions need one as their owner."],
-  ["facts", FactsPage, "/api/facts", "No facts are waiting yet. They appear here after a document is filed."],
+  ["duplicate names", EntityConflictsPage, "/api/conflicts", "No duplicate names to settle"],
+  ["people", PeoplePage, "/api/board-members", "No board members yet"],
+  ["facts", FactsPage, "/api/facts", "No facts are waiting yet."],
   ["meetings", MeetingsPage, "/api/meetings", "No upcoming meetings."],
   ["minutes", MinutesPage, "/api/minutes", "No minutes yet."],
   ["meeting notes", NotesPage, "/api/notes", "No meeting notes yet."],
@@ -105,13 +105,13 @@ it("meetings: one with no date is listed, not dropped", async () => {
 });
 
 describe("a second request that fails is not passed off as an answer", () => {
-  it("documents: a failed quarantine does not claim everything was checked", async () => {
+  it("documents: a failed list of what was left out does not claim everything was checked", async () => {
     serve({ fail: ["/api/documents/quarantine"] });
     render(<DocumentsPage />);
     expect(await screen.findByText("CFO memo")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("tab", { name: "Quarantine" }));
-    expect(await screen.findByText("Quarantine could not be loaded.")).toBeInTheDocument();
-    expect(screen.queryByText("Nothing quarantined")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("tab", { name: "Left out" }));
+    expect(await screen.findByText("What was left out could not be loaded.")).toBeInTheDocument();
+    expect(screen.queryByText("Nothing was left out")).not.toBeInTheDocument();
   });
 
   it("calendar: a failed agenda does not say the meeting has none", async () => {
@@ -146,7 +146,7 @@ describe("a second request that fails is not passed off as an answer", () => {
 describe("dashboard", () => {
   it.each([
     ["/api/meetings", "Meetings could not be loaded.", ["Needs you", "Next meeting"], "Recent decisions"],
-    ["/api/conflicts", "Entity conflicts could not be loaded.", ["Needs you"], "Recent decisions"],
+    ["/api/conflicts", "Duplicate names could not be loaded.", ["Needs you"], "Recent decisions"],
     ["/api/decisions", "Decisions could not be loaded.", ["Recent decisions"], "Needs you"],
     ["/api/graph", "Institutional memory could not be loaded.", ["In the board’s own words"], "Needs you"],
   ])("%s failing names it and leaves out only the cards that need it", async (path, said, gone, kept) => {
@@ -196,7 +196,7 @@ describe("dashboard", () => {
 });
 
 describe("a write that fails says so, and keeps what was there", () => {
-  it.each(["Approve merge", "Reject"])("entity conflicts: %s", async (action) => {
+  it.each([/^Same: merge them/, /^Different: keep both/])("duplicate names: %s", async (action) => {
     serve({ fail: ["POST /api/conflicts/e1/approve", "POST /api/conflicts/e1/reject"] });
     render(<EntityConflictsPage />);
     fireEvent.click((await screen.findAllByRole("button", { name: action }))[0]);
@@ -207,12 +207,12 @@ describe("a write that fails says so, and keeps what was there", () => {
   it("documents: filing one", async () => {
     serve({ fail: ["POST /api/documents/intake"] });
     render(<DocumentsPage />);
-    fireEvent.click(await screen.findByRole("button", { name: "Ingest document" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Add a document" }));
     const dialog = within(await screen.findByRole("dialog"));
     fireEvent.change(dialog.getByLabelText("Title"), { target: { value: "Memo" } });
     fireEvent.change(dialog.getByLabelText("Source text"), { target: { value: "Text" } });
-    fireEvent.change(dialog.getByLabelText(/Classification/), { target: { value: "1" } });
-    fireEvent.click(dialog.getByRole("button", { name: "Ingest" }));
+    fireEvent.change(dialog.getByLabelText(/Who may see it/), { target: { value: "1" } });
+    fireEvent.click(dialog.getByRole("button", { name: "Add document" }));
     expect(await dialog.findByRole("alert")).toHaveTextContent("The server said no.");
     expect(dialog.getByLabelText("Title")).toHaveValue("Memo");
   });

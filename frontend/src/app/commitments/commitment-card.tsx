@@ -1,9 +1,9 @@
 "use client";
 
-import { AlertTriangle, CalendarClock, MessageSquare, Users } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
+import { Entry } from "@/components/ui/entry";
+import { RecordText } from "@/components/ui/record-text";
 import { RecordHistory } from "@/components/record-history";
 import { SENSITIVITY_LABEL } from "@/lib/documents";
 import { cn, formatDate, formatDay } from "@/lib/utils";
@@ -12,23 +12,16 @@ import {
   COMMITMENT_STATUS_TONE,
   commitmentsApi,
   isOverdue,
-  isTerminal,
   type Commitment,
+  type CommitmentUpdate,
 } from "@/lib/commitments";
-import { initialsOf, nameOf, type BoardMember } from "@/lib/board-members";
+import { nameOf, type BoardMember } from "@/lib/board-members";
 
 /**
- * One commitment, its owner, its deadline, and the trail of what happened to it.
+ * One commitment: when it is due, what it is, who owes it, and what happened last.
  *
- * **Nothing about delivery is rendered.** `external_system`, `external_task_id`,
- * `delivery_status` and `delivery_attempts` are inert until P8 — every commitment is
- * `not_dispatched`, because no adapter exists. Showing a "Not dispatched" chip would
- * imply a dispatch feature the product does not have, which is the same reason
- * `signing_state` is absent from the resolutions card.
- *
- * The update trail is the substance. A status without the note that explains it is a
- * field; a status with its reasons is a record, and the backend enforces that by
- * making the note mandatory on every state change.
+ * The delivery fields are not shown. Nothing is sent anywhere yet, and a field on screen
+ * would say that something is.
  */
 export function CommitmentCard({
   commitment,
@@ -40,149 +33,77 @@ export function CommitmentCard({
   commitment: Commitment;
   /** `null` until the directory has loaded, or if it could not be. */
   members: BoardMember[] | null;
-  /** The page decides what "today" is, once — see `isOverdue`. */
+  /** The page decides what "today" is, once. */
   today: string;
   /** Absent when the reader may not change it, or the work is closed. */
   onCorrect?: () => void;
   onUpdate?: () => void;
 }) {
   const overdue = isOverdue(commitment, today);
-  const ownerName = nameOf(commitment.owner_board_member_id, members ?? []);
+  const latest = commitment.updates.at(-1);
+  const earlier = commitment.updates.slice(0, -1).reverse();
+  const update = (u: CommitmentUpdate) => (
+    <>
+      <RecordText>{u.note}</RecordText>
+      <p className="mt-1 text-xs text-muted-foreground">
+        {[
+          formatDate(u.created_at),
+          nameOf(u.author_board_member_id, members ?? []),
+          u.new_status && `moved to ${COMMITMENT_STATUS_LABEL[u.new_status].toLowerCase()}`,
+        ].filter(Boolean).join(", ")}
+      </p>
+    </>
+  );
 
   return (
-    <Card className="p-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h2
-            className={cn(
-              "text-base font-semibold text-foreground",
-              commitment.status === "cancelled" && "text-muted-foreground line-through decoration-1",
-            )}
-          >
-            {commitment.title}
-          </h2>
-          <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-subtle-foreground">
-            <span className="inline-flex items-center gap-1.5">
-              <span
-                className="flex size-5 items-center justify-center rounded-full bg-surface-sunken text-[9px] font-semibold text-muted-foreground"
-                aria-hidden
-              >
-                {ownerName ? initialsOf(ownerName) : "—"}
-              </span>
-              {/* An unresolved owner renders as a plain statement, never as an
-                  invented name. The directory is clearance-scoped. */}
-              {ownerName ?? (members ? "Owner not in the visible directory" : "Owner name not loaded")}
-            </span>
-            {commitment.accountable_team && (
-              <>
-                <span aria-hidden>·</span>
-                <span className="inline-flex items-center gap-1">
-                  <Users className="size-3" aria-hidden />
-                  {commitment.accountable_team}
-                </span>
-              </>
-            )}
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
+    <Entry
+      margin={
+        <>
+          {overdue && <span className="font-semibold text-danger-emphasis">Overdue</span>}
+          <span className={cn(overdue && "font-semibold text-danger-emphasis")}>
+            {commitment.due_date ? `Due ${formatDay(commitment.due_date)}` : "No due date"}
+          </span>
+          <Badge tone={COMMITMENT_STATUS_TONE[commitment.status]}>{COMMITMENT_STATUS_LABEL[commitment.status]}</Badge>
+          {commitment.completed_at && <span>on {formatDate(commitment.completed_at)}</span>}
           {commitment.sensitivity > 0 && <Badge>{SENSITIVITY_LABEL[commitment.sensitivity]}</Badge>}
-          <Badge tone={COMMITMENT_STATUS_TONE[commitment.status]}>
-            {COMMITMENT_STATUS_LABEL[commitment.status]}
-          </Badge>
-        </div>
-      </div>
-
-      {commitment.detail && (
-        <p className="mt-3 text-sm text-muted-foreground">{commitment.detail}</p>
-      )}
-
-      <p className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
-        {commitment.due_date ? (
-          <span
-            className={cn(
-              "inline-flex items-center gap-1.5",
-              overdue ? "font-medium text-danger-emphasis" : "text-muted-foreground",
-            )}
-          >
-            {overdue ? (
-              <AlertTriangle className="size-3.5" aria-hidden />
-            ) : (
-              <CalendarClock className="size-3.5" aria-hidden />
-            )}
-            Due {formatDay(commitment.due_date)}
-            {/* Only outstanding work can be overdue. Completed-late work is late in
-                the record, not on the list of things still owed. */}
-            {overdue && " — overdue"}
-          </span>
-        ) : (
-          <span className="text-subtle-foreground">No deadline set</span>
+        </>
+      }
+    >
+      <h2
+        className={cn(
+          "text-base font-semibold break-words text-foreground",
+          commitment.status === "cancelled" && "text-muted-foreground line-through decoration-1",
         )}
-        {commitment.completed_at && (
-          <span className="text-muted-foreground">
-            Completed {formatDate(commitment.completed_at)}
-          </span>
-        )}
+      >
+        {commitment.title}
+      </h2>
+      <p className="mt-0.5 text-sm break-words text-muted-foreground">
+        {/* A name the reader cannot see is said to be missing, never made up. */}
+        <span>{nameOf(commitment.owner_board_member_id, members ?? []) ?? (members ? "Owner not in the visible directory" : "Owner name not loaded")}</span>
+        {commitment.accountable_team && `, ${commitment.accountable_team}`}
       </p>
+      {commitment.detail && <RecordText className="mt-2">{commitment.detail}</RecordText>}
 
-      {commitment.updates.length > 0 && (
-        <ol className="mt-4 space-y-3 border-t border-border pt-4">
-          {commitment.updates.map((u) => {
-            const author = nameOf(u.author_board_member_id, members ?? []);
-            return (
-              <li key={u.id} className="flex gap-3">
-                <MessageSquare
-                  className="mt-0.5 size-3.5 shrink-0 text-subtle-foreground"
-                  aria-hidden
-                />
-                <div className="min-w-0 flex-1">
-                  <p className="text-sm text-foreground">{u.note}</p>
-                  <p className="mt-1 flex flex-wrap items-center gap-2 text-xs text-subtle-foreground">
-                    <span>{formatDate(u.created_at)}</span>
-                    {author && (
-                      <>
-                        <span aria-hidden>·</span>
-                        <span>{author}</span>
-                      </>
-                    )}
-                    {/* Only shown when this update actually moved the state. An
-                        update that only reported progress carries new_status null. */}
-                    {u.new_status && (
-                      <Badge tone={COMMITMENT_STATUS_TONE[u.new_status]}>
-                        {COMMITMENT_STATUS_LABEL[u.new_status]}
-                      </Badge>
-                    )}
-                  </p>
-                </div>
-              </li>
-            );
-          })}
-        </ol>
+      {latest && (
+        <div className="mt-4">
+          <h3 className="mb-1 text-xs font-medium text-foreground">Latest update</h3>
+          {update(latest)}
+        </div>
       )}
-
-      {commitment.status === "blocked" && (
-        // Blocked is NOT terminal in the domain — blocked work is expected to resume.
-        // Saying so keeps a reader from filing it with the cancelled work.
-        <p className="mt-4 text-xs text-subtle-foreground">
-          Blocked — still open, and can resume once the blocker clears.
-        </p>
-      )}
-      {isTerminal(commitment.status) && (
-        <p className="mt-4 text-xs text-subtle-foreground">
-          Closed — this record is history and no longer editable.
-        </p>
+      {earlier.length > 0 && (
+        <details className="mt-3">
+          <summary className="w-fit cursor-pointer py-1 text-sm font-medium text-accent-emphasis underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">
+            {earlier.length} earlier {earlier.length === 1 ? "update" : "updates"}
+          </summary>
+          <ol className="mt-2 space-y-4">
+            {earlier.map((u) => <li key={u.id}>{update(u)}</li>)}
+          </ol>
+        </details>
       )}
 
       <div className="mt-4 flex flex-wrap gap-2">
-        {onUpdate && (
-          <Button size="sm" onClick={onUpdate}>
-            Record update
-          </Button>
-        )}
-        {onCorrect && (
-          <Button size="sm" variant="secondary" onClick={onCorrect}>
-            Correct
-          </Button>
-        )}
+        {onUpdate && <Button size="sm" variant="secondary" onClick={onUpdate}>Record update</Button>}
+        {onCorrect && <Button size="sm" variant="ghost" onClick={onCorrect}>Correct</Button>}
         <RecordHistory
           key={commitment.version}
           load={() => commitmentsApi.history(commitment.id)}
@@ -194,6 +115,6 @@ export function CommitmentCard({
           }
         />
       </div>
-    </Card>
+    </Entry>
   );
 }

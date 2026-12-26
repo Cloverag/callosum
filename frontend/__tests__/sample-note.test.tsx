@@ -24,7 +24,7 @@ describe("only what is still measured on the sample corpus says so", () => {
     render(
       <>
         <OwnWords facts={empty.approvedFacts} />
-        <MemoryHealth memory={empty.memory} reviewVelocity={null} statusSegments={[]} />
+        <MemoryHealth memory={empty.memory} waiting={null} leftOut={null} />
         <MemoryGrowth growth={empty.memoryGrowth} />
       </>
     );

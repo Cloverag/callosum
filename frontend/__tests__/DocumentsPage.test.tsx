@@ -70,8 +70,8 @@ beforeEach(() => {
 async function openIntake() {
   render(<DocumentsPage />);
   await waitFor(() => expect(screen.getByText("Q3 Board Transcript")).toBeInTheDocument());
-  fireEvent.click(screen.getAllByRole("button", { name: /ingest document/i })[0]);
-  return screen.getByLabelText(/classification/i) as HTMLSelectElement;
+  fireEvent.click(screen.getAllByRole("button", { name: /add a document/i })[0]);
+  return screen.getByLabelText(/who may see it/i) as HTMLSelectElement;
 }
 
 describe("the sensitivity control", () => {
@@ -80,15 +80,15 @@ describe("the sensitivity control", () => {
     // The empty string is "not chosen" and is deliberately distinct from level 0.
     // A default of 0 here would be the fail-open behaviour #143 removed server-side.
     expect(select.value).toBe("");
-    expect(screen.getByRole("option", { name: /choose a classification/i })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: /choose who may see it/i })).toBeInTheDocument();
   });
 
-  it("will not submit until a classification is chosen", async () => {
+  it("will not submit until somebody has chosen", async () => {
     const select = await openIntake();
     fireEvent.change(screen.getByLabelText(/^title$/i), { target: { value: "Comp Review" } });
     fireEvent.change(screen.getByLabelText(/source text/i), { target: { value: "Salary bands." } });
 
-    const submit = screen.getByRole("button", { name: /^ingest$/i });
+    const submit = screen.getByRole("button", { name: /^add document$/i });
     expect(submit).toBeDisabled();
 
     fireEvent.change(select, { target: { value: "3" } });
@@ -117,7 +117,7 @@ describe("when the server refuses the filing", () => {
     fireEvent.change(screen.getByLabelText(/^title$/i), { target: { value: "Comp Review" } });
     fireEvent.change(screen.getByLabelText(/source text/i), { target: { value: "Salary bands." } });
     fireEvent.change(select, { target: { value: "3" } });
-    fireEvent.click(screen.getByRole("button", { name: /^ingest$/i }));
+    fireEvent.click(screen.getByRole("button", { name: /^add document$/i }));
 
     await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent(/above your clearance \(1\)/));
     // Exactly one attempt: a silent re-file at a lower level would tell the user
@@ -135,7 +135,7 @@ describe("when the server refuses the filing", () => {
     fireEvent.change(screen.getByLabelText(/^title$/i), { target: { value: "Same Memo" } });
     fireEvent.change(screen.getByLabelText(/source text/i), { target: { value: "Identical body." } });
     fireEvent.change(select, { target: { value: "1" } });
-    fireEvent.click(screen.getByRole("button", { name: /^ingest$/i }));
+    fireEvent.click(screen.getByRole("button", { name: /^add document$/i }));
 
     await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent(/matches an existing document/i));
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
@@ -147,7 +147,7 @@ describe("when the server refuses the filing", () => {
     fireEvent.change(screen.getByLabelText(/^title$/i), { target: { value: "Memo" } });
     fireEvent.change(screen.getByLabelText(/source text/i), { target: { value: "Body." } });
     fireEvent.change(select, { target: { value: "1" } });
-    fireEvent.click(screen.getByRole("button", { name: /^ingest$/i }));
+    fireEvent.click(screen.getByRole("button", { name: /^add document$/i }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent("It was superseded by someone else.");
     expect(document.body.textContent).not.toMatch(/matches an existing document/i);
@@ -178,7 +178,7 @@ describe("when the server refuses the filing", () => {
     fireEvent.change(screen.getByLabelText(/^title$/i), { target: { value: "Leaked Memo" } });
     fireEvent.change(screen.getByLabelText(/source text/i), { target: { value: "Body." } });
     fireEvent.change(select, { target: { value: "1" } });
-    fireEvent.click(screen.getByRole("button", { name: /^ingest$/i }));
+    fireEvent.click(screen.getByRole("button", { name: /^add document$/i }));
 
     const status = await screen.findByRole("status");
     expect(status).toHaveTextContent(/matches an existing document/i);
@@ -195,7 +195,7 @@ describe("the quarantine queue", () => {
     api.quarantine.mockResolvedValue([QUARANTINED]);
     render(<DocumentsPage />);
 
-    fireEvent.click(await screen.findByRole("tab", { name: /quarantine/i }));
+    fireEvent.click(await screen.findByRole("tab", { name: /left out/i }));
 
     expect(await screen.findByText(/We should probably look at the pricing again next quarter/)).toBeInTheDocument();
     expect(screen.getByText("Quote not found in the source")).toBeInTheDocument();
@@ -204,8 +204,8 @@ describe("the quarantine queue", () => {
 
   it("says an empty queue is a result, not an absence of checking", async () => {
     render(<DocumentsPage />);
-    fireEvent.click(await screen.findByRole("tab", { name: /quarantine/i }));
-    expect(await screen.findByText("Nothing quarantined")).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole("tab", { name: /left out/i }));
+    expect(await screen.findByText("Nothing was left out")).toBeInTheDocument();
   });
 });
 
@@ -214,7 +214,7 @@ describe("the document list", () => {
     api.list.mockResolvedValue([]);
     render(<DocumentsPage />);
     await waitFor(() => expect(screen.getByText("No documents yet")).toBeInTheDocument());
-    expect(screen.getAllByRole("button", { name: /ingest document/i }).length).toBeGreaterThan(1);
+    expect(screen.getAllByRole("button", { name: /add a document/i }).length).toBeGreaterThan(1);
   });
 
   it("states a failed load once rather than rendering an empty workspace", async () => {
@@ -231,7 +231,7 @@ describe("the document list", () => {
     fireEvent.change(screen.getByLabelText(/^title$/i), { target: { value: "Freshly Ingested" } });
     fireEvent.change(screen.getByLabelText(/source text/i), { target: { value: "Body." } });
     fireEvent.change(select, { target: { value: "0" } });
-    fireEvent.click(screen.getByRole("button", { name: /^ingest$/i }));
+    fireEvent.click(screen.getByRole("button", { name: /^add document$/i }));
 
     await waitFor(() => expect(screen.getByText("Freshly Ingested")).toBeInTheDocument());
     expect(api.list).toHaveBeenCalledTimes(1);
@@ -268,7 +268,7 @@ describe("the version chain", () => {
     await openHistory();
 
     await waitFor(() => expect(screen.getByText(/2 withheld/i)).toBeInTheDocument());
-    expect(screen.getByText(/above your clearance/i)).toBeInTheDocument();
+    expect(screen.getByText(/2 withheld/i)).toHaveTextContent(/above your clearance/i);
   });
 
   it("says the current revision is unknown rather than promoting a superseded one", async () => {
@@ -280,7 +280,7 @@ describe("the version chain", () => {
     await openHistory();
 
     await waitFor(() =>
-      expect(screen.getByText(/current revision is not visible to you/i)).toBeInTheDocument(),
+      expect(screen.getByText(/current version is not visible to you/i)).toBeInTheDocument(),
     );
     expect(screen.queryByText(/^Current$/)).not.toBeInTheDocument();
   });
@@ -293,13 +293,13 @@ describe("the version chain", () => {
 
     await waitFor(() => expect(screen.getByText("Q3 Board Transcript (corrected)")).toBeInTheDocument());
     expect(screen.getByText("Current")).toBeInTheDocument();
-    expect(screen.getByText("v1")).toBeInTheDocument();
-    expect(screen.getByText("v2")).toBeInTheDocument();
+    expect(screen.getByText("Version 1")).toBeInTheDocument();
+    expect(screen.getByText("Version 2")).toBeInTheDocument();
   });
 
   it("calls a chain of one the ordinary case, not an empty state", async () => {
     await openHistory();
-    await waitFor(() => expect(screen.getByText(/only revision/i)).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText(/only version/i)).toBeInTheDocument());
   });
 
   it("marks a superseded row without hiding it", async () => {
@@ -318,7 +318,7 @@ describe("filing a revision", () => {
     render(<DocumentsPage />);
     await waitFor(() => expect(screen.getByText("Q3 Board Transcript")).toBeInTheDocument());
     fireEvent.click(screen.getByRole("button", { name: /revise/i }));
-    return screen.getByLabelText(/classification/i) as HTMLSelectElement;
+    return screen.getByLabelText(/who may see it/i) as HTMLSelectElement;
   }
 
   it("does not offer a classification below the document being revised", async () => {
@@ -345,7 +345,7 @@ describe("filing a revision", () => {
     fireEvent.change(screen.getByLabelText(/^title$/i), { target: { value: "Corrected" } });
     fireEvent.change(screen.getByLabelText(/source text/i), { target: { value: "Fixed body." } });
     fireEvent.change(select, { target: { value: "1" } });
-    fireEvent.click(screen.getByRole("button", { name: /file revision/i }));
+    fireEvent.click(screen.getByRole("button", { name: /add version/i }));
 
     await waitFor(() => expect(api.supersede).toHaveBeenCalledWith(DOC.id, expect.objectContaining({ title: "Corrected" })));
     expect(api.intake).not.toHaveBeenCalled();
@@ -364,7 +364,7 @@ describe("filing a revision", () => {
     fireEvent.change(screen.getByLabelText(/^title$/i), { target: { value: "Corrected" } });
     fireEvent.change(screen.getByLabelText(/source text/i), { target: { value: "Fixed body." } });
     fireEvent.change(select, { target: { value: "1" } });
-    fireEvent.click(screen.getByRole("button", { name: /file revision/i }));
+    fireEvent.click(screen.getByRole("button", { name: /add version/i }));
 
     await waitFor(() => expect(screen.getByText(/below the document being revised/i)).toBeInTheDocument());
   });

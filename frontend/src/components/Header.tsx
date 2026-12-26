@@ -55,7 +55,8 @@ export default function Header({ onMenuClick, onAskClick, askOpen = false }: {
             <Button variant="secondary" size="sm" onClick={onAskClick} aria-expanded={askOpen}>
               Ask the record
             </Button>
-            <ThemeToggle />
+            {/* On a phone the theme is chosen in Settings. */}
+            <ThemeToggle className="max-sm:hidden" />
             <Button variant="ghost" size="sm" onClick={signOut} loading={signingOut}>
               Sign out
             </Button>

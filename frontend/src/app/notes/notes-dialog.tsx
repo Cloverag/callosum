@@ -13,11 +13,13 @@ import { NOTES_CLOSED_MEETING_STATUSES, notesApi } from "@/lib/notes";
 import { cn } from "@/lib/utils";
 
 export const field = "flex flex-col gap-1.5";
-export const label = "text-xs font-medium text-muted-foreground";
+export const label = "text-sm font-medium text-foreground";
+/** A select or a textarea that looks like `Input`. */
 export const control =
-  "h-10 w-full rounded-(--radius-control) border border-border bg-surface-raised px-3 text-sm text-foreground " +
-  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 " +
-  "focus-visible:ring-offset-surface-raised";
+  "h-10 w-full rounded-(--radius-control) border border-border-strong bg-surface-raised px-3 text-sm text-foreground " +
+  "transition-colors duration-(--duration-hover) focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus";
+/** A textarea for words that become the record, in the face they will be read in. */
+export const writing = "h-auto resize-y py-2.5 font-record text-base leading-relaxed";
 
 /**
  * Files a meeting's notes. Nothing is pre-selected, consent least of all: the text goes to a
@@ -116,10 +118,10 @@ export function NotesDialog({
               value={sensitivity}
               onChange={(e) => setSensitivity(e.target.value)}
             >
-              <option value="">Choose a classification…</option>
+              <option value="">Choose who…</option>
               {INTAKE_SENSITIVITIES.map((level) => (
                 <option key={level} value={level}>
-                  {SENSITIVITY_LABEL[level]} — {SENSITIVITY_HINT[level]}
+                  {SENSITIVITY_LABEL[level]}: {SENSITIVITY_HINT[level]}
                 </option>
               ))}
             </select>
@@ -133,7 +135,7 @@ export function NotesDialog({
             rows={7}
             value={text}
             onChange={(e) => setText(e.target.value)}
-            className={cn(control, "h-auto resize-y py-2.5 leading-relaxed")}
+            className={cn(control, writing)}
           />
         </div>
 

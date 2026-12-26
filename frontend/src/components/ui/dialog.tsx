@@ -68,7 +68,7 @@ export function Dialog({ open, onClose, title, description, children, footer, cl
           onChange={() => (typed.current = true)}
           initialFocus={() => popup.current?.querySelector<HTMLElement>("input, select, textarea") ?? true}
           className={cn(
-            "border border-border bg-surface-raised shadow-overlay fixed top-1/2 left-1/2 z-50 w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2",
+            "border border-border bg-surface-raised shadow-overlay fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-lg overflow-y-auto -translate-x-1/2 -translate-y-1/2",
             "rounded-(--radius-modal) p-0 text-foreground outline-none",
             "transition-[opacity,transform] duration-(--duration-state) ease-(--ease-out-quart)",
             "data-starting-style:scale-95 data-starting-style:opacity-0",

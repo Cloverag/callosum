@@ -95,20 +95,6 @@ export const STANCE_LABEL: Record<Stance, string> = {
   REQUESTED: "Requested changes",
 };
 
-export const STANCE_TONE: Record<Stance, BadgeTone> = {
-  SUPPORTED: "success",
-  OPPOSED: "danger",
-  APPROVED: "accent",
-  REQUESTED: "warning",
-};
-
-/**
- * Display order for a stance breakdown. Deliberately not alphabetical: this reads
- * as a spectrum from assent to dissent, so the shape of a board's position is
- * legible at a glance rather than requiring the reader to parse labels.
- */
-export const STANCE_ORDER: Stance[] = ["APPROVED", "SUPPORTED", "REQUESTED", "OPPOSED"];
-
 // --- Read models -----------------------------------------------------------
 
 /** Mirrors the `DecisionStance` dataclass. */
@@ -170,14 +156,6 @@ export function stanceCount(d: Decision): string {
   const hidden = d.withheld_stances > 0 ? `${d.withheld_stances} above your clearance` : "";
   if (d.stances.length === 0) return hidden ? `Stances: ${hidden}` : "No stances recorded";
   return `${d.stances.length} ${d.stances.length === 1 ? "stance" : "stances"} recorded${hidden && `, ${hidden}`}`;
-}
-
-/** Counts by stance, in `STANCE_ORDER`, omitting stances nobody took. */
-export function stanceBreakdown(d: Decision): { stance: Stance; count: number }[] {
-  return STANCE_ORDER.map((stance) => ({
-    stance,
-    count: d.stances.filter((s) => s.stance === stance).length,
-  })).filter((row) => row.count > 0);
 }
 
 /**

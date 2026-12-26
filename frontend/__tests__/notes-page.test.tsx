@@ -25,8 +25,11 @@ it("shows each suggestion as unrecorded, beside the words it came from", async (
   serve();
   render(<NotesPage />);
   const item = (await screen.findByText("Launch in March")).closest("li")!;
-  expect(item).toHaveTextContent("AI suggestion, not recorded");
-  expect(item).toHaveTextContent("We agreed on March.");
+  expect(item).toHaveTextContent("Decision, suggested by AI");
+  expect(within(item).getByText("Not recorded")).toBeInTheDocument();
+  // Marked, because the server found these words in the notes. The AI's own wording never is.
+  expect(within(item).getByText("We agreed on March.")).toHaveClass("mark-found");
+  expect(within(item).getByText("Launch in March")).not.toHaveClass("mark-found");
   expect(screen.getByText(/could not read 1 part/)).toBeInTheDocument();
   expect(screen.getByText("1 more set of notes is above your clearance.")).toBeInTheDocument();
 });
@@ -84,7 +87,7 @@ it("says so when an approval was not recorded", async () => {
   const { item } = await review("Launch in March", {}, ["POST /api/notes/suggestions/g1/approve"]);
   fireEvent.click(button("Approve"));
   expect(await within(item).findByRole("alert")).toHaveTextContent(/not recorded.*The server said no/);
-  expect(item).toHaveTextContent("AI suggestion, not recorded");
+  expect(within(item).getByText("Not recorded")).toBeInTheDocument();
 });
 
 it("files nothing until consent is given and described", async () => {

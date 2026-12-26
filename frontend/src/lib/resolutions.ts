@@ -94,27 +94,12 @@ export const VOTE_LABEL: Record<Vote, string> = {
   recused: "Recused",
 };
 
-export const VOTE_TONE: Record<Vote, BadgeTone> = {
-  for: "success",
-  against: "danger",
-  abstain: "neutral",
-  recused: "warning",
-};
-
 /**
  * Display order: a spectrum from assent to dissent, then the two non-votes.
  * Deliberately not alphabetical — the shape of the board's position should be
- * legible without parsing labels. Same reasoning as `STANCE_ORDER` in `decisions.ts`.
+ * legible without parsing labels.
  */
 export const VOTE_ORDER: Vote[] = ["for", "against", "abstain", "recused"];
-
-/**
- * The votes that weigh on the outcome, from `_COUNTED_VOTES`.
- *
- * An abstention is a deliberate non-vote and a recusal is a declared conflict.
- * Counting either as opposition would misreport the board.
- */
-export const COUNTED_VOTES: readonly Vote[] = ["for", "against"];
 
 // --- Read models -----------------------------------------------------------
 

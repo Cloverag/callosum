@@ -1,91 +1,75 @@
-"use client";
-
-import { ShieldAlert } from "lucide-react";
-import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { Card } from "@/components/ui/card";
+import { EmptyList } from "@/components/ui/empty-list";
+import { Entry } from "@/components/ui/entry";
+import { ListLoading } from "@/components/ui/list-loading";
+import { Passage } from "@/components/ui/passage";
 import { FAILURE_REASON_LABEL, type QuarantineItem } from "@/lib/documents";
+import { formatDate } from "@/lib/utils";
+import { relation } from "../memory/proof";
 
 /**
- * Extractions the verifier refused, kept rather than deleted.
- *
- * ---------------------------------------------------------------------------
- * WHY THIS RENDERS THE QUOTE AND NOT A COUNT
- * ---------------------------------------------------------------------------
- * "4 items quarantined" is a summary, and summarising is the one thing this product
- * exists not to do to evidence. The quote is what the verifier actually looked at when
- * it refused the edge; without it a reader cannot tell a fabricated citation from a
- * paraphrase from a model naming an entity it never extracted.
- *
- * It is also the surface where quarantine stops looking like a malfunction. A rejected
- * extraction is the mechanism working — the process refusing to put an unevidenced
- * claim into institutional memory — and a bare error count communicates the opposite.
- *
- * Clearance-filtered by the API, not here. A quarantined quote is a verbatim span of a
- * source document, so it carries that document's sensitivity.
+ * What the AI claimed and could not prove, kept with the reason. The words it offered are shown,
+ * never a count of them, and never marked: that they were not found is the whole point.
  */
-export function QuarantineList({ items }: { items: QuarantineItem[] | null }) {
-  if (items === null) {
-    return (
-      <div role="status" className="space-y-3">
-        <span className="sr-only">Loading quarantine…</span>
-        {Array.from({ length: 2 }).map((_, i) => (
-          <div key={i} className="h-24 rounded-(--radius-card) bg-surface-sunken" />
-        ))}
-      </div>
-    );
-  }
-
+export function QuarantineList({ items, titleOf }: {
+  items: QuarantineItem[] | null;
+  titleOf: (documentId: string | null) => string | undefined;
+}) {
+  if (items === null) return <ListLoading what="what was left out" />;
   if (items.length === 0) {
     return (
-      <Card className="px-6 py-12 text-center">
-        <span className="mx-auto flex size-10 items-center justify-center rounded-full border border-border bg-surface-elevated text-muted-foreground">
-          <ShieldAlert className="size-5" />
-        </span>
-        {/* h2: PageHeader renders the h1 and this is the only heading beneath it,
-            so an h3 skips a level. Kept from #112. */}
-        <h2 className="mt-3 text-sm font-medium text-foreground">Nothing quarantined</h2>
-        <p className="mx-auto mt-1 max-w-sm text-sm text-muted-foreground">
-          Every extracted fact so far carried a quote the verifier could locate in its
-          source. Rejections are kept here rather than discarded, so this staying empty
-          is a result and not an absence of checking.
-        </p>
-      </Card>
+      <EmptyList title="Nothing was left out">
+        Every connection the AI found in the documents you can read came with words that are really there. Any
+        that do not are kept here, with the reason.
+      </EmptyList>
     );
   }
 
   return (
-    <ul className="space-y-3">
-      {items.map((item) => (
-        <li key={item.id}>
-          <Card className="p-5">
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <p className="font-mono text-[13px] text-foreground">
-                {item.source} <span className="text-accent-emphasis">{item.relation}</span> {item.target}
-              </p>
-              <Badge tone="warning">{FAILURE_REASON_LABEL[item.reason] ?? item.reason}</Badge>
-            </div>
-
-            {/* The quote the model offered as evidence. Rendered verbatim and marked
-                as a quotation, because the whole finding is that this text either was
-                not in the source or did not support the claim. */}
-            {item.quote ? (
-              <blockquote className="mt-3 border-l-2 border-border-strong pl-3 text-sm italic text-muted-foreground">
-                “{item.quote}”
-              </blockquote>
-            ) : (
-              <p className="mt-3 text-sm text-subtle-foreground">No quote was offered.</p>
-            )}
-
-            {item.detail && <p className="mt-3 text-sm text-muted-foreground">{item.detail}</p>}
-
-            <p className="mt-3 text-xs text-subtle-foreground">
-              {/* Provenance, because "the model got it wrong" is only actionable if you
-                  know which model. This is the same stamp the graph carries. */}
-              {item.provider} · {item.extractor_model} · confidence {item.confidence.toFixed(2)}
-            </p>
-          </Card>
-        </li>
-      ))}
-    </ul>
+    <Card>
+      <ul className="divide-y divide-border">
+        {items.map((item) => {
+          const title = titleOf(item.document_id);
+          return (
+            <li key={item.id}>
+              <Entry
+                margin={
+                  <>
+                    <span>{formatDate(item.created_at)}</span>
+                    {title && <span className="max-w-full break-words">{title}</span>}
+                  </>
+                }
+              >
+                {/* A part of a document that could not be read at all makes no claim. */}
+                {item.source && (
+                  <p className="font-semibold break-words text-foreground">{item.source} {relation(item.relation)} {item.target}</p>
+                )}
+                <Badge tone="warning" className="mt-1 whitespace-normal">
+                  {item.reason === "extraction_error" ? "Part of this document could not be read" : FAILURE_REASON_LABEL[item.reason] ?? item.reason}
+                </Badge>
+                {item.quote && (
+                  <Passage verified={false} quote={item.quote} source="The words the AI gave as proof" className="mt-3 max-w-prose" />
+                )}
+                {item.reason === "extraction_error" ? (
+                  <>
+                    <p className="mt-3 text-sm text-muted-foreground">The AI gave no usable answer. Choose “Read again” on the document to try once more.</p>
+                    {item.detail && (
+                      <details className="mt-2 text-xs text-muted-foreground">
+                        <summary className="w-fit cursor-pointer py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">What came back</summary>
+                        <p className="mt-1 break-words">{item.detail}</p>
+                      </details>
+                    )}
+                  </>
+                ) : item.detail && <p className="mt-3 text-sm break-words text-muted-foreground">{item.detail}</p>}
+                <p className="mt-3 text-xs break-words text-muted-foreground">
+                  Read by {item.provider} {item.extractor_model}{item.source && `, which was ${Math.round(item.confidence * 100)}% sure`}.
+                </p>
+              </Entry>
+            </li>
+          );
+        })}
+      </ul>
+    </Card>
   );
 }
