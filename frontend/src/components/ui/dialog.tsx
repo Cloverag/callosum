@@ -101,10 +101,12 @@ export function Dialog({ open, onClose, title, description, children, footer, cl
             e.preventDefault();
             popup.current?.querySelector<HTMLElement>("[data-foot] button:last-of-type:not([data-cancel])")?.click();
           }}
-          initialFocus={() => popup.current?.querySelector<HTMLElement>("input, select, textarea") ?? popup.current?.querySelector<HTMLElement>("[data-cancel]") ?? true}
+          initialFocus={() => popup.current?.querySelector<HTMLElement>("[data-first]") ?? popup.current?.querySelector<HTMLElement>("input, select, textarea") ?? popup.current?.querySelector<HTMLElement>("[data-cancel]") ?? true}
           className={cn(
             "border border-border bg-surface-raised shadow-overlay fixed top-1/2 left-1/2 z-50 flex max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-lg flex-col overflow-hidden -translate-x-1/2 -translate-y-1/2",
             "rounded-(--radius-modal) p-0 text-foreground outline-none",
+            // A window this low, or a page this enlarged: the head and the foot would leave a line and a half.
+            "[@media(max-height:30rem)]:block [@media(max-height:30rem)]:overflow-y-auto",
             "transition-[opacity,transform] duration-(--duration-state) ease-(--ease-out-quart)",
             "data-starting-style:scale-95 data-starting-style:opacity-0",
             "data-ending-style:scale-95 data-ending-style:opacity-0",
@@ -127,14 +129,14 @@ export function Dialog({ open, onClose, title, description, children, footer, cl
             </div>
             <DialogPrimitive.Close
               aria-label="Close"
-              className="-mr-1 flex size-8 shrink-0 items-center justify-center rounded-(--radius-control) text-muted-foreground transition-colors duration-(--duration-hover) hover:bg-surface-sunken hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+              className="-mr-1 flex size-8 max-sm:-mt-2 max-sm:-mr-3 max-sm:size-11 shrink-0 items-center justify-center rounded-(--radius-control) text-muted-foreground transition-colors duration-(--duration-hover) hover:bg-surface-sunken hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
             >
               <X className="size-4" />
             </DialogPrimitive.Close>
           </div>
 
           {/* This part scrolls, so the way to save is never below the edge. */}
-          {children && <div className="min-h-0 overflow-y-auto px-6 py-4">{children}</div>}
+          {children && <div className="min-h-0 overflow-y-auto px-6 py-4 [@media(max-height:30rem)]:overflow-visible">{children}</div>}
           {asking ? (
             <div role="group" aria-label="Unsaved text" className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-border px-6 py-5">
               <p role="alert" className="mr-auto text-sm text-foreground">Discard what you typed?</p>

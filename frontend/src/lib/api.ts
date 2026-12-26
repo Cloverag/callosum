@@ -62,6 +62,17 @@ export type EntityConflict = {
   created_at: string;
 };
 
+/**
+ * "Board Meeting 12" and "Board Meeting 13" look alike and are two meetings, so nobody is asked.
+ * "FY27 plan" and "FY2027 plan" may well be one, and stay in the queue.
+ */
+export function differOnlyByNumber(a: string, b: string): boolean {
+  const words = (s: string) => s.toLowerCase().replace(/\d+/g, "#");
+  const numbers = (s: string) => s.match(/\d+/g) ?? [];
+  const [x, y] = [numbers(a), numbers(b)];
+  return words(a) === words(b) && x.some((n, i) => !n.endsWith(y[i]) && !y[i].endsWith(n));
+}
+
 export const apiClient = {
   /**
    * The pending review queue.
@@ -69,8 +80,9 @@ export const apiClient = {
    * Throws on failure. The caller decides what a failure looks like — there is no
    * answer this function could return that would be both non-empty and true.
    */
-  getPendingConflicts(): Promise<EntityConflict[]> {
-    return apiGet<EntityConflict[]>("/conflicts", { status: "pending" });
+  async getPendingConflicts(): Promise<EntityConflict[]> {
+    const pending = await apiGet<EntityConflict[]>("/conflicts", { status: "pending" });
+    return pending.filter((c) => !differOnlyByNumber(c.name_a, c.name_b));
   },
 
   /**

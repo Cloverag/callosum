@@ -6,7 +6,7 @@ import { PAGES } from "@/lib/pages";
  * still fills it in and saves it.
  */
 export type FormId = "commitment" | "decision" | "meeting" | "notes" | "document";
-export type ViewId = "needs" | "commitments" | "late" | "decisions" | "facts" | "meeting" | "decided" | "opposed" | "reversed" | "outcome" | "met" | "owes" | "help";
+export type ViewId = "needs" | "commitments" | "late" | "decisions" | "facts" | "meeting" | "decided" | "opposed" | "reversed" | "outcome" | "met" | "owes" | "run" | "help";
 export type Command =
   | { kind: "form"; form: FormId; title: string; /** All that followed the name, which may hold a day and an hour. */ rest?: string }
   | { kind: "view"; view: ViewId; /** The record it is about, as the reader named it. */ about?: string }
@@ -68,7 +68,10 @@ export function readCommand(text: string): Command | null {
     if (page) return go(page);
   }
 
-  if (/^(?:prepare|get (?:me |us )?ready|prep|help me (?:prepare|get ready))(?: me| us)? (?:for )?(?:(?:the|our|my|a) )?(?:next )?(?:board )?meeting$/i.test(said)) return go("/prepare");
+  if (/^(?:prepare|get (?:me |us )?ready|prep|help me (?:prepare|get ready))(?: me| us)? (?:for )?(?:(?!.*\b(?:packs?|minutes|agenda|deck|notes)\b).*\b(?:meeting|board|q[1-4])\b.*|(?:(?:the|our|my|a) )?(?:next )?(?:board )?meeting)$/i.test(said)) return go("/prepare");
+  // "Close Board Meeting 14", "start the Q1 board": done on the meeting's own page, where what it lacks is listed first.
+  const run = /^(?:close|end|finish|complete|start|begin|cancel|postpone|reschedule|move|edit|rename) (?:the |our |my )?(.*\b(?:meeting|board)\b.*)$/i.exec(said);
+  if (run && !/\b(?:packs?|minutes|members?|agenda|notes)\b/i.test(run[1])) return { kind: "view", view: "run", about: run[1] };
   if (/\b(?:to|on|onto) (?:the |our |my )?agenda$/i.test(said)) return go("/prepare");
   if (/^(?:change|choose|pick|switch|set)(?: to)? (?:(?:the|my|app|another) )*(?:colou?rs?|theme|look|mascot|memo|elephant)$|^(?:dark|light) (?:mode|theme)$/i.test(said)) return go("/settings");
   const finished = /^(?:mark|close|complete|finish|update) (?:off )?(.*?)(?: (?:as )?(?:done|complete|completed|finished))?$/i.exec(said);
@@ -89,6 +92,10 @@ export function readCommand(text: string): Command | null {
   const met = /^what (?:did (?:we|the board|our board) (?:decide|agree|approve)(?: on)?|was decided|happened) (?:in|at|during) ((?:.*\bmeeting\b.*|.*\bboard\b.*))$/i.exec(said);
   if (met) return { kind: "view", view: "met", about: met[1] };
 
+  // "Is Priya behind on anything?", "Priya's commitments": what one person owes.
+  const theirs = /^(?:is|has) (.+?) (?:(?:behind|late|overdue|slipping|on track|fallen behind)(?: (?:on|with) .+)?)$/i.exec(said) ?? /^(?:(?:show|list|see)(?: me)? )?(.+?)'s (?:open |overdue |late )?(?:commitments|promises|tasks|actions|action items|to-?dos?)$/i.exec(said) ?? /^what(?:'s| is) on (.+?)'s (?:plate|list)$/i.exec(said);
+  if (theirs && !NOBODY.test(theirs[1])) return { kind: "view", view: "owes", about: theirs[1] };
+
   // "Is anything overdue?", "Which promises are late?": asked in any words, it is the list of what is late.
   if (/^(?:is|are|do|does|has|have|any|anything|which|what|who|whose|show|list|tell me|give me)\b/i.test(said) && (/\b(?:overdue|past due|behind schedule)\b/i.test(said) || /\b(?:promises?|commitments?|tasks?|actions?|action items?|anything|anyone|anybody|things)\b.*\blate\b/i.test(said))) return { kind: "view", view: "late" };
   const owes = /^what (?:does|did|has|is) (.+?) (?:owe|owes|promised?|commit(?:ted)? to|working on|have to do|need to do|on the hook for)(?: (?:us|me|the board))?$/i.exec(said);
@@ -107,10 +114,19 @@ export function readCommand(text: string): Command | null {
     return { kind: "form", form: "commitment", title: `For ${said.replace(/ (?:should|must|needs to|has to) /, " to ")}` };
   }
 
+  // Told to do something this cannot do. It says so: a quote that shares a word with the order is no reply to it.
+  if (!/\?\s*$/.test(text) && /^(?:settle|decide|approve|reject|replace|withdraw) /i.test(said)) return { kind: "view", view: "decisions" };
+  if (!/\?\s*$/.test(text) && /^(?:close|end|start|begin|cancel|move|rename|edit|correct|change|update|set|assign|invite|sign|vote|publish|export|print|download|copy|import|translate|undo|archive|merge|join|buy|pay|order) \S/i.test(said)) {
+    return { kind: "cannot", why: "I cannot do that from here. Open the record itself to change it, or ask me “What can you do?”" };
+  }
+
   const place = /^(?:open|go to|take me to|show(?: me)?) (?:(?:the|my|our) )?(.+?)(?: page)?$/i.exec(said)?.[1].toLowerCase();
   const page = place && PAGES.find((p) => p.label.toLowerCase() === place || p.href === `/${place}` || p.href === OTHER_NAMES[place]);
   return page ? go(page.href) : null;
 }
+
+/** What stands where a person's name would, and is not one. */
+const NOBODY = /^(?:any|every|some|no|what|who)|^(?:it|this|that|they|we|i)$|\b(?:the|our|my|board|commitments?|work|tasks?|promises?|things?)\b/i;
 
 /** What starts a sentence with a capital and is nobody. */
 const NOT_A_NAME = /^(?:What|Who|When|Why|Where|Which|How|We|I|It|This|That|There|They|The|Our|My)\b/;
@@ -131,6 +147,9 @@ const holds = (text: string, word: string) => {
   const root = stem(word);
   return new RegExp(`(?<![\\p{L}\\p{N}])${root.length < 4 ? `${word}(?![\\p{L}\\p{N}])` : root}`, "u").test(text);
 };
+
+/** "Who was against it?" and "Why?" are about what was asked before them. */
+export const leansOnLast = (text: string) => /\b(?:it|he|she|they|him|them)\b|\b(?:that|this|those)[?.!\s]*$|^(?:and |but )?(?:why|who|how|when)(?: not)?[?.!\s]*$/i.test(text.trim());
 
 /** What a question is about, once the words of every question are gone. */
 export const topicOf = (question: string) => [...new Set(question.toLowerCase().match(/[\p{L}\p{N}]{4,}/gu) ?? [])].filter((w) => !COMMON.has(w));

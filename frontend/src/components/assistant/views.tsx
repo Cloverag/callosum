@@ -21,9 +21,10 @@ import { boardMembersApi, nameOf } from "@/lib/board-members";
 import { formatDayFull, formatTime, startOfDay } from "@/lib/calendar";
 import { matching, topicOf, type ViewId } from "@/lib/commands";
 import { COMMITMENT_TRANSITIONS, COMMITMENT_STATUS_LABEL, COMMITMENT_STATUS_TONE, commitmentState, commitmentsApi, isOverdue, todayLocal, type Commitment, type CommitmentProgress } from "@/lib/commitments";
-import { DECISION_STATUS_LABEL, DECISION_STATUS_TONE, awaitsOutcome, decisionsApi, stanceLabel, type Decision, type DecisionOutcome } from "@/lib/decisions";
+import { awaitsOutcome, decisionsApi, stanceLabel, type Decision, type DecisionOutcome } from "@/lib/decisions";
 import { documentsApi } from "@/lib/documents";
-import { loadFailedText, serverMessage } from "@/lib/error-text";
+import { SaveFailed } from "@/components/ui/save-failed";
+import { loadFailedText } from "@/lib/error-text";
 import { factsApi } from "@/lib/facts";
 import { graphApi, joinAliases, nodeTypeLabel, proofsOf, replacedBy, unrecorded, saidBy, sentence, type GraphView } from "@/lib/graph";
 import type { ApiError } from "@/lib/http";
@@ -157,13 +158,11 @@ function Commitments({ about: done, lateOnly = false, owner: whose }: { about?: 
   );
 }
 
-const readDecisions = () => decisionsApi.list();
-
 function Decisions() {
-  const read = useLive(readDecisions);
+  const read = useLive(readDecided);
   const canEdit = useCanEdit();
   const [settling, setSettling] = useState<Decision | null>(null);
-  const all = read.data ?? [];
+  const [all, graph] = read.data ?? [[], null];
   const waiting = all.filter((d) => d.status === "proposed").length;
   // What still needs an outcome first; the sort is stable, so newest first holds within each group.
   const rows = [...all].sort((a, b) => Number(b.status === "proposed") - Number(a.status === "proposed")).slice(0, MOST);
@@ -181,7 +180,7 @@ function Decisions() {
             <li key={d.id} className="p-3 text-sm">
               <Link href={`/decisions#${d.id}`} className={link}>{d.title}</Link>
               <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2">
-                <Badge tone={DECISION_STATUS_TONE[d.status]}>{DECISION_STATUS_LABEL[d.status]}</Badge>
+                <DecisionBadge decision={d} memory={graph} />
                 {canEdit && d.status === "proposed" && <Button size="sm" variant="secondary" onClick={() => setSettling(d)} aria-label={`Record outcome: ${d.title}`}>Record outcome</Button>}
               </div>
             </li>
@@ -222,7 +221,7 @@ function Facts() {
   const read = useLive(readFacts);
   const canEdit = useCanEdit();
   const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState<string | null>(null);
+  const [failed, setFailed] = useState<ApiError | null>(null);
   /** What was just decided. It keeps its place until the reader asks for the next, or a second click would decide that one unread. */
   const [done, setDone] = useState<{ text: string; left: number } | null>(null);
   const total = read.data?.total ?? 0;
@@ -238,7 +237,7 @@ function Facts() {
       setDone({ text: `${action === "approve" ? "Approved" : "Rejected"}: ${name}.`, left: total - 1 });
       announceSaved();
     } catch (e) {
-      setFailed(`That was not recorded. ${serverMessage(asApiError(e))}`);
+      setFailed(asApiError(e));
     } finally {
       setBusy(false);
     }
@@ -274,7 +273,7 @@ function Facts() {
       {done && (done.left > 0
         ? <Button size="sm" variant="secondary" autoFocus onClick={() => setDone(null)}>Show the next fact, {done.left} waiting</Button>
         : <Landing>Nothing else is waiting.</Landing>)}
-      {failed && <p role="alert" className="text-sm text-danger-emphasis">{failed}</p>}
+      {failed && <p role="alert" className="text-sm text-danger-emphasis"><SaveFailed error={failed} what="recorded" /></p>}
     </View>
   );
 }
@@ -376,6 +375,7 @@ export function AssistantView({ view, about, say }: { view: ViewId; about?: stri
   if (view === "meeting") return <NextMeeting />;
   if (view === "needs") return <Needs say={say} />;
   if (view === "decided" || view === "opposed" || view === "reversed") return <FromTheRecord ask={view} />;
+  if (view === "run") return <Run about={about ?? ""} />;
   if (view === "met") return <Met about={about ?? ""} />;
   if (view === "outcome") return <Outcome about={about ?? ""} />;
   return <Help say={say} />;
@@ -430,11 +430,12 @@ const readAll = async () => {
  * where, then approved facts with their proof, then the rest. Found by matching words, not by the AI,
  * and it says so. It is here at once, and it is all there is when the AI is down.
  */
-export function Matches({ question, title = "Here is what is on record:", down }: { question: string; title?: string; /** Said after what matches, with the way to ask again. Absent while an answer may still come. */ down?: ReactNode }) {
+export function Matches({ question: asked, after, title = "Here is what is on record:", down }: { question: string; /** What was asked before it, where it leans on that. */ after?: string; title?: string; /** Said after what matches, with the way to ask again. Absent while an answer may still come. */ down?: ReactNode }) {
   const { data } = useLive(readAll);
   if (!data) return down;
   // "What did Marcus say about pricing" wants Marcus, and nobody else.
-  const said = question.toLowerCase();
+  const question = after ? `${after} ${asked}` : asked;
+  const said = (after && /\b(?:he|she|him)\b/i.test(asked) ? question : asked).toLowerCase();
   const speaker = data.graph?.nodes.find((n) => n.type === "Person" && n.label.toLowerCase().split(" ").some((part) => part.length > 2 && new RegExp(`\\b${RegExp.escape?.(part) ?? part.replace(/[^\p{L}\p{N}]/gu, ".")}\\b`, "u").test(said)));
   if (speaker) {
     const own = data.proofs.filter(({ edge }) => edge.source === speaker.id);
@@ -454,8 +455,8 @@ export function Matches({ question, title = "Here is what is on record:", down }
   }
   const decisions = matching(question, data.decisions, 2);
   // "Why" has an answer when somebody wrote the reason down.
-  const reason = /^why\b/i.test(question.trim()) ? decisions[0]?.d.rationale : null;
-  const against = /\b(?:oppos|object|against|disagree)/i.test(question);
+  const reason = /^(?:and |but )?why\b/i.test(asked.trim()) ? decisions[0]?.d.rationale : null;
+  const against = /\b(?:oppos|object|against|disagree)/i.test(asked);
   // Said already under the decision it belongs to.
   const shown = new Set(decisions.flatMap(({ d }) => proofsOf(data.graph, d.title).map((e) => e.id)));
   const proofs = matching(question, data.proofs.filter(({ edge }) => !shown.has(edge.id)), decisions.length > 0 ? 1 : 3);
@@ -464,7 +465,8 @@ export function Matches({ question, title = "Here is what is on record:", down }
   if (decisions.length + proofs.length + records.length === 0) return down && <><p className="text-sm text-foreground">No record I could read uses these words. Try a name, or the title of a decision.</p>{down}</>;
   return (
     <div className="space-y-5">
-      {(reason || title) && <p className="text-sm text-foreground">{reason ? `The reason on record: ${reason}` : title}</p>}
+      {/* Words in common are not an answer, and are not passed off as one. */}
+      {(reason || title || decisions.length === 0) && <p className="text-sm text-foreground">{reason ? `The reason on record: ${reason}` : title || "I did not find an answer. These use the same words:"}</p>}
       {decisions.map(({ d }) => <DecisionAnswer key={d.id} decision={against ? opponentsFirst(d) : d} opposed={against || !!reason} all={data.decisions.map((x) => x.d)} graph={data.graph} />)}
       {proofs.map(({ edge }) => <Proof key={edge.id} edge={edge} />)}
       {records.length > 0 && (
@@ -531,12 +533,25 @@ const readMet = async () => {
   return { decisions, graph, meetings, commitments };
 };
 
+const shortName = (title: string) => title.toLowerCase().replace(/^(?:the |our )*(?:board )?/, "").replace(/ (?:board )?meeting$/, "").trim();
+const readMeetings = () => meetingsApi.list();
+
+/** "Close Board Meeting 14": the way to where that is done. */
+function Run({ about }: { about: string }) {
+  const read = useLive(readMeetings);
+  const m = read.data?.find((x) => shortName(x.title) === shortName(about));
+  return (
+    <View what="Meetings" read={read} says={m ? `${m.title} is started, closed and changed on its own page.` : "I cannot tell which meeting you mean. Choose it on the Meetings page."} more={m ? undefined : { href: "/meetings", label: "All meetings" }}>
+      {m && <Link href={`/meetings/${m.id}`} className={buttonVariants({ size: "sm" })}>Open {m.title}</Link>}
+    </View>
+  );
+}
+
 /** "What did we decide in Board Meeting 14?": what the board recorded, and what only its documents say. */
 function Met({ about }: { about: string }) {
   const read = useLive(readMet);
   const { decisions = [], graph = null, meetings = [], commitments = [] } = read.data ?? {};
-  const short = (title: string) => title.toLowerCase().replace(/^(?:the |our )*(?:board )?/, "").trim();
-  const m = meetings.find((x) => short(x.title) === short(about));
+  const m = meetings.find((x) => shortName(x.title) === shortName(about));
   const made = decisions.filter((d) => m && d.meeting_id === m.id);
   const left = unrecorded(m ? graph : null, m?.title ?? "", made.map((d) => d.title), commitments.map((c) => c.title));
   const named = countLeftOut(left);

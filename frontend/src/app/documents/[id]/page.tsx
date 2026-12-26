@@ -28,6 +28,7 @@ import { VersionChain } from "../version-chain";
 type Loaded = { doc: Document | undefined; text: string | null; memory: GraphView | null; packs: BoardPack[] | null; waiting: Fact[] | null; leftOut: QuarantineItem[] | null; /** The record of each decision, by its title. */ decisions: Record<string, string> };
 
 const orNull = <T,>(read: Promise<T>) => read.catch(() => null);
+const MISSING = "Approved, but not found in the text";
 const link = "font-medium text-accent-emphasis underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus";
 
 /** The passages under the decision each is about, and the rest last, under "". */
@@ -95,6 +96,8 @@ function DocumentView({ id }: { id: string }) {
   const marks = text === null ? [] : marksIn(text, proofs.map((e) => ({ id: e.id, quote: e.quote })));
   /** A link to a passage lands on the words themselves, or on the list when they cannot be shown in place. */
   const inText = new Set(marks.flatMap((m) => m.ids));
+  /** Not read is not the same as not there. */
+  const isFound = (e: GraphEdgeData) => text === null || inText.has(e.id);
   const original = doc.source_uri && /^https?:\/\//i.test(doc.source_uri) ? doc.source_uri : null;
 
   return (
@@ -115,7 +118,7 @@ function DocumentView({ id }: { id: string }) {
         <p className="mt-3 text-sm text-foreground">A newer version has replaced this one. <Link href={`/documents/${doc.superseded_by_id}`} className={link}>Open the newer version</Link></p>
       )}
 
-      <div className="mt-6 grid items-start gap-6 @4xl:grid-cols-[minmax(0,1fr)_20rem] @4xl:grid-rows-[auto_1fr]">
+      <div className="mt-6 grid grid-cols-[minmax(0,1fr)] items-start gap-6 @4xl:grid-cols-[minmax(0,1fr)_20rem] @4xl:grid-rows-[auto_1fr]">
         <Card id="passages" className={placed}>
           <h2 className="px-5 pt-5 text-lg font-semibold text-foreground sm:px-6">Passages on record</h2>
           <p className="px-5 pt-1 pb-5 text-sm text-pretty text-muted-foreground sm:px-6">
@@ -126,16 +129,20 @@ function DocumentView({ id }: { id: string }) {
                 : "A person approved what each one proves. Marked words were found here, letter for letter."}
           </p>
           {proofs.length > 0 && (
-            byDecision(proofs, memory).map(([title, edges]) => (
+            [
+              ...byDecision(proofs.filter(isFound), memory),
+              // Apart from the proved ones, or the promise above them would cover words that are not there.
+              ...(proofs.every(isFound) ? [] : [[MISSING, proofs.filter((e) => !isFound(e))] as [string, GraphEdgeData[]]]),
+            ].map(([title, edges]) => (
               <section key={title} className="border-t border-border">
                 <h3 className="px-5 pt-5 text-base font-semibold break-words text-foreground sm:px-6">
                   {decisions[title] ? <Link href={`/decisions#${decisions[title]}`} className="underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">{title}</Link> : title || "Also on record"}
                 </h3>
+                {title === MISSING && <p className="px-5 pt-1 text-sm text-muted-foreground sm:px-6">A person approved {edges.length === 1 ? "this" : "these"}, and the words are not in the document as quoted.</p>}
                 <ul className="divide-y divide-border">
                   {edges.map((e) => (
                     <li key={e.id} id={inText.has(e.id) ? undefined : e.id} className={`${placed} px-5 py-5 sm:px-6`}>
-                      <Proof edge={e} here found={text === null || inText.has(e.id)} />
-                      {text !== null && !inText.has(e.id) && <Badge tone="warning" className="mt-2">These words are not in the document</Badge>}
+                      <Proof edge={e} here found={isFound(e)} />
                       {inText.has(e.id) && <a href={`#${encodeURIComponent(e.id)}`} aria-label={`See it in the text: ${e.quote}`} className={`${link} mt-1 inline-block py-1 text-xs max-sm:py-3.5`}>See it in the text</a>}
                     </li>
                   ))}

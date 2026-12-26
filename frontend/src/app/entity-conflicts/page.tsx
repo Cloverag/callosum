@@ -12,7 +12,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { Said, useSaid } from "@/components/ui/said";
 import { Passage } from "@/components/ui/passage";
 import { apiClient, type EntityConflict } from "@/lib/api";
-import { serverMessage } from "@/lib/error-text";
+import { SaveFailed } from "@/components/ui/save-failed";
 import { joinAliases, nodeTypeLabel } from "@/lib/graph";
 import { useMemory } from "@/lib/use-memory";
 import type { ApiError } from "@/lib/http";
@@ -60,7 +60,7 @@ export default function DuplicateNamesPage() {
 
       {writeError && (
         <p role="alert" className="mt-6 text-sm text-danger-emphasis">
-          That was not recorded, and the pair is still waiting. {serverMessage(writeError)}
+          <SaveFailed error={writeError} what="recorded" /> The pair is still waiting.
         </p>
       )}
       <Said>{announcement}</Said>
@@ -130,7 +130,7 @@ function Pair({ pair, busy, disabled, onResolve }: {
           <Button size="sm" variant="secondary" loading={busy} disabled={disabled} onClick={() => onResolve("approve")} aria-label={`Same: merge them, ${which}`}>
             Same: merge them
           </Button>
-          <Button size="sm" variant="ghost" disabled={disabled} onClick={() => onResolve("reject")} aria-label={`Different: keep both, ${which}`}>
+          <Button size="sm" variant="secondary" disabled={disabled} onClick={() => onResolve("reject")} aria-label={`Different: keep both, ${which}`}>
             Different: keep both
           </Button>
         </div>

@@ -32,6 +32,19 @@ export function AppShell({ children }: { children: ReactNode }) {
     } catch { /* no storage, nothing kept */ }
   }, []);
 
+  // The link that was followed has gone with its page, and the keyboard would start again at the very top.
+  const first = useRef(true);
+  useEffect(() => {
+    if (first.current) return void (first.current = false);
+    const t = setTimeout(() => {
+      const title = document.querySelector<HTMLElement>("#main h1");
+      if (!title || document.activeElement !== document.body) return;
+      title.tabIndex = -1;
+      title.focus({ preventScroll: true });
+    }, 100);
+    return () => clearTimeout(t);
+  }, [pathname]);
+
   // Close the drawer when the route changes. Tapping a link inside it should not
   // leave it hanging open over the page it navigated to.
   // A block pair, not a line comment, because __tests__/mobile-shell.test.ts matches this effect's source.

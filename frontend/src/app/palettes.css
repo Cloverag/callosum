@@ -33,8 +33,8 @@
 }
 
 [data-palette="claret"]:is(:root, span) {
-  --accent: light-dark(#77263f, #dc8c9f);            --accent-foreground: light-dark(#ffffff, #140e0e);
-  --accent-hover: light-dark(#59152c, #e8a4b3);      --accent-emphasis: light-dark(#7d2742, #dc8c9f);
+  --accent: light-dark(#77263f, #e4a9cf);            --accent-foreground: light-dark(#ffffff, #140e0e);
+  --accent-hover: light-dark(#59152c, #edc2dd);      --accent-emphasis: light-dark(#7d2742, #e4a9cf);
   --accent-subtle: light-dark(#fbe7eb, #4e232e);     --accent-border: light-dark(#ebc1c9, #6f3b48);
   --foreground: light-dark(#2b181a, #f3e7e8);        --muted-foreground: light-dark(#654f50, #c4acad);
   --subtle-foreground: light-dark(#736060, #b39a9b);
@@ -63,8 +63,8 @@
 }
 
 [data-palette="graphite"]:is(:root, span) {
-  --accent: light-dark(#43484f, #a3a7af);            --accent-foreground: light-dark(#ffffff, #0d1014);
-  --accent-hover: light-dark(#2f3339, #b6bac0);      --accent-emphasis: light-dark(#464b53, #a3a7af);
+  --accent: light-dark(#43484f, #e6e8ea);            --accent-foreground: light-dark(#ffffff, #0d1014);
+  --accent-hover: light-dark(#2f3339, #fbfcfd);      --accent-emphasis: light-dark(#464b53, #c8cbce);
   --accent-subtle: light-dark(#ecedef, #303337);     --accent-border: light-dark(#cbced2, #4a4d52);
   --foreground: light-dark(#1c1e23, #e9eaec);        --muted-foreground: light-dark(#53565b, #b0b3b7);
   --subtle-foreground: light-dark(#63656a, #9ea1a6);
@@ -79,7 +79,8 @@
 
 /* A grey or a brown link looks like the words around it, so here it is underlined. */
 :is([data-palette="graphite"], [data-palette="marigold"]) main a.text-accent-emphasis,
-:is([data-palette="graphite"], [data-palette="marigold"]) :is(aside, [role="dialog"]) a.text-accent-emphasis {
+:is([data-palette="graphite"], [data-palette="marigold"]) :is(aside, [role="dialog"]) a.text-accent-emphasis,
+:is([data-palette="graphite"], [data-palette="marigold"]) :is(main, aside, [role="dialog"]) button[data-variant="ghost"] {
   text-decoration: underline;
   text-decoration-thickness: 1px;
   text-underline-offset: 3px;

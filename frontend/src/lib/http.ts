@@ -37,6 +37,11 @@ export class ApiError extends Error {
     this.code = code;
   }
 
+  /** The field a 422 is about: the server names it first, as in "due_date: Input should be a valid date". */
+  get field(): string | null {
+    return this.status === 422 ? /^(\w+)(?:\.\w+)*: /.exec(this.message)?.[1] ?? null : null;
+  }
+
   /** True when the caller's copy is out of date and a refetch may succeed. */
   get isStale(): boolean {
     return this.code === "stale_resource";

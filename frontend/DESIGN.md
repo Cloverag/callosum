@@ -84,7 +84,7 @@ One animal in two drawings: `MemoFlat`, flat, down to the size of an icon, and `
 | Voice | Face | Used for |
 |---|---|---|
 | The app | Schibsted Grotesk (`font-sans`) | Every heading, label, button, number and sentence the product writes |
-| The record | Literata (`font-record`) | Words people said or wrote: quotes, the text of minutes and resolutions, reasons given |
+| The record | Literata (`font-record`) | Words out of a source, and nothing else: quotes, passages, the text of a document. What a person typed as the record (a reason, minutes, a resolution) is in the plain face, or it would pass for a quote |
 
 A reader can tell from the letters alone who is speaking. Never set a label or a heading in the
 record face, and never set a quotation in the app face.
@@ -200,6 +200,10 @@ Nothing loops but a loading sign. The highlighter is drawn at most once per page
 - Why a form was not saved is said beside its button (`Dialog failed`, `SaveFailed`), never in the part that scrolls.
 - Back returns to the line the reader left (`use-return.ts`).
 - What the documents of a meeting name and nobody recorded is listed with "Record it" (`Unrecorded`), and again before the meeting is closed.
+- A decision named in the documents says who took a side on it, in their words, and whether they are on the People list.
+- An order the panel cannot carry out is answered as an order. Records that only share its words are never offered as the answer to a question without saying so.
+- "Who was against it?" goes with the question before it.
+- A link inside a sentence is underlined.
 - The panel never brings up what few may read unless the question is about it.
 - The last button of a form repeats the one that opened it ("Add decision", "Record update"). Enter in a line of text presses it.
 - A button says what happens, and the result uses the same verb: "Approve" gives "Approved: …", said on the page (`ui/said.tsx`).

@@ -11,7 +11,7 @@ const STANCE_TONE: Record<Stance, BadgeTone> = { SUPPORTED: "success", APPROVED:
 function whereTheyStood(d: Decision): string {
   if (d.stances.length === 0) return stanceCount(d);
   const count = (...of: Stance[]) => d.stances.filter((s) => of.includes(s.stance)).length;
-  return [
+  return "On record: " + [
     [count("SUPPORTED", "APPROVED"), "for"],
     [count("OPPOSED"), "against"],
     [count("REQUESTED"), "asked for changes"],

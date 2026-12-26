@@ -1,4 +1,4 @@
-import { matching, readCommand } from "../src/lib/commands";
+import { matching, leansOnLast, readCommand } from "../src/lib/commands";
 
 describe("what the panel does without the AI", () => {
   it.each([
@@ -87,4 +87,23 @@ it("matches from the start of a word, never inside one", () => {
   const records = [{ words: "Rajesh Kumar, Staff Engineer, Platform" }, { words: "The latest rejection of late fees" }, { words: "Pricing Model B" }];
   expect(matching("Which are late?", records)).toEqual([records[1]]);
   expect(matching("prices", records)).toEqual([records[2]]);
+});
+
+it("knows whose promises are meant, and what a short question leans on", () => {
+  for (const [text, who] of [["Is Priya behind on anything?", "Priya"], ["is priya late?", "priya"], ["Show Ana Ito's commitments", "Ana Ito"], ["What's on Marcus's plate?", "Marcus"]]) {
+    expect([text, readCommand(text)]).toEqual([text, { kind: "view", view: "owes", about: who }]);
+  }
+  for (const text of ["Is anything late?", "Is the forecast late?", "Is anyone behind on anything?"]) expect([text, readCommand(text)]).not.toEqual([text, expect.objectContaining({ view: "owes" })]);
+  expect(readCommand("get me ready for the Q1 board")).toMatchObject({ kind: "go", href: "/prepare" });
+  expect(["Who was against it?", "why?", "And who?", "What did he say?"].map(leansOnLast)).toEqual([true, true, true, true]);
+  expect(["Why did we reject Pricing Model B?", "What did Marcus say about pricing?", "Who opposed a decision?"].map(leansOnLast)).toEqual([false, false, false]);
+});
+
+it("takes an order as an order, and never as a question about its words", () => {
+  for (const [text, about] of [["close board meeting 14", "board meeting 14"], ["Start the Q1 board meeting", "Q1 board meeting"], ["cancel the Q1 board", "Q1 board"]]) {
+    expect([text, readCommand(text)]).toEqual([text, { kind: "view", view: "run", about }]);
+  }
+  expect(readCommand("prepare the Q1 board")).toMatchObject({ kind: "go", href: "/prepare" });
+  for (const text of ["export the graph", "Change the owner of the forecast"]) expect([text, readCommand(text)?.kind]).toEqual([text, "cannot"]);
+  for (const text of ["Change in churn since March?", "What closed the round?"]) expect([text, readCommand(text)]).toEqual([text, null]);
 });

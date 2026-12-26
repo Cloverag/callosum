@@ -155,7 +155,7 @@ describe('EntityConflictsPage', () => {
     fireEvent.click(screen.getAllByRole('button', { name: /^Same: merge them/ })[0]);
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'That was not recorded, and the pair is still waiting. Could not reach the server.',
+      'That was not recorded. Could not reach the server. The pair is still waiting.',
     );
     // The queue loaded, and is still true: a refused write must not replace it.
     expect(screen.getByText('Raj Patel')).toBeInTheDocument();

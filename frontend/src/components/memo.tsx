@@ -114,12 +114,14 @@ export type MemoLine = { text: string; ask?: string };
  * Memo to play with. A press: a trick, and the next thing it has to say. A drag, or the arrow keys, turns the
  * one made of blocks. Size it with the font size: it is about 20em wide and 18em tall.
  */
-export function Memo({ lines = [], say, className, figure, bubble = "right-full top-0 mr-3", tail = "before:top-4 before:-right-1.5" }: {
+export function Memo({ lines = [], say, className, figure, small = false, bubble = "right-full top-0 mr-3", tail = "before:top-4 before:-right-1.5" }: {
   lines?: MemoLine[];
   say?: (text: string) => void;
   className?: string;
   /** Where the animal stands, when not where its words do. */
   figure?: string;
+  /** Too few pixels for blocks on a narrow page: there it is flat. */
+  small?: boolean;
   /** Where the words go. */
   bubble?: string;
   /** Which side of them points at the animal. */
@@ -183,7 +185,9 @@ export function Memo({ lines = [], say, className, figure, bubble = "right-full 
           {look === "2d" ? (
             <MemoFlat className={cn("absolute inset-x-[1em] bottom-[0.8em] h-[16.2em] w-[18em]", trick === "memo-nod" && trick)} />
           ) : (
-            <span className="absolute inset-0 perspective-[60em]">
+            <>
+            {small && <MemoFlat className="absolute inset-x-[1em] bottom-[0.8em] h-[16.2em] w-[18em] @3xl:hidden" />}
+            <span className={cn("absolute inset-0 perspective-[60em]", small && "@max-3xl:hidden")}>
               <span className="absolute top-[8.6em] left-1/2 transform-3d" style={{ transform: `rotateX(-14deg) rotateY(${turn}deg) scale(0.92)` }}>
                 {/* On the ground under all four feet, so it turns with them. */}
                 <span className="absolute h-[15em] w-[11em] rounded-[4em] bg-black/30 blur-[0.8em]" style={{ transform: "translate3d(-5.5em, 0.8em, -4em) rotateX(90deg)" }} />
@@ -191,6 +195,7 @@ export function Memo({ lines = [], say, className, figure, bubble = "right-full 
                 <span className={cn("absolute transform-3d", trick === "memo-nod" && trick)}><Blocks of={HEAD} /></span>
               </span>
             </span>
+            </>
           )}
         </span>
       </button>

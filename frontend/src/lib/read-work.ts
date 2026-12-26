@@ -56,7 +56,7 @@ export function readWhen(said: string, today = new Date()): When {
  * "For Priya to send the revised forecast by Friday" is an owner, a task and a day. Each part goes
  * to its own field of the form, where a person checks it. A name two members share is left for them.
  */
-export function readWork<M extends { id: string; full_name: string }>(said: string, members: M[], today = new Date()): { title: string; owner_board_member_id?: string; due_date?: string } {
+export function readWork<M extends { id: string; full_name: string }>(said: string, members: M[], today = new Date()): { title: string; owner_board_member_id?: string; due_date?: string; /** Named as the owner, and nobody on the board. */ stranger?: string } {
   let text = said.trim();
   let due_date: string | undefined;
   const due = new RegExp(`[\\s,]*\\b(?:by|due(?: on| by)?|before|on)?\\s*\\b(${WHEN})[.\\s]*$`, "i").exec(text);
@@ -81,6 +81,11 @@ export function readWork<M extends { id: string; full_name: string }>(said: stri
     owner_board_member_id = who.id;
     text = cut;
   }
+  let stranger: string | undefined;
+  if (first && !who && /^for /i.test(text) && /^\p{Lu}/u.test(first[1]) && !members.some((m) => m.full_name.toLowerCase().split(/\s+/).includes(first[1].toLowerCase()))) {
+    stranger = first[1];
+    text = text.slice(first[0].length);
+  }
   text = text.trim();
-  return { title: text.charAt(0).toUpperCase() + text.slice(1), owner_board_member_id, due_date };
+  return { title: text.charAt(0).toUpperCase() + text.slice(1), owner_board_member_id, due_date, ...(stranger && { stranger }) };
 }

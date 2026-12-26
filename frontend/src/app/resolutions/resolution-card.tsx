@@ -112,7 +112,7 @@ export function ResolutionCard({
       {decision && (
         <p className="mt-0.5 text-sm text-muted-foreground">
           Carries out{" "}
-          <Link href={`/decisions#${decision.id}`} className="break-words text-accent-emphasis underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">{decision.title}</Link>
+          <Link href={`/decisions#${decision.id}`} className="break-words max-sm:inline-block max-sm:py-3 text-accent-emphasis underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">{decision.title}</Link>
         </p>
       )}
       {decision?.status === "proposed" && resolution.status === "adopted" && (

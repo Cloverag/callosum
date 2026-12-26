@@ -191,7 +191,7 @@ export default function CalendarPage() {
       {/* A month is mostly empty. This says where to look in it. */}
       <p className="mt-2 min-h-6 text-sm text-muted-foreground">
         {next && inBrowser && (
-          <>Next: {next.title}, {formatDayFull(new Date(next.scheduled_start))}. <button type="button" onClick={() => goToDate(new Date(next.scheduled_start))} className="min-h-6 font-medium text-accent-emphasis underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">Show it</button></>
+          <>Next: {next.title}, {formatDayFull(new Date(next.scheduled_start))}. <button type="button" onClick={() => goToDate(new Date(next.scheduled_start))} className="min-h-6 max-sm:min-h-11 font-medium text-accent-emphasis underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">Show it</button></>
         )}
       </p>
 

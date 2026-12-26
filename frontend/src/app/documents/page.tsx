@@ -223,23 +223,18 @@ function DocumentList({ documents, onAdd, onRevise, onRetry, expanded, onToggle 
                 actions={
                   <>
                   {canEdit && doc.extraction === "failed" && (
-                    <Button size="sm" variant="ghost" onClick={() => onRetry(doc)}>Read again</Button>
+                    <Button size="sm" variant="secondary" onClick={() => onRetry(doc)}>Read again</Button>
                   )}
-                  <Button size="sm" variant="ghost" onClick={() => onToggle(doc.id)} aria-label={`History: ${doc.title}`} aria-expanded={isOpen} aria-controls={isOpen ? `chain-${doc.id}` : undefined}>
+                  <Button size="sm" variant={canEdit && doc.extraction === "failed" ? "ghost" : "secondary"} onClick={() => onToggle(doc.id)} aria-label={`History: ${doc.title}`} aria-expanded={isOpen} aria-controls={isOpen ? `chain-${doc.id}` : undefined}>
                     History
                   </Button>
                   {/* On superseded ones too: the server says what to revise instead, which a missing button would not. */}
                   {canEdit && <Button size="sm" variant="ghost" onClick={() => onRevise(doc)} aria-label={`New version: ${doc.title}`}>New version</Button>}
                   </>
                 }
-                aside={memory && (
+                aside={memory && best && doc.sensitivity < 3 && (
                   <div className="text-sm">
-                    {proofs.length === 0
-                      ? <p className="text-muted-foreground">Nothing on record yet</p>
-                      : <DocumentLink id={doc.id}>{proofs.length} {proofs.length === 1 ? "passage" : "passages"} on record</DocumentLink>}
-                    {/* A list is read over a shoulder. What few may read is a click away. */}
-                    {best && doc.sensitivity >= 3 && <p className="mt-1 text-muted-foreground">Not shown in the list, because few may read it.</p>}
-                    {best && doc.sensitivity < 3 && <Passage verified quote={best.quote} className="mt-1" />}
+                    <Passage verified quote={best.quote} />
                   </div>
                 )}
               >
@@ -250,6 +245,11 @@ function DocumentList({ documents, onAdd, onRevise, onRetry, expanded, onToggle 
                 <p className="mt-0.5 text-sm text-muted-foreground">{DOC_TYPE_LABEL[doc.doc_type] ?? doc.doc_type}. {WHO_SEES[doc.sensitivity]}.</p>
                 {/* Read is what every document should be. Only what is not needs a word. */}
                 <p className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm empty:hidden">
+                  {memory && (proofs.length === 0
+                    ? <span className="text-muted-foreground">Nothing on record yet</span>
+                    : <DocumentLink id={doc.id}>{proofs.length} {proofs.length === 1 ? "passage" : "passages"} on record</DocumentLink>)}
+                  {/* A list is read over a shoulder. What few may read is a click away. */}
+                  {best && doc.sensitivity >= 3 && <span className="text-muted-foreground">Not shown in the list, because few may read it</span>}
                   {doc.extraction !== "done" && <Badge tone={tone}>{reading}</Badge>}
                   {!!waiting?.[doc.id] && <Link href="/facts" className="font-medium text-accent-emphasis underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">{waiting[doc.id]} {waiting[doc.id] === 1 ? "fact" : "facts"} to approve</Link>}
                 </p>

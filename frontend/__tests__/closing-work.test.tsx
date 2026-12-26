@@ -422,14 +422,9 @@ describe("a new meeting", () => {
     const onClose = jest.fn();
     render(<MeetingForm open editing={null} onClose={onClose} />);
     fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Q4" } });
-    fireEvent.click(screen.getByLabelText("Status"));
-    const options = await screen.findAllByRole("option");
-    expect(options.map((o) => o.textContent)).toEqual(["Draft", "Scheduled"]);
-    // A mouse in a browser highlights an option before it clicks; jsdom has to be told.
-    fireEvent.mouseMove(options[1]);
-    await waitFor(() => expect(options[1]).toHaveAttribute("data-highlighted"));
-    fireEvent.click(options[1]);
-    await waitFor(() => expect(screen.queryByRole("option")).toBeNull());
+    const status = screen.getByLabelText("Status");
+    expect(within(status).getAllByRole("option").map((o) => o.textContent)).toEqual(["Draft", "Scheduled"]);
+    fireEvent.change(status, { target: { value: "scheduled" } });
 
     const save = screen.getByRole("button", { name: "Create meeting" });
     fireEvent.click(save);

@@ -77,7 +77,7 @@ function MeetingEntry({ m, outcome }: { m: Meeting; outcome: Outcome }) {
         <ul className="mt-3 space-y-1.5">
           {decided.map((d) => (
             <li key={d.id} className="flex flex-wrap items-center gap-x-3 text-sm">
-              <Link href={`/decisions#${d.id}`} className={cn(link, "min-w-0 break-words text-foreground")}>{d.title}</Link>
+              <Link href={`/decisions#${d.id}`} className={cn(link, "min-w-0 break-words text-foreground max-sm:py-2.5")}>{d.title}</Link>
               <DecisionBadge decision={d} memory={memory} />
             </li>
           ))}

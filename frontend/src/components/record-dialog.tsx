@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { SaveFailed } from "@/components/ui/save-failed";
 import { useKept } from "@/lib/kept";
 import { cn } from "@/lib/utils";
-import { control, field, label, writing } from "../app/notes/notes-dialog";
+import { control, field, label } from "../app/notes/notes-dialog";
 
 /** Leaves the form for something it needs. It is handed what was typed, to bring back. */
 export type RecordFieldAction = { label: string; onPress: (values: Record<string, string>) => void };
@@ -75,6 +75,8 @@ export function RecordDialog({
   const { values, reason } = draft;
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<React.ReactNode>(null);
+  /** The one the server would not take. */
+  const [refused, setRefused] = useState<string | null>(null);
   /** Fields the reader has been in and left. Nobody is told off at the first letter. */
   const [left, setLeft] = useState<ReadonlySet<string>>(new Set());
 
@@ -94,6 +96,7 @@ export function RecordDialog({
   async function save() {
     setBusy(true);
     setFailed(null);
+    setRefused(null);
     try {
       await onSave(Object.fromEntries(sent.map((f) => [f.name, values[f.name].trim() || null])), reason.trim());
       forget();
@@ -106,10 +109,18 @@ export function RecordDialog({
           : <SaveFailed error={error} />,
       );
       setBusy(false);
+      const named = fields.find((f) => f.name === error.field);
+      if (named) {
+        setRefused(named.name);
+        setTimeout(() => document.getElementById(`${id}-${named.name}`)?.focus());
+      }
     }
   }
 
-  const area = cn(control, writing);
+  /** Where the keyboard starts: at the first thing still missing. */
+  const [first] = useState(() => fields.find((f) => f.required && !values[f.name].trim())?.name);
+
+  const area = cn(control, "h-auto resize-y py-2.5 text-base leading-relaxed");
 
   return (
     <Dialog
@@ -135,13 +146,17 @@ export function RecordDialog({
           const wrong = f.kind === "email" && badEmail && left.has(f.name);
           const props = {
             id: `${id}-${f.name}`,
-            "aria-describedby": [f.hint && `${id}-${f.name}-hint`, wrong && `${id}-${f.name}-wrong`].filter(Boolean).join(" ") || undefined,
+            "aria-describedby": [f.hint && `${id}-${f.name}-hint`, (wrong || refused === f.name) && `${id}-${f.name}-wrong`].filter(Boolean).join(" ") || undefined,
             "aria-required": f.required || undefined,
-            "aria-invalid": wrong || undefined,
+            "aria-invalid": wrong || refused === f.name || undefined,
+            "data-first": f.name === first || undefined,
             maxLength: f.maxLength,
             onBlur: () => setLeft(new Set(left).add(f.name)),
             value: values[f.name],
-            onChange: (e: { target: { value: string } }) => setDraft({ ...draft, values: { ...values, [f.name]: e.target.value } }),
+            onChange: (e: { target: { value: string } }) => {
+              if (refused === f.name) setRefused(null);
+              setDraft({ ...draft, values: { ...values, [f.name]: e.target.value } });
+            },
           };
           return (
             <div key={f.name} className={field}>
@@ -165,6 +180,7 @@ export function RecordDialog({
               {f.action && <Button size="sm" variant="ghost" className="-my-1 -ml-3 self-start max-sm:-ml-2" disabled={busy} onClick={() => { forget(); f.action!.onPress(values); }}>{f.action.label}</Button>}
               {f.warn?.(values[f.name]) && <p role="status" className="text-sm text-warning-emphasis">{f.warn(values[f.name])}</p>}
               {wrong && <p id={`${id}-${f.name}-wrong`} role="alert" className="text-sm text-danger-emphasis">This is not a whole email address.</p>}
+              {!wrong && refused === f.name && <p id={`${id}-${f.name}-wrong`} className="text-sm text-danger-emphasis">This was not accepted. Check it and save again.</p>}
             </div>
           );
         })}

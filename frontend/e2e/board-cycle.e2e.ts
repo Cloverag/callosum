@@ -36,8 +36,7 @@ test("a board meeting, from the calendar to work in progress", async ({ page }) 
   const nextWeek = new Date(Date.now() + 7 * 86_400_000).toISOString().slice(0, 10);
   await form.getByLabel("Title").fill("Q1 board");
   await form.locator("#mtg-date").fill(nextWeek);
-  await form.getByLabel("Status").click();
-  await page.getByRole("option", { name: "Scheduled" }).click();
+  await form.getByLabel("Status").selectOption("Scheduled");
   await form.getByRole("button", { name: "Create meeting" }).click();
   await expect(form).toBeHidden();
 
@@ -94,7 +93,7 @@ test("a fact reaches the memory only once somebody approves it", async ({ page }
   const ana = page.getByRole("listitem").filter({ has: page.getByRole("button", { name: "Approve: Ana Ito" }) });
   await expect(ana.locator("mark")).toHaveText("Ana Ito");
   await ana.getByRole("button", { name: "Read the lines round it" }).click();
-  await expect(ana.locator("mark")).toHaveCount(2);
+  await expect(ana.getByText("That one sentence is the whole document.")).toBeVisible();
   await page.getByRole("button", { name: "Approve: Ana Ito" }).click();
   await page.getByRole("button", { name: "Yes, approve: Ana Ito" }).click();
   await expect(page.getByText("Approved: Ana Ito.")).toBeVisible();
@@ -105,14 +104,14 @@ test("a fact reaches the memory only once somebody approves it", async ({ page }
   await expect(page.getByText(/^1 name, /)).toBeVisible();
 });
 
-test("every page loads its data", async ({ page }) => {
-  for (const path of PAGES) {
+for (const path of PAGES) {
+  test(`${path} loads its data`, async ({ page }) => {
     await page.goto(path);
     await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
     await page.waitForLoadState("networkidle");
     await expect(page.getByText(/could not be loaded/)).toHaveCount(0);
-  }
-});
+  });
+}
 
 test("the assistant opens on a small screen", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 800 });

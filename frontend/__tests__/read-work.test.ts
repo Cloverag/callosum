@@ -22,9 +22,14 @@ it.each([
   ["Ship it by Saturday", ["Ship it", undefined, "2027-01-02"]],
 ])("reads %s", (said, parts) => expect(read(said)).toEqual(parts));
 
+it("says who was named and is not on the board, so the form can", () => {
+  expect(readWork("For Rajesh Kumar: Billing pipeline remediation", BOARD)).toMatchObject({ title: "Billing pipeline remediation", stranger: "Rajesh Kumar" });
+  expect(readWork("For Dana to sign the lease", BOARD)).toMatchObject({ title: "Sign the lease", stranger: "Dana" });
+  expect(readWork("For Raj to sign the lease", BOARD).stranger).toBeUndefined();
+});
+
 it.each([
   ["For Raj to sign the lease", ["For Raj to sign the lease", undefined, undefined]], // two of them
-  ["For Dana to sign the lease", ["For Dana to sign the lease", undefined, undefined]], // not on the board
   ["Send the forecast by Feb 30", ["Send the forecast by Feb 30", undefined, undefined]], // no such day
   ["Plan the March offsite", ["Plan the March offsite", undefined, undefined]],
   ["Prepare to raise", ["Prepare to raise", undefined, undefined]],

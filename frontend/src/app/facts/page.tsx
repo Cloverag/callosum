@@ -14,6 +14,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { Said, useSaid } from "@/components/ui/said";
 import { LinesAround, SourceLine } from "@/components/source-text";
 import { Passage } from "@/components/ui/passage";
+import { SaveFailed } from "@/components/ui/save-failed";
 import { serverMessage } from "@/lib/error-text";
 import { factsApi, type Fact, type FactQueue } from "@/lib/facts";
 import { nodeTypeLabel, sentence } from "@/lib/graph";
@@ -29,7 +30,7 @@ import { formatDate } from "@/lib/utils";
 export default function FactsPage() {
   const [queue, setQueue] = useState<FactQueue | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
-  const [failed, setFailed] = useState<{ id: string; text: string } | null>(null);
+  const [failed, setFailed] = useState<{ id: string; error: ApiError } | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [announcement, setAnnouncement] = useSaid();
   /** Left where they stand until the reader moves on: a list that closes up puts the next Approve under the same click. */
@@ -61,7 +62,7 @@ export default function FactsPage() {
       });
     } catch (e) {
       const error = asApiError(e);
-      setFailed({ id: fact.id, text: serverMessage(error) });
+      setFailed({ id: fact.id, error });
       // Somebody else decided it, or what it needs is not there yet: show how things stand now.
       if (error.status === 409 || error.status === 404) await load();
     } finally {
@@ -78,7 +79,7 @@ export default function FactsPage() {
         description="What the AI found in your documents. Nothing enters the memory until you approve it, and then it stays. For a name, check that it is real and spelled right. For a statement, check it against the marked words."
       />
       <Said>{announcement}</Said>
-      {failed && queue && !queue.facts.some((f) => f.id === failed.id) && <p role="alert" className="mt-4 text-sm text-foreground">That one is settled already, so it has left this list. {failed.text}</p>}
+      {failed && queue && !queue.facts.some((f) => f.id === failed.id) && <p role="alert" className="mt-4 text-sm text-foreground">That one is settled already, so it has left this list. {serverMessage(failed.error)}</p>}
 
       <div ref={listRef} tabIndex={-1} role="region" aria-label="Facts to approve" className="mt-6 rounded-(--radius-card) focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-4 focus-visible:ring-offset-surface focus-visible:outline-none">
         {error ? (
@@ -113,7 +114,7 @@ export default function FactsPage() {
                         decided={decided[f.id]}
                         busy={busy === f.id}
                         disabled={busy === f.id}
-                        failed={failed?.id === f.id ? failed.text : null}
+                        failed={failed?.id === f.id ? failed.error : null}
                         onDecide={(action) => decide(f, action)}
                       />
                     </li>
@@ -135,7 +136,7 @@ function FactEntry({ fact, decided, busy, disabled, failed, onDecide }: {
   decided?: "approve" | "reject";
   busy: boolean;
   disabled: boolean;
-  failed: string | null;
+  failed: ApiError | null;
   onDecide: (action: "approve" | "reject") => void;
 }) {
   const canEdit = useCanEdit();
@@ -146,7 +147,7 @@ function FactEntry({ fact, decided, busy, disabled, failed, onDecide }: {
       className="py-6 sm:py-7"
       aside={decided
         ? <div className="flex min-h-8 items-center max-sm:min-h-11"><Badge tone={decided === "approve" ? "success" : "neutral"}>{decided === "approve" ? "Approved" : "Rejected"}</Badge></div>
-        : canEdit && <DecideFact name={name} busy={busy} disabled={disabled} onDecide={onDecide} />}
+        : canEdit && <div className="@4xl:text-right @4xl:[&>div]:justify-end"><DecideFact name={name} busy={busy} disabled={disabled} onDecide={onDecide} /></div>}
       margin={<><span>{formatDate(fact.created_at)}</span><DocumentLink id={fact.document_id}>{fact.document_title}</DocumentLink></>}
     >
       <p className="text-lg font-semibold break-words text-foreground">{name}</p>
@@ -161,7 +162,7 @@ function FactEntry({ fact, decided, busy, disabled, failed, onDecide }: {
       {fact.quote && <Passage verified={fact.in_text} quote={fact.quote} className="mt-3 max-w-prose" />}
       {fact.line && <SourceLine line={fact.line} words={fact.source} className="mt-3 max-w-prose" />}
       {(fact.quote || fact.in_text) && <LinesAround documentId={fact.document_id} words={fact.quote ?? fact.source} />}
-      {failed && <p role="alert" className="mt-3 text-sm text-danger-emphasis">That was not recorded. {failed}</p>}
+      {failed && <p role="alert" className="mt-3 text-sm text-danger-emphasis"><SaveFailed error={failed} what="recorded" /></p>}
     </Entry>
   );
 }

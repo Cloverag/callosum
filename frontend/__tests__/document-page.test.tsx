@@ -26,7 +26,7 @@ describe("one document", () => {
     const server = serve();
     global.fetch = (async (at: string) => (String(at).endsWith("/d1/text") ? { ok: true, status: 200, json: async () => ({ text: "Something else." }) } : server(at))) as unknown as typeof fetch;
     render(<DocumentPage />);
-    expect(await screen.findByText("These words are not in the document")).toBeInTheDocument();
+    expect(await screen.findByText("Approved, but not found in the text")).toBeInTheDocument();
     expect(document.querySelector(".mark-found")).toBeNull();
   });
 

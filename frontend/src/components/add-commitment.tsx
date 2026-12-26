@@ -20,7 +20,7 @@ export function AddCommitment({ members, decisions, start, onAdded, onStale, onC
   members: BoardMember[];
   decisions: Decision[];
   /** What is known already. */
-  start?: Start;
+  start?: Start & { /** Named as the owner, and nobody on the board. */ stranger?: string };
   onAdded: () => Promise<void> | void;
   onStale?: () => void;
   onClose: () => void;
@@ -71,7 +71,7 @@ export function AddCommitment({ members, decisions, start, onAdded, onStale, onC
       fields={commitmentFields(members, held ?? start, all, meetings.length === 0 ? undefined : (values) => {
         setHeld(values as Start);
         setDeciding(true);
-      })}
+      }).map((f) => (f.name === "owner_board_member_id" && start?.stranger ? { ...f, hint: `${start.stranger} is not on your People list. Add them there, or choose who answers for it.` } : f))}
       unsaved={held !== null}
       onSave={async (values) => {
         await commitmentsApi.create(values as CommitmentCreate);

@@ -174,3 +174,12 @@ it("adds the decision a promise needs, and comes back to the promise as it was l
   fireEvent.click(back.getByRole("button", { name: "Cancel" }));
   expect(await screen.findByText("Discard what you typed?")).toBeInTheDocument();
 });
+
+/** A short question is about the one before it. */
+it("carries the last question into one that leans on it", async () => {
+  const server = await open({ fail: ["POST /api/ask"] });
+  await say("Why did we reject Pricing Model B?");
+  await say("Who was against it?");
+  const asked = server.mock.calls.filter(([url]) => String(url).endsWith("/ask")).map(([, init]) => JSON.parse(String(init!.body)).question);
+  expect(asked).toEqual(["Why did we reject Pricing Model B?", "Why did we reject Pricing Model B? Who was against it?"]);
+});

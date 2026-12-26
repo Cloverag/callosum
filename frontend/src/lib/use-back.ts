@@ -21,17 +21,22 @@ export function useBack(open: boolean, close: () => void) {
     if (!open || !history) return;
     // On the first page of a visit Back belongs to another site, and no page may refuse that. One step more on this page makes it ours.
     const at = history.currentEntry?.index ?? 0;
-    if (!history.entries()[at - 1]?.sameDocument) window.history.pushState(null, "");
+    const ours = !history.entries()[at - 1]?.sameDocument;
+    if (ours) window.history.pushState(null, "");
+    let gone = false;
     const layer = {};
     layers.push(layer);
     const onLeave = (e: Leaving) => {
       // The browser lets a page refuse only once per click or key, so nobody can be locked in.
-      if (e.navigationType !== "traverse" || !e.cancelable || e.defaultPrevented || layers.at(-1) !== layer) return;
+      if (gone || e.navigationType !== "traverse" || !e.cancelable || e.defaultPrevented || layers.at(-1) !== layer) return;
       e.preventDefault();
       latest.current();
+      // Take our extra step away again, or the next Back would seem to do nothing. Not when it stayed open to ask first.
+      if (ours) setTimeout(() => gone && window.history.back(), 50);
     };
     history.addEventListener("navigate", onLeave);
     return () => {
+      gone = true;
       history.removeEventListener("navigate", onLeave);
       layers.splice(layers.indexOf(layer), 1);
     };

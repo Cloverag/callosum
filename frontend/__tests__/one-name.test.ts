@@ -1,3 +1,4 @@
+import { differOnlyByNumber } from "../src/lib/api";
 import { awaitsOutcome, decisionState, stanceLabel, type Decision } from "@/lib/decisions";
 import { joinAliases, saidOtherwise, sentence, unrecorded, type GraphView } from "@/lib/graph";
 
@@ -49,9 +50,20 @@ it("names what a meeting's documents hold and nobody recorded", () => {
   expect(none.decisions.length + none.work.length).toBe(0);
 });
 
+it("says who took a side on a decision nobody recorded", () => {
+  const all = view([{ ...edge("1", "Ship it", "MADE_IN", "Board 14") }, edge("2", "Rajesh", "APPROVED", "Ship it"), edge("3", "Ana", "APPROVED", "Something else")]);
+  expect(unrecorded(all, null, [], []).sides.map((e) => e.sourceLabel)).toEqual(["Rajesh"]);
+  expect(unrecorded(all, null, ["ship it"], []).sides).toEqual([]);
+});
+
 it("notices when a vote is not what the person said, and nothing more", () => {
   const all = view([edge("1", "Marcus", "SUPPORTED", "Adopt it"), edge("2", "Ana", "OPPOSED", "Adopt it"), edge("3", "Raj", "OPPOSED", "Adopt it"), edge("4", "Raj", "APPROVED", "Adopt it"), edge("5", "Tom", "ABOUT", "Adopt it")]);
   const found = (who: string, vote: string) => saidOtherwise(all, "adopt it", who, vote)?.side ?? null;
   expect([found("Marcus", "abstain"), found("Marcus", "against"), found("Ana", "for")]).toEqual(["for", "for", "against"]);
   expect([found("Marcus", "for"), found("Marcus", "recused"), found("Raj", "for"), found("Tom", "against"), found("Nobody", "for")]).toEqual([null, null, null, null, null]);
+});
+
+it("does not ask whether two numbered things are one", () => {
+  expect([["Board Meeting 12", "Board Meeting 13"], ["Q1 2027 board", "Q2 2027 board"], ["Room 1", "room 12b"]].map(([a, b]) => differOnlyByNumber(a, b))).toEqual([true, true, false]);
+  expect([["FY27 plan", "FY2027 plan"], ["Raj Patel", "Rajesh Patel"], ["Plan 7", "plan 7"]].map(([a, b]) => differOnlyByNumber(a, b))).toEqual([false, false, false]);
 });

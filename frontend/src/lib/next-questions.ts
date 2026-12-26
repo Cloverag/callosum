@@ -21,6 +21,7 @@ const AFTER: Record<ViewId, string[]> = {
   decided: [OPPOSED, REVERSED, LATE],
   opposed: [REVERSED, DECIDED, LATE],
   reversed: [OPPOSED, DECIDED, NEEDS],
+  run: [NEEDS, DECIDED, LATE],
   met: [NEEDS, DECIDED, LATE],
   outcome: [LATE, REVERSED, OPPOSED],
   help: [],

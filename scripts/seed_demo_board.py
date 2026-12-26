@@ -92,7 +92,7 @@ def main() -> int:
     # --- Board Meeting 12 — the rejection -----------------------------------
     m12 = meetings.create_meeting(
         "Board Meeting 12", workspace_id=WS,
-        scheduled_start=_utc(2026, 3, 11, 10), scheduled_end=_utc(2026, 3, 11, 12),
+        scheduled_start=_utc(2026, 3, 4, 10), scheduled_end=_utc(2026, 3, 4, 12),
         location="HQ — Room A",
     )
     # Agenda first: `agenda` locks at `in_progress`, which is the domain saying an
@@ -128,7 +128,7 @@ def main() -> int:
     # --- Board Meeting 13 — the reversal ------------------------------------
     m13 = meetings.create_meeting(
         "Board Meeting 13", workspace_id=WS,
-        scheduled_start=_utc(2026, 6, 10, 10), scheduled_end=_utc(2026, 6, 10, 12),
+        scheduled_start=_utc(2026, 10, 14, 10), scheduled_end=_utc(2026, 10, 14, 12),
         location="HQ — Room A",
     )
     a13 = agenda.create_agenda_item(
@@ -154,7 +154,7 @@ def main() -> int:
     from meridian import resolutions as resolutions_mod
 
     r = resolutions_mod.create_resolution(
-        d_adopt.id, "Resolution 2026-06 — Usage-Based Pricing",
+        d_adopt.id, "Resolution 2026-10 — Usage-Based Pricing",
         "RESOLVED THAT the Company adopt usage-based pricing with effect from Q3 FY27.",
         workspace_id=WS,
     )
@@ -166,7 +166,7 @@ def main() -> int:
 
     c = commitments.create_commitment(
         d_adopt.id, "Bring the revised FY27 forecast", priya.id, workspace_id=WS,
-        detail="Reflecting usage-based pricing.", due_date=dt.date(2026, 9, 30),
+        detail="Reflecting usage-based pricing.", due_date=dt.date(2026, 11, 30),
         accountable_team="Finance",
     )
     commitments.record_update(

@@ -6,7 +6,7 @@ const SHADES = ["bg-person-1", "bg-person-2", "bg-person-3", "bg-person-4", "bg-
 export function Monogram({ name, size = "md", className }: { name: string; size?: "sm" | "md"; className?: string }) {
   const words = name.trim().split(/\s+/).filter(Boolean);
   const initials = [words[0], words.length > 1 ? words[words.length - 1] : ""].map((w) => [...(w ?? "")][0] ?? "").join("").toUpperCase();
-  const shade = SHADES[[...name].reduce((sum, c) => sum + c.charCodeAt(0), 0) % SHADES.length];
+  const shade = SHADES[[...name].reduce((sum, c) => (sum * 7 + c.charCodeAt(0)) % 9973, 7) % SHADES.length];
   return (
     <span
       aria-hidden

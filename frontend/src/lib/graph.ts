@@ -156,16 +156,21 @@ export function saidOtherwise(view: GraphView | null | undefined, title: string,
   return edge ? { edge, side: SIDE[edge.relation] } : null;
 }
 
+/** Who took a side on these decisions, in their documents. */
+export const sidesOn = (view: GraphView | null, titles: string[]) => (view?.edges ?? []).filter((e) => SIDE[e.relation] && e.quote && titles.some((t) => flat(t) === flat(e.targetLabel)));
+
 const WORK = new Set(["OWNS", "ASSIGNED_TO"]);
 
-/** What the documents of a meeting name, and nobody has put on record: its decisions, and the work somebody took on. */
-export function unrecorded(view: GraphView | null, meetingTitle: string, decisions: string[], commitments: string[]): { decisions: GraphEdgeData[]; work: { edge: GraphEdgeData; task: string; owner: string }[] } {
-  const made = (view?.edges ?? []).filter((e) => e.relation === "MADE_IN" && flat(e.targetLabel) === flat(meetingTitle));
+/** What the documents of a meeting, or of every meeting, name and nobody has put on record: its decisions, who took a side on them, and the work somebody took on. */
+export function unrecorded(view: GraphView | null, meetingTitle: string | null, decisions: string[], commitments: string[]): { decisions: GraphEdgeData[]; sides: GraphEdgeData[]; work: { edge: GraphEdgeData; task: string; owner: string }[] } {
+  const made = (view?.edges ?? []).filter((e) => e.relation === "MADE_IN" && (meetingTitle === null || flat(e.targetLabel) === flat(meetingTitle)));
   const from = new Set(made.map((e) => e.documentId));
   const type = new Map(view?.nodes.map((n) => [n.id, n.type]));
   const known = (list: string[], title: string) => list.some((t) => flat(t) === flat(title));
+  const missing = made.filter((e) => !known(decisions, e.sourceLabel));
   return {
-    decisions: made.filter((e) => !known(decisions, e.sourceLabel)),
+    decisions: missing,
+    sides: sidesOn(view, missing.map((e) => e.sourceLabel)),
     work: (view?.edges ?? []).filter((e) => WORK.has(e.relation) && from.has(e.documentId)).flatMap((edge) => {
       const ends = [[edge.source, edge.sourceLabel], [edge.target, edge.targetLabel]];
       const task = ends.find(([id]) => type.get(id) === "ActionItem")?.[1];

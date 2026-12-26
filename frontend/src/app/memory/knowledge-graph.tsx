@@ -30,7 +30,7 @@ import { Proof } from "./proof";
  * that is moved around instead, and the controls show all of it.
  * The padding is a string because a bare number is pixels since React Flow 13.
  */
-const FIT = { padding: "8%", minZoom: 0.8, maxZoom: 1.1 } as const;
+const FIT = { padding: "8%", minZoom: 0.85, maxZoom: 1.1 } as const;
 /** Every name at once: smaller, so that none is cut, and clear of the zoom buttons. */
 const FIT_ALL = { padding: { top: "8%", right: "5%", bottom: "5%", left: "64px" }, minZoom: 0.55, maxZoom: 1.1 } as const;
 
@@ -84,7 +84,7 @@ function MemoryNode({ data }: NodeProps<Node<NodePayload>>) {
       >
         {node.label}
       </div>
-      <div className={cn("mt-0.5 text-xs", state === "focus" ? "text-accent-foreground" : "text-muted-foreground")}>
+      <div className={cn("mt-0.5 text-sm leading-tight", state === "focus" ? "text-accent-foreground" : "text-muted-foreground")}>
         {nodeTypeLabel(node.type)}{!!node.also?.length && `, also ${node.also.join(", ")}`}
       </div>
     </div>
@@ -288,7 +288,7 @@ export function KnowledgeGraph({
           labelBgStyle: { fill: "var(--surface-raised)" },
           labelStyle: {
             fill: "var(--muted-foreground)",
-            fontSize: 12,
+            fontSize: 14,
           },
           style: {
             stroke: hot ? "var(--accent)" : "var(--border-strong)",

@@ -15,7 +15,7 @@ import { asApiError } from "@/components/ui/load-failed";
 import { Passage } from "@/components/ui/passage";
 import { serverMessage } from "@/lib/error-text";
 import { assistantApi, citationsOf, sourcesOf, type AssistantAnswer } from "@/lib/assistant";
-import { readCommand, type Command, type FormId } from "@/lib/commands";
+import { leansOnLast, readCommand, type Command, type FormId } from "@/lib/commands";
 import { announceSaved } from "@/lib/saved";
 import { useCanEdit, useSession } from "@/components/session-gate";
 
@@ -51,7 +51,7 @@ type Reply =
   | { kind: "note"; text: string; href?: string; see?: string }
   | Exclude<Command, { kind: "go" | "cannot" | "form" }>
   | (Extract<Command, { kind: "form" }> & { closed?: boolean });
-type AssistantTurn = { id: string; said: string; reply: Reply };
+type AssistantTurn = { id: string; said: string; /** The question it leans on, for "who was against it?". */ after?: string; reply: Reply };
 
 // Questions any board's record can be asked, naming nothing that may not be in it.
 const STARTERS = ["What has the board decided?", "Who opposed a decision?", "Which decisions were reversed?"];
@@ -129,7 +129,9 @@ function Rail({ open = false, onOpenChange, sayRef }: Props) {
     if (!said) return;
     if (waiting) return setInput(said); // kept for when the answer is in
     const id = crypto.randomUUID();
-    const add = (reply: Reply) => setTurns((all) => [...all, { id, said, reply }]);
+    const last = turns.at(-1);
+    const after = last && leansOnLast(said) ? last.after ?? last.said : undefined;
+    const add = (reply: Reply) => setTurns((all) => [...all, { id, said, after, reply }]);
     setInput("");
 
     const command = readCommand(said);
@@ -148,7 +150,7 @@ function Rail({ open = false, onOpenChange, sayRef }: Props) {
 
     add({ kind: "waiting" });
     try {
-      settleWaiting(id, { kind: "answer", answer: await assistantApi.ask(said) });
+      settleWaiting(id, { kind: "answer", answer: await assistantApi.ask(after ? `${after} ${said}` : said) });
     } catch (e) {
       const error = asApiError(e);
       settleWaiting(id, {
@@ -271,7 +273,7 @@ function Column({ onEscape, children }: { onEscape: () => void; children: React.
 }
 
 const iconButton =
-  "grid size-9 place-items-center rounded-(--radius-control) text-muted-foreground transition-colors duration-(--duration-hover) hover:bg-surface-sunken hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus";
+  "grid size-9 max-sm:size-11 place-items-center rounded-(--radius-control) text-muted-foreground transition-colors duration-(--duration-hover) hover:bg-surface-sunken hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus";
 
 function Panel({ turns, input, setInput, waiting, canEdit, say, stop, reopen, restart, close }: {
   turns: AssistantTurn[];
@@ -411,7 +413,7 @@ function Welcome({ canEdit, say }: { canEdit: boolean; say: (text: string) => vo
   const name = useSession()?.context.name.split(" ")[0];
   return (
     <div>
-      <Memo lines={TIPS} say={say} bubble="left-full top-0 ml-3 w-48" tail="before:top-4 before:-left-1.5 before:-rotate-135" className="mb-4 text-[0.4375rem]" />
+      <Memo lines={TIPS} say={say} bubble="left-full top-0 ml-3 w-48" tail="before:top-4 before:-left-1.5 before:-rotate-135" className="mb-4 text-[0.4375rem] [@media(max-height:30rem)]:hidden" />
       <p className="text-2xl leading-tight font-bold tracking-[-0.02em] text-balance text-foreground">{name ? `What do you need, ${name}?` : "What do you need?"}</p>
       <p className="mt-2 text-sm text-pretty text-muted-foreground">Answers come only from documents and approved facts you may read, and they show their sources.</p>
 
@@ -455,7 +457,7 @@ function Turn({ turn, say, reopen, next }: { turn: AssistantTurn; say: (text: st
   );
 }
 
-function ReplyBody({ turn: { said, reply }, say, reopen }: { turn: AssistantTurn; say: (text: string) => void; reopen: () => void }) {
+function ReplyBody({ turn: { said, after, reply }, say, reopen }: { turn: AssistantTurn; say: (text: string) => void; reopen: () => void }) {
   const again = <Button size="sm" variant="secondary" onClick={() => say(said)}>Ask again</Button>;
   switch (reply.kind) {
     case "waiting":
@@ -465,7 +467,7 @@ function ReplyBody({ turn: { said, reply }, say, reopen }: { turn: AssistantTurn
             <MemoFlat className="h-7 w-auto shrink-0 animate-pulse" />
             Searching your board’s record. This can take a minute.
           </p>
-          <Matches question={said} title="While you wait, this is on record:" />
+          <Matches question={said} after={after} title="While you wait, this is on record:" />
         </div>
       );
     case "answer":
@@ -475,7 +477,7 @@ function ReplyBody({ turn: { said, reply }, say, reopen }: { turn: AssistantTurn
         <div className="space-y-4">
           {/* What this is comes first, or it would pass for the AI's answer. */}
           {reply.down
-            ? <><p role="alert" className="text-sm text-muted-foreground">I cannot write an answer right now, so I looked in the record myself.</p><Matches question={said} title="" down={again} /></>
+            ? <><p role="alert" className="text-sm text-muted-foreground">I cannot write an answer right now, so I looked in the record myself.</p><Matches question={said} after={after} title="" down={again} /></>
             : <><div role="alert" className="text-sm text-danger-emphasis">{reply.text}</div>{again}</>}
         </div>
       );

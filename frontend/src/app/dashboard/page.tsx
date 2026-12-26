@@ -182,6 +182,7 @@ export default function DashboardPage() {
 
   return (
     <div className="page @container">
+      <p role="status" className="sr-only">{counts === null && !firstError ? "Loading what needs you…" : ""}</p>
       <AskHero brief={brief} date={formatDayFull(new Date())} lines={lines} />
 
       {/* Said once, by name. What needs the missing data is left out, not left loading. */}

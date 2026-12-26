@@ -5,14 +5,6 @@ import { readWhen } from "@/lib/read-work";
 import { Dialog, DialogCancel } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/vendor/select";
 import { dayKey } from "@/lib/calendar";
 import {
   MEETING_STATUSES,
@@ -293,22 +285,22 @@ export function MeetingForm({
             <label htmlFor="mtg-start" className="text-sm font-medium text-foreground">
               Start
             </label>
-            <input id="mtg-start" type="time" required value={start} onChange={(e) => setStart(e.target.value)} className={field} />
+            <input id="mtg-start" type="time" required aria-invalid={backwards || undefined} aria-describedby={backwards ? "mtg-backwards" : undefined} value={start} onChange={(e) => setStart(e.target.value)} className={field} />
           </div>
           <div className="space-y-1.5">
             <label htmlFor="mtg-end" className="text-sm font-medium text-foreground">
               End
             </label>
-            <input id="mtg-end" type="time" required value={end} onChange={(e) => setEnd(e.target.value)} className={field} />
+            <input id="mtg-end" type="time" required aria-invalid={backwards || undefined} aria-describedby={backwards ? "mtg-backwards" : undefined} value={end} onChange={(e) => setEnd(e.target.value)} className={field} />
           </div>
         </div>
 
-        {backwards && <p role="alert" className="text-sm text-danger-emphasis">It ends before it starts.</p>}
+        {backwards && <p id="mtg-backwards" role="alert" className="text-sm text-danger-emphasis">It ends before it starts.</p>}
         {!editing && date !== "" && date < todayInput() && <p role="status" className="text-sm text-muted-foreground">That day has passed.</p>}
 
         <div className="space-y-1.5">
           <label htmlFor="mtg-loc" className="text-sm font-medium text-foreground">
-            Location <span className="text-muted-foreground">(optional)</span>
+            Location (optional)
           </label>
           <Input id="mtg-loc" value={location} onChange={(e) => setLocation(e.target.value)} placeholder="Zoom, or a room" />
         </div>
@@ -317,27 +309,9 @@ export function MeetingForm({
           <label htmlFor="mtg-status" className="text-sm font-medium text-foreground">
             Status
           </label>
-          <Select
-            items={statuses.map((s) => ({ label: MEETING_STATUS_LABEL[s], value: s }))}
-            value={status}
-            onValueChange={(next) => setStatus(next as MeetingStatus)}
-          >
-            <SelectTrigger
-              id="mtg-status"
-              className="h-10 w-full border-field bg-surface-raised data-[size=default]:h-10"
-            >
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectGroup>
-                {statuses.map((s) => (
-                  <SelectItem key={s} value={s}>
-                    {MEETING_STATUS_LABEL[s]}
-                  </SelectItem>
-                ))}
-              </SelectGroup>
-            </SelectContent>
-          </Select>
+          <select id="mtg-status" value={status} onChange={(e) => setStatus(e.target.value as MeetingStatus)} className={field}>
+            {statuses.map((s) => <option key={s} value={s}>{MEETING_STATUS_LABEL[s]}</option>)}
+          </select>
         </div>
       </form>
     </Dialog>

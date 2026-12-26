@@ -1,3 +1,6 @@
+"use client";
+
+import { useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { ApiError } from "@/lib/http";
@@ -5,6 +8,14 @@ import { serverMessage } from "@/lib/error-text";
 
 /** Left for `AppShell`, which puts the keyboard back on the page after the reload. */
 export const RETRIED = "meridian.retried";
+
+// shortcut: reloads the whole page, so an open chat is lost; pass a retry in when that matters
+function retry() {
+  try {
+    sessionStorage.setItem(RETRIED, "1");
+  } catch { /* the page still loads again */ }
+  window.location.reload();
+}
 
 /**
  * What a surface shows when its data could not be loaded.
@@ -25,19 +36,21 @@ export const RETRIED = "meridian.retried";
  * server-supplied string becomes text, so the policy is changeable in one edit (#157).
  */
 export function LoadFailed({ what, error }: { what: string; error: ApiError }) {
+  const unreached = error.status === 0;
+  useEffect(() => {
+    if (!unreached) return;
+    // Back on the network. Not over an open form or chat, whose words a reload would lose.
+    const back = () => document.querySelector("[role=dialog], aside [data-ask]") || retry();
+    window.addEventListener("online", back);
+    return () => window.removeEventListener("online", back);
+  }, [unreached]);
   return (
     <Card role="alert" className="p-6">
       <p className="text-base font-semibold text-foreground">{what} could not be loaded.</p>
       <p className="mt-1 text-sm text-muted-foreground">
         {serverMessage(error)}
       </p>
-      {/* shortcut: reloads the whole page, so an open chat is lost; pass a retry in when that matters */}
-      <Button variant="secondary" className="mt-4" onClick={() => {
-        try {
-          sessionStorage.setItem(RETRIED, "1");
-        } catch { /* the page still loads again */ }
-        window.location.reload();
-      }}>
+      <Button variant="secondary" className="mt-4" onClick={retry}>
         {error.isUnauthenticated ? "Sign in" : "Try again"}
       </Button>
     </Card>

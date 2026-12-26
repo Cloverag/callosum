@@ -43,6 +43,12 @@ export const outcomeFields: RecordField[] = [{
   options: DECISION_TRANSITIONS.proposed.map((s) => ({ id: s, label: DECISION_STATUS_LABEL[s] })),
 }];
 
+/** For a decision that is only now written down. */
+export const settledField: RecordField = {
+  ...outcomeFields[0], label: "Outcome", required: false,
+  hint: "Leave it empty if the board has not decided yet. An outcome cannot be undone, only replaced by a new decision.",
+};
+
 export const meetingField = (openMeetings: Meeting[], value?: string): RecordField => ({
   name: "meeting_id", label: "Meeting", kind: "select", required: true,
   hint: "Meetings that are completed or cancelled are not listed: their record is closed.", value,

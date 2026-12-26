@@ -92,10 +92,7 @@ export function DecisionCard({
       )}
       <ReplacedNote decision={decision} all={all} memory={memory} />
       {decision.rationale && (
-        <>
-          <RecordText className="mt-2">{decision.rationale}</RecordText>
-          <p className="mt-1 text-xs text-muted-foreground">The reason as somebody recorded it, not a quote.</p>
-        </>
+        <RecordText className="mt-2">{decision.rationale}</RecordText>
       )}
       <Stances decision={decision} memory={memory} />
 

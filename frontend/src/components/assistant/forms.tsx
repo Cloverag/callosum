@@ -9,13 +9,14 @@ import { RecordDialog } from "@/components/record-dialog";
 import { asApiError } from "@/components/ui/load-failed";
 import { boardMembersApi, type BoardMember } from "@/lib/board-members";
 import type { FormId } from "@/lib/commands";
-import { decisionsApi, takesWork, type Decision, type DecisionCreate } from "@/lib/decisions";
-import { graphApi } from "@/lib/graph";
+import { decisionsApi, takesWork, type Decision } from "@/lib/decisions";
+import { graphApi, relation, sidesOn } from "@/lib/graph";
 import { loadFailedText } from "@/lib/error-text";
 import { meetingsApi, type Meeting } from "@/lib/meetings";
 import { NOTES_CLOSED_MEETING_STATUSES } from "@/lib/notes";
 import { readWork } from "@/lib/read-work";
-import { decisionFields, meetingField, openMeetingsOf } from "@/lib/record-fields";
+import { useAddDecision } from "@/lib/use-add-decision";
+import { decisionFields, settledField, meetingField, openMeetingsOf } from "@/lib/record-fields";
 
 type Props = {
   form: FormId;
@@ -34,9 +35,10 @@ export function AssistantForm({ form, title, rest, onSaved, onClose, onBlocked }
   return <NeedsLists form={form} title={title} onSaved={onSaved} onClose={onClose} onBlocked={onBlocked} />;
 }
 
-type Lists = { meetings: Meeting[]; decisions: Decision[]; members: BoardMember[]; /** The meeting a document says this decision was made in. */ madeIn?: string };
+type Lists = { meetings: Meeting[]; decisions: Decision[]; members: BoardMember[]; /** The meeting a document says this decision was made in. */ madeIn?: string; /** Who took a side on it, in the documents. */ said?: string };
 
 function NeedsLists({ form, title, onSaved, onClose, onBlocked }: Props) {
+  const addDecision = useAddDecision();
   const [lists, setLists] = useState<Lists | null>(null);
 
   useEffect(() => {
@@ -50,7 +52,8 @@ function NeedsLists({ form, title, onSaved, onClose, onBlocked }: Props) {
         else if (form === "notes" && meetings.every((m) => NOTES_CLOSED_MEETING_STATUSES.has(m.status))) onBlocked("Notes belong to a meeting, and every meeting has ended. Schedule one first.");
         else {
           const said = graph?.edges.find((e) => e.relation === "MADE_IN" && e.sourceLabel.toLowerCase() === title.toLowerCase())?.targetLabel;
-          setLists({ meetings, decisions, members, madeIn: openMeetingsOf(meetings).find((m) => m.title === said)?.id });
+          const sides = sidesOn(graph, [title]).map((e) => `${e.sourceLabel} ${relation(e.relation)} it: “${e.quote}”`).join(" ");
+          setLists({ meetings, decisions, members, said: sides, madeIn: openMeetingsOf(meetings).find((m) => m.title === said)?.id });
         }
       },
       (e) => live && onBlocked(loadFailedText("What this form needs", asApiError(e))),
@@ -79,10 +82,10 @@ function NeedsLists({ form, title, onSaved, onClose, onBlocked }: Props) {
     <RecordDialog
       title="Add a decision"
       saveLabel="Add decision"
-      description="It is recorded as proposed. Everyone in this workspace can read it."
-      fields={[meetingField(openMeetingsOf(lists.meetings), lists.madeIn), ...decisionFields({ title })]}
+      description={`${lists.said ? `In the documents, ${lists.said} ` : ""}Everyone in this workspace can read it.`}
+      fields={[meetingField(openMeetingsOf(lists.meetings), lists.madeIn), ...decisionFields({ title }), settledField]}
       onSave={async (values) => {
-        await decisionsApi.create(values as DecisionCreate);
+        await addDecision(values);
         onSaved();
         onClose();
       }}

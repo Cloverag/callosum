@@ -12,6 +12,7 @@ import { Dialog, DialogCancel } from "@/components/ui/dialog";
 import { DocumentLink } from "@/components/ui/document-link";
 import { Entry } from "@/components/ui/entry";
 import { FieldValue } from "@/components/ui/field-value";
+import { Skeleton } from "@/components/vendor/skeleton";
 import { ListLoading } from "@/components/ui/list-loading";
 import { LoadFailed, asApiError } from "@/components/ui/load-failed";
 import { Monogram } from "@/components/ui/monogram";
@@ -292,6 +293,15 @@ function Panel({ id, title, children }: { id: string; title: string; children: R
 /** Text on the sheet, in line with the entries. */
 const inset = "px-5 pt-3 pb-5 text-sm text-muted-foreground sm:px-6";
 
+/** A part that is still on its way, as tall as a short list. */
+const Reading = ({ what }: { what: string }) => (
+  <div role="status" className="px-5 pt-4 pb-6 sm:px-6">
+    <span className="sr-only">Loading {what}…</span>
+    <Skeleton className="h-4 w-2/5" />
+    <Skeleton className="mt-3 h-3 w-3/5" />
+  </div>
+);
+
 function Failed({ what, error }: { what: string; error: ApiError }) {
   return <p role="alert" className={cn(inset, "text-foreground")}>{loadFailedText(what, error)}</p>;
 }
@@ -309,7 +319,7 @@ function AgendaAndPack({ meetingId }: { meetingId: string }) {
       {agenda.error ? (
         <Failed what="The agenda" error={agenda.error} />
       ) : !agenda.data ? (
-        <p role="status" className={inset}>Loading the agenda…</p>
+        <Reading what="the agenda" />
       ) : agenda.data.length === 0 ? (
         <p className={inset}>This meeting has no agenda.</p>
       ) : (
@@ -339,7 +349,7 @@ function AgendaAndPack({ meetingId }: { meetingId: string }) {
         {read.error ? (
           <Failed what="The board pack" error={read.error} />
         ) : !read.data ? (
-          <p role="status" className={inset}>Loading the board pack…</p>
+          <Reading what="the board pack" />
         ) : !pack ? (
           <p className={inset}>No board pack has been published for this meeting.</p>
         ) : (
@@ -371,7 +381,7 @@ function Documents({ rows }: { rows: PackRow[] }) {
         <li key={item.id} className="break-words text-foreground">
           {document ? <DocumentLink id={document.id}>{document.title}</DocumentLink> : "Document not found"}
           {document && <p className="text-xs text-muted-foreground">{WHO_SEES[document.sensitivity]}</p>}
-          {item.note && <p className="font-record text-muted-foreground">{item.note}</p>}
+          {item.note && <p className="text-muted-foreground">{item.note}</p>}
         </li>
       ))}
     </ul>
@@ -399,7 +409,7 @@ function Recorded({ meeting }: { meeting: Meeting }) {
       {error ? (
         <Failed what="Decisions and minutes" error={error} />
       ) : !data ? (
-        <p role="status" className={inset}>Loading decisions and minutes…</p>
+        <Reading what="decisions and minutes" />
       ) : (
         <>
           {decisions.length === 0 ? (
@@ -453,7 +463,7 @@ function LedTo({ meetingId }: { meetingId: string }) {
       {error ? (
         <Failed what="Commitments" error={error} />
       ) : !data ? (
-        <p role="status" className={inset}>Loading commitments…</p>
+        <Reading what="commitments" />
       ) : data.length === 0 ? (
         <p className={inset}>No commitment on record comes from its decisions.</p>
       ) : (
@@ -488,7 +498,7 @@ function OpenActions({ meetingId }: { meetingId: string }) {
       {error ? (
         <Failed what="Open actions" error={error} />
       ) : !data ? (
-        <p role="status" className={inset}>Loading open actions…</p>
+        <Reading what="open commitments" />
       ) : (
         <div className={inset}>
           {open.length > 0 && <ul className="space-y-4">

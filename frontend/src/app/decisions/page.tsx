@@ -20,13 +20,15 @@ import {
   decisionsApi,
   type Decision,
   type DecisionCorrection,
-  type DecisionCreate,
   type DecisionOutcome,
   type DecisionReplacement,
   type DecisionStatus,
 } from "@/lib/decisions";
 import { meetingsApi, type Meeting } from "@/lib/meetings";
-import { decisionFields, meetingField, openMeetingsOf, outcomeFields } from "@/lib/record-fields";
+import { decisionFields, meetingField, openMeetingsOf, outcomeFields, settledField } from "@/lib/record-fields";
+import { useAddDecision } from "@/lib/use-add-decision";
+import { unrecorded } from "@/lib/graph";
+import { Unrecorded } from "@/components/unrecorded";
 import { useSaved } from "@/lib/saved";
 import { useMemory } from "@/lib/use-memory";
 import { placed, usePlace } from "@/lib/use-place";
@@ -36,7 +38,7 @@ import { DecisionCard } from "./decision-card";
 type Editing = { to: "add" } | { to: "correct" | "settle" | "replace" | "revisit"; was: Decision };
 
 const FORM = {
-  add: { title: "Add a decision", description: "It is recorded as proposed. Everyone in this workspace can read it.", done: "Decision added." },
+  add: { title: "Add a decision", description: "Everyone in this workspace can read it.", done: "Decision added." },
   correct: {
     title: "Correct this decision",
     description: "Only a proposed decision can be corrected. An approved one is replaced instead.",
@@ -65,6 +67,7 @@ export default function DecisionsPage() {
   const [meetings, setMeetings] = useState<Meeting[] | null>(null);
   const [active, setActive] = useFilter(DECISION_STATUSES);
   const canEdit = useCanEdit();
+  const addDecision = useAddDecision();
   // The decision as it was when "Correct" was pressed, so a reload behind the form cannot
   // quietly hand it a newer version to overwrite.
   const [editing, setEditing] = useState<Editing | null>(null);
@@ -92,7 +95,7 @@ export default function DecisionsPage() {
 
   async function save(values: Record<string, string | null>, reason: string) {
     if (!editing) return;
-    if (editing.to === "add") await decisionsApi.create(values as DecisionCreate);
+    if (editing.to === "add") await addDecision(values);
     else {
       const { id, version: expected_version } = editing.was;
       if (editing.to === "correct") await decisionsApi.correct(id, { expected_version, reason, ...values } as DecisionCorrection);
@@ -112,6 +115,9 @@ export default function DecisionsPage() {
     for (const d of decisions ?? []) c.set(d.status, (c.get(d.status) ?? 0) + 1);
     return c;
   }, [decisions]);
+
+  // The memory can hold a decision that this list does not, and a reader who sees both asks why.
+  const left = { ...unrecorded(decisions ? memory ?? null : null, null, decisions?.map((d) => d.title) ?? [], []), work: [] };
 
   const visible = useMemo(() => {
     if (!decisions) return null;
@@ -180,6 +186,12 @@ export default function DecisionsPage() {
             </ul>
           </Card>
         )}
+        {active.size === 0 && left.decisions.length > 0 && (
+          <Card className="mt-6 px-5 pt-5 pb-2 sm:px-6">
+            <h2 className="text-lg font-semibold text-foreground">Named in your documents, not recorded here</h2>
+            <Unrecorded left={left} closed={(meeting) => !openMeetings.some((m) => m.title === meeting)} />
+          </Card>
+        )}
       </div>
 
       {editing && (
@@ -206,5 +218,6 @@ function fieldsFor(editing: Editing, openMeetings: Meeting[]): RecordField[] {
   return [
     meetingField(openMeetings),
     ...decisionFields(editing.to === "revisit" ? editing.was : null, isNew ? "new_title" : "title", isNew ? "New decision" : "Decision"),
+    ...(isNew ? [] : [settledField]),
   ];
 }

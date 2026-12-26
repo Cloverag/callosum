@@ -68,6 +68,7 @@ function Lines({ documentId, words }: { documentId: string; words: string }) {
   const marks = marksIn(read.text, [{ id: `around-${documentId}`, quote: words }]);
   if (marks.length === 0) return <p className="mt-2 text-sm text-muted-foreground">These words were not found in the document.</p>;
   const all = paragraphs(read.text);
+  if (all.length === 1 && !/[.!?]\s/.test(all[0].text)) return <p className="mt-2 text-sm text-muted-foreground">That one sentence is the whole document.</p>;
   const i = all.findIndex((p) => marks[0].start < p.start + p.text.length);
   return <SourceText className="mt-2 max-w-prose rounded-(--radius-control) border border-border bg-surface p-4" blocks={all.slice(Math.max(0, i - 1), i + 2)} marks={marks} />;
 }
