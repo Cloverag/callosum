@@ -3,7 +3,9 @@
 import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
 import { LoadFailed, asApiError } from "@/components/ui/load-failed";
 import type { ApiError } from "@/lib/http";
+import { packsApi } from "@/lib/packs";
 import {
+  isPast,
   meetingsApi,
   type Meeting,
   scheduledOnly,
@@ -19,6 +21,7 @@ import { useCanEdit, useSession } from "@/components/session-gate";
 import { decisionsApi, type Decision } from "@/lib/decisions";
 import { useSaved } from "@/lib/saved";
 import { addDays, formatDayFull, startOfDay } from "@/lib/calendar";
+import type { MemoLine } from "@/components/memo";
 import { AskHero } from "./ask-hero";
 import { BoardTimeline, relativeDay } from "./board-timeline";
 import { NeedsYou, type ActionCounts, type FirstOf } from "./needs-you";
@@ -75,6 +78,24 @@ export default function DashboardPage() {
     return scheduledOnly(meetings ?? []).filter((m) => new Date(m.scheduled_start) >= now && isAhead(m));
   }, [meetings]);
 
+  /** The next meeting, once it is near: everything else is there to be ready for it. */
+  const near = useMemo(() => {
+    const [next] = [...upcoming].sort((a, b) => a.scheduled_start.localeCompare(b.scheduled_start));
+    return next && new Date(next.scheduled_start) < addDays(startOfDay(new Date()), 15) ? next : undefined;
+  }, [upcoming]);
+  // The most urgent thing there is, a week before a board meets. Unknown counts as no news.
+  const [packed, setPacked] = useState<{ id: string; any: boolean } | null>(null);
+  const nearId = near?.id;
+  useEffect(() => {
+    if (!nearId || !canEdit) return;
+    let live = true;
+    packsApi.list({ meeting_id: nearId }).then((packs) => live && setPacked({ id: nearId, any: packs.length > 0 }), () => {});
+    return () => {
+      live = false;
+    };
+  }, [nearId, canEdit]);
+  const packMissing = nearId !== undefined && packed?.id === nearId && !packed.any;
+
   const counts: ActionCounts | null = useMemo(() => {
     // Not gated on `insights`: a graph outage must not hide the work that is waiting.
     // One list that fails takes only its own row with it.
@@ -86,6 +107,7 @@ export default function DashboardPage() {
       requests: seesAccess ? requests : undefined,
       conflicts: conflicts?.length ?? null,
       meetings: meetings && upcoming.filter((m) => m.status === "draft" || m.status === "scheduled").length,
+      unclosed: canEdit ? (meetings?.filter(isPast).length ?? null) : undefined,
     };
   }, [meetings, conflicts, overdue, decisions, upcoming, facts, requests, canEdit, seesAccess, errors]);
 
@@ -103,15 +125,17 @@ export default function DashboardPage() {
     const waiting = decisions?.filter((d) => d.status === "proposed") ?? [];
     const fact = queue?.facts[0];
     const [pair] = conflicts ?? [];
+    const past = (meetings ?? []).filter(isPast);
     const next = upcoming.filter((m) => m.status === "draft" || m.status === "scheduled");
     return {
       ...(work && { overdue: { what: `${work.title}${owner ? `, ${owner}` : ""}, ${days} ${days === 1 ? "day" : "days"} late${more(late!.length)}`, href: `/commitments#${work.id}` } }),
       ...(waiting[0] && { decisions: { what: waiting[0].title + (waiting.length === 1 ? meetingLater(waiting[0]) : more(waiting.length)), href: `/decisions#${waiting[0].id}` } }),
       ...(fact && { facts: { what: (fact.target ? sentence(fact.source, fact.type, fact.target) : fact.source) + more(queue!.total), href: "/facts" } }),
       ...(pair && { conflicts: { what: `${pair.name_a} and ${pair.name_b}${more(conflicts!.length)}`, href: "/entity-conflicts" } }),
-      ...(next[0] && { meetings: { what: `${next[0].title}, ${relativeDay(new Date(next[0].scheduled_start)).toLowerCase()}${more(next.length)}`, href: `/prepare?meeting=${next[0].id}` } }),
+      ...(next[0] && { meetings: { what: `${next[0].title}, ${relativeDay(new Date(next[0].scheduled_start)).toLowerCase()}${packMissing ? ", no board pack yet" : ""}${more(next.length)}`, href: `/prepare?meeting=${next[0].id}` } }),
+      ...(past[0] && { unclosed: { what: past[0].title + more(past.length), href: `/meetings/${past[0].id}` } }),
     };
-  }, [late, members, decisions, queue, conflicts, upcoming]);
+  }, [late, members, decisions, queue, conflicts, upcoming, meetings, packMissing]);
 
   /**
    * The orientation line, assembled here rather than stored as prose.
@@ -121,11 +145,8 @@ export default function DashboardPage() {
    */
   const brief: { lead: string; rest?: string } | null = useMemo(() => {
     if ((!meetings && !errors.Meetings) || (!conflicts && !errors["Duplicate names"]) || (overdue === null && !errors.Commitments)) return null;
-    // The next meeting leads once it is near: everything else is there to be ready for it.
-    const [next] = [...upcoming].sort((a, b) => a.scheduled_start.localeCompare(b.scheduled_start));
-    const near = next && new Date(next.scheduled_start) < addDays(startOfDay(new Date()), 15);
-
     const clauses: string[] = [];
+    if (packMissing) clauses.push("No board pack yet");
     if (overdue) clauses.push(`${overdue} overdue commitment${overdue === 1 ? "" : "s"}`);
     if (facts) clauses.push(`${facts} fact${facts === 1 ? "" : "s"} to approve`);
     if (conflicts?.length) {
@@ -134,18 +155,27 @@ export default function DashboardPage() {
     const waiting = clauses.length ? new Intl.ListFormat("en").format(clauses) : overdue === null ? undefined : "Nothing is overdue";
 
     if (near) {
-      const when = relativeDay(new Date(next.scheduled_start)).toLowerCase();
-      return { lead: `${next.title} is ${when}`, rest: waiting && `${waiting}.` };
+      const when = relativeDay(new Date(near.scheduled_start)).toLowerCase();
+      return { lead: `${near.title} is ${when}`, rest: waiting && `${waiting}.` };
     }
     if (!meetings) return { lead: waiting ?? "Today" };
     return { lead: waiting ?? "No meeting in the next two weeks", rest: waiting && "No meeting in the next two weeks." };
-  }, [meetings, conflicts, overdue, facts, upcoming, errors]);
+  }, [meetings, conflicts, overdue, facts, near, packMissing, errors]);
+
+  /** What Memo says when pressed: the same work, one thing at a time. */
+  const lines: MemoLine[] = [
+    ...(packMissing ? [{ text: `${near!.title} has no board pack yet. Shall we start it?`, ask: "Prepare for the next meeting" }] : []),
+    ...(first.overdue ? [{ text: `${first.overdue.what}. I can write the reminder.`, ask: "Show overdue commitments" }] : []),
+    ...(first.facts ? [{ text: `Is this right? ${first.facts.what}`, ask: "Approve facts" }] : []),
+    ...(first.decisions ? [{ text: `Still waiting for an outcome: ${first.decisions.what}.`, ask: "What needs me?" }] : []),
+    { text: "I am Memo. I never forget a decision, or who opposed it.", ask: "Who opposed a decision, and why?" },
+  ];
 
   const firstError = Object.values(errors)[0];
 
   return (
     <div className="page @container">
-      <AskHero brief={brief} date={formatDayFull(new Date())} />
+      <AskHero brief={brief} date={formatDayFull(new Date())} lines={lines} />
 
       {/* Said once, by name. What needs the missing data is left out, not left loading. */}
       {firstError && (
@@ -156,7 +186,7 @@ export default function DashboardPage() {
 
       {/* What to do on the left, what is proved on the right. */}
       <div className="rise-in mt-6 grid gap-6 *:only:col-span-full @4xl:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
-        <NeedsYou counts={counts} first={first} />
+        <NeedsYou counts={counts} first={first} urgent={packMissing ? "meetings" : undefined} />
         {!errors["Memory"] && <OwnWords facts={insights?.approvedFacts ?? null} />}
       </div>
 

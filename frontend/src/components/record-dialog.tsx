@@ -36,6 +36,7 @@ export function RecordDialog({
   correcting = false,
   mustChange = correcting,
   saveLabel = "Save",
+  danger = false,
   onSave,
   onStale,
   onClose,
@@ -49,6 +50,8 @@ export function RecordDialog({
   /** Saving it as it was would be a version that says nothing new. */
   mustChange?: boolean;
   saveLabel?: string;
+  /** Takes something away from somebody. */
+  danger?: boolean;
   /** An empty optional field arrives as `null`. */
   onSave: (values: Record<string, string | null>, reason: string) => Promise<void>;
   /** Somebody else saved first, so what is on the page is out of date. */
@@ -107,7 +110,7 @@ export function RecordDialog({
       footer={
         <>
           <DialogCancel />
-          <Button onClick={save} disabled={needed.length > 0 || badEmail} loading={busy}>
+          <Button variant={danger ? "danger" : "primary"} onClick={save} disabled={needed.length > 0 || badEmail} loading={busy}>
             {saveLabel}
           </Button>
         </>

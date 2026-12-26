@@ -65,7 +65,7 @@ export function PackCreateDialog({
       open
       needed={[...(meetingId === "" ? ["meeting"] : []), ...(title.trim() === "" ? ["title"] : [])]}
       onClose={onClose}
-      title={supersedes ? `Issue version ${supersedes.version_no + 1}` : "New board pack"}
+      title={supersedes ? `New version: ${supersedes.version_no + 1}` : "New pack"}
       description={
         supersedes
           ? `It starts as a draft with version ${supersedes.version_no}’s documents. Version ${supersedes.version_no} stays on record as published.`

@@ -10,9 +10,9 @@ const later = (title: string) => (title === "Reject Pricing Model B" ? "Adopt Us
 describe("what to ask next", () => {
   it("stays with the decision that was asked about", () => {
     expect(nextQuestions(["Why did we reject Pricing Model B?"], board, later, true)).toEqual([
-      "Why did the board decide “Adopt Usage-Based Pricing”?",
+      "Why did we decide “Adopt Usage-Based Pricing”?",
       "What came of “Reject Pricing Model B”?",
-      "What has the board decided, and who approved it?",
+      "What has the board decided?",
     ]);
   });
 

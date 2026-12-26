@@ -625,6 +625,18 @@ class TestQuarantineClearance:
         finally:
             _cleanup([pid], [ws])
 
+    def test_a_row_without_its_model_is_still_listed(self, restore_client):
+        # The columns allow NULL. One such row used to answer 500 for the whole list.
+        client, pid, ws = _signed_in("q_no_model", "director")
+        try:
+            _quarantine_row(ws, _document(ws, "Old.pdf", PUBLIC), "An old quote")
+            _admin("UPDATE extraction_failure SET provider = NULL, extractor_model = NULL WHERE workspace_id = %s", (uuid.UUID(ws),))
+            res = client.get("/api/documents/quarantine")
+            assert res.status_code == 200
+            assert [row["provider"] for row in res.json()] == [""]
+        finally:
+            _cleanup([pid], [ws])
+
     def test_another_workspaces_quarantine_is_invisible(self, restore_client):
         client, pid, mine = _signed_in("q_mine", "director")
         theirs = _workspace("q_theirs")

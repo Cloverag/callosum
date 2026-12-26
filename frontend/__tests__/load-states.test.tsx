@@ -84,7 +84,7 @@ it("draft, approved, withheld and failed each look like themselves", async () =>
   const decisions = render(<DecisionsPage />);
   await screen.findByText("Hire a CFO");
   expect(card("x1").getByText("Proposed")).toBeInTheDocument();
-  expect(card("x2").getByText("Approved")).toBeInTheDocument();
+  expect(card("x2").getByText("Passed")).toBeInTheDocument();
   decisions.unmount();
 
   serve({ fail: ["/api/packs"] });

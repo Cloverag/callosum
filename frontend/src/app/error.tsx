@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { isStale, reloadIfStale } from "@/lib/stale-page";
+import { MemoFlat } from "@/components/memo";
 import { PageHeader } from "@/components/ui/page-header";
 
 /** A page that threw while rendering. The menu around it still works. */
@@ -19,6 +20,7 @@ export default function RouteError({ error, reset }: { error: Error & { digest?:
         title="This page could not be shown"
         description="Something in it broke. Nothing you saved has been changed, and the other pages still work."
       />
+      <MemoFlat className="mt-8 h-20 w-auto" />
       <Button className="mt-6" onClick={isStale(error) ? () => window.location.reload() : reset}>Try again</Button>
       {error.digest && <p className="mt-6 text-xs text-muted-foreground">If you report it, give this reference: {error.digest}</p>}
     </div>

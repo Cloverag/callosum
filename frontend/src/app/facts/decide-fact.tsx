@@ -17,12 +17,12 @@ export function DecideFact({ name, busy, disabled, onDecide }: {
       {doubting ? (
         <>
           <p className="w-full text-sm text-foreground">Reject it? It will not come back to this list.</p>
-          <Button size="sm" variant="danger" autoFocus loading={busy} disabled={disabled} onClick={() => onDecide("reject")} aria-label={`Yes, reject: ${name}`}>Yes, reject</Button>
-          <Button size="sm" variant="ghost" disabled={disabled} onClick={() => setDoubting(false)}>Keep it</Button>
+          <Button size="sm" variant="secondary" autoFocus disabled={disabled} onClick={() => setDoubting(false)}>Keep it</Button>
+          <Button size="sm" variant="danger" loading={busy} disabled={disabled} onClick={() => onDecide("reject")} aria-label={`Yes, reject: ${name}`}>Yes, reject</Button>
         </>
       ) : (
         <>
-          <Button size="sm" loading={busy} disabled={disabled} onClick={() => onDecide("approve")} aria-label={`Approve: ${name}`}>Approve</Button>
+          <Button size="sm" data-approve loading={busy} disabled={disabled} onClick={() => onDecide("approve")} aria-label={`Approve: ${name}`}>Approve</Button>
           <Button size="sm" variant="secondary" disabled={disabled} onClick={() => setDoubting(true)} aria-label={`Reject: ${name}`}>Reject</Button>
         </>
       )}

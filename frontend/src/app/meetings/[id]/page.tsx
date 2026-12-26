@@ -18,16 +18,17 @@ import { PageHeader } from "@/components/ui/page-header";
 import { RecordText } from "@/components/ui/record-text";
 import { Stances } from "@/components/stances";
 import { boardMembersApi } from "@/lib/board-members";
-import { COMMITMENT_STATUS_LABEL, COMMITMENT_STATUS_TONE, commitmentsApi } from "@/lib/commitments";
+import { commitmentState, commitmentsApi } from "@/lib/commitments";
 import { useMemory } from "@/lib/use-memory";
 import { agendaApi, type AgendaItem } from "@/lib/agenda";
 import { formatDayFull, formatTime, startOfDay } from "@/lib/calendar";
-import { SENSITIVITY_LABEL, documentsApi } from "@/lib/documents";
+import { documentsApi } from "@/lib/documents";
+import { WHO_SEES } from "@/app/documents/who-sees";
 import { DECISION_STATUS_LABEL, DECISION_STATUS_TONE, decisionsApi } from "@/lib/decisions";
 import { loadFailedText, serverMessage } from "@/lib/error-text";
 import { withheld as withheldState } from "@/lib/field-state";
 import type { ApiError } from "@/lib/http";
-import { meetingState, isScheduled, meetingsApi, type Meeting } from "@/lib/meetings";
+import { meetingState, isPast, isScheduled, meetingsApi, type Meeting } from "@/lib/meetings";
 import { MINUTES_STATUS_LABEL, MINUTES_STATUS_TONE, minutesApi } from "@/lib/minutes";
 import { packsApi, resolveItems } from "@/lib/packs";
 import { MaterialList } from "../material-list";
@@ -166,6 +167,13 @@ const MOVES = {
     label: "Start meeting",
     warning: "The agenda and the board pack are locked once the meeting starts. You cannot undo this.",
   },
+  // Its day has gone by and nobody closed it. Nobody starts a meeting weeks late.
+  past: {
+    to: "completed",
+    label: "Close meeting",
+    warning:
+      "No more notes or decisions can be added once it is closed, so add what was decided first. You cannot undo this.",
+  },
   in_progress: {
     to: "completed",
     label: "End meeting",
@@ -183,7 +191,7 @@ function StatusControl({ meeting, quiet, onChange }: { meeting: Meeting; /** Som
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
-  const move: Move | null = meeting.status === "scheduled" || meeting.status === "in_progress" ? MOVES[meeting.status] : null;
+  const move: Move | null = isPast(meeting) ? MOVES.past : meeting.status === "scheduled" || meeting.status === "in_progress" ? MOVES[meeting.status] : null;
   if (!canEdit || !move) return null;
 
   async function confirm() {
@@ -191,7 +199,9 @@ function StatusControl({ meeting, quiet, onChange }: { meeting: Meeting; /** Som
     setBusy(true);
     setFailed(null);
     try {
-      onChange(await meetingsApi.transition(meeting.id, asked.to, meeting.version));
+      // The record has every meeting start before it ends.
+      const from = asked === MOVES.past && meeting.status === "scheduled" ? await meetingsApi.transition(meeting.id, "in_progress", meeting.version) : meeting;
+      onChange(await meetingsApi.transition(meeting.id, asked.to, from.version));
       setAsking(false);
     } catch (e) {
       const error = asApiError(e);
@@ -249,7 +259,7 @@ function StatusControl({ meeting, quiet, onChange }: { meeting: Meeting; /** Som
 function Panel({ id, title, children }: { id: string; title: string; children: ReactNode }) {
   return (
     <section aria-labelledby={id} className="min-w-0 pt-5">
-      <h2 id={id} className="px-5 text-sm font-semibold text-foreground sm:px-6">{title}</h2>
+      <h2 id={id} className="px-5 text-xl font-bold tracking-[-0.02em] text-foreground sm:px-6">{title}</h2>
       {children}
     </section>
   );
@@ -336,7 +346,7 @@ function Documents({ rows }: { rows: PackRow[] }) {
       {rows.map(({ item, document }) => (
         <li key={item.id} className="break-words text-foreground">
           {document ? <DocumentLink id={document.id}>{document.title}</DocumentLink> : "Document not found"}
-          {document && <span className="text-xs text-muted-foreground"> · {SENSITIVITY_LABEL[document.sensitivity]}</span>}
+          {document && <p className="text-xs text-muted-foreground">{WHO_SEES[document.sensitivity]}</p>}
           {item.note && <p className="font-record text-muted-foreground">{item.note}</p>}
         </li>
       ))}
@@ -416,7 +426,7 @@ function LedTo({ meetingId }: { meetingId: string }) {
         <ul className="divide-y divide-border">
           {data.map((c) => (
             <li key={c.id}>
-              <Entry className="py-4" margin={<><Badge tone={COMMITMENT_STATUS_TONE[c.status]}>{COMMITMENT_STATUS_LABEL[c.status]}</Badge>{c.due_date && <span>Due {formatDay(c.due_date)}</span>}</>}>
+              <Entry className="py-4" margin={<><Badge tone={commitmentState(c).tone}>{commitmentState(c).label}</Badge>{c.due_date && <span>Due {formatDay(c.due_date)}</span>}</>}>
                 <div className="flex items-center gap-3">
                   {c.owner && <Monogram name={c.owner} />}
                   <div className="min-w-0">

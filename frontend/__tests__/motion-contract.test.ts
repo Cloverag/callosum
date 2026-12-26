@@ -144,7 +144,7 @@ describe("every animation has a reduced-motion answer", () => {
   it("finds the animating utilities it expects to be checking", () => {
     // A guard on the parser itself: a regex that silently matched nothing would
     // make every assertion below vacuously true.
-    expect([...new Set(animating)].sort()).toEqual(["mark-drawn", "panel-in", "reveal-draw", "reveal-fade", "reveal-grow", "rise-in"]);
+    expect([...new Set(animating)].sort()).toEqual(["mark-drawn", "memo-hop", "memo-nod", "memo-spin", "panel-in", "reveal-draw", "reveal-fade", "reveal-grow", "rise-in"]);
   });
 
   it("switches each of them off under prefers-reduced-motion", () => {

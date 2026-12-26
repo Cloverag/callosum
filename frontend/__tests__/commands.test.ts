@@ -49,11 +49,15 @@ it.each([
   ["prepare for the next board meeting", { kind: "go", href: "/prepare", label: "Prepare" }],
   ["mark the forecast commitment as done", { kind: "view", view: "commitments", about: "forecast commitment" }],
   ["mark the forecast as done", { kind: "view", view: "commitments", about: "forecast" }],
+  ["Remind Priya about the forecast", { kind: "view", view: "commitments" }],
+  ["add runway to the agenda", { kind: "go", href: "/prepare", label: "Prepare" }],
+  ["change the colours", { kind: "go", href: "/settings", label: "Settings" }],
+  ["Ana should call Northwind next week", { kind: "form", form: "commitment", title: "For Ana to call Northwind next week" }],
   ["take me to my board packs", { kind: "go", href: "/packs", label: "Board packs" }],
 ])("%s", (said, command) => expect(readCommand(said)).toEqual(command));
 
-it.each(["email the board the agenda", "Remind Priya about the forecast", "delete the pricing decision"])("says it cannot: %s", (said) =>
+it.each(["email the board the agenda", "Email the board pack to everyone", "delete the pricing decision"])("says it cannot: %s", (said) =>
   expect(readCommand(said)?.kind).toBe("cannot"));
 
-it.each(["Who sent the forecast?", "Did we mark the deal as won?", "What did Priya send?"])("leaves a question alone: %s", (said) =>
+it.each(["What to do about churn?", "Who should own pricing?", "Who sent the forecast?", "Did we mark the deal as won?", "What did Priya send?"])("leaves a question alone: %s", (said) =>
   expect(readCommand(said)).toBeNull());

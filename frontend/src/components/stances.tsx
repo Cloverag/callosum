@@ -3,7 +3,7 @@ import { DocumentLink } from "@/components/ui/document-link";
 import { Monogram } from "@/components/ui/monogram";
 import { Passage } from "@/components/ui/passage";
 import { STANCE_LABEL, stanceCount, type Decision, type Stance } from "@/lib/decisions";
-import { proofsOf, saidBy, type GraphView } from "@/lib/graph";
+import { alsoSaid, proofsOf, saidBy, type GraphView } from "@/lib/graph";
 
 const STANCE_TONE: Record<Stance, BadgeTone> = { SUPPORTED: "success", APPROVED: "success", OPPOSED: "danger", REQUESTED: "warning" };
 
@@ -22,9 +22,10 @@ function whereTheyStood(d: Decision): string {
 /** Who stood where on a decision, in their own words. Side by side where there is room. */
 export function Stances({ decision, memory }: { decision: Decision; /** A stance the approved facts prove wears the highlighter. */ memory: GraphView | null }) {
   const proofs = proofsOf(memory, decision.title);
+  const more = alsoSaid(memory, decision).length;
   return (
     <div className="@container mt-4">
-      <h3 className="text-sm font-semibold text-foreground">{whereTheyStood(decision)}</h3>
+      <h3 className="text-sm font-semibold text-foreground">{whereTheyStood(decision)}{more > 0 && <span className="font-normal text-muted-foreground">, and {more} more in the transcript</span>}</h3>
       {decision.stances.length > 0 && (
         <ul className="mt-3 grid gap-x-8 gap-y-5 @lg:grid-cols-2 @4xl:grid-cols-3">
           {decision.stances.map((s) => {

@@ -17,6 +17,7 @@ import { LoadFailed, asApiError } from "@/components/ui/load-failed";
 import { useSaved } from "@/lib/saved";
 import type { ApiError } from "@/lib/http";
 import { serverMessage } from "@/lib/error-text";
+import { factsApi } from "@/lib/facts";
 import { useMemory } from "@/lib/use-memory";
 import { cn, formatDate } from "@/lib/utils";
 import { documentsApi, DOC_TYPE_LABEL, type Document, type QuarantineItem } from "@/lib/documents";
@@ -175,6 +176,18 @@ function DocumentList({ documents, onAdd, onRevise, onRetry, expanded, onToggle 
 }) {
   const canEdit = useCanEdit();
   const memory = useMemory();
+  /** Facts waiting, by document. Without them the list says nothing about them. */
+  const [waiting, setWaiting] = useState<Record<string, number> | null>(null);
+  useEffect(() => {
+    if (!canEdit) return;
+    let live = true;
+    factsApi.list().then(({ facts }) => {
+      if (live) setWaiting(facts.reduce<Record<string, number>>((all, f) => ({ ...all, [f.document_id]: (all[f.document_id] ?? 0) + 1 }), {}));
+    }, () => {});
+    return () => {
+      live = false;
+    };
+  }, [canEdit]);
   if (documents === null) return <ListLoading what="documents" />;
   if (documents.length === 0) {
     return (
@@ -221,7 +234,9 @@ function DocumentList({ documents, onAdd, onRevise, onRetry, expanded, onToggle 
                 aside={memory && (
                   <div className="text-sm">
                     <h3 className="font-semibold text-foreground">{proofs.length === 0 ? "Nothing on record yet" : `${proofs.length} ${proofs.length === 1 ? "passage" : "passages"} on record`}</h3>
-                    {best && <Passage verified quote={best.quote} className="mt-2" source={<DocumentLink id={doc.id}>{proofs.length === 1 ? "Open the document" : "See them all"}</DocumentLink>} />}
+                    {/* A list is read over a shoulder. What few may read is a click away. */}
+                    {best && doc.sensitivity >= 3 && <p className="mt-1 text-muted-foreground">Not shown in the list, because few may read it. <DocumentLink id={doc.id}>Open the document</DocumentLink></p>}
+                    {best && doc.sensitivity < 3 && <Passage verified quote={best.quote} className="mt-2" source={<DocumentLink id={doc.id}>{proofs.length === 1 ? "Open the document" : "See them all"}</DocumentLink>} />}
                   </div>
                 )}
               >
@@ -230,7 +245,10 @@ function DocumentList({ documents, onAdd, onRevise, onRetry, expanded, onToggle 
                   <Link href={`/documents/${doc.id}`} className="underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">{doc.title}</Link>
                 </h2>
                 <p className="mt-0.5 text-sm text-muted-foreground">{DOC_TYPE_LABEL[doc.doc_type] ?? doc.doc_type}. {WHO_SEES[doc.sensitivity]}.</p>
-                <Badge tone={tone} className="mt-2">{reading}</Badge>
+                <p className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+                  <Badge tone={tone}>{reading}</Badge>
+                  {!!waiting?.[doc.id] && <Link href="/facts" className="font-medium text-accent-emphasis underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">{waiting[doc.id]} {waiting[doc.id] === 1 ? "fact" : "facts"} to approve</Link>}
+                </p>
 
                 {isOpen && (
                   <div id={`chain-${doc.id}`} className="mt-3 border-t border-border pt-4">

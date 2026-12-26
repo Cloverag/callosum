@@ -32,7 +32,7 @@ import { Proof } from "./proof";
  */
 const FIT = { padding: "8%", minZoom: 0.8, maxZoom: 1.1 } as const;
 /** Every name at once: smaller, so that none is cut, and clear of the zoom buttons. */
-const FIT_ALL = { padding: { top: "5%", right: "5%", bottom: "5%", left: "64px" }, minZoom: 0.55, maxZoom: 1.1 } as const;
+const FIT_ALL = { padding: { top: "8%", right: "5%", bottom: "5%", left: "64px" }, minZoom: 0.55, maxZoom: 1.1 } as const;
 
 export type LayoutMode = "force" | "hierarchy";
 
@@ -56,7 +56,7 @@ function MemoryNode({ data }: NodeProps<Node<NodePayload>>) {
         "rounded-(--radius-control) border bg-surface-raised px-3 py-1.5 text-center shadow-card",
         state === "dim" && "opacity-65",
         state === "focus"
-          ? "border-accent ring-2 ring-accent-border"
+          ? "border-accent bg-accent text-accent-foreground"
           : isDecision
             ? "border-memory-emphasis/45 bg-memory-subtle"
             : "border-border"
@@ -78,13 +78,13 @@ function MemoryNode({ data }: NodeProps<Node<NodePayload>>) {
       <div
         className={cn(
           "font-medium leading-tight break-words",
-          isDecision ? "text-memory-emphasis" : "text-foreground"
+          state === "focus" ? "text-accent-foreground" : isDecision ? "text-memory-emphasis" : "text-foreground"
         )}
         style={{ fontSize: size }}
       >
         {node.label}
       </div>
-      <div className="mt-0.5 text-xs text-muted-foreground">
+      <div className={cn("mt-0.5 text-xs", state === "focus" ? "text-accent-foreground" : "text-muted-foreground")}>
         {nodeTypeLabel(node.type)}
       </div>
     </div>
@@ -105,12 +105,15 @@ export function KnowledgeGraph({
   selected,
   focus = null,
   mode,
+  home,
 }: {
   view: GraphView;
   onSelect: (id: string | null) => void;
   selected: string | null;
   focus?: GraphFocus | null;
   mode: LayoutMode;
+  /** The name the map opened on, and the way back to it. */
+  home?: string | null;
 }) {
   /** Which edges the active filter is about — drives both lighting and labels. */
   const focusEdges = useMemo(() => {
@@ -355,11 +358,11 @@ export function KnowledgeGraph({
         // React Flow takes the outline off a node that has focus; the ring puts it back.
         className="[&_.react-flow\_\_pane]:cursor-grab [&_.react-flow\_\_node:focus-visible>div]:ring-2 [&_.react-flow\_\_node:focus-visible>div]:ring-focus"
       >
-        {selected && (
-          <Panel position="top-left">
-            <Button size="sm" variant="secondary" onClick={() => pick(null)}>Show every name</Button>
-          </Panel>
-        )}
+        <Panel position="top-left">
+          {selected
+            ? <Button size="sm" variant="secondary" onClick={() => pick(null)}>Show every name</Button>
+            : !focus && home && <Button size="sm" variant="secondary" onClick={() => pick(home)}>Show one decision</Button>}
+        </Panel>
         {hoveredEdge && (
           <Panel position="bottom-center" className="!mb-3 max-w-[calc(100%-1rem)] sm:max-w-[26rem]">
             {/* Only the button takes the pointer, so the words never block the canvas. */}

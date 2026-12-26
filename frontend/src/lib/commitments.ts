@@ -58,6 +58,10 @@ export const COMMITMENT_STATUS_TONE: Record<CommitmentStatus, BadgeTone> = {
   cancelled: "neutral",
 };
 
+/** What a list says about it. Late work says so first, wherever it is shown. */
+export const commitmentState = (c: Commitment): { label: string; tone: BadgeTone } =>
+  isOverdue(c, todayLocal()) ? { label: "Overdue", tone: "danger" } : { label: COMMITMENT_STATUS_LABEL[c.status], tone: COMMITMENT_STATUS_TONE[c.status] };
+
 export const COMMITMENT_STATUSES = Object.keys(
   COMMITMENT_STATUS_LABEL,
 ) as CommitmentStatus[];

@@ -26,7 +26,7 @@ it("a decision counts who was for and against, says what is withheld, and marks 
   render(<DecisionCard decision={decision} all={[decision]} memory={null} />);
   expect(screen.getByText("2 for, 1 against, 1 asked for changes, 1 more above your clearance")).toBeInTheDocument();
   expect(screen.getAllByRole("listitem").map((li) => li.textContent)).toEqual([
-    "PL“Do it.”Pat LeeApproved this decision", "SRSam RoyFor this decision", "AI“Too soon.”Ana ItoAgainst this decision", "BLBo LindAsked for changes",
+    "PL“Do it.”Pat LeeApproved it", "SRSam RoyBacked it", "AI“Too soon.”Ana ItoOpposed it", "BLBo LindAsked for changes",
   ]);
   expect(document.querySelector(".mark-found")).toBeNull();
 });

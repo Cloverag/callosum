@@ -1,0 +1,80 @@
+/* The colour combinations a reader can choose in Settings. The default, Midnight, is in globals.css.
+   Each one changes the cover, the pen, the ribbon and the greys, and nothing that carries a meaning:
+   status colours and the violet of Institutional Memory are the same in all of them.
+   `light-dark()` follows the `color-scheme` the theme sets, so each colour is written once.
+   Outside any layer, so these win over the defaults. `palette-contrast.test.ts` measures every pair. */
+
+[data-palette]:is(:root, span) {
+  --focus: var(--accent);
+  --info: var(--accent);             --info-foreground: var(--accent-foreground);
+  --info-emphasis: var(--accent-emphasis); --info-subtle: var(--accent-subtle);
+}
+
+/* The default, for its own swatch while another is in use. */
+[data-palette="midnight"]:is(span) {
+  --accent: light-dark(#184684, #7caae5);
+  --border-strong: light-dark(#b9c4c9, #4a5d7c);
+  --surface-raised: light-dark(#ffffff, #1b2a41);
+  --cover: light-dark(#12294b, #070f1e);
+  --ribbon: light-dark(#ffc247, #ffc247);
+}
+
+[data-palette="pine"]:is(:root, span) {
+  --accent: light-dark(#00534c, #6eb7ad);            --accent-foreground: light-dark(#ffffff, #0b110e);
+  --accent-hover: light-dark(#003c36, #8dc7bf);      --accent-emphasis: light-dark(#05574f, #6eb7ad);
+  --accent-subtle: light-dark(#e1f1ee, #0c3b36);     --accent-border: light-dark(#b4d6d1, #235751);
+  --foreground: light-dark(#0d231a, #e3ede8);        --muted-foreground: light-dark(#455c51, #a4b9af);
+  --subtle-foreground: light-dark(#576b61, #90a79c);
+  --border: light-dark(#dae3df, #274136);            --border-strong: light-dark(#b8c6bf, #446556);
+  --surface: light-dark(#ebf1ee, #0f231a);           --surface-sunken: light-dark(#e1e9e5, #091a13);
+  --surface-elevated: light-dark(#ffffff, #163025);  --surface-raised: light-dark(#ffffff, #163025);
+  --surface-alt: light-dark(#f5f7f6, #1d392d);
+  --cover: light-dark(#0f3d33, #061a15);             --cover-raised: light-dark(#17493c, #12382e);
+  --cover-foreground: #effaf4;                       --cover-muted: #a9d0bf;
+  --ribbon: #ffb094;
+}
+
+[data-palette="claret"]:is(:root, span) {
+  --accent: light-dark(#77263f, #dc8c9f);            --accent-foreground: light-dark(#ffffff, #140e0e);
+  --accent-hover: light-dark(#59152c, #e8a4b3);      --accent-emphasis: light-dark(#7d2742, #dc8c9f);
+  --accent-subtle: light-dark(#fbe7eb, #4e232e);     --accent-border: light-dark(#ebc1c9, #6f3b48);
+  --foreground: light-dark(#2b181a, #f3e7e8);        --muted-foreground: light-dark(#654f50, #c4acad);
+  --subtle-foreground: light-dark(#736060, #b39a9b);
+  --border: light-dark(#e7dede, #4d3234);            --border-strong: light-dark(#cdbebe, #735254);
+  --surface: light-dark(#f3eeee, #2b1819);           --surface-sunken: light-dark(#ede5e5, #211112);
+  --surface-elevated: light-dark(#ffffff, #3a2224);  --surface-raised: light-dark(#ffffff, #3a2224);
+  --surface-alt: light-dark(#f9f6f6, #452a2c);
+  --cover: light-dark(#4a1126, #1d060f);             --cover-raised: light-dark(#6b2140, #431629);
+  --cover-foreground: #fdf1f3;                       --cover-muted: #e2b4c1;
+  --ribbon: #ffb59a;
+}
+
+[data-palette="marigold"]:is(:root, span) {
+  --accent: light-dark(#623e24, #c39f87);            --accent-foreground: light-dark(#ffffff, #120f0b);
+  --accent-hover: light-dark(#482a15, #d2b39f);      --accent-emphasis: light-dark(#664026, #c39f87);
+  --accent-subtle: light-dark(#f4ebe5, #412e21);     --accent-border: light-dark(#dccabe, #5f4738);
+  --foreground: light-dark(#291b06, #efe9e2);        --muted-foreground: light-dark(#63533d, #bdb1a0);
+  --subtle-foreground: light-dark(#716350, #ac9f8d);
+  --border: light-dark(#e6e0d7, #473824);            --border-strong: light-dark(#cbc0b2, #6b5940);
+  --surface: light-dark(#f3efe9, #261c0d);           --surface-sunken: light-dark(#ece6de, #1e1407);
+  --surface-elevated: light-dark(#ffffff, #352713);  --surface-raised: light-dark(#ffffff, #352713);
+  --surface-alt: light-dark(#f8f6f4, #3f301a);
+  --cover: light-dark(#ffc53d, #1c1202);             --cover-raised: light-dark(#ffdc8a, #3d2a08);
+  --cover-foreground: light-dark(#2c1b00, #fff6e2);  --cover-muted: light-dark(#5a3d08, #dcc290);
+  --ribbon: light-dark(#8a1238, #ffc53d);
+}
+
+[data-palette="graphite"]:is(:root, span) {
+  --accent: light-dark(#43484f, #a3a7af);            --accent-foreground: light-dark(#ffffff, #0d1014);
+  --accent-hover: light-dark(#2f3339, #b6bac0);      --accent-emphasis: light-dark(#464b53, #a3a7af);
+  --accent-subtle: light-dark(#ecedef, #303337);     --accent-border: light-dark(#cbced2, #4a4d52);
+  --foreground: light-dark(#1c1e23, #e9eaec);        --muted-foreground: light-dark(#53565b, #b0b3b7);
+  --subtle-foreground: light-dark(#63656a, #9ea1a6);
+  --border: light-dark(#dfe1e3, #383b40);            --border-strong: light-dark(#c0c2c5, #595d63);
+  --surface: light-dark(#efeff0, #1c1e22);           --surface-sunken: light-dark(#e6e7e9, #141619);
+  --surface-elevated: light-dark(#ffffff, #272a2f);  --surface-raised: light-dark(#ffffff, #272a2f);
+  --surface-alt: light-dark(#f6f7f7, #303338);
+  --cover: light-dark(#23262b, #0b0c0e);             --cover-raised: light-dark(#31353b, #272b31);
+  --cover-foreground: #f5f6f8;                       --cover-muted: #b9bec7;
+  --ribbon: #ff9457;
+}

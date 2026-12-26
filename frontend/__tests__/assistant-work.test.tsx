@@ -121,14 +121,14 @@ it("shows matching records when the AI is down, and does not call them an answer
 it("offers what can be asked when the AI is down and nothing matches", async () => {
   await open({ fail: ["POST /api/ask"] });
   await say("Zebra umbrella?");
-  expect(await panel().findByText(/or approved fact uses these words/)).toBeInTheDocument();
-  expect(panel().getByRole("button", { name: "What needs me?" })).toBeInTheDocument();
+  expect(await panel().findByText(/Nothing you can read uses these words/)).toBeInTheDocument();
+  expect(within(await panel().findByRole("list", { name: "Ask next" })).getAllByRole("button")).toHaveLength(3);
 });
 
 it("says who decided what without the AI", async () => {
   const server = await open();
   await say("What has the board decided, and who approved it?");
-  expect(await panel().findByText("The board has approved 1 decision.")).toBeInTheDocument();
+  expect(await panel().findByText("The board has passed 1 decision.")).toBeInTheDocument();
   expect(panel().getByRole("link", { name: "Hire a CFO" })).toBeInTheDocument();
   expect(server.mock.calls.map(([url]) => String(url))).not.toContain("/api/ask");
 });

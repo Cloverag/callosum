@@ -21,6 +21,7 @@
 
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { PALETTES as OFFERED } from "@/lib/look";
 
 const CSS = readFileSync(join(__dirname, "..", "src", "app", "globals.css"), "utf8");
 
@@ -237,6 +238,38 @@ describe("the cover and the people", () => {
       expect(contrast(t["ribbon"], t[ground])).toBeGreaterThanOrEqual(5.5);
     }
     for (const n of [1, 2, 3, 4, 5]) expect(contrast(t["person-foreground"], t[`person-${n}`])).toBeGreaterThanOrEqual(4.5);
+  });
+});
+
+describe("the other colour combinations", () => {
+  const PALETTES = readFileSync(join(__dirname, "..", "src", "app", "palettes.css"), "utf8");
+  const chosen = [...PALETTES.matchAll(/\[data-palette="(\w+)"\]:is\(:root, span\) \{([^}]*)\}/g)].flatMap(([, name, body]) => {
+    const light = { ...LIGHT, ...tokens(body) };
+    const dark = { ...DARK_EXPLICIT, ...tokens(body) };
+    for (const [, token, a, b] of body.matchAll(/--([a-z-]+): light-dark\((#\w{6}), (#\w{6})\)/g)) {
+      light[token] = a;
+      dark[token] = b;
+    }
+    return [[name, "light", light, INK_FLOOR], [name, "dark", dark, 4.5]] as const;
+  });
+
+  it("are the ones the reader is offered", () => {
+    expect([...new Set(chosen.map(([name]) => name))]).toEqual(OFFERED.map((p) => p.id).filter((id) => id !== "midnight"));
+  });
+
+  it.each(chosen)("%s, %s: everything stays as easy to read", (_name, _theme, t, floor) => {
+    expect(matrix(t).filter((r) => r.ratio < floor)).toEqual([]);
+    for (const s of ["surface", "surface-elevated", "surface-raised", "surface-alt", "surface-sunken"]) expect(contrast(t["subtle-foreground"], t[s])).toBeGreaterThanOrEqual(4.5);
+    for (const fill of ["accent", "accent-hover"]) expect(contrast(t["accent-foreground"], t[fill])).toBeGreaterThanOrEqual(4.5);
+    for (const ground of ["cover", "cover-raised"]) {
+      expect(contrast(t["cover-foreground"], t[ground])).toBeGreaterThanOrEqual(7);
+      for (const ink of ["cover-muted", "ribbon"]) expect(contrast(t[ink], t[ground])).toBeGreaterThanOrEqual(5.5);
+    }
+    expect(contrast(t["foreground"], t["mark"])).toBeGreaterThanOrEqual(6.9);
+  });
+
+  it("change no colour that carries a meaning", () => {
+    expect(PALETTES).not.toMatch(/--(success|warning|danger|memory|mark|chart)/);
   });
 });
 

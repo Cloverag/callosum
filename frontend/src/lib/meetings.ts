@@ -37,7 +37,7 @@ export const MEETING_STATUS_LABEL: Record<MeetingStatus, string> = {
 };
 
 export const MEETING_STATUS_TONE: Record<MeetingStatus, BadgeTone> = {
-  draft: "warning",
+  draft: "neutral",
   scheduled: "open",
   in_progress: "accent",
   completed: "success",
@@ -46,10 +46,12 @@ export const MEETING_STATUS_TONE: Record<MeetingStatus, BadgeTone> = {
   cancelled: "neutral",
 };
 
+/** Its day has gone by, and nobody closed it. */
+export const isPast = (m: Meeting) => m.status === "scheduled" && isScheduled(m) && new Date(m.scheduled_end) < new Date();
+
 /** What a list says about a meeting. One whose day has gone by was never closed, and "Scheduled" would be wrong. */
 export function meetingState(m: Meeting): { label: string; tone: BadgeTone } {
-  const gone = m.status === "scheduled" && isScheduled(m) && new Date(m.scheduled_end) < new Date();
-  return gone ? { label: "Not closed", tone: "warning" } : { label: MEETING_STATUS_LABEL[m.status], tone: MEETING_STATUS_TONE[m.status] };
+  return isPast(m) ? { label: "Not closed", tone: "warning" } : { label: MEETING_STATUS_LABEL[m.status], tone: MEETING_STATUS_TONE[m.status] };
 }
 
 export const MEETING_STATUSES = Object.keys(MEETING_STATUS_LABEL) as MeetingStatus[];

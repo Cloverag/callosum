@@ -56,6 +56,25 @@ in a source. This is the signature of the product, and it is a claim:
 
 Everything else is neutral, with green, amber and red for status only.
 
+### Five combinations
+
+The reader chooses in Settings: Midnight (the default, in `globals.css`), Pine, Claret, Marigold and Graphite
+(`palettes.css`). A combination changes the cover, the ribbon, the pen and the greys. It never changes what carries a
+meaning: the status colours and the violet of Institutional Memory are the same in all five, light and dark.
+The choice stays on the device (`lib/look.ts`). A new combination has to pass `palette-contrast.test.ts`.
+
+### Memo
+
+Memo is an elephant, because elephants do not forget. It wears the ribbon's colour and a blanket in the pen's.
+One animal in two drawings: `MemoFlat`, flat, down to the size of an icon, and `Memo`, built of blocks in CSS.
+
+- Pressing it plays one trick and says the next thing that is waiting, with "Show me" to open it. Dragging, or the
+  arrow keys, turns the one made of blocks. It never moves or speaks by itself.
+- It stands on Today, in the empty assistant, in Settings, at the sign-in and on a page that does not exist. The flat one
+  is beside every empty list, on the "Ask Meridian" button, and waits with the reader for an answer.
+- Never beside a quote, a decision or a confidential record: there it would be decoration on evidence.
+- Settings offers 3-D, 2-D and Hidden.
+
 ## 3. Two voices
 
 | Voice | Face | Used for |
@@ -90,7 +109,7 @@ been read. `Entry` (`components/ui/entry.tsx`) draws all of it, by the width it 
 ```
  ┌───────────────────────────────────────────────┐
  │ 14 Mar        Reject Pricing Model B          │
- │ Approved      3 for, 1 against                │
+ │ Passed        3 for, 1 against                │
  │               “We will not adopt it until …”  │
  ├───────────────────────────────────────────────┤
  │ 2 Feb         Hire a CFO                      │
@@ -108,8 +127,8 @@ been read. `Entry` (`components/ui/entry.tsx`) draws all of it, by the width it 
 
 ### The assistant
 
-"Ask Meridian" is the blue button at the top right of every page, and the field that opens Today. It opens a panel on
-the right: a column from 1280px, a drawer below. The button, the panel's own button and Ctrl+J close it. The
+"Ask Meridian" is the button at the top right of every page, and the field that opens Today. It opens a panel on
+the right: a column from 1280px, a drawer below. The button, the panel's own button, Escape and Ctrl+J close it. From the page beside it, Ctrl+J goes to it. The
 conversation stays while the reader moves between pages, and is never stored.
 
 - **It asks and it does.** Plain requests ("What needs me?", "Add a commitment to…", "Open Board packs") are read by
@@ -123,6 +142,11 @@ conversation stays while the reader moves between pages, and is never stored.
 
 Status is a word with a coloured dot (`Badge`), never a filled pill. Amber waits, green is settled, red
 needs help. A ring is not begun, a filled dot is. Colour never stands alone; the word is always there.
+
+A decision has "Passed" or "Not passed", never "Approved": "Reject Model B, approved" reads as a contradiction. Late work
+says "Overdue" wherever it is shown (`commitmentState`).
+
+Before something is taken away for good the safe answer comes first and has the focus, and the other is red.
 
 A fact that was decided keeps its place in the list. If the list closed up, a second click would decide the next one.
 

@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import Sidebar, { MobileNav } from "@/components/Sidebar";
 import Header from "@/components/Header";
 import { AssistantRail } from "@/components/AssistantRail";
+import { RETRIED } from "@/components/ui/load-failed";
 import { AskContext } from "@/components/assistant/ask-context";
 
 /**
@@ -20,6 +21,14 @@ export function AppShell({ children }: { children: ReactNode }) {
     sayRef.current?.(text);
   }, []);
   const pathname = usePathname();
+
+  useEffect(() => {
+    try {
+      if (!sessionStorage.getItem(RETRIED)) return;
+      sessionStorage.removeItem(RETRIED);
+      document.getElementById("main")?.focus();
+    } catch { /* no storage, nothing kept */ }
+  }, []);
 
   // Close the drawer when the route changes. Tapping a link inside it should not
   // leave it hanging open over the page it navigated to.

@@ -42,11 +42,11 @@ describe("/memory reads the live graph", () => {
     let send: (r: unknown) => void = () => {};
     get.mockReturnValue(new Promise((resolve) => (send = resolve)));
     render(<MemoryPage />);
-    expect(screen.getByText("Reading the graph…")).toBeInTheDocument();
+    expect(screen.getByText("Loading the memory…")).toBeInTheDocument();
     expect(get).toHaveBeenCalledWith("/graph");
 
     await act(async () => send(response()));
-    const list = screen.getByRole("list", { name: "Every connection, with its words", hidden: true });
+    const list = screen.getAllByRole("list", { name: /^From /, hidden: true })[0];
     expect(within(list).getByText("Ana signed the lease.")).toHaveClass("mark-found");
     // Names, never the ids the API uses to join rows.
     expect(within(list).getByText("Ana approved “Sign the lease”.")).toBeInTheDocument();

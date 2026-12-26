@@ -12,7 +12,7 @@ export type Command =
   | { kind: "view"; view: ViewId; /** The record it is about, as the reader named it. */ about?: string }
   | { kind: "go"; href: string; label: string }
   /** Plainly asked for, and not something this can do. Said, rather than sent to the AI to fail at. */
-  | { kind: "cannot"; why: string };
+  | { kind: "cannot"; why: string; /** What helps instead. */ href?: string; see?: string };
 
 // "Meeting notes" before "meeting": the longer name wins.
 const FORMS: [FormId, RegExp][] = [
@@ -67,9 +67,14 @@ export function readCommand(text: string): Command | null {
   }
 
   if (/^(?:prepare|get (?:me |us )?ready|prep|help me (?:prepare|get ready))(?: me| us)? (?:for )?(?:(?:the|our|my|a) )?(?:next )?(?:board )?meeting$/i.test(said)) return go("/prepare");
+  if (/\b(?:to|on|onto) (?:the |our |my )?agenda$/i.test(said)) return go("/prepare");
+  if (/^(?:change|choose|pick|switch|set)(?: to)? (?:(?:the|my|app|another) )*(?:colou?rs?|theme|look|mascot|memo|elephant)$|^(?:dark|light) (?:mode|theme)$/i.test(said)) return go("/settings");
   const finished = /^(?:mark|close|complete|finish|update) (?:off )?(.*?)(?: (?:as )?(?:done|complete|completed|finished))?$/i.exec(said);
   if (finished && /\b(?:commitment|action|task|done|complete|completed|finished)$/i.test(said)) return { kind: "view", view: "commitments", about: finished[1].replace(/^(?:the|my|our) /i, "") };
-  if (/^(?:e-?mail|send|forward|message|text|call|notify|remind|ping|slack) /i.test(said)) {
+  // "Remind Priya about the forecast": the list has the reminder, ready to copy.
+  if (/^(?:remind|chase|nudge) /i.test(said)) return { kind: "view", view: "commitments" };
+  if (/^(?:e-?mail|send|share|forward)\b.*\bpack\b/i.test(said)) return { kind: "cannot", why: "Meridian cannot send a pack yet. Publish it, and everyone whose role allows it can read it here.", href: "/packs", see: "Open board packs" };
+  if (/^(?:e-?mail|send|forward|message|text|call|notify|ping|slack) /i.test(said)) {
     return { kind: "cannot", why: "Meridian cannot send messages yet. “Show overdue commitments” gives you a reminder to copy and send yourself." };
   }
   if (/^(?:delete|remove|erase) /i.test(said)) return { kind: "cannot", why: "Nothing on the record is deleted. Open it and correct or replace it, and the earlier version is kept." };
@@ -81,6 +86,11 @@ export function readCommand(text: string): Command | null {
 
   const view = VIEWS.find(([, phrase]) => phrase.test(said))?.[0];
   if (view) return { kind: "view", view };
+
+  // "Ana to call Northwind next week" is work for somebody. The form opens, and a person checks it.
+  if (/^[A-Z][\p{L}'-]+(?: [A-Z][\p{L}'-]+)? (?:to|should|must|needs to|has to) \p{L}/u.test(said) && !/^(?:What|Who|When|Why|Where|Which|How|We|I|It|This|That|There) /.test(said)) {
+    return { kind: "form", form: "commitment", title: `For ${said.replace(/ (?:should|must|needs to|has to) /, " to ")}` };
+  }
 
   const place = /^(?:open|go to|take me to|show(?: me)?) (?:(?:the|my|our) )?(.+?)(?: page)?$/i.exec(said)?.[1].toLowerCase();
   const page = place && PAGES.find((p) => p.label.toLowerCase() === place || p.href === `/${place}` || p.href === OTHER_NAMES[place]);

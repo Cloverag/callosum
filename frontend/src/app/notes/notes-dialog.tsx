@@ -145,7 +145,7 @@ export function NotesDialog({
           <label className={label} htmlFor="notes-text">Notes or transcript</label>
           <textarea
             id="notes-text"
-            rows={7}
+            rows={5}
             value={text}
             onChange={(e) => setText(e.target.value)}
             className={cn(control, writing)}

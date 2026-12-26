@@ -3,30 +3,29 @@
 import { useState } from "react";
 import { ArrowUp } from "lucide-react";
 import { useAsk } from "@/components/assistant/ask-context";
-import { MeridianMark } from "@/components/meridian-mark";
+import { Memo, type MemoLine } from "@/components/memo";
 
-const QUICK = ["What needs me?", "What has the board decided, and who approved it?", "Who opposed a decision, and what was their reason?"];
+const QUICK = ["What needs me?", "What has the board decided?", "Who opposed a decision, and why?"];
 
 /** The day in one sentence, and the way to ask or do anything about it. */
-export function AskHero({ brief, date }: { brief: { lead: string; rest?: string } | null; date: string }) {
+export function AskHero({ brief, date, lines }: { brief: { lead: string; rest?: string } | null; date: string; lines: MemoLine[] }) {
   const ask = useAsk();
   const [text, setText] = useState("");
 
   return (
-    <section aria-label="Today" className="relative overflow-hidden rounded-(--radius-modal) bg-cover px-5 py-7 sm:px-10 sm:py-10">
+    <section aria-label="Today" className="relative rounded-(--radius-modal) bg-cover px-5 py-6 sm:px-8 sm:py-8">
       <title>Today · Meridian</title>
-      <MeridianMark className="pointer-events-none absolute -right-20 -top-60 size-[26rem] hidden stroke-[0.12] @4xl:block text-cover-muted opacity-50" />
       {/* Room for the sentence and the date from the start, so nothing below jumps when they arrive. */}
       <div className="relative min-h-33 sm:min-h-29">
-        <p className="min-h-5 text-sm text-cover-muted">{brief && date}</p>
-        <h1 className="mt-2 max-w-[24ch] text-[1.75rem] leading-[1.15] font-bold tracking-[-0.03em] text-balance text-cover-foreground sm:max-w-none sm:text-[2.75rem]">
+        <p className="min-h-5 pr-20 text-sm text-cover-muted">{brief && date}</p>
+        <h1 className="mt-2 max-w-[24ch] text-[1.75rem] @max-3xl:pr-16 leading-[1.15] font-bold tracking-[-0.03em] text-balance text-cover-foreground sm:max-w-none sm:text-[2.75rem]">
           {brief?.lead ?? "Today"}
         </h1>
         {brief?.rest && <p className="mt-2 text-base text-cover-foreground">{brief.rest}</p>}
       </div>
 
       <form
-        className="relative mt-6 flex max-w-3xl items-center gap-2 rounded-(--radius-modal) bg-surface-raised p-2 pl-5 has-[input:focus-visible]:ring-2 has-[input:focus-visible]:ring-ribbon"
+        className="relative mt-5 flex max-w-3xl items-center @3xl:mr-60 gap-2 rounded-(--radius-modal) bg-surface-raised p-2 pl-5 has-[input:focus-visible]:ring-2 has-[input:focus-visible]:ring-ribbon"
         onSubmit={(e) => {
           e.preventDefault();
           if (!text.trim()) return;
@@ -39,7 +38,7 @@ export function AskHero({ brief, date }: { brief: { lead: string; rest?: string 
           maxLength={4000}
           onChange={(e) => setText(e.target.value)}
           aria-label="Ask about your board, or say what to do"
-          placeholder="Ask about your board, or say what to do"
+          placeholder="Ask, or say what to do"
           // The box around it wears the ring.
           className="h-11 min-w-0 flex-1 bg-transparent text-base text-ellipsis text-foreground outline-0 placeholder:text-muted-foreground"
         />
@@ -52,7 +51,7 @@ export function AskHero({ brief, date }: { brief: { lead: string; rest?: string 
         </button>
       </form>
 
-      <ul className="relative mt-4 flex flex-wrap gap-2">
+      <ul className="relative mt-3 flex flex-wrap gap-2 @3xl:mr-60">
         {QUICK.map((q) => (
           <li key={q}>
             <button
@@ -65,6 +64,14 @@ export function AskHero({ brief, date }: { brief: { lead: string; rest?: string 
           </li>
         ))}
       </ul>
+
+      {/* Last in the order of reading; on a small screen it stands in the corner over the date. */}
+      <Memo
+        lines={lines}
+        say={ask}
+        bubble="right-0 top-full mt-1 @3xl:top-auto @3xl:right-full @3xl:bottom-[12.5em] @3xl:mt-0"
+        className="absolute! top-4 right-4 text-[0.2rem] text-cover-foreground @3xl:top-auto @3xl:right-8 @3xl:bottom-6 @3xl:text-[0.625rem]"
+      />
     </section>
   );
 }

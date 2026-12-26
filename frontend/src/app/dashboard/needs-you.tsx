@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { AlarmClock, CalendarDays, Combine, Gavel, Highlighter, UserPlus, type LucideIcon } from "lucide-react";
+import { AlarmClock, CalendarCheck, CalendarDays, Combine, Gavel, Highlighter, UserPlus, type LucideIcon } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/vendor/skeleton";
 import { cn } from "@/lib/utils";
@@ -12,6 +12,8 @@ export type ActionCounts = {
   requests?: number | null;
   conflicts: number | null;
   meetings: number | null;
+  /** Over, and never closed. */
+  unclosed?: number | null;
 };
 
 const ROWS: { key: keyof ActionCounts; label: string; href: string; icon: LucideIcon }[] = [
@@ -21,14 +23,15 @@ const ROWS: { key: keyof ActionCounts; label: string; href: string; icon: Lucide
   { key: "requests", label: "Answer access requests", href: "/people", icon: UserPlus },
   { key: "conflicts", label: "Settle duplicate names", href: "/entity-conflicts", icon: Combine },
   { key: "meetings", label: "Prepare meetings", href: "/prepare", icon: CalendarDays },
+  { key: "unclosed", label: "Close past meetings", href: "/meetings", icon: CalendarCheck },
 ];
 
 /** The first thing in each count, by name, and where it is. */
 export type FirstOf = Partial<Record<keyof ActionCounts, { what: string; href: string }>>;
 
 /** Only what is waiting, or could not be counted. A row that says 0 is one more line to read past. */
-export function NeedsYou({ counts, first = {} }: { counts: ActionCounts | null; first?: FirstOf }) {
-  const waiting = counts && ROWS.filter((r) => counts[r.key] !== undefined && counts[r.key] !== 0);
+export function NeedsYou({ counts, first = {}, urgent }: { counts: ActionCounts | null; first?: FirstOf; /** What the day turns on, which goes to the top. */ urgent?: keyof ActionCounts }) {
+  const waiting = counts && ROWS.filter((r) => counts[r.key] !== undefined && counts[r.key] !== 0).sort((a, b) => Number(b.key === urgent) - Number(a.key === urgent));
   return (
     <Card className="flex flex-col overflow-hidden">
       <h2 className="px-5 pt-5 pb-3 text-lg font-semibold text-foreground sm:px-6">Needs you</h2>
@@ -47,7 +50,7 @@ export function NeedsYou({ counts, first = {} }: { counts: ActionCounts | null; 
             <li key={key} className="flex flex-1">
               <Link
                 href={first[key]?.href ?? href}
-                className="flex flex-1 items-center gap-4 px-5 py-4 text-base font-medium text-foreground transition-colors duration-(--duration-hover) hover:bg-surface-alt focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus sm:px-6"
+                className="flex flex-1 items-center gap-4 px-5 py-3.5 text-base font-medium text-foreground transition-colors duration-(--duration-hover) hover:bg-surface-alt focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus sm:px-6"
               >
                 <Icon className={cn("size-5 shrink-0 text-accent-emphasis", key === "overdue" && "text-danger-emphasis")} aria-hidden />
                 <span className="mr-auto min-w-0">

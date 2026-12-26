@@ -105,6 +105,9 @@ export default function CalendarPage() {
     setStatuses(next);
   };
 
+  const next = scheduledOnly(meetings ?? [])
+    .filter((m) => new Date(m.scheduled_start) >= startOfDay(new Date()) && m.status !== "cancelled" && m.status !== "completed")
+    .sort((a, b) => a.scheduled_start.localeCompare(b.scheduled_start))[0];
   const showGrid = meetings !== null && !error;
   const filtersActive = query.trim() !== "" || statuses.size > 0;
 
@@ -183,7 +186,14 @@ export default function CalendarPage() {
         }
       />
 
-      <div className="mt-6 flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
+      {/* A month is mostly empty. This says where to look in it. */}
+      <p className="mt-2 min-h-6 text-sm text-muted-foreground">
+        {next && inBrowser && (
+          <>Next: {next.title}, {formatDayFull(new Date(next.scheduled_start))}. <button type="button" onClick={() => goToDate(new Date(next.scheduled_start))} className="min-h-6 font-medium text-accent-emphasis underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">Show it</button></>
+        )}
+      </p>
+
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
         <div className="flex min-w-0 items-center gap-1">
           <Button variant="ghost" size="sm" aria-label="Previous" className="-ml-2 px-2" onClick={() => shift(-1)}>
             <ChevronLeft />

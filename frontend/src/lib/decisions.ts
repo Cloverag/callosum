@@ -32,8 +32,9 @@ export type DecisionStatus =
 
 export const DECISION_STATUS_LABEL: Record<DecisionStatus, string> = {
   proposed: "Proposed",
-  approved: "Approved",
-  rejected: "Rejected",
+  // "Approved" beside "Reject Model B" reads as a contradiction. A board passes a motion, whatever it says.
+  approved: "Passed",
+  rejected: "Not passed",
   superseded: "Superseded",
   deferred: "Deferred",
 };
@@ -82,9 +83,9 @@ export type Stance = "SUPPORTED" | "OPPOSED" | "APPROVED" | "REQUESTED";
 
 // Said of the decision and not of the plan: whoever backs "Reject Model B" is against Model B.
 export const STANCE_LABEL: Record<Stance, string> = {
-  SUPPORTED: "For this decision",
-  OPPOSED: "Against this decision",
-  APPROVED: "Approved this decision",
+  SUPPORTED: "Backed it",
+  OPPOSED: "Opposed it",
+  APPROVED: "Approved it",
   REQUESTED: "Asked for changes",
 };
 

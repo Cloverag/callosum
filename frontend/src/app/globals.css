@@ -18,6 +18,7 @@
    copied in from the KokonutUI / Animate UI / Bklit registries render in the
    Meridian design language unedited. Read that file before adding a registry. */
 @import "./shadcn-compat.css";
+@import "./palettes.css";
 
 /* Added by `shadcn add`, and KEPT deliberately — and it matters MORE now that a
    dark theme exists, not less. Vendored registry components ship their own
@@ -97,6 +98,12 @@
   --color-cover-foreground: var(--cover-foreground);
   --color-cover-muted: var(--cover-muted);
   --color-ribbon: var(--ribbon);                      /* you are here; today. Never a status */
+
+  /* Memo, the mascot: the ribbon colour, its lights and shades, and its eyes. */
+  --color-memo: var(--memo);
+  --color-memo-shade: var(--memo-shade);
+  --color-memo-light: var(--memo-light);
+  --color-memo-ink: var(--memo-ink);
 
   /* People: one shade each, always behind white initials. */
   --color-person-1: var(--person-1);
@@ -296,6 +303,13 @@
 }
 
 @layer base {
+  :root {
+    --memo: var(--ribbon);
+    --memo-shade: color-mix(in srgb, var(--memo), black 20%);
+    --memo-light: color-mix(in srgb, var(--memo), white 45%);
+    --memo-ink: color-mix(in srgb, var(--memo), black 88%);
+  }
+
   body {
     background-color: var(--surface);
     color: var(--foreground);
@@ -359,6 +373,25 @@
   to   { opacity: 1; }
 }
 
+/* What Memo does when pressed. */
+@keyframes memo-hop {
+  from { transform: none; }
+  40%  { transform: translateY(-2.6em); }
+  to   { transform: none; }
+}
+
+@keyframes memo-spin {
+  from { transform: rotateY(-360deg); }
+  to   { transform: none; }
+}
+
+@keyframes memo-nod {
+  from { transform: none; }
+  30%  { transform: rotateZ(-9deg); }
+  70%  { transform: rotateZ(9deg); }
+  to   { transform: none; }
+}
+
 @layer utilities {
   /* The one frame every page stands in. */
   .page {
@@ -384,6 +417,22 @@
 
   .panel-in {
     animation: panel-in var(--duration-state) var(--ease-out-quart) both;
+  }
+
+  .memo-hop {
+    animation: memo-hop var(--duration-entrance) var(--ease-out-quart) both;
+  }
+
+  .memo-spin {
+    animation: memo-spin var(--duration-reveal) var(--ease-out-quart) both;
+  }
+
+  .memo-nod {
+    animation: memo-nod var(--duration-reveal) var(--ease-out-quart) both;
+  }
+
+  :root[data-memo="off"] .memo {
+    display: none;
   }
 
   .mark-drawn {
@@ -447,6 +496,9 @@
   @media (prefers-reduced-motion: reduce) {
     .rise-in,
     .panel-in,
+    .memo-hop,
+    .memo-spin,
+    .memo-nod,
     .mark-drawn,
     .reveal-fade,
     .reveal-grow,

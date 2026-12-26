@@ -39,6 +39,7 @@ export default function FactsPage() {
   useSaved(load);
 
   async function decide(fact: Fact, action: "approve" | "reject") {
+    if (busy) return; // one at a time, without greying out the others
     setBusy(fact.id);
     setFailed(null);
     try {
@@ -50,8 +51,12 @@ export default function FactsPage() {
         await load();
         setDecided({});
       } else setDecided(settled);
-      // The button that had focus has gone.
-      listRef.current?.focus();
+      // The button that had focus has gone. On to the next one, or to the list when there is none.
+      setTimeout(() => {
+        const row = document.getElementById(`fact-${fact.id}`);
+        const rest = [...(listRef.current?.querySelectorAll<HTMLElement>("[data-approve]") ?? [])];
+        (rest.find((b) => row && row.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) ?? rest[0] ?? listRef.current)?.focus({ preventScroll: rest.length === 0 });
+      });
     } catch (e) {
       setFailed({ id: fact.id, text: serverMessage(asApiError(e)) });
     } finally {
@@ -65,7 +70,7 @@ export default function FactsPage() {
     <div className="page">
       <PageHeader
         title="Facts to approve"
-        description="What the AI found in your documents. Nothing enters the memory until you approve it. For a name, check that it is real and spelled right. For a statement, check it against the marked words."
+        description="What the AI found in your documents. Nothing enters the memory until you approve it, and then it stays. For a name, check that it is real and spelled right. For a statement, check it against the marked words."
       />
       <Said>{announcement}</Said>
 
@@ -93,12 +98,12 @@ export default function FactsPage() {
               <Card>
                 <ul className="divide-y divide-border">
                   {queue.facts.map((f) => (
-                    <li key={f.id}>
+                    <li key={f.id} id={`fact-${f.id}`}>
                       <FactEntry
                         fact={f}
                         decided={decided[f.id]}
                         busy={busy === f.id}
-                        disabled={busy !== null}
+                        disabled={busy === f.id}
                         failed={failed?.id === f.id ? failed.text : null}
                         onDecide={(action) => decide(f, action)}
                       />

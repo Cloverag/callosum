@@ -323,8 +323,8 @@ def _row_to_quarantine(row: dict[str, Any]) -> QuarantineItem:
         confidence=float(row["confidence"] or 0.0),
         reason=row["reason"],
         detail=row["detail"] or "",
-        provider=row["provider"],
-        extractor_model=row["extractor_model"],
+        provider=row["provider"] or "",
+        extractor_model=row["extractor_model"] or "",
         created_at=row["created_at"],
     )
 

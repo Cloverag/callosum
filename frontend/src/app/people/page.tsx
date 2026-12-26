@@ -29,6 +29,7 @@ type Form = {
   title: string;
   description: string;
   saveLabel?: string;
+  danger?: boolean;
   fields: RecordField[];
   done: string;
   save: (values: Record<string, string | null>) => Promise<unknown>;
@@ -142,6 +143,7 @@ export default function PeoplePage() {
       title: `Remove ${person.name}'s access?`,
       description: "They can no longer open this workspace. Everything they recorded stays, and you can give access again.",
       saveLabel: "Remove access",
+      danger: true,
       done: "Access removed.",
       fields: [],
       save: () => peopleApi.remove(person.principal_id),
@@ -156,7 +158,7 @@ export default function PeoplePage() {
         title="People"
         description="Who sits on the board, and who can sign in."
         // There from the start: a button that arrives with the list pushes the page down on a phone.
-        actions={canEdit && !membersError && <Button disabled={!members} onClick={() => editMember()}>Add board member</Button>}
+        actions={canEdit && !membersError && <Button disabled={!members} onClick={() => editMember()}>Add member</Button>}
       />
       <Said>{announcement}</Said>
       {failed && <p role="alert" className="mt-4 text-sm text-danger-emphasis">That was not saved. {failed}</p>}
@@ -276,6 +278,7 @@ export default function PeoplePage() {
           title={form.title}
           description={form.description}
           saveLabel={form.saveLabel}
+          danger={form.danger}
           fields={form.fields}
           mustChange={form.fields.some((f) => f.value)}
           onSave={async (values) => {

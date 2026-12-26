@@ -10,7 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { useCanEdit } from "@/components/session-gate";
 import { Button } from "@/components/ui/button";
 import { formatDayFull, formatTime } from "@/lib/calendar";
-import { MEETING_STATUS_LABEL, MEETING_STATUS_TONE, isScheduled, type Meeting } from "@/lib/meetings";
+import { isScheduled, meetingState, type Meeting } from "@/lib/meetings";
 
 export function MeetingDetail({
   meeting,
@@ -54,7 +54,7 @@ export function MeetingDetail({
                 : "Not scheduled"}
             </p>
             {meeting.location && <p className="break-words">{meeting.location}</p>}
-            <Badge className="mt-2" tone={MEETING_STATUS_TONE[meeting.status]}>{MEETING_STATUS_LABEL[meeting.status]}</Badge>
+            <Badge className="mt-2" tone={meetingState(meeting).tone}>{meetingState(meeting).label}</Badge>
           </>
         )
       }

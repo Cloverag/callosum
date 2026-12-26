@@ -53,7 +53,7 @@ it("records the outcome of a proposed decision, choosing nothing for the reader"
   const server = start({ "POST /api/decisions/x1/transition": [200, {}] });
   const { dialog, type, save } = await form(DecisionsPage, "Adopt the plan", "x1", "Record outcome");
   expect(save()).toBeDisabled();
-  expect(dialog.getAllByRole("option").map((o) => o.textContent)).toEqual(["Choose…", "Approved", "Rejected", "Deferred"]);
+  expect(dialog.getAllByRole("option").map((o) => o.textContent)).toEqual(["Choose…", "Passed", "Not passed", "Deferred"]);
   type("What did the board decide?", "approved");
   fireEvent.click(save());
   await screen.findByText("Outcome recorded.");

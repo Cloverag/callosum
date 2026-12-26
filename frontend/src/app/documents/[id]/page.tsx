@@ -13,8 +13,9 @@ import { Passage } from "@/components/ui/passage";
 import { useCanEdit } from "@/components/session-gate";
 import { Proof } from "@/app/memory/proof";
 import { DOC_TYPE_LABEL, documentsApi, type Document, type QuarantineItem } from "@/lib/documents";
+import { decisionsApi } from "@/lib/decisions";
 import { factsApi, type Fact } from "@/lib/facts";
-import { graphApi, sayingFirst, sentence, type GraphView } from "@/lib/graph";
+import { graphApi, sayingFirst, sentence, type GraphEdgeData, type GraphView } from "@/lib/graph";
 import type { ApiError } from "@/lib/http";
 import { packsApi, type BoardPack } from "@/lib/packs";
 import { placed, usePlace } from "@/lib/use-place";
@@ -22,10 +23,21 @@ import { formatDate } from "@/lib/utils";
 import { WHO_SEES } from "../who-sees";
 import { VersionChain } from "../version-chain";
 
-type Loaded = { doc: Document | undefined; memory: GraphView | null; packs: BoardPack[] | null; waiting: Fact[] | null; leftOut: QuarantineItem[] | null };
+type Loaded = { doc: Document | undefined; memory: GraphView | null; packs: BoardPack[] | null; waiting: Fact[] | null; leftOut: QuarantineItem[] | null; /** The record of each decision, by its title. */ decisions: Record<string, string> };
 
 const orNull = <T,>(read: Promise<T>) => read.catch(() => null);
 const link = "font-medium text-accent-emphasis underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus";
+
+/** The passages under the decision each is about, and the rest last, under "". */
+function byDecision(proofs: GraphEdgeData[], memory: GraphView | null): [string, GraphEdgeData[]][] {
+  const isDecision = new Set(memory?.nodes.filter((n) => n.type === "Decision").map((n) => n.id));
+  const groups = new Map<string, GraphEdgeData[]>();
+  for (const e of proofs) {
+    const title = isDecision.has(e.target) ? e.targetLabel : isDecision.has(e.source) ? e.sourceLabel : "";
+    groups.set(title, [...(groups.get(title) ?? []), e]);
+  }
+  return [...groups].sort(([a], [b]) => Number(a === "") - Number(b === ""));
+}
 
 export default function DocumentPage() {
   const { id } = useParams<{ id: string }>();
@@ -46,14 +58,15 @@ function DocumentView({ id }: { id: string }) {
     // Only the list decides whether there is a page. The rest is said to be missing where it belongs.
     Promise.all([
       documentsApi.list(), orNull(graphApi.get()), orNull(packsApi.list()),
-      canEdit ? orNull(factsApi.list()) : null, orNull(documentsApi.quarantine()),
+      canEdit ? orNull(factsApi.list()) : null, orNull(documentsApi.quarantine()), orNull(decisionsApi.list()),
     ]).then(
-      ([all, memory, packs, queue, leftOut]) => live && setData({
+      ([all, memory, packs, queue, leftOut, decisions]) => live && setData({
         doc: all.find((d) => d.id === id),
         memory,
         packs: packs?.filter((p) => p.items.some((i) => i.document_id === id)) ?? null,
         waiting: queue?.facts.filter((f) => f.document_id === id) ?? null,
         leftOut: leftOut?.filter((q) => q.document_id === id) ?? null,
+        decisions: Object.fromEntries((decisions ?? []).map((d) => [d.title, d.id])),
       }),
       (e) => live && setError(asApiError(e)),
     );
@@ -65,7 +78,7 @@ function DocumentView({ id }: { id: string }) {
 
   if (error) return <div className="page"><LoadFailed what="This document" error={error} /></div>;
   if (!data) return <div className="page"><ListLoading what="the document" /></div>;
-  const { doc, memory, packs, waiting, leftOut } = data;
+  const { doc, memory, packs, waiting, leftOut, decisions } = data;
   if (!doc) {
     return (
       <div className="page">
@@ -103,9 +116,16 @@ function DocumentView({ id }: { id: string }) {
                 : "Each was found here, letter for letter, and a person approved what it proves. The rest of the document is not shown."}
           </p>
           {proofs.length > 0 && (
-            <ul className="divide-y divide-border border-t border-border">
-              {proofs.map((e) => <li key={e.id} id={e.id} className={`${placed} px-5 py-5 sm:px-6`}><Proof edge={e} here /></li>)}
-            </ul>
+            byDecision(proofs, memory).map(([title, edges]) => (
+              <section key={title} className="border-t border-border">
+                <h3 className="px-5 pt-5 text-base font-semibold break-words text-foreground sm:px-6">
+                  {decisions[title] ? <Link href={`/decisions#${decisions[title]}`} className="underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">{title}</Link> : title || "Also on record"}
+                </h3>
+                <ul className="divide-y divide-border">
+                  {edges.map((e) => <li key={e.id} id={e.id} className={`${placed} px-5 py-5 sm:px-6`}><Proof edge={e} here /></li>)}
+                </ul>
+              </section>
+            ))
           )}
         </Card>
 

@@ -3,6 +3,9 @@ import { Card } from "@/components/ui/card";
 import { ApiError } from "@/lib/http";
 import { serverMessage } from "@/lib/error-text";
 
+/** Left for `AppShell`, which puts the keyboard back on the page after the reload. */
+export const RETRIED = "meridian.retried";
+
 /**
  * What a surface shows when its data could not be loaded.
  *
@@ -29,7 +32,12 @@ export function LoadFailed({ what, error }: { what: string; error: ApiError }) {
         {serverMessage(error)}
       </p>
       {/* shortcut: reloads the whole page, so an open chat is lost; pass a retry in when that matters */}
-      <Button variant="secondary" className="mt-4" onClick={() => window.location.reload()}>
+      <Button variant="secondary" className="mt-4" onClick={() => {
+        try {
+          sessionStorage.setItem(RETRIED, "1");
+        } catch { /* the page still loads again */ }
+        window.location.reload();
+      }}>
         Try again
       </Button>
     </Card>

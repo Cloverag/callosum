@@ -9,7 +9,7 @@ import { Menu } from "@base-ui/react/menu";
 import { ArrowUp, CalendarPlus, Check, Copy, FileText, Gavel, ListChecks, ListTodo, NotebookPen, PanelRightClose, Plus, Square, SquarePen } from "lucide-react";
 import { useBack } from "@/lib/use-back";
 import { cn } from "@/lib/utils";
-import { MeridianMark } from "@/components/meridian-mark";
+import { Memo, MemoFlat, type MemoLine } from "@/components/memo";
 import { Button } from "@/components/ui/button";
 import { asApiError } from "@/components/ui/load-failed";
 import { Passage } from "@/components/ui/passage";
@@ -40,15 +40,12 @@ type Reply =
   /** `down`: the model or the server is out, so the reader is shown what their own lists hold. */
   | { kind: "error"; text: string; down: boolean }
   | { kind: "note"; text: string; href?: string; see?: string }
-  | Exclude<Command, { kind: "go" | "cannot" }>;
+  | Exclude<Command, { kind: "go" | "cannot" | "form" }>
+  | (Extract<Command, { kind: "form" }> & { closed?: boolean });
 type AssistantTurn = { id: string; said: string; reply: Reply };
 
 // Questions any board's record can be asked, naming nothing that may not be in it.
-const STARTERS = [
-  "What has the board decided, and who approved it?",
-  "Who opposed a decision, and what was their reason?",
-  "Which earlier decisions were later reversed, and why?",
-];
+const STARTERS = ["What has the board decided?", "Who opposed a decision, and why?", "Which decisions were reversed?"];
 
 const ACTIONS: { say: string; form: FormId; icon: typeof Plus }[] = [
   { say: "Add a commitment", form: "commitment", icon: ListTodo },
@@ -101,7 +98,10 @@ function Rail({ open = false, onOpenChange, sayRef }: Props) {
       // `key` is absent on the events autofill and IME composition send, whatever its type says.
       if (e.key?.toLowerCase() === "j" && (e.metaKey || e.ctrlKey)) {
         e.preventDefault();
-        onOpenChange?.(!open);
+        // From the page beside it, this goes to the panel. From the panel, it closes it.
+        const box = document.querySelector<HTMLTextAreaElement>("[data-ask]");
+        if (open && box && !box.closest("aside")?.contains(document.activeElement) && box.closest("aside")) box.focus();
+        else onOpenChange?.(!open);
       }
     };
     window.addEventListener("keydown", onKey);
@@ -132,7 +132,7 @@ function Rail({ open = false, onOpenChange, sayRef }: Props) {
       setForm({ turn: id, form: command.form, title: command.title, rest: command.rest });
       return add(command);
     }
-    if (command?.kind === "cannot") return add({ kind: "note", text: command.why });
+    if (command?.kind === "cannot") return add({ kind: "note", text: command.why, href: command.href, see: command.see });
     if (command) return add(command);
 
     add({ kind: "waiting" });
@@ -167,7 +167,11 @@ function Rail({ open = false, onOpenChange, sayRef }: Props) {
         canEdit={canEdit}
         say={say}
         stop={() => waiting && settle(waiting.id, { kind: "note", text: "Stopped. Ask again whenever you like." })}
-        reopen={(t) => t.reply.kind === "form" && setForm({ turn: t.id, form: t.reply.form, title: t.reply.title, rest: t.reply.rest })}
+        reopen={(t) => {
+          if (t.reply.kind !== "form") return;
+          settle(t.id, { ...t.reply, closed: false });
+          setForm({ turn: t.id, form: t.reply.form, title: t.reply.title, rest: t.reply.rest });
+        }}
         restart={() => setTurns([])}
         close={() => onOpenChange?.(false)}
       />
@@ -181,7 +185,11 @@ function Rail({ open = false, onOpenChange, sayRef }: Props) {
             settle(form.turn, { kind: "note", ...SAVED[form.form] });
             announceSaved();
           }}
-          onClose={() => setForm(null)}
+          onClose={() => {
+            // Closed without saving. "The form is open" would no longer be true.
+            setTurns((all) => all.map((t) => (t.id === form.turn && t.reply.kind === "form" ? { ...t, reply: { ...t.reply, closed: true } } : t)));
+            setForm(null);
+          }}
           onBlocked={(why) => {
             settle(form.turn, { kind: "note", text: why });
             setForm(null);
@@ -193,7 +201,7 @@ function Rail({ open = false, onOpenChange, sayRef }: Props) {
 
   useBack(open && !wide, () => onOpenChange?.(false));
 
-  if (wide) return open && <Column>{panel}</Column>;
+  if (wide) return open && <Column onEscape={() => onOpenChange?.(false)}>{panel}</Column>;
 
   return (
     <DialogPrimitive.Root open={open} onOpenChange={(next) => onOpenChange?.(next)}>
@@ -223,7 +231,7 @@ function Rail({ open = false, onOpenChange, sayRef }: Props) {
 }
 
 /** Takes the keyboard when it opens and gives it back when it closes, as the drawer does by itself. */
-function Column({ children }: { children: React.ReactNode }) {
+function Column({ onEscape, children }: { onEscape: () => void; children: React.ReactNode }) {
   const ref = useRef<HTMLElement>(null);
   useEffect(() => {
     const before = document.activeElement;
@@ -233,7 +241,8 @@ function Column({ children }: { children: React.ReactNode }) {
     };
   }, []);
   return (
-    <aside ref={ref} aria-label="Ask Meridian" className="panel-in my-2 mr-2 flex w-[400px] shrink-0 flex-col overflow-hidden rounded-(--radius-modal) bg-surface-elevated">
+    // What was typed stays in the box. A form or a menu over the page closes first, and marks the key as used.
+    <aside ref={ref} onKeyDown={(e) => e.key === "Escape" && !e.defaultPrevented && e.currentTarget.contains(e.target as Node) && onEscape()} aria-label="Ask Meridian" className="panel-in my-2 mr-2 flex w-[400px] shrink-0 flex-col overflow-hidden rounded-(--radius-modal) bg-surface-elevated">
       {children}
     </aside>
   );
@@ -255,13 +264,14 @@ function Panel({ turns, input, setInput, waiting, canEdit, say, stop, reopen, re
   close: () => void;
 }) {
   const scrollRef = useRef<HTMLDivElement>(null);
+  const boxRef = useRef<HTMLTextAreaElement>(null);
 
   // To the newest question, not to the end: an answer is read from its first line. The newest turn is at
   // least as tall as the panel, so its question always reaches the top, before the answer has arrived.
   const newest = turns.at(-1)?.id;
   // Not over an open form, nor before the answer is in. Help is itself a list of them.
   const reply = turns.at(-1)?.reply;
-  const settled = reply && reply.kind !== "waiting" && reply.kind !== "form" && !(reply.kind === "view" && reply.view === "help");
+  const settled = reply && reply.kind !== "waiting" && !(reply.kind === "form" && !reply.closed) && !(reply.kind === "view" && reply.view === "help");
   useEffect(() => {
     const box = scrollRef.current;
     const last = box?.lastElementChild;
@@ -278,10 +288,10 @@ function Panel({ turns, input, setInput, waiting, canEdit, say, stop, reopen, re
   return (
     <>
       <div className="flex h-14 shrink-0 items-center gap-2 border-b border-border pr-2 pl-5">
-        <MeridianMark className="size-5 text-accent-emphasis" />
+        <MemoFlat face className="h-5 w-auto" />
         <p className="mr-auto text-base font-semibold text-foreground">Ask Meridian</p>
         {turns.length > 0 && (
-          <button type="button" onClick={restart} aria-label="New chat" title="New chat" className={iconButton}>
+          <button type="button" onClick={() => { restart(); boxRef.current?.focus(); }} aria-label="New chat" title="New chat" className={iconButton}>
             <SquarePen className="size-4" aria-hidden />
           </button>
         )}
@@ -305,6 +315,8 @@ function Panel({ turns, input, setInput, waiting, canEdit, say, stop, reopen, re
         {settled && !input && <NextQuestions asked={turns.map((t) => t.said)} say={say} />}
         <div className="rounded-(--radius-modal) border border-border-strong bg-surface-raised p-2 has-[textarea:focus-visible]:border-focus has-[textarea:focus-visible]:ring-1 has-[textarea:focus-visible]:ring-focus">
           <textarea
+            ref={boxRef}
+            data-ask
             value={input}
             rows={1}
             maxLength={4000}
@@ -368,10 +380,18 @@ function AddMenu({ say }: { say: (text: string) => void }) {
 const pick =
   "flex w-full items-center gap-3 rounded-(--radius-control) px-3 py-2.5 text-left text-sm font-medium text-foreground transition-colors duration-(--duration-hover) hover:bg-surface-sunken focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus";
 
+// Things the panel can do that a new reader would not guess.
+const TIPS: MemoLine[] = [
+  { text: "I remember what your board decided, and who said what.", ask: "Which decisions were reversed?" },
+  { text: "Tell me a job in plain words, such as “add a commitment”. You check it before it is saved.", ask: "What can you do?" },
+  { text: "I can list what is late, with a reminder ready to copy.", ask: "Show overdue commitments" },
+];
+
 function Welcome({ canEdit, say }: { canEdit: boolean; say: (text: string) => void }) {
   const name = useSession()?.context.name.split(" ")[0];
   return (
     <div>
+      <Memo lines={TIPS} say={say} bubble="left-full top-0 ml-1 w-48" className="mb-4 text-[0.4375rem]" />
       <p className="text-2xl leading-tight font-bold tracking-[-0.02em] text-balance text-foreground">{name ? `What do you need, ${name}?` : "What do you need?"}</p>
       <p className="mt-2 text-sm text-pretty text-muted-foreground">Answers come only from documents and approved facts you may read, and they show their sources.</p>
 
@@ -420,7 +440,7 @@ function ReplyBody({ turn: { said, reply }, say, reopen }: { turn: AssistantTurn
       return (
         <div className="space-y-6">
           <p className="flex items-center gap-3 text-sm text-muted-foreground">
-            <MeridianMark className="size-5 animate-spin text-accent-emphasis" />
+            <MemoFlat className="h-7 w-auto shrink-0 animate-pulse" />
             Searching your board’s record. This can take a minute.
           </p>
           <Matches question={said} title="While you wait, what the record says in the same words:" />
@@ -447,7 +467,7 @@ function ReplyBody({ turn: { said, reply }, say, reopen }: { turn: AssistantTurn
     case "form":
       return (
         <div className="space-y-3">
-          <p className="text-sm text-foreground">The form is open. Nothing is recorded until you save it.</p>
+          <p className="text-sm text-foreground">{reply.closed ? "The form was closed. Nothing was recorded." : "The form is open. Nothing is recorded until you save it."}</p>
           <Button size="sm" variant="secondary" onClick={reopen}>Open the form again</Button>
         </div>
       );

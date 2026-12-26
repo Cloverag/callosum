@@ -9,7 +9,7 @@ import { RecordText } from "@/components/ui/record-text";
 import { ReplacedNote } from "@/components/replaced-note";
 import { Stances } from "@/components/stances";
 import { RecordHistory } from "@/components/record-history";
-import { proofsOf, sentence, type GraphView } from "@/lib/graph";
+import { alsoSaid, sentence, type GraphView } from "@/lib/graph";
 import { SENSITIVITY_LABEL } from "@/lib/documents";
 import { cn, formatDate } from "@/lib/utils";
 import {
@@ -46,10 +46,8 @@ export function DecisionCard({
   onRevisit?: () => void;
 }) {
   const replacement = supersededBy(decision, all);
-  const proofs = proofsOf(memory, decision.title);
-  const onRecord = new Set(decision.stances.map((s) => s.person_name));
   // Somebody spoke for or against it in a document, and the board's own record does not say so.
-  const alsoSaid = proofs.filter((e) => ["SUPPORTED", "OPPOSED", "APPROVED"].includes(e.relation) && !onRecord.has(e.sourceLabel));
+  const others = alsoSaid(memory, decision);
 
   return (
     <Entry
@@ -97,13 +95,13 @@ export function DecisionCard({
       {decision.rationale && <RecordText className="mt-2">{decision.rationale}</RecordText>}
       <Stances decision={decision} memory={memory} />
 
-      {alsoSaid.length > 0 && (
+      {others.length > 0 && (
         <details className="mt-3">
           <summary className="w-fit cursor-pointer py-1 text-sm font-medium text-accent-emphasis underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">
-            {alsoSaid.length} more {alsoSaid.length === 1 ? "person" : "people"} in the transcript, not on this record
+            {others.length} more {others.length === 1 ? "person" : "people"} in the transcript, not on this record
           </summary>
           <ul className="mt-3 space-y-5">
-            {alsoSaid.map((e) => (
+            {others.map((e) => (
               <li key={e.id}><Passage verified quote={e.quote} source={<>{sentence(e.sourceLabel, e.relation, e.targetLabel)}. From <DocumentLink id={e.documentId} at={e.id}>{e.document}</DocumentLink>.</>} /></li>
             ))}
           </ul>

@@ -366,7 +366,7 @@ describe("starting a pack", () => {
       <PackCreateDialog meetings={[meeting()]} supersedes={published} onCreated={onCreated} onClose={jest.fn()} />,
     );
 
-    expect(screen.getByRole("heading", { name: "Issue version 3" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "New version: 3" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Create draft" }));
     expect(packs.supersede).toHaveBeenCalledWith("p-1", { new_title: "Q3 pre-read", expected_version: 5 });
     await waitFor(() => expect(onCreated).toHaveBeenCalledWith(replacement, published));

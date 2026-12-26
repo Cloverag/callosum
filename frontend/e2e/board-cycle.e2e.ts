@@ -50,7 +50,7 @@ test("a board meeting, from the calendar to work in progress", async ({ page }) 
   await page.getByRole("button", { name: "Add decision" }).first().click();
   await fill(page, { Decision: "Raise the price" }, { Meeting: "Q1 board" });
   await page.getByRole("button", { name: "Record outcome" }).click();
-  await fill(page, {}, { "What did the board decide?": "Approved" });
+  await fill(page, {}, { "What did the board decide?": "Passed" });
   await expect(page.getByRole("button", { name: "Replace" })).toBeVisible();
 
   await page.goto("/commitments");
@@ -78,7 +78,7 @@ test("a board meeting, from the calendar to work in progress", async ({ page }) 
 test("a founder adds a board member and sees who can sign in", async ({ page }) => {
   await page.goto("/people");
   await expect(page.getByRole("heading", { name: "Who can sign in" })).toBeVisible();
-  await page.getByRole("button", { name: "Add board member" }).click();
+  await page.getByRole("button", { name: "Add member" }).click();
   await fill(page, { Name: "Bo Lind" }, { "Role on the board": "Observer", Voting: "Non-voting" });
   await page.getByRole("button", { name: "Mark as left: Bo Lind" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Mark as left" }).click();

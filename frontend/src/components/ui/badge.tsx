@@ -19,7 +19,7 @@ export const DOT: Record<BadgeTone, string> = {
 export function Badge({ className, tone = "neutral", children, ...props }: React.ComponentProps<"span"> & { tone?: BadgeTone }) {
   return (
     <span className={cn("inline-flex items-center gap-1.5 whitespace-nowrap text-xs font-medium text-foreground", className)} {...props}>
-      <span className={cn("size-2 shrink-0 rounded-full", DOT[tone])} aria-hidden />
+      <span className={cn("size-2 shrink-0 rounded-full forced-color-adjust-none", DOT[tone])} aria-hidden />
       {children}
     </span>
   );

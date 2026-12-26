@@ -201,7 +201,7 @@ describe('where an agenda item came from', () => {
     const settled = decision({ id: 'd-1', title: 'Adopt', status: 'approved' });
     expect(
       agendaItemSource(agendaItem('a-2', 'X', { source_decision_id: 'd-1' }), [], [settled], TODAY),
-    ).toEqual({ reason: 'Decision, now approved.', source: { kind: 'decision', id: 'd-1', label: 'Adopt' } });
+    ).toEqual({ reason: 'Decision, now passed.', source: { kind: 'decision', id: 'd-1', label: 'Adopt' } });
   });
 
   it('keeps the link when the record is not loaded, and is null when there is no source', () => {

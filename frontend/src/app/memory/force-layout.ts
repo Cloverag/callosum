@@ -15,6 +15,7 @@ import {
 } from "d3-force";
 
 import type { GraphEdgeData, GraphNodeData } from "@/lib/graph";
+import { FLAT, unstack } from "./unstack";
 
 /**
  * A live force layout: names repel, connections pull, and dragging one re-heats the rest. A
@@ -34,9 +35,7 @@ export type Positioned = { x: number; y: number };
 const CHARGE = -420;
 const LINK_DISTANCE = 130;
 const COLLIDE_RADIUS = 104;
-/** A name is some four times as wide as it is tall, so the layout is worked out in circles and then pressed flat. */
-const FLAT = 0.55;
-/** Gentle pull to origin so disconnected components cannot drift off-screen. */
+/** Gentle pull to origin so disconnected components cannot drift off-screen. Stronger sideways: the map is nearly square. */
 const GRAVITY = 0.11;
 
 export function useForceLayout(
@@ -103,7 +102,7 @@ export function useForceLayout(
       )
       .force("collide", forceCollide<SimNode>().radius(COLLIDE_RADIUS).strength(0.9))
       .force("center", forceCenter(0, 0))
-      .force("x", forceX(0).strength(GRAVITY))
+      .force("x", forceX(0).strength(GRAVITY * 2.6))
       .force("y", forceY(0).strength(GRAVITY))
       .alpha(1)
       .alphaDecay(0.022)
@@ -111,6 +110,7 @@ export function useForceLayout(
     // Settled before it is shown: a graph still flying apart cannot be read, or framed.
     // shortcut: runs in one go, some 50 ms for 40 names; move it to a worker if a graph of hundreds stutters.
     sim.tick(300);
+    unstack(simNodes);
     sim.alpha(0).on("tick", () => setTick((t) => t + 1));
     // eslint-disable-next-line react-hooks/set-state-in-effect -- the positions live outside React; this is how it hears of them.
     setTick((t) => t + 1);

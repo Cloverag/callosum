@@ -116,7 +116,7 @@ const TITLE_LAST = new Set(["APPROVED", "DERIVED_FROM", "OPPOSED", "OWNS", "SUPE
 
 /** A connection as a sentence, without its full stop. */
 export const sentence = (from: string, type: string, to: string) =>
-  `${TITLE_FIRST.has(type) ? `“${from}”` : from} ${relation(type)} ${TITLE_LAST.has(type) ? `“${to}”` : to}`;
+  `${TITLE_FIRST.has(type) ? `“${from}”` : from.charAt(0).toUpperCase() + from.slice(1)} ${relation(type)} ${TITLE_LAST.has(type) ? `“${to}”` : to}`;
 
 const flat = (s: string) => s.toLowerCase().replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/\s+/g, " ").trim();
 
@@ -128,6 +128,12 @@ export const proofsOf = (view: GraphView | null, title: string): GraphEdgeData[]
 export function saidBy(proofs: GraphEdgeData[], stance: { person_name: string; stance: string; comment: string | null }): { words: string | null; proof?: GraphEdgeData } {
   const proof = proofs.find((e) => (stance.comment ? isProved([e], stance.comment) : e.sourceLabel === stance.person_name && e.relation === stance.stance));
   return { words: stance.comment ?? proof?.quote ?? null, proof };
+}
+
+/** Who took a side in a document, where the board's own record of the decision does not have them. */
+export function alsoSaid(view: GraphView | null, decision: { title: string; stances: { person_name: string }[] }): GraphEdgeData[] {
+  const onRecord = new Set(decision.stances.map((s) => s.person_name));
+  return proofsOf(view, decision.title).filter((e) => ["SUPPORTED", "OPPOSED", "APPROVED"].includes(e.relation) && !onRecord.has(e.sourceLabel));
 }
 
 /** The approved fact that a later decision replaced this one, whatever its own status still says. */

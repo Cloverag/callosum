@@ -2,6 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
+import { Memo } from "@/components/memo";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -268,6 +269,7 @@ function SignedOut({ onSelected }: { onSelected: () => void }) {
   return (
     <>
       <title>Sign in · Meridian</title>
+      <Memo bubble="hidden" className="-mt-2 mb-4" />
       <h1 className="text-sm font-semibold text-foreground">Meridian</h1>
       <p className="mt-3 font-record text-2xl leading-snug text-balance text-foreground">
         What your board said, what it decided, and who owes what.

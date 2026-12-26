@@ -2,7 +2,7 @@
 
 import { Menu, PanelRightOpen } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { MeridianMark } from "./meridian-mark";
+import { MemoFlat } from "./memo";
 import { SectionTabs } from "./section-tabs";
 import { Button } from "./ui/button";
 
@@ -26,7 +26,7 @@ export default function Header({ onMenuClick, onAskClick, askOpen = false }: {
       <SectionTabs className="max-lg:order-last max-lg:-mx-4 max-lg:w-screen max-lg:px-4 lg:-ml-3" />
       {/* Gone while the panel stands beside the page: the panel has its own way to close. */}
       <Button variant="secondary" onClick={onAskClick} aria-expanded={askOpen} title="Ask Meridian (Ctrl+J)" className={cn("ml-auto", askOpen && "xl:hidden")}>
-        <MeridianMark className="size-4 text-accent-emphasis" />
+        <MemoFlat face className="-ml-1 h-[1.125rem] w-auto" />
         Ask Meridian
         <PanelRightOpen className="max-sm:hidden" aria-hidden />
       </Button>

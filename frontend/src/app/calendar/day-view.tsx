@@ -3,7 +3,7 @@ import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Entry } from "@/components/ui/entry";
 import { addDays, dayKey, formatDayFull, formatTime } from "@/lib/calendar";
-import { MEETING_STATUS_LABEL, MEETING_STATUS_TONE, type ScheduledMeeting } from "@/lib/meetings";
+import { meetingState, type ScheduledMeeting } from "@/lib/meetings";
 
 export function DayView({
   cursor,
@@ -44,7 +44,7 @@ export function DayView({
                 margin={
                   <>
                     <span>{formatTime(m.scheduled_start)} – {formatTime(m.scheduled_end)}</span>
-                    <Badge tone={MEETING_STATUS_TONE[m.status]}>{MEETING_STATUS_LABEL[m.status]}</Badge>
+                    <Badge tone={meetingState(m).tone}>{meetingState(m).label}</Badge>
                   </>
                 }
               >

@@ -290,11 +290,11 @@ function AgendaRow({
           {mode === "confirm-remove" ? (
             <div className="flex flex-wrap items-center gap-2" role="group" aria-label={`Remove "${item.title}"?`}>
               <span className="text-sm text-foreground">Remove this item?</span>
+              <Button ref={keep} variant="secondary" size="sm" onClick={() => back("remove")}>
+                Keep
+              </Button>
               <Button variant="danger" size="sm" disabled={disabled} onClick={onRemove}>
                 Remove
-              </Button>
-              <Button ref={keep} variant="ghost" size="sm" onClick={() => back("remove")}>
-                Keep
               </Button>
             </div>
           ) : canEdit && !item.restricted && (

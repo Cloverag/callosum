@@ -3,18 +3,20 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
+import { ChevronDown, Search } from "lucide-react";
 import { useCanEdit } from "@/components/session-gate";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { EmptyList } from "@/components/ui/empty-list";
 import { Entry } from "@/components/ui/entry";
+import { Input } from "@/components/ui/input";
 import { LoadFailed, asApiError } from "@/components/ui/load-failed";
 import { PageHeader } from "@/components/ui/page-header";
 import { Segmented } from "@/components/ui/segmented";
 import { Skeleton } from "@/components/vendor/skeleton";
 import { documentsApi } from "@/lib/documents";
 import { factsApi } from "@/lib/facts";
-import { graphApi, relation, sayingFirst, type GraphView } from "@/lib/graph";
+import { graphApi, relation, sayingFirst, sentence, type GraphEdgeData, type GraphView } from "@/lib/graph";
 import { entityTypeDistribution, relationTypeDistribution } from "@/lib/graph-stats";
 import type { ApiError } from "@/lib/http";
 import { insightsOf } from "@/lib/insights";
@@ -158,7 +160,7 @@ export default function MemoryPage() {
             </label>
           </>
         ) : (
-          <span>Reading the graph…</span>
+          <span>Loading the memory…</span>
         )}
       </div>
 
@@ -175,16 +177,12 @@ export default function MemoryPage() {
       )}
 
       {view && shown === "list" ? (
-        <Card className="mt-4">
-          <ul aria-label="Every connection, with its words" className="grid divide-y divide-border @4xl:grid-cols-2 @4xl:divide-y-0">
-            {listed(view, focus).map((e) => <li key={e.id} className="border-border p-5 sm:px-6 @4xl:border-b @4xl:odd:border-r"><Proof edge={e} /></li>)}
-          </ul>
-        </Card>
+        <WordList edges={listed(view, focus)} />
       ) : (
         <Card className="mt-4 overflow-hidden @4xl:grid @4xl:h-[max(34rem,calc(100dvh-18rem))] @4xl:grid-cols-[minmax(0,1fr)_23rem] @4xl:grid-rows-[minmax(0,1fr)]">
           <div className="h-[28rem] @4xl:h-full">
             {view ? (
-              <KnowledgeGraph view={view} selected={selected} onSelect={select} focus={focus} mode={shown === "hierarchy" ? "hierarchy" : "force"} />
+              <KnowledgeGraph view={view} selected={selected} onSelect={select} focus={focus} home={richest(view)} mode={shown === "hierarchy" ? "hierarchy" : "force"} />
             ) : (
               <Skeleton className="h-full w-full rounded-none" />
             )}
@@ -238,6 +236,36 @@ export default function MemoryPage() {
           </details>
         </>
       )}
+    </div>
+  );
+}
+
+/** Every connection with its words, one document at a time, and a way to find a word in them. */
+function WordList({ edges }: { edges: GraphEdgeData[] }) {
+  const [query, setQuery] = useState("");
+  const asked = query.trim().toLowerCase();
+  const found = asked ? edges.filter((e) => `${sentence(e.sourceLabel, e.relation, e.targetLabel)} ${e.quote}`.toLowerCase().includes(asked)) : edges;
+  const groups = new Map<string, GraphEdgeData[]>();
+  for (const e of found) groups.set(e.documentId, [...(groups.get(e.documentId) ?? []), e]);
+  return (
+    <div className="mt-4 space-y-4">
+      <Input icon={<Search />} type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Find a name or a word" aria-label="Find a name or a word in the memory" className="max-w-md" />
+      {found.length === 0 && <p role="status" className="text-sm text-muted-foreground">{asked ? `Nothing on record says “${query.trim()}”.` : "Nothing on record fits this filter."}</p>}
+      {[...groups].map(([id, own], i) => (
+        // A new key while searching, so every group that holds the word is open.
+        <Card key={`${id}${asked && "-found"}`}>
+          <details open={i === 0 || asked !== ""} className="group">
+            <summary className="flex cursor-pointer list-none items-center gap-3 px-5 py-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus sm:px-6">
+              <h2 className="mr-auto min-w-0 text-base font-semibold break-words text-foreground">{own[0].document}</h2>
+              <span className="shrink-0 text-sm text-muted-foreground">{connections(own.length)}</span>
+              <ChevronDown className="size-4 shrink-0 text-muted-foreground transition-transform duration-(--duration-hover) group-open:rotate-180" aria-hidden />
+            </summary>
+            <ul aria-label={`From ${own[0].document}`} className="grid divide-y divide-border border-t border-border @4xl:grid-cols-2 @4xl:divide-y-0">
+              {own.map((e) => <li key={e.id} className="border-border p-5 sm:px-6 @4xl:border-b @4xl:odd:border-r"><Proof edge={e} /></li>)}
+            </ul>
+          </details>
+        </Card>
+      ))}
     </div>
   );
 }
