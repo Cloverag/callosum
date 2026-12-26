@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 /** "**Margin**" in the model's hand is a bold word here. Built from text nodes, so nothing in a reply can become markup. */
 const bold = (line: string): ReactNode[] => line.split(/\*\*(.+?)\*\*/g).map((part, i) => (i % 2 ? <strong key={i} className="font-semibold">{part}</strong> : part));
 
-const ONE = "(?:sources?\\s*)?\\d{1,2}(?:†[\\w–-]+)?";
+const ONE = "(?:sources?\\s*)?\\d{1,3}(?:†[\\w–-]+)?";
 const CITED = new RegExp(`\\s*[\\[【](${ONE}(?:\\s*[,;]\\s*${ONE})*)[\\]】]`, "gi");
 
 /** "【1†L9-L13】" and "[Source 2, Source 11]" are how some models write [1] and [2]. A number with no source in the list below points at nothing, and goes. */

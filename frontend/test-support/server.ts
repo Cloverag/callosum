@@ -1,5 +1,7 @@
 /** A stand-in for the API: one record of everything, in the wire shapes, with switches for how it fails. */
 
+import { forgetReads } from "../src/lib/http";
+
 const T = "2026-07-01T09:00:00Z";
 const W = "00000000-0000-0000-0000-000000000001";
 const base = { workspace_id: W, version: 1, created_at: T, updated_at: T };
@@ -162,6 +164,7 @@ export function serve({ fail = [], hang = [], empty = false, writes = {} }: Swit
     if (empty && path === "/api/notes") return reply(200, { notes: [], withheld: 0 });
     return reply(200, empty && Array.isArray(record) ? [] : record);
   });
+  forgetReads(); // one that hangs in one test must not be waited for in the next
   global.fetch = server as unknown as typeof fetch;
   return server;
 }

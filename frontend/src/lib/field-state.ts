@@ -53,18 +53,6 @@ export function withheld<T>(count: number): FieldState<T> {
   return { status: "withheld", count };
 }
 
-/**
- * Bridges the `T | null` fields that already exist.
- *
- * Every `null` in `lib/insights.ts` carries a written justification in a comment
- * beside it; this is where that justification stops being a comment and becomes
- * a value the UI is obliged to render. Migration is per-field, so the two shapes
- * can coexist while surfaces are converted.
- */
-export function fromNullable<T>(value: T | null | undefined, reason: string): FieldState<T> {
-  return value === null || value === undefined ? notMeasured<T>(reason) : measured(value);
-}
-
 export function isMeasured<T>(
   state: FieldState<T>,
 ): state is { readonly status: "measured"; readonly value: T } {

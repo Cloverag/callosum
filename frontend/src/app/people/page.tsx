@@ -27,6 +27,8 @@ import { ACCESS_ROLES, peopleApi, type AccessRequest, type Person } from "@/lib/
 
 type Form = {
   title: string;
+  /** The id of the member or the person it changes. */
+  record?: string;
   description: string;
   saveLabel?: string;
   danger?: boolean;
@@ -89,6 +91,7 @@ export default function PeoplePage() {
   function editMember(was?: BoardMember) {
     setForm({
       title: was ? "Edit board member" : "Add a board member",
+      record: was?.id,
       description: "Everyone in this workspace can see the board. This does not let them sign in.",
       saveLabel: was ? undefined : "Add member",
       done: was ? "Board member saved." : "Board member added.",
@@ -122,6 +125,7 @@ export default function PeoplePage() {
   function giveAccess(to?: Person) {
     setForm({
       title: to ? `Change ${to.name}'s role` : "Give someone access",
+      record: to?.principal_id,
       description: to
         ? "It takes effect at once."
         : "Ask them to sign in. Their account ID is on the screen that asks for a workspace. Then send them the workspace ID.",
@@ -284,6 +288,7 @@ export default function PeoplePage() {
       {form && (
         <RecordDialog
           title={form.title}
+          record={form.record}
           description={form.description}
           saveLabel={form.saveLabel}
           danger={form.danger}

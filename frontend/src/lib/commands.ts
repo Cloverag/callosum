@@ -110,12 +110,12 @@ export function readCommand(text: string): Command | null {
   if (view) return { kind: "view", view };
 
   // "Priya will send the plan by Friday", "record that Priya promised to send it": a promise, with its day or its word.
-  const promise = /^(?:(?:[Rr]ecord|[Nn]ote|[Ll]og|[Rr]emember) (?:that )?)?([A-Z][\p{L}'-]+(?: [A-Z][\p{L}'-]+)?) (?:(?:has )?(?:promised|agreed|offered|committed) to|will) (\p{L}.*)$/u.exec(said);
+  const promise = /^(?:(?:[Rr]ecord|[Nn]ote|[Ll]og|[Rr]emember) (?:that )?)?([A-Z][\p{L}'-]+(?: [A-Z][\p{L}'-]+)?) (?:(?:has )?(?:promised|agreed|offered|committed) to|will) (?!not\b|never\b)(\p{L}.*)$/u.exec(said);
   if (promise && !NOT_A_NAME.test(promise[1]) && (!/ will /.test(said) || /^(?:record|note|log|remember) /i.test(said) || /\b(?:by|before|on|this|next|tomorrow|today|in \d)\b/i.test(promise[2]))) {
     return { kind: "form", form: "commitment", title: `For ${promise[1]} to ${promise[2]}` };
   }
   // "Ana to call Northwind next week" is work for somebody. The form opens, and a person checks it.
-  if (/^[A-Z][\p{L}'-]+(?: [A-Z][\p{L}'-]+)? (?:to|should|must|needs to|has to) \p{L}/u.test(said) && !NOT_A_NAME.test(said)) {
+  if (/^[A-Z][\p{L}'-]+(?: [A-Z][\p{L}'-]+)? (?:to|should|must|needs to|has to) (?!not\b|never\b)\p{L}/u.test(said) && !NOT_A_NAME.test(said)) {
     return { kind: "form", form: "commitment", title: `For ${said.replace(/ (?:should|must|needs to|has to) /, " to ")}` };
   }
 
@@ -137,7 +137,7 @@ const NOBODY = /^(?:any|every|some|no|what|who)|^(?:it|this|that|they|we|i)$|\b(
 const justTheName = (who: string) => who.replace(/\s+(?:still|now|currently|actually|also|already|really|even)\b/gi, "").trim();
 
 /** What starts a sentence with a capital and is nobody. */
-const NOT_A_NAME = /^(?:What|Who|When|Why|Where|Which|How|We|I|It|This|That|There|They|The|Our|My)\b/;
+const NOT_A_NAME = /^(?:What|Who|When|Why|Where|Which|How|We|I|It|This|That|There|They|The|Our|My|Move|Need|Want)\b/;
 
 const OTHER_NAMES: Record<string, string> = {
   home: "/dashboard", "institutional memory": "/memory", "prepare meeting": "/prepare", "meeting notes": "/notes", packs: "/packs", facts: "/facts",
@@ -146,7 +146,7 @@ const OTHER_NAMES: Record<string, string> = {
 const go = (href: string): Command => ({ kind: "go", href, label: PAGES.find((p) => p.href === href)?.label ?? href });
 
 // Words in every question about a board, which would match every record.
-const COMMON = new Set("what when where which that this with from have does were they them their there about board meeting decision decided decide approved who's into been than then your ours said says think thinks thought words quote quotes opinion last next year month week still much many about should would could tell show know happened".split(" "));
+const COMMON = new Set("the and for are was did has had who how why any all our you not but can may get got its his her him she one two out off too via per let say see yet own what when where which that this with from have does were they them their there about board meeting decision decided decide approved who's into been than then your ours said says think thinks thought words quote quotes opinion last next year month week still much many about should would could tell show know happened".split(" "));
 
 /** "Pricing" and "price" are one word here, as are "rejected" and "reject". */
 const stem = (word: string) => word.replace(/(?:ing|ed|es|e|s)$/, "");
@@ -160,7 +160,7 @@ const holds = (text: string, word: string) => {
 export const leansOnLast = (text: string) => /\b(?:it|he|she|they|him|them)\b|\b(?:that|this|those)[?.!\s]*$|^(?:and |but )?(?:why|who|how|when)(?: not)?[?.!\s]*$/i.test(text.trim());
 
 /** What a question is about, once the words of every question are gone. */
-export const topicOf = (question: string) => [...new Set(question.toLowerCase().match(/[\p{L}\p{N}]{4,}/gu) ?? [])].filter((w) => !COMMON.has(w));
+export const topicOf = (question: string) => [...new Set(question.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) ?? [])].filter((w) => !COMMON.has(w));
 
 /** The records that share the most words with a question, best first. For when there is no AI to ask. */
 export function matching<T extends { words: string; title?: string }>(question: string, records: T[], most = 5, /** Words they must share. One is often a coincidence. */ least = 1): T[] {

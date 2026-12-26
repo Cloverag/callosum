@@ -188,6 +188,20 @@ export type DecisionOutcome = Exclude<DecisionStatus, "proposed" | "superseded">
 export type DecisionReplacement = { expected_version: number; new_title: string; meeting_id: string; rationale: string | null };
 export type DecisionCorrection = { expected_version: number; reason: string; title?: string; rationale?: string | null };
 
+/**
+ * Adds a decision and, where the board has settled it already, its outcome. These are two writes. When
+ * the second is refused the decision is there all the same, so this says so instead of failing: a form
+ * left open would add it twice, or put its outcome on the next one.
+ */
+export async function addDecision({ new_status, ...decision }: Record<string, string | null>): Promise<string | null> {
+  const made = await decisionsApi.create(decision as DecisionCreate);
+  if (!new_status) return null;
+  return decisionsApi.settle(made.id, new_status as DecisionOutcome, made.version).then(
+    () => null,
+    () => `“${made.title}” was added, but its outcome was not recorded. Record it on the decision.`,
+  );
+}
+
 // --- API client ------------------------------------------------------------
 
 /** Meridian decisions API. Without `meeting_id`, `list` covers the whole workspace. */

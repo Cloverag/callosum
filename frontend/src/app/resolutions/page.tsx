@@ -213,6 +213,7 @@ export default function ResolutionsPage() {
           description={FORM[editing.to].description}
           fields={fieldsFor(editing, writable, activeMembers, voters)}
           about={"was" in editing ? editing.was.title : undefined}
+          record={"was" in editing ? editing.was.id : undefined}
           saveLabel={{ draft: "Add draft", vote: "Record vote", settle: "Record outcome", amend: "Add draft", commit: "Add commitment", edit: undefined }[editing.to]}
           onSave={save}
           onStale={load}

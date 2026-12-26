@@ -152,15 +152,32 @@ export async function toApiError(response: Response): Promise<ApiError> {
   return new ApiError(response.status, "http_error", response.statusText || `HTTP ${response.status}`);
 }
 
+/** Reads on their way. A page and the panel beside it often ask for the same thing at the same moment. */
+const underway = new Map<string, Promise<unknown>>();
+
+/** After a write, or in another workspace, an answer that is still on its way is the old one: nobody new may wait for it. */
+export const forgetReads = () => underway.clear();
+
 /**
- * `GET` a JSON resource.
+ * `GET` a JSON resource. Who asks for one that is on its way shares its answer.
  *
  * `credentials: "same-origin"` is explicit rather than relied upon: the session is an
  * httpOnly cookie, and a request that silently omitted it would read as logged-out
  * rather than as misconfigured.
  */
-export async function apiGet<T>(path: string, params?: Params): Promise<T> {
-  const read = () => fetch(`${API_BASE}${path}${query(params)}`, {
+export function apiGet<T>(path: string, params?: Params): Promise<T> {
+  const url = `${API_BASE}${path}${query(params)}`;
+  const shared = underway.get(url);
+  if (shared) return shared as Promise<T>;
+  const asked: Promise<T> = readJson<T>(url).finally(() => {
+    if (underway.get(url) === asked) underway.delete(url);
+  });
+  underway.set(url, asked);
+  return asked;
+}
+
+async function readJson<T>(url: string): Promise<T> {
+  const read = () => fetch(url, {
     method: "GET",
     credentials: "same-origin",
     headers: { Accept: "application/json" },
@@ -206,7 +223,7 @@ async function send<T>(method: string, path: string, body?: unknown, params?: Pa
     // `X-Requested-With` is the API's CSRF check on cookie-carrying writes (#249).
     headers: { Accept: "application/json", "Content-Type": "application/json", "X-Requested-With": "fetch" },
     body: body === undefined ? undefined : JSON.stringify(body),
-  });
+  }).finally(forgetReads);
 
   if (!response.ok) throw await toApiError(response);
 

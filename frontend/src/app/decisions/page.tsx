@@ -14,6 +14,7 @@ import type { ApiError } from "@/lib/http";
 import { Card } from "@/components/ui/card";
 import { EmptyList } from "@/components/ui/empty-list";
 import {
+  addDecision,
   DECISION_STATUSES,
   DECISION_STATUS_TONE,
   DECISION_STATUS_LABEL,
@@ -26,7 +27,6 @@ import {
 } from "@/lib/decisions";
 import { meetingsApi, type Meeting } from "@/lib/meetings";
 import { decisionFields, meetingField, openMeetingsOf, outcomeFields, settledField } from "@/lib/record-fields";
-import { useAddDecision } from "@/lib/use-add-decision";
 import { unrecorded } from "@/lib/graph";
 import { Unrecorded } from "@/components/unrecorded";
 import { announceSaved, useSaved } from "@/lib/saved";
@@ -67,11 +67,12 @@ export default function DecisionsPage() {
   const [meetings, setMeetings] = useState<Meeting[] | null>(null);
   const [active, setActive] = useFilter(DECISION_STATUSES);
   const canEdit = useCanEdit();
-  const addDecision = useAddDecision();
   // The decision as it was when "Correct" was pressed, so a reload behind the form cannot
   // quietly hand it a newer version to overwrite.
   const [editing, setEditing] = useState<Editing | null>(null);
   const [announcement, setAnnouncement] = useSaid();
+  /** Added, without the outcome that was chosen for it. */
+  const [half, setHalf] = useState<string | null>(null);
 
   const load = useCallback(
     () =>
@@ -95,7 +96,8 @@ export default function DecisionsPage() {
 
   async function save(values: Record<string, string | null>, reason: string) {
     if (!editing) return;
-    if (editing.to === "add") await addDecision(values);
+    let half: string | null = null;
+    if (editing.to === "add") half = await addDecision(values);
     else {
       const { id, version: expected_version } = editing.was;
       if (editing.to === "correct") await decisionsApi.correct(id, { expected_version, reason, ...values } as DecisionCorrection);
@@ -104,7 +106,8 @@ export default function DecisionsPage() {
     }
     await load(); // before the form closes, or the next click sends a version that is gone
     setEditing(null);
-    setAnnouncement(FORM[editing.to].done);
+    setHalf(half);
+    if (!half) setAnnouncement(FORM[editing.to].done);
   }
 
   const meetingById = useMemo(() => new Map((meetings ?? []).map((m) => [m.id, m])), [meetings]);
@@ -147,6 +150,7 @@ export default function DecisionsPage() {
         )}
       </div>
 
+      {half && <p role="alert" className="mt-4 text-sm text-danger-emphasis">{half}</p>}
       {memory === null && !error && (
         <p role="alert" className="mt-4 text-sm text-foreground">
           The memory could not be loaded. A decision here may have been replaced since, and some quotes are missing.{" "}
@@ -206,6 +210,7 @@ export default function DecisionsPage() {
           title={FORM[editing.to].title}
           description={FORM[editing.to].description}
           about={"was" in editing ? editing.was.title : undefined}
+          record={"was" in editing ? editing.was.id : undefined}
           correcting={editing.to === "correct"}
           saveLabel={{ add: "Add decision", settle: "Record outcome", replace: "Replace decision", revisit: "Take up again", correct: undefined }[editing.to]}
           fields={fieldsFor(editing, openMeetings)}

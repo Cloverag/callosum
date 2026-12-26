@@ -8,6 +8,7 @@ Graph writes are unchanged — extraction still cannot reach Neo4j from here.
 from __future__ import annotations
 
 import logging
+import re
 from typing import Annotated
 
 import httpx
@@ -16,6 +17,7 @@ from neo4j.exceptions import DriverError, Neo4jError
 from pydantic import BaseModel, ConfigDict, StringConstraints
 
 from callosum import retrieve, store
+from callosum.ingest import locate
 from meridian import documents
 from meridian.api.deps import CurrentMember
 
@@ -23,6 +25,28 @@ router = APIRouter(prefix="/api", tags=["ask"])
 
 #: Replaces the model's reply when nothing was retrieved: it would have no source at all.
 NO_SOURCES_TEXT = "Nothing you can read in this workspace answers that, so there is no answer to give."
+
+
+#: "[1]", "[2, 14]", "【14†L3】": the ways models write a citation.
+_CITED = re.compile(r"[\[【](?:sources?\s*)?\d+[^\[\]【】]*[\]】]", re.IGNORECASE)
+_NUMBER = re.compile(r"(?<![\w†-])\d+")
+_QUOTE = re.compile(r'\(evidence: "(.*)"\)$', re.DOTALL)
+
+
+def cite_passages(text: str, facts: list[str], passages: list[str]) -> str:
+    """Turns the number of a graph fact into that of a passage that holds its quote.
+
+    The engine numbers the passages first and the facts after them (`retrieve._render`), and a
+    reader is shown only the passages. A fact whose quote is in none of them keeps its number,
+    which the client leaves out.
+    """
+
+    def passage(cited: re.Match[str]) -> str:
+        fact = int(cited[0]) - len(passages) - 1
+        quote = _QUOTE.search(facts[fact]) if 0 <= fact < len(facts) else None
+        return next((str(i) for i, p in enumerate(passages, 1) if quote and locate(quote[1], p)), cited[0])
+
+    return _CITED.sub(lambda group: _NUMBER.sub(passage, group[0]), text)
 
 
 def _outages() -> tuple[type[Exception], ...]:
@@ -81,7 +105,7 @@ def ask_question(req: AskRequest, principal: CurrentMember) -> AskResponse:
         ) from exc
     sourced = bool(answer.evidence or answer.graph_facts)
     return AskResponse(
-        text=answer.text if sourced else NO_SOURCES_TEXT,
+        text=cite_passages(answer.text, answer.graph_facts, [e.text for e in answer.evidence]) if sourced else NO_SOURCES_TEXT,
         abstained=not sourced or answer.text == retrieve.ABSTENTION_TEXT,
         withheld=answer.withheld,
         graph_facts=list(answer.graph_facts),

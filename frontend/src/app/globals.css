@@ -347,19 +347,6 @@
   to   { opacity: 1; transform: none; }
 }
 
-/* L5 reveal: a stroke draws along its own length. Requires `pathLength="1"` on
-   the path, which normalises it so ONE dasharray works for any geometry. */
-@keyframes draw-in {
-  from { stroke-dashoffset: 1; }
-  to   { stroke-dashoffset: 0; }
-}
-
-/* L5 reveal: a proportional bar grows from its leading edge. */
-@keyframes grow-in {
-  from { transform: scaleX(0); }
-  to   { transform: scaleX(1); }
-}
-
 /* L5 reveal: the highlighter is drawn over the words, left to right. */
 @keyframes mark-in {
   from { background-size: 0% 82%; }
@@ -370,11 +357,6 @@
 @keyframes panel-in {
   from { opacity: 0; transform: translateX(24px); }
   to   { opacity: 1; transform: none; }
-}
-
-@keyframes fade-in {
-  from { opacity: 0; }
-  to   { opacity: 1; }
 }
 
 /* What Memo does when pressed. */
@@ -468,32 +450,6 @@
     animation-delay: calc(min(var(--rise-index, 0), 3) * var(--stagger-step));
   }
 
-  /* ==========================================================================
-     L5 — REVEAL.
-
-     A measured figure draws itself: the gauge sweeps, the sparkline draws along
-     its own length, a distribution bar grows from its leading edge. This is the
-     one tier where motion is not feedback — it walks the eye along the axis the
-     number is measured on, which is the axis a reader has to travel anyway.
-
-     One pass, then still. Nothing here loops: a figure that keeps moving after
-     it has been read is asking for attention it has no further claim on.
-     ========================================================================== */
-  .reveal-draw {
-    stroke-dasharray: 1;
-    animation: draw-in var(--duration-reveal) var(--ease-out-quart) both;
-  }
-
-  .reveal-fade {
-    animation: fade-in var(--duration-reveal) var(--ease-out-quart) both;
-  }
-
-  .reveal-grow {
-    transform-origin: left center;
-    animation: grow-in var(--duration-reveal) var(--ease-out-quart) both;
-    animation-delay: calc(min(var(--rise-index, 0), 3) * var(--stagger-step));
-  }
-
   /* Switched OFF rather than shortened, for the reason given above the keyframes:
      each one ends at the natural state, so removing the animation renders the
      finished frame. The global rule below only collapses DURATION, which for a
@@ -505,15 +461,8 @@
     .memo-hop,
     .memo-spin,
     .memo-nod,
-    .mark-drawn,
-    .reveal-fade,
-    .reveal-grow,
-    .reveal-draw {
+    .mark-drawn {
       animation: none;
-    }
-
-    .reveal-draw {
-      stroke-dasharray: none;
     }
   }
 }

@@ -1,7 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import { FieldValue, NOT_MEASURED } from "../src/components/ui/field-value";
 import {
-  fromNullable,
   measured,
   notMeasured,
   withheld,
@@ -17,20 +16,6 @@ import {
  * first and directly rather than implied by a rendering test.
  */
 describe("FieldState", () => {
-  it("treats a null as not measured, and says why", () => {
-    const state = fromNullable<number>(null, "no extraction run has populated the queue");
-    expect(state).toEqual({
-      status: "not_measured",
-      reason: "no extraction run has populated the queue",
-    });
-  });
-
-  it("keeps a real zero measured", () => {
-    // The whole point. `0` is a count someone took; it must not become an em dash.
-    const state = fromNullable<number>(0, "unused");
-    expect(state).toEqual({ status: "measured", value: 0 });
-  });
-
   it("renders an em dash for an unmeasured field, never a zero", () => {
     render(<FieldValue state={notMeasured<number>("the queue was never populated")} />);
     const el = screen.getByText(NOT_MEASURED);

@@ -53,7 +53,7 @@ export default function FactsPage() {
       const settled = { ...decided, [fact.id]: action };
       setAnnouncement(`${action === "approve" ? "Approved" : "Rejected"}: ${nameOf(fact)}.`);
       // The next ones, once all of these are done.
-      if (queue && queue.total - Object.keys(settled).length > 0 && queue.facts.every((f) => settled[f.id])) {
+      if (queue && waitingIn(queue, settled) > 0 && queue.facts.every((f) => settled[f.id])) {
         await load();
         setDecided({});
       } else setDecided(settled);
@@ -73,7 +73,7 @@ export default function FactsPage() {
     }
   }
 
-  const waiting = queue ? queue.total - Object.keys(decided).length : 0;
+  const waiting = queue ? waitingIn(queue, decided) : 0;
 
   return (
     <div className="page">
@@ -132,6 +132,9 @@ export default function FactsPage() {
     </div>
   );
 }
+
+/** A list that was read again has left out what was decided before, so only what still stands in it is taken off. */
+const waitingIn = (queue: FactQueue, decided: Record<string, unknown>) => queue.total - queue.facts.filter((f) => decided[f.id]).length;
 
 const nameOf = (fact: Fact) => (fact.target ? sentence(fact.source, fact.type, fact.target) : fact.source);
 

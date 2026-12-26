@@ -81,8 +81,10 @@ function Commitments({ about: done, lateOnly = false, owner: whose }: { about?: 
   const canEdit = useCanEdit();
   const [updating, setUpdating] = useState<Commitment | null>(null);
   const [everyone, members] = read.data ?? [[], []];
-  const person = whose && members.find((m) => m.full_name.toLowerCase() === whose.toLowerCase() || m.full_name.toLowerCase().split(" ").includes(whose.toLowerCase()));
-  const unfinished = person ? everyone.filter((c) => c.owner_board_member_id === person.id) : everyone;
+  const called = (whole: boolean) => members.filter(({ full_name }) => (whole ? [full_name.toLowerCase()] : full_name.toLowerCase().split(" ")).includes(whose?.toLowerCase() ?? ""));
+  // The whole name is that person. A first name can be two people's.
+  const people = called(true).length > 0 ? called(true) : called(false);
+  const unfinished = people.length > 0 ? everyone.filter((c) => people.some((m) => m.id === c.owner_board_member_id)) : everyone;
   // Asked for what is late, and something is: only that.
   const isLate = unfinished.filter((c) => isOverdue(c, todayLocal()));
   const all = lateOnly && isLate.length > 0 ? isLate : unfinished;
@@ -95,8 +97,8 @@ function Commitments({ about: done, lateOnly = false, owner: whose }: { about?: 
   // Soonest first, so what is late leads. No date sorts last.
   const rows = meant ? [meant] : [...all].sort((a, b) => (a.due_date ?? "9999").localeCompare(b.due_date ?? "9999")).slice(0, MOST);
   const open = all === isLate ? `${plural(late, "commitment")} overdue.` : `${plural(all.length, "commitment")} still open${late ? `, and ${late} overdue` : ", none overdue"}.`;
-  const says = whose && !person ? `I find nobody called ${whose} on the board. Everything still open:`
-    : person ? `${person.full_name} has ${all.length ? plural(all.length, "commitment") : "no commitment"} still open${late ? `, ${late} overdue` : ""}.`
+  const says = whose && people.length === 0 ? `I find nobody called ${whose} on the board. Everything still open:`
+    : people.length > 0 ? `${people.length > 1 ? `More than one person is called ${whose}. ` : ""}${new Intl.ListFormat("en").format(people.map((m) => m.full_name))} ${people.length > 1 ? "together have" : "has"} ${all.length ? plural(all.length, "commitment") : "no commitment"} still open${late ? `, ${late} overdue` : ""}.`
     : all.length === 0 ? "Nothing is outstanding. Every commitment is done."
     : done === undefined ? open
     : !meant ? "I cannot tell which one you mean. Choose it here:"
@@ -143,6 +145,7 @@ function Commitments({ about: done, lateOnly = false, owner: whose }: { about?: 
           title="Record an update"
           saveLabel="Record update"
           about={updating.title}
+          record={updating.id}
           description="It is added to the trail and cannot be edited afterwards."
           fields={progressFields(updating, updating === meant && mayFinish ? "completed" : undefined)}
           onSave={async (values) => {
@@ -191,6 +194,7 @@ function Decisions() {
         <RecordDialog
           title="Record the outcome"
           about={settling.title}
+          record={settling.id}
           saveLabel="Record outcome"
           description="This cannot be undone. An approved decision can only be replaced by a new one."
           fields={outcomeFields}
@@ -610,7 +614,8 @@ function FromTheRecord({ ask }: { ask: "decided" | "opposed" | "reversed" }) {
   const relation = { decided: null, opposed: "OPPOSED", reversed: "SUPERSEDES" }[ask];
   const told = new Set(found.map((d) => d.title));
   const proofs = (graph?.edges ?? []).filter((e) => e.relation === relation && e.quote && !told.has(e.targetLabel));
-  const n = found.length + proofs.length;
+  // Two people can be against the same one.
+  const n = found.length + new Set(proofs.map((e) => e.targetLabel)).size;
   const against = new Intl.ListFormat("en").format(found[0]?.stances.filter((s) => s.stance === "OPPOSED").map((s) => s.person_name) ?? []);
   const says = {
     decided: n ? `The board has passed ${plural(n, "decision")}.` : "No decision has passed yet.",

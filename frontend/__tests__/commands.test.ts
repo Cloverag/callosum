@@ -1,4 +1,4 @@
-import { matching, leansOnLast, readCommand } from "../src/lib/commands";
+import { matching, leansOnLast, readCommand, topicOf } from "../src/lib/commands";
 
 describe("what the panel does without the AI", () => {
   it.each([
@@ -120,4 +120,16 @@ it("knows a person, a meeting and getting ready in the words people use", () => 
 it("does not take one shared word for an answer when more are asked for", () => {
   const records = [{ words: "Finance signed the contract last year" }, { words: "churn fell once onboarding moved" }];
   expect(matching("Did churn fall once onboarding was signed?", records, 3, 2)).toEqual([records[1]]);
+});
+
+it("finds names and subjects of three letters", () => {
+  expect(topicOf("What did Raj say about the tax?")).toEqual(["raj", "tax"]);
+  expect(matching("What about tax?", [{ words: "Move the tax base to Ireland" }, { words: "Order a taxi" }])).toHaveLength(1);
+});
+
+it("does not turn a refusal or a motion into a promise", () => {
+  for (const said of ["Record that Raj will not sell", "Raj will never sell before Friday", "Raj should not sell", "Move to approve the budget"]) {
+    expect([said, JSON.stringify(readCommand(said))]).toEqual([said, expect.not.stringContaining("commitment")]);
+  }
+  expect(readCommand("Record that Raj will sell")).toMatchObject({ kind: "form", form: "commitment", title: "For Raj to sell" });
 });

@@ -193,6 +193,7 @@ export default function MinutesPage() {
       {editing && (
         <RecordDialog
           title={FORM[editing.to].title}
+          record={"was" in editing ? editing.was.id : undefined}
           description={FORM[editing.to].description}
           saveLabel={editing.to === "finalise" ? "Finalise" : undefined}
           mustChange={editing.to === "edit" || editing.to === "correct"}

@@ -104,7 +104,10 @@ export function IntakeDialog({
     <Dialog
       open={open}
       needed={[...(title.trim() === "" ? ["title"] : []), ...(sensitivity === null ? ["who may read it"] : []), ...(rawText.trim() === "" ? ["source text"] : [])]}
-      onClose={onClose}
+      onClose={() => {
+        reset(); // it stays mounted, and the next document must not find this one's text
+        onClose();
+      }}
       title={supersedes ? "Add a new version" : "Add a document"}
       description={
         supersedes

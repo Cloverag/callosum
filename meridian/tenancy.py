@@ -84,16 +84,3 @@ def scoped(workspace_id: object) -> Iterator[psycopg.Connection]:
     validated = require_workspace(workspace_id)
     with store.pg(validated) as conn:
         yield conn
-
-
-def is_default_workspace(workspace_id: object) -> bool:
-    """True when this id is the well-known Default Workspace.
-
-    Not a security check — it is for tests and for surfaces that want to say "you are
-    looking at demo data". The Default Workspace is a legitimate tenant; the defect
-    this module prevents is *arriving* there by accident, not the workspace itself.
-    """
-    try:
-        return require_workspace(workspace_id) == store.DEFAULT_WORKSPACE_ID
-    except WorkspaceRequired:
-        return False

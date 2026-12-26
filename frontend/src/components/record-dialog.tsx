@@ -39,6 +39,7 @@ export function RecordDialog({
   title,
   description,
   about,
+  record,
   fields,
   correcting = false,
   mustChange = correcting,
@@ -53,6 +54,8 @@ export function RecordDialog({
   description: string;
   /** The record it changes, by its title. Without it nobody can tell which row they pressed. */
   about?: string;
+  /** Its id, wherever there is a record: what is typed for it waits for it, and never turns up in the form of another. */
+  record?: string;
   fields: RecordField[];
   correcting?: boolean;
   /** Saving it as it was would be a version that says nothing new. */
@@ -70,8 +73,8 @@ export function RecordDialog({
 }) {
   const id = useId();
   const start = Object.fromEntries(fields.map((f) => [f.name, f.value ?? ""]));
-  // Named by what the record says now, so a draft never lands on another record, or on a newer version of this one.
-  const { value: draft, set: setDraft, forget, wasKept } = useKept(`${title}:${JSON.stringify(start)}`, { values: start, reason: "" });
+  // Named by the record and by what it says now, so a draft never lands on another one, or on a newer version of this one.
+  const { value: draft, set: setDraft, forget, wasKept } = useKept(`${title}:${record}:${JSON.stringify(start)}`, { values: start, reason: "" });
   const { values, reason } = draft;
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<React.ReactNode>(null);

@@ -9,13 +9,12 @@ import { RecordDialog } from "@/components/record-dialog";
 import { asApiError } from "@/components/ui/load-failed";
 import { boardMembersApi, type BoardMember } from "@/lib/board-members";
 import type { FormId } from "@/lib/commands";
-import { decisionsApi, takesWork, type Decision } from "@/lib/decisions";
+import { addDecision, decisionsApi, takesWork, type Decision } from "@/lib/decisions";
 import { graphApi, relation, sidesOn } from "@/lib/graph";
 import { loadFailedText } from "@/lib/error-text";
 import { meetingsApi, type Meeting } from "@/lib/meetings";
 import { NOTES_CLOSED_MEETING_STATUSES } from "@/lib/notes";
 import { readWork } from "@/lib/read-work";
-import { useAddDecision } from "@/lib/use-add-decision";
 import { decisionFields, settledField, meetingField, openMeetingsOf } from "@/lib/record-fields";
 
 type Props = {
@@ -38,7 +37,6 @@ export function AssistantForm({ form, title, rest, onSaved, onClose, onBlocked }
 type Lists = { meetings: Meeting[]; decisions: Decision[]; members: BoardMember[]; /** The meeting a document says this decision was made in. */ madeIn?: string; /** Who took a side on it, in the documents. */ said?: string };
 
 function NeedsLists({ form, title, onSaved, onClose, onBlocked }: Props) {
-  const addDecision = useAddDecision();
   const [lists, setLists] = useState<Lists | null>(null);
 
   useEffect(() => {
@@ -85,9 +83,10 @@ function NeedsLists({ form, title, onSaved, onClose, onBlocked }: Props) {
       description={`${lists.said ? `In the documents, ${lists.said} ` : ""}Everyone in this workspace can read it.`}
       fields={[meetingField(openMeetingsOf(lists.meetings), lists.madeIn), ...decisionFields({ title }), lists.said ? { ...settledField, required: true, hint: "A document names it as decided. Say how the board settled it: an outcome cannot be undone." } : settledField]}
       onSave={async (values) => {
-        await addDecision(values);
+        const half = await addDecision(values);
         onSaved();
-        onClose();
+        if (half) onBlocked(half);
+        else onClose();
       }}
       onClose={onClose}
     />

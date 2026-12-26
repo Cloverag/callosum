@@ -29,7 +29,6 @@ from meridian.audit import (
     AuditEvent,
     ActorNotInWorkspace,
     AuditValidationError,
-    get_audit_event,
     list_audit_events,
     record_audit_event,
 )
@@ -90,9 +89,7 @@ def test_record_and_get_audit_event():
         assert event.action == "created"
         assert event.payload == {"title": "Approve Q3 Budget", "amount": 50000}
 
-        # Fetch via get_audit_event
-        fetched = get_audit_event(event.id, workspace_id=str(ws))
-        assert fetched is not None
+        [fetched] = list_audit_events(workspace_id=str(ws))
         assert fetched.id == event.id
         assert fetched.payload == {"title": "Approve Q3 Budget", "amount": 50000}
     finally:
@@ -174,9 +171,6 @@ def test_cross_workspace_audit_isolation():
         beta_events = list_audit_events(workspace_id=str(wb))
         assert len(beta_events) == 1
         assert beta_events[0].aggregate_id == agg_b
-
-        # Direct fetch across workspace returns None due to RLS
-        assert get_audit_event(alpha_events[0].id, workspace_id=str(wb)) is None
     finally:
         _admin("DELETE FROM audit_event WHERE workspace_id IN (%s, %s)", (wa, wb))
         _admin("DELETE FROM workspace WHERE id IN (%s, %s)", (wa, wb))
@@ -205,7 +199,7 @@ def test_transactional_rollback():
             conn.rollback()
 
         # Event should NOT exist in database
-        assert get_audit_event(event.id, workspace_id=str(ws)) is None
+        assert list_audit_events(workspace_id=str(ws)) == []
     finally:
         _admin("DELETE FROM audit_event WHERE workspace_id = %s", (ws,))
         _admin("DELETE FROM workspace WHERE id = %s", (ws,))

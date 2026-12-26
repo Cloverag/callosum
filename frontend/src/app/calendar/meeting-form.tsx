@@ -82,9 +82,8 @@ export function MeetingForm({
     if (editing) {
       // eslint-disable-next-line react-hooks/set-state-in-effect -- pre-existing, left as-is: seeds the form from `editing` each time the dialog opens.
       setTitle(editing.title);
-      // A draft has no window until it is scheduled, so fall back to the defaults
-      // rather than formatting a null into an Invalid Date.
-      setDate(editing.scheduled_start ? toDateInput(editing.scheduled_start) : todayInput());
+      // A draft may have no day yet. It stays empty: one that is filled in here would be saved.
+      setDate(editing.scheduled_start ? toDateInput(editing.scheduled_start) : "");
       setStart(editing.scheduled_start ? toTimeInput(editing.scheduled_start) : "09:00");
       setEnd(editing.scheduled_end ? toTimeInput(editing.scheduled_end) : "10:00");
       setLocation(editing.location ?? "");
@@ -103,12 +102,14 @@ export function MeetingForm({
     setNewer(null);
   }, [open, editing, defaultDate, defaultTitle, said]);
 
+  /** A meeting that has no day yet can be renamed without one, until it is scheduled. */
+  const mayWait = base !== null && !base.scheduled_start && status !== "scheduled";
   const backwards = start !== "" && end !== "" && end <= start;
-  const needed = [title.trim() === "" && "title", date === "" && "date", start === "" && "start", end === "" && "end"].filter((n) => n !== false);
+  const needed = [title.trim() === "" && "title", date === "" && !mayWait && "date", start === "" && "start", end === "" && "end"].filter((n) => n !== false);
 
   /** Local date + time inputs to the ISO instant the API stores. */
-  function isoAt(time: string): string {
-    return new Date(`${date}T${time}`).toISOString();
+  function isoAt(time: string): string | null {
+    return date === "" ? null : new Date(`${date}T${time}`).toISOString();
   }
 
   /** Saves against a known version, so "Keep my changes" can run the same save against theirs. */
@@ -234,7 +235,7 @@ export function MeetingForm({
               onClick={() => {
                 const t = conflict.theirs;
                 setTitle(t.title);
-                setDate(t.scheduled_start ? toDateInput(t.scheduled_start) : todayInput());
+                setDate(t.scheduled_start ? toDateInput(t.scheduled_start) : "");
                 setStart(t.scheduled_start ? toTimeInput(t.scheduled_start) : "09:00");
                 setEnd(t.scheduled_end ? toTimeInput(t.scheduled_end) : "10:00");
                 setLocation(t.location ?? "");
@@ -277,9 +278,9 @@ export function MeetingForm({
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
           <div className="col-span-2 space-y-1.5 sm:col-span-1">
             <label htmlFor="mtg-date" className="text-sm font-medium text-foreground">
-              Date
+              Date{mayWait && " (optional)"}
             </label>
-            <input id="mtg-date" type="date" required value={date} onChange={(e) => setDate(e.target.value)} className={field} />
+            <input id="mtg-date" type="date" required={!mayWait} value={date} onChange={(e) => setDate(e.target.value)} className={field} />
           </div>
           <div className="space-y-1.5">
             <label htmlFor="mtg-start" className="text-sm font-medium text-foreground">
