@@ -4,7 +4,7 @@ Where the project is, at a glance. Detail lives in [ROADMAP.md](./ROADMAP.md), t
 
 Legend: ✅ done/frozen · 🟩 in progress · ⬜ not started
 
-## Current snapshot — 2026-12-22
+## Current snapshot — figures of 2026-12-22, status of 2026-12-27
 
 The dated tables later in this file are **records of the date they name**. They are not
 live counts. Measured on `master` at `72ab9e3`, after the audit fixes #317 to #322 landed;
@@ -13,7 +13,7 @@ CI run 51089683945. The previous snapshot was `7306cd5` (2026-12-11): 1145 backe
 
 | | |
 |---|---|
-| Product track | **6 / 13** accepted (P0 to P5). P3 and P5 accepted 2026-12-23: [P3 packet](./docs/reviews/2026-12-23-p3-gate-packet.md), [P5 packet](./docs/reviews/2026-12-22-p5-gate-packet.md). P6 is next. |
+| Product track | **6 / 13** accepted (P0 to P5). P3 and P5 accepted 2026-12-23: [P3 packet](./docs/reviews/2026-12-23-p3-gate-packet.md), [P5 packet](./docs/reviews/2026-12-22-p5-gate-packet.md). P6 is built and not accepted: its suggestions have not been measured with the normal model. |
 | Public demo | [callosum-demo.vercel.app/demo](https://callosum-demo.vercel.app/demo) |
 | Backend | gated **1218 passed** / 5 llm-deselected / 0 failed (CI run 51089683945); ungated collection not re-measured at this pin |
 | Frontend | **371** tests, 30 suites, Next **16.5.1**; ESLint runs in CI since #290 |
@@ -77,6 +77,7 @@ Measure-first, one aggregate root per checkpoint (own migration → domain modul
 **The whole frontend line is on `master`** (merged 2026-07-26, PRs #25 + #27 + #24). The long-lived
 `feat/frontend-*` branches are history, not work in progress.
 
+- **Design system (v3 "the pen and the highlighter", 2026-12-26, [#339](https://github.com/Cloverag/callosum/pull/339)):** ink blue is what a person does, violet stays Institutional Memory's, and a highlighter marks only words found in a source. Light, dark, and five colour combinations. See [frontend/DESIGN.md](./frontend/DESIGN.md). The line below is the design it replaced.
 - **Design system (v2 "Calm Desk"):** light-first, with a generated dark theme driven by tokens (added 2026-08-09); blue `#2563EB` = action; violet `#6D28D9` reserved for Institutional Memory. Token layer, primitives, white sidebar, persistent collapsible AI rail, elevation + typography ramp, brand mark / icons / favicon. See [frontend/DESIGN.md](./frontend/DESIGN.md).
 - **Routes shipped:** dashboard, calendar, meetings, documents, settings, entity-conflicts, `/memory` (knowledge graph + provenance timeline + ontology bars, closes #13), `/decisions` (#37), `/packs` (#46), `/minutes` (#48), `/resolutions` (#60), `/commitments` (CP7 contract).
 - **Data honesty is the standing constraint.** Two rounds of fabricated figures were found and removed — repository metadata shown as memory coverage, an invented health %, a contradictory growth series, invented assistant citations, and unwired review-queue counts. Numbers on screen trace to a source or are labelled "not measured". Chart rules live in `frontend/DESIGN.md`.

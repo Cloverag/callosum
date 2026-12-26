@@ -16,12 +16,12 @@ security cases), updated docs/status, runnable verification commands, and a revi
 No checkpoint may weaken evidence verification, human approval, RBAC, provenance, or audit
 requirements.
 
-## Current progress — 2026-12-22
+## Current progress — 2026-12-27
 
 | Track | Completed | Active | Remaining |
 |---|---:|---|---:|
 | Research engine | **14 / 14** accepted (`R0`–`R13`) | — research track CLOSED 2026-07-18, baseline frozen at `6ed5ed5` | 0 |
-| Meridian product | **6 / 13** accepted (`P0` to `P5`) | **P3 ACCEPTED 2026-12-23** at `4beb403` — [packet](./docs/reviews/2026-12-23-p3-gate-packet.md) · **P4 ACCEPTED 2026-10-08** at `7f8a84b` — [packet](./docs/reviews/2026-10-08-p4-gate-packet.md) · **P5 ACCEPTED 2026-12-23** — [packet](./docs/reviews/2026-12-22-p5-gate-packet.md) · P6 is next | **7** (`P6`–`P12`) |
+| Meridian product | **6 / 13** accepted (`P0` to `P5`) | **P3 ACCEPTED 2026-12-23** at `4beb403` — [packet](./docs/reviews/2026-12-23-p3-gate-packet.md) · **P4 ACCEPTED 2026-10-08** at `7f8a84b` — [packet](./docs/reviews/2026-10-08-p4-gate-packet.md) · **P5 ACCEPTED 2026-12-23** — [packet](./docs/reviews/2026-12-22-p5-gate-packet.md) · **P6 built, not accepted** — [draft packet](./docs/reviews/2026-12-24-p6-gate-packet.md) | **7** (`P6`–`P12`) |
 
 The counts must not be combined into one percentage: the research track validates the
 memory engine; the product track makes it a deployable board operating system. P3 gave the
@@ -34,7 +34,12 @@ of CI.
 see the same pack on that demo because the corpus has no sensitivity-4 document on
 `master` — that is #203 / PR #204, not a product bug.
 
-**2026-12-23: P3 and P5 are accepted, and P6 is next.** The six
+**2026-12-27: the frontend is redesigned** ([#339](https://github.com/Cloverag/callosum/pull/339)): a new look with five colour
+combinations, an assistant panel beside every page that opens the app's own forms and writes
+nothing by itself, and document text for readers cleared for it (ADR-020). It opens no phase and
+closes none. The public demo has not been redeployed with it.
+
+**2026-12-23: P3 and P5 are accepted, and P6 is under way.** The six
 decisions raised on 2026-12-11 (P5-C definitions, P5-E option, three frontend merges made without the maintainer's
 OK, #283, the pilot, backend ownership) are collected with recommendations in
 [`docs/reviews/2026-12-11-maintainer-decisions.md`](./docs/reviews/2026-12-11-maintainer-decisions.md)
@@ -522,7 +527,7 @@ Started 2026-12-23. Cited, permission-filtered Q&A (`POST /api/ask`) and the liv
 | Checkpoint | Lane | Work | Done when | State |
 |---|---|---|---|---|
 | **P6-A** | Full | Notes intake with a consent record; suggested decisions, actions and positions; review; approved records keep the notes' sensitivity | Every suggestion shows its exact source words, can be edited, and reaches the record only through a named person's approval | ✅ merged 2026-12-23 (PR #333, `ac99c65`) |
-| **P6-B** | Fast | One meeting view: agenda, pack, open actions and notes together (FR-LIVE-01) | A presenter runs a meeting without leaving the page | ✅ merged (PR #334, `95ab10d`); document text is not readable in the app (below) |
+| **P6-B** | Fast | One meeting view: agenda, pack, open actions and notes together (FR-LIVE-01) | A presenter runs a meeting without leaving the page | ✅ merged (PR #334, `95ab10d`); document text became readable in #339 (below) |
 | **P6-C** | Full | Corrections: who, when and why on an edited decision or action, and adding one by hand (FR-LIVE-04) | Each correction keeps its author, time, reason and source | ✅ merged (PR #334, `95ab10d`) |
 | **P6-D** | Full | Evidence: suggestion quality measured with the normal model on made-up transcripts, and a check that the exit's multi-hop clause is covered | Results recorded from a run at a named SHA | 🔨 merged (PR #335, `5986ebf`): `tests/test_ask_rbac_integration.py` (the existing test covered the graph page, not answers) and `scripts/eval_notes.py`; the model has **not been measured** yet |
 | Gate | — | P6 packet per `docs/reviews/GATE_TEMPLATE.md` | A maintainer who did not build it signs | [draft](./docs/reviews/2026-12-24-p6-gate-packet.md), not ready to sign |
@@ -555,10 +560,9 @@ own outcome (owner decision, 2026-07-27). Answers say when a source has been rep
 version. `store.approve()` changed by one word, at Devguru's direction: it handed Neo4j a workspace
 id the driver refuses, so approving a duplicate name, or any fact from the command line, failed.
 
-**Open for the maintainers, from P6-B.** The meeting view lists the pack's documents by title. It
-cannot open them, because `meridian/documents.py` holds as an invariant that raw document text
-never reaches the browser. FR-LIVE-01 asks that a presenter need no separate file tool, so either
-that rule is relaxed for readers cleared for the document, or the requirement is met by title only.
+**Settled, from P6-B.** FR-LIVE-01 asks that a presenter need no separate file tool, and the meeting
+view could only list the pack's documents by title. Devguru decided on 2026-12-26 that a document's
+text opens to whoever is cleared for the document and for every passage of it (ADR-020, #339).
 
 ## P7 — Decisions, minutes, and memory review
 

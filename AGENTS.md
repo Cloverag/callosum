@@ -19,7 +19,7 @@ The repository is a Python 3.12 CLI application **and** a FastAPI product API wi
 Next.js frontend. The research track (R0–R13) is closed and frozen at `eval-baseline-v3`;
 the product track has P0–P5 accepted, the last two (P3 and P5) on 2026-12-23
 (`docs/reviews/2026-12-23-p3-gate-packet.md`, `docs/reviews/2026-12-22-p5-gate-packet.md`).
-P6 is next. Evaluation has a deterministic seeded graph,
+P6 is built and waits for its quality measurement and a signature. Evaluation has a deterministic seeded graph,
 while normal ingestion/extraction remains model-driven. See `ROADMAP.md` and `phase.md`
 for authoritative status — not this paragraph, which is a summary and will age.
 
