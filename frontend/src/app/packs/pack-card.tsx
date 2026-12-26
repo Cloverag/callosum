@@ -124,8 +124,8 @@ export function PackCard({
         <ol className="mt-3 space-y-2 text-sm">
           {rows.map(({ item, document }) => (
             // Keyed by id: the position is renumbered for each reader.
-            <li key={item.id} className="flex gap-3">
-              <span className="text-muted-foreground" aria-hidden>{item.position}</span>
+            <li key={item.id} className="flex items-baseline gap-2">
+              <span className="w-4 shrink-0 text-muted-foreground tabular-nums" aria-hidden>{item.position}</span>
               <div className="min-w-0">
                 {document ? (
                   <>

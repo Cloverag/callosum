@@ -23,7 +23,7 @@ import {
   type MeetingStatus,
 } from "@/lib/meetings";
 import { ApiError } from "@/lib/http";
-import { serverMessage } from "@/lib/error-text";
+import { SaveFailed } from "@/components/ui/save-failed";
 
 /** Somebody else saved first: their copy, read after ours was refused, so the reader can choose. */
 type Conflict = { theirs: Meeting; current: number };
@@ -75,7 +75,7 @@ export function MeetingForm({
   const [end, setEnd] = React.useState("10:00");
   const [location, setLocation] = React.useState("");
   const [status, setStatus] = React.useState<MeetingStatus>("draft");
-  const [saveError, setSaveError] = React.useState<string | null>(null);
+  const [saveError, setSaveError] = React.useState<React.ReactNode>(null);
   const [conflict, setConflict] = React.useState<Conflict | null>(null);
   const [saving, setSaving] = React.useState(false);
   // The server's copy once it is newer than `editing`: our own half-finished save, or their
@@ -190,7 +190,7 @@ export function MeetingForm({
     }
 
     // Everything else: the server already said why.
-    setSaveError(serverMessage(error));
+    setSaveError(<SaveFailed error={error} />);
   }
 
   async function handleSubmit(e: React.FormEvent) {
@@ -204,6 +204,7 @@ export function MeetingForm({
       onClose={onClose}
       title={editing ? "Edit meeting" : "New meeting"}
       needed={needed}
+      failed={saveError}
       footer={
         <>
           <DialogCancel />
@@ -213,12 +214,6 @@ export function MeetingForm({
         </>
       }
     >
-      {saveError && (
-        <p role="alert" className="mb-4 text-sm text-danger-emphasis">
-          {saveError}
-        </p>
-      )}
-
       {conflict && (
         // Nothing is settled for the reader: keeping either copy silently is how an edit is lost.
         <div role="alert" aria-live="assertive" className="mb-5 border-b border-border pb-5">

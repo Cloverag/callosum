@@ -37,7 +37,7 @@ it("an approved decision that a document proves was reversed says so", () => {
   const memory = { nodes: [], edges: [{ id: "e", relation: "SUPERSEDES", sourceLabel: "Adopt Model B", targetLabel: "Reject Model B", quote: "We reverse it.", documentId: "d9" }] } as unknown as GraphView;
   const { rerender } = render(<DecisionCard decision={decision} all={[decision, later]} memory={memory} />);
   expect(screen.getByRole("link", { name: "Adopt Model B" })).toHaveAttribute("href", "/decisions#y");
-  expect(screen.getByRole("link", { name: "See the source" })).toHaveAttribute("href", "/documents/d9#e");
+  expect(screen.getByRole("link", { name: /^See the source/ })).toHaveAttribute("href", "/documents/d9#e");
   rerender(<DecisionCard decision={later} all={[decision, later]} memory={memory} />);
   expect(screen.queryByText(/Later replaced by/)).toBeNull();
 });
@@ -81,5 +81,5 @@ it("a stance with no words on the record borrows the ones a document proves, and
   render(<DecisionCard decision={decision} all={[decision]} memory={memory} />);
   expect(screen.getByText("Pat Lee said so.")).toHaveClass("mark-found");
   expect(screen.queryByText("Sam Roy said so.")).toBeNull();
-  expect(screen.getByRole("link", { name: "See the source" })).toHaveAttribute("href", "/documents/d1#e1");
+  expect(screen.getByRole("link", { name: /^See the source/ })).toHaveAttribute("href", "/documents/d1#e1");
 });

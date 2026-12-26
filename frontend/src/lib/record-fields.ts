@@ -2,6 +2,7 @@ import type { RecordField } from "@/components/record-dialog";
 import type { BoardMember } from "@/lib/board-members";
 import { COMMITMENT_STATUS_LABEL, COMMITMENT_TRANSITIONS, type Commitment, type CommitmentStatus } from "@/lib/commitments";
 import { DECISION_LOCKED_MEETING_STATUSES, DECISION_STATUS_LABEL, DECISION_TRANSITIONS, takesWork, type Decision } from "@/lib/decisions";
+import { dayKey } from "@/lib/calendar";
 import type { Meeting } from "@/lib/meetings";
 
 /** What each form asks. Shared by the pages and the assistant panel, so both ask the same. */
@@ -16,14 +17,14 @@ const decisionsForWork = (decisions: Decision[]): RecordField => ({
 
 /** With `decisions`, it also asks which one the work comes from. A correction does not: that never moves. */
 export const commitmentFields = (members: BoardMember[], was?: Partial<Commitment> | null, decisions?: Decision[]): RecordField[] => [
-  { name: "title", label: "What will be done", required: true, value: was?.title },
+  { name: "title", label: "What will be done", required: true, value: was?.title, maxLength: 200 },
   {
     name: "owner_board_member_id", label: "Owner", kind: "select", required: true, value: was?.owner_board_member_id,
     // Someone who has left cannot take on work, but still shows as the owner they were.
     options: members.filter((m) => m.active || m.id === was?.owner_board_member_id).map((m) => ({ id: m.id, label: m.full_name })),
   },
   ...(decisions ? [decisionsForWork(decisions)] : []),
-  { name: "due_date", label: "Due date", kind: "date", value: was?.due_date },
+  { name: "due_date", label: "Due date", kind: "date", value: was?.due_date, warn: (day) => day !== "" && day !== was?.due_date && day < dayKey(new Date()) && "That day has passed." },
   { name: "accountable_team", label: "Team", value: was?.accountable_team },
   { name: "detail", label: "Detail", kind: "long", value: was?.detail },
 ];
@@ -41,9 +42,9 @@ export const outcomeFields: RecordField[] = [{
   options: DECISION_TRANSITIONS.proposed.map((s) => ({ id: s, label: DECISION_STATUS_LABEL[s] })),
 }];
 
-export const meetingField = (openMeetings: Meeting[]): RecordField => ({
+export const meetingField = (openMeetings: Meeting[], value?: string): RecordField => ({
   name: "meeting_id", label: "Meeting", kind: "select", required: true,
-  hint: "Meetings that are completed or cancelled are not listed: their record is closed.",
+  hint: "Meetings that are completed or cancelled are not listed: their record is closed.", value,
   options: openMeetings.map((m) => ({ id: m.id, label: m.title })),
 });
 

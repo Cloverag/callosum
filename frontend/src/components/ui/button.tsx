@@ -34,7 +34,7 @@ const buttonVariants = cva(
         primary: "bg-accent text-accent-foreground hover:bg-accent-hover active:translate-y-px",
         secondary:
           "bg-surface-raised text-foreground border border-border-strong hover:border-foreground",
-        ghost: "bg-transparent text-muted-foreground hover:text-foreground hover:bg-surface-sunken",
+        ghost: "bg-transparent text-accent-emphasis hover:bg-accent-subtle",
         danger: "bg-danger text-danger-foreground hover:bg-danger-emphasis active:translate-y-px",
       },
       size: {

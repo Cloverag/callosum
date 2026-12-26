@@ -5,8 +5,8 @@ import { asApiError } from "@/components/ui/load-failed";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogCancel } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { SaveFailed } from "@/components/ui/save-failed";
 import { INTAKE_SENSITIVITIES, SENSITIVITY_HINT, SENSITIVITY_LABEL, type Sensitivity } from "@/lib/documents";
-import { serverMessage } from "@/lib/error-text";
 import { useKept } from "@/lib/kept";
 import type { ApiError } from "@/lib/http";
 import type { Meeting } from "@/lib/meetings";
@@ -93,6 +93,7 @@ export function NotesDialog({
       needed={needed}
       title="Add meeting notes"
       description="The AI suggests decisions, actions and positions from them. You approve each one before it is recorded."
+      failed={error && <SaveFailed error={error} />}
       footer={
         <>
           <DialogCancel />
@@ -171,11 +172,6 @@ export function NotesDialog({
           />
         </div>
 
-        {error && (
-          <p role="alert" className="text-sm text-danger-emphasis">
-            {serverMessage(error)}
-          </p>
-        )}
       </div>
     </Dialog>
   );

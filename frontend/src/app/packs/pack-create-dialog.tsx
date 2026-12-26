@@ -4,11 +4,11 @@ import { useState } from "react";
 import { Dialog, DialogCancel } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { SaveFailed } from "@/components/ui/save-failed";
 import { cn } from "@/lib/utils";
 import { ApiError } from "@/lib/http";
-import { serverMessage } from "@/lib/error-text";
 import { PACK_LOCKED_MEETING_STATUSES, packsApi, type BoardPack } from "@/lib/packs";
-import type { Meeting } from "@/lib/meetings";
+import { isPast, type Meeting } from "@/lib/meetings";
 
 const label = "text-sm font-medium text-foreground";
 
@@ -36,7 +36,7 @@ export function PackCreateDialog({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ApiError | null>(null);
 
-  const offered = meetings.filter((m) => !PACK_LOCKED_MEETING_STATUSES.has(m.status));
+  const offered = meetings.filter((m) => !PACK_LOCKED_MEETING_STATUSES.has(m.status) && !isPast(m));
   const ready = meetingId !== "" && title.trim() !== "";
 
   async function submit() {
@@ -71,6 +71,7 @@ export function PackCreateDialog({
           ? `It starts as a draft with version ${supersedes.version_no}’s documents. Version ${supersedes.version_no} stays on record as published.`
           : "It starts as a draft. You add the meeting’s documents next."
       }
+      failed={error && <SaveFailed error={error} />}
       footer={
         <>
           <DialogCancel />
@@ -111,11 +112,6 @@ export function PackCreateDialog({
           </label>
           <Input id="pack-title" value={title} onChange={(e) => setTitle(e.target.value)} />
         </div>
-        {error && (
-          <p role="alert" className="text-sm text-danger-emphasis">
-            {serverMessage(error)}
-          </p>
-        )}
       </div>
     </Dialog>
   );

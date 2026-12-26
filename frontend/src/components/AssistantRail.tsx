@@ -107,6 +107,8 @@ function Rail({ open = false, onOpenChange, sayRef }: Props) {
       // `key` is absent on the events autofill and IME composition send, whatever its type says.
       if (e.key?.toLowerCase() === "j" && (e.metaKey || e.ctrlKey)) {
         e.preventDefault();
+        // A form is open over the page. It would go with the panel, and what is typed in it too.
+        if (document.querySelector("[role=dialog]:not([data-panel])")) return;
         // From the page beside it, this goes to the panel. From the panel, it closes it.
         const box = document.querySelector<HTMLTextAreaElement>("[data-ask]");
         if (open && box && !box.closest("aside")?.contains(document.activeElement) && box.closest("aside")) box.focus();
@@ -230,6 +232,9 @@ function Rail({ open = false, onOpenChange, sayRef }: Props) {
         />
         <DialogPrimitive.Popup
           aria-modal="true"
+          data-panel
+          // On a touch screen that would bring up the keyboard over the answer.
+          initialFocus={() => (window.matchMedia?.("(pointer: fine)").matches && document.querySelector<HTMLElement>("[data-panel] textarea")) || true}
           className={cn(
             "fixed inset-y-0 right-0 z-50 flex w-[440px] max-w-full flex-col bg-surface-elevated shadow-overlay outline-none",
             "transition-transform duration-(--duration-state) ease-(--ease-out-quart)",
@@ -468,9 +473,9 @@ function ReplyBody({ turn: { said, reply }, say, reopen }: { turn: AssistantTurn
     case "error":
       return (
         <div className="space-y-4">
-          {/* The record first, for it often answers. Then one plain line, or it would pass for the AI's answer. */}
+          {/* What this is comes first, or it would pass for the AI's answer. */}
           {reply.down
-            ? <Matches question={said} down={<div className="space-y-3"><p role="alert" className="text-xs text-muted-foreground">I cannot write an answer right now, so this is only what the record holds.</p>{again}</div>} />
+            ? <><p role="alert" className="text-sm text-muted-foreground">I cannot write an answer right now, so I looked in the record myself.</p><Matches question={said} title="" down={again} /></>
             : <><div role="alert" className="text-sm text-danger-emphasis">{reply.text}</div>{again}</>}
         </div>
       );

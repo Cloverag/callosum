@@ -68,3 +68,23 @@ it.each(["email the board the agenda", "Email the board pack to everyone", "dele
 
 it.each(["What to do about churn?", "Who should own pricing?", "Who sent the forecast?", "Did we mark the deal as won?", "What did Priya send?"])("leaves a question alone: %s", (said) =>
   expect(readCommand(said)).toBeNull());
+
+/** Said in a person's own words, and still plainly one thing. */
+it.each<[string, object]>([
+  ["Is anything overdue?", { kind: "view", view: "late" }],
+  ["Which promises are late?", { kind: "view", view: "late" }],
+  ["Do we have any overdue commitments", { kind: "view", view: "late" }],
+  ["What did Priya promise?", { kind: "view", view: "owes", about: "Priya" }],
+  ["what does Marcus Webb owe us", { kind: "view", view: "owes", about: "Marcus Webb" }],
+  ["Priya will send the hiring plan by Friday", { kind: "form", form: "commitment", title: "For Priya to send the hiring plan by Friday" }],
+  ["Record that Priya promised to send the hiring plan by Friday", { kind: "form", form: "commitment", title: "For Priya to send the hiring plan by Friday" }],
+])("reads %s", (said, command) => expect(readCommand(said)).toEqual(command));
+
+it.each(["Why was the forecast overdue?", "What will Priya send?", "Pricing will change", "They will decide by Friday", "Are we late on pricing?"])("does not guess at %s", (said) =>
+  expect(readCommand(said)).toBeNull());
+
+it("matches from the start of a word, never inside one", () => {
+  const records = [{ words: "Rajesh Kumar, Staff Engineer, Platform" }, { words: "The latest rejection of late fees" }, { words: "Pricing Model B" }];
+  expect(matching("Which are late?", records)).toEqual([records[1]]);
+  expect(matching("prices", records)).toEqual([records[2]]);
+});

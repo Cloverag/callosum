@@ -12,19 +12,20 @@ import { asApiError } from "@/components/ui/load-failed";
 import { DocumentLink } from "@/components/ui/document-link";
 import { CornerDownRight } from "lucide-react";
 import { Monogram } from "@/components/ui/monogram";
-import { LinesAround } from "@/components/source-text";
+import { LinesAround, SourceLine } from "@/components/source-text";
+import { Unrecorded, countLeftOut } from "@/components/unrecorded";
 import { Passage } from "@/components/ui/passage";
 import { RecordText } from "@/components/ui/record-text";
 import { CopyReminder } from "@/components/copy-reminder";
 import { boardMembersApi, nameOf } from "@/lib/board-members";
 import { formatDayFull, formatTime, startOfDay } from "@/lib/calendar";
-import { matching, type ViewId } from "@/lib/commands";
+import { matching, topicOf, type ViewId } from "@/lib/commands";
 import { COMMITMENT_TRANSITIONS, COMMITMENT_STATUS_LABEL, COMMITMENT_STATUS_TONE, commitmentState, commitmentsApi, isOverdue, todayLocal, type Commitment, type CommitmentProgress } from "@/lib/commitments";
 import { DECISION_STATUS_LABEL, DECISION_STATUS_TONE, awaitsOutcome, decisionsApi, stanceLabel, type Decision, type DecisionOutcome } from "@/lib/decisions";
 import { documentsApi } from "@/lib/documents";
 import { loadFailedText, serverMessage } from "@/lib/error-text";
 import { factsApi } from "@/lib/facts";
-import { graphApi, joinAliases, nodeTypeLabel, proofsOf, replacedBy, saidBy, sentence, type GraphView } from "@/lib/graph";
+import { graphApi, joinAliases, nodeTypeLabel, proofsOf, replacedBy, unrecorded, saidBy, sentence, type GraphView } from "@/lib/graph";
 import type { ApiError } from "@/lib/http";
 import { isPast, meetingsApi, scheduledOnly } from "@/lib/meetings";
 import { nextQuestions } from "@/lib/next-questions";
@@ -74,11 +75,13 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 
 const readCommitments = () => Promise.all([commitmentsApi.list({ open_only: true }), boardMembersApi.list({ active: "all" })]);
 
-function Commitments({ about: done, lateOnly = false }: { about?: string; lateOnly?: boolean }) {
+function Commitments({ about: done, lateOnly = false, owner: whose }: { about?: string; lateOnly?: boolean; /** Only what this person took on. */ owner?: string }) {
   const read = useLive(readCommitments);
   const canEdit = useCanEdit();
   const [updating, setUpdating] = useState<Commitment | null>(null);
-  const [unfinished, members] = read.data ?? [[], []];
+  const [everyone, members] = read.data ?? [[], []];
+  const person = whose && members.find((m) => m.full_name.toLowerCase() === whose.toLowerCase() || m.full_name.toLowerCase().split(" ").includes(whose.toLowerCase()));
+  const unfinished = person ? everyone.filter((c) => c.owner_board_member_id === person.id) : everyone;
   // Asked for what is late, and something is: only that.
   const isLate = unfinished.filter((c) => isOverdue(c, todayLocal()));
   const all = lateOnly && isLate.length > 0 ? isLate : unfinished;
@@ -91,7 +94,9 @@ function Commitments({ about: done, lateOnly = false }: { about?: string; lateOn
   // Soonest first, so what is late leads. No date sorts last.
   const rows = meant ? [meant] : [...all].sort((a, b) => (a.due_date ?? "9999").localeCompare(b.due_date ?? "9999")).slice(0, MOST);
   const open = all === isLate ? `${plural(late, "commitment")} overdue.` : `${plural(all.length, "commitment")} still open${late ? `, and ${late} overdue` : ", none overdue"}.`;
-  const says = all.length === 0 ? "Nothing is outstanding. Every commitment is done."
+  const says = whose && !person ? `I find nobody called ${whose} on the board. Everything still open:`
+    : person ? `${person.full_name} has ${all.length ? plural(all.length, "commitment") : "no commitment"} still open${late ? `, ${late} overdue` : ""}.`
+    : all.length === 0 ? "Nothing is outstanding. Every commitment is done."
     : done === undefined ? open
     : !meant ? "I cannot tell which one you mean. Choose it here:"
     : mayFinish ? "Is it this one? Nothing changes until you save."
@@ -258,6 +263,7 @@ function Facts() {
           ))}
           {!fact.in_text && <Badge tone="warning" className="mt-2">This name is not in the document</Badge>}
           {fact.quote && <Passage verified={fact.in_text} quote={fact.quote} className="mt-3" />}
+          {fact.line && <SourceLine line={fact.line} words={fact.source} className="mt-3" />}
           {(fact.quote || fact.in_text) && <LinesAround key={fact.id} documentId={fact.document_id} words={fact.quote ?? fact.source} />}
           {canEdit && (
             <div className="mt-4"><DecideFact key={fact.id} name={name!} busy={busy} disabled={busy} onDecide={decide} /></div>
@@ -363,13 +369,14 @@ function Help({ say }: { say: (text: string) => void }) {
 /** Live lists from the record, with their actions. No AI writes any of this. */
 export function AssistantView({ view, about, say }: { view: ViewId; about?: string; say: (text: string) => void }) {
   if (view === "commitments") return <Commitments about={about} />;
+  if (view === "owes") return <Commitments owner={about} />;
   if (view === "late") return <Commitments lateOnly />;
   if (view === "decisions") return <Decisions />;
   if (view === "facts") return <Facts />;
   if (view === "meeting") return <NextMeeting />;
   if (view === "needs") return <Needs say={say} />;
   if (view === "decided" || view === "opposed" || view === "reversed") return <FromTheRecord ask={view} />;
-  if (view === "met") return <Met about={about ?? ""} say={say} />;
+  if (view === "met") return <Met about={about ?? ""} />;
   if (view === "outcome") return <Outcome about={about ?? ""} />;
   return <Help say={say} />;
 }
@@ -411,9 +418,9 @@ const readAll = async () => {
     // A merged name is a person's choice, not something the board said, and a quote that is only a name says nothing.
     proofs: (graph?.edges ?? []).filter((e) => e.quote.split(" ").length > 3 && e.relation !== "ALIAS_OF" && e.relation !== "ABOUT").map((edge) => ({ edge, words: `${sentence(edge.sourceLabel, edge.relation, edge.targetLabel)} ${edge.quote}` })),
     records: [
-      ...commitments.map((c) => ({ id: c.id, kind: "Commitment", title: c.title, href: `/commitments#${c.id}`, words: `${c.title} ${c.detail ?? ""}` })),
-      ...meetings.map((m) => ({ id: m.id, kind: "Meeting", title: m.title, href: `/meetings/${m.id}`, words: m.title })),
-      ...documents.map((d) => ({ id: d.id, kind: "Document", title: d.title, href: `/documents/${d.id}`, words: d.title })),
+      ...commitments.map((c) => ({ id: c.id, few: false, kind: "Commitment", title: c.title, href: `/commitments#${c.id}`, words: `${c.title} ${c.detail ?? ""}` })),
+      ...meetings.map((m) => ({ id: m.id, few: false, kind: "Meeting", title: m.title, href: `/meetings/${m.id}`, words: m.title })),
+      ...documents.map((d) => ({ id: d.id, few: d.sensitivity >= 3, kind: "Document", title: d.title, href: `/documents/${d.id}`, words: d.title })),
     ],
   };
 };
@@ -432,7 +439,11 @@ export function Matches({ question, title = "Here is what is on record:", down }
   if (speaker) {
     const own = data.proofs.filter(({ edge }) => edge.source === speaker.id);
     const best = matching(question.replace(new RegExp(speaker.label.split(" ").join("|"), "giu"), " "), own, 4);
-    const words = best.length > 0 ? best : own.slice(0, 4);
+    // Everything somebody said answers "what did Marcus say?". It does not answer a question about something else, and
+    // what few may read is never brought up unasked: a screen is often shared.
+    const few = new Set(data.records.filter((r) => r.few).map((r) => r.id));
+    const any = topicOf(question.replace(new RegExp(speaker.label.split(" ").join("|"), "giu"), " ")).length === 0;
+    const words = best.length > 0 ? best : any ? own.filter(({ edge }) => !few.has(edge.documentId)).slice(0, 4) : [];
     if (words.length > 0) return (
       <div className="space-y-5">
         <p className="text-sm text-muted-foreground">{speaker.label}, in the documents:</p>
@@ -453,7 +464,7 @@ export function Matches({ question, title = "Here is what is on record:", down }
   if (decisions.length + proofs.length + records.length === 0) return down && <><p className="text-sm text-foreground">No record I could read uses these words. Try a name, or the title of a decision.</p>{down}</>;
   return (
     <div className="space-y-5">
-      <p className="text-sm text-foreground">{reason ? `The reason on record: ${reason}` : title}</p>
+      {(reason || title) && <p className="text-sm text-foreground">{reason ? `The reason on record: ${reason}` : title}</p>}
       {decisions.map(({ d }) => <DecisionAnswer key={d.id} decision={against ? opponentsFirst(d) : d} opposed={against || !!reason} all={data.decisions.map((x) => x.d)} graph={data.graph} />)}
       {proofs.map(({ edge }) => <Proof key={edge.id} edge={edge} />)}
       {records.length > 0 && (
@@ -516,42 +527,29 @@ function Outcome({ about }: { about: string }) {
 const opponentsFirst = (d: Decision): Decision => ({ ...d, stances: [...d.stances].sort((a, b) => Number(b.stance === "OPPOSED") - Number(a.stance === "OPPOSED")) });
 
 const readMet = async () => {
-  const [[decisions, graph], meetings] = await Promise.all([readDecided(), meetingsApi.list()]);
-  return { decisions, graph, meetings };
+  const [[decisions, graph], meetings, commitments] = await Promise.all([readDecided(), meetingsApi.list(), orNone(commitmentsApi.list())]);
+  return { decisions, graph, meetings, commitments };
 };
 
 /** "What did we decide in Board Meeting 14?": what the board recorded, and what only its documents say. */
-function Met({ about, say }: { about: string; say: (text: string) => void }) {
+function Met({ about }: { about: string }) {
   const read = useLive(readMet);
-  const canEdit = useCanEdit();
-  const { decisions = [], graph = null, meetings = [] } = read.data ?? {};
+  const { decisions = [], graph = null, meetings = [], commitments = [] } = read.data ?? {};
   const short = (title: string) => title.toLowerCase().replace(/^(?:the |our )*(?:board )?/, "").trim();
   const m = meetings.find((x) => short(x.title) === short(about));
   const made = decisions.filter((d) => m && d.meeting_id === m.id);
-  const told = new Set(made.map((d) => d.title));
-  const named = (graph?.edges ?? []).filter((e) => m && e.relation === "MADE_IN" && e.targetLabel === m.title && !told.has(e.sourceLabel));
+  const left = unrecorded(m ? graph : null, m?.title ?? "", made.map((d) => d.title), commitments.map((c) => c.title));
+  const named = countLeftOut(left);
   return (
     <View
       what="Decisions"
       read={read}
       says={!m ? "No meeting you can read goes by that name."
-        : `${m.title} has ${made.length ? plural(made.length, "recorded decision") : "no recorded decision"}${named.length ? `, and its documents name ${named.length}${made.length ? " more" : ""}` : ""}${made.length + named.length ? ":" : "."}`}
+        : `${m.title} has ${made.length ? plural(made.length, "recorded decision") : "no recorded decision"}${named ? `, and its documents name ${named} that nobody recorded` : ""}${made.length || named ? ":" : "."}`}
       more={m ? { href: `/meetings/${m.id}`, label: "Open the meeting" } : { href: "/meetings", label: "All meetings" }}
     >
       {made.map((d) => <DecisionAnswer key={d.id} decision={d} all={decisions} graph={graph} />)}
-      {named.length > 0 && (
-        <Rows>
-          {named.map((e) => (
-            <li key={e.id} className="flex flex-wrap items-center justify-between gap-2 p-3 text-sm">
-              <div className="min-w-0">
-                <p className="font-semibold break-words text-foreground">{e.sourceLabel}</p>
-                <p className="text-xs text-muted-foreground">Not recorded. From <DocumentLink id={e.documentId} at={e.id}>{e.document}</DocumentLink></p>
-              </div>
-              {canEdit && <Button size="sm" variant="secondary" onClick={() => say(`Add a decision: ${e.sourceLabel}`)} aria-label={`Record it: ${e.sourceLabel}`}>Record it</Button>}
-            </li>
-          ))}
-        </Rows>
-      )}
+      {m && named && <div className="rounded-(--radius-card) border border-border bg-surface-raised px-3"><Unrecorded left={left} closed={m.status === "completed" || m.status === "cancelled"} /></div>}
     </View>
   );
 }

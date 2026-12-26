@@ -21,6 +21,8 @@ export interface DialogProps {
   unsaved?: boolean;
   /** The fields that must still be filled in before it can be saved. Said beside the grey button. */
   needed?: string[];
+  /** Why the last try was not saved (`SaveFailed`). Beside the button, where it cannot scroll out of view. */
+  failed?: React.ReactNode;
 }
 
 /**
@@ -36,7 +38,7 @@ export interface DialogProps {
  * generated ids, so the defect is structurally impossible here rather than
  * fixed by hand.
  */
-export function Dialog({ open, onClose, title, description, children, footer, className, savesAsYouGo, unsaved = false, needed = [] }: DialogProps) {
+export function Dialog({ open, onClose, title, description, children, footer, className, savesAsYouGo, unsaved = false, needed = [], failed }: DialogProps) {
   const popup = React.useRef<HTMLDivElement>(null);
   const typed = React.useRef(false);
   const field = React.useRef<HTMLElement | null>(null);
@@ -142,6 +144,7 @@ export function Dialog({ open, onClose, title, description, children, footer, cl
           ) : footer && (
             <div data-foot className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-border px-6 py-5">
               {/* Said aloud as it shortens: the grey button cannot say it. */}
+              {failed && <p role="alert" className="basis-full text-sm text-danger-emphasis">{failed}</p>}
               <p role="status" className="mr-auto min-w-0 flex-[1_1_10rem] text-sm text-muted-foreground empty:hidden max-sm:basis-full">{needed.length > 0 && `Still needed: ${needed.join(", ")}`}</p>
               {footer}
             </div>

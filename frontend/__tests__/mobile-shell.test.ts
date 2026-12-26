@@ -75,7 +75,7 @@ describe("PageHeader never lets its controls leave the column", () => {
   it("wraps by the room there is, not at a window width", () => {
     const ph = read("components/ui/page-header.tsx");
     expect(ph).toMatch(/flex flex-wrap items-center justify-between/);
-    expect(/{actions &&[\s\S]*?className="([^"]+)"/.exec(ph)![1]).toMatch(/\bflex-wrap\b/);
+    expect(/{actions &&[\s\S]*?className={cn\("([^"]+)"/.exec(ph)![1]).toMatch(/\bflex-wrap\b/);
     expect(ph).not.toMatch(/flex-nowrap|\blg:/);
   });
 });

@@ -12,7 +12,8 @@ export function usePlace(ready: boolean) {
       const id = decodeURIComponent(window.location.hash.slice(1));
       if (id === shown) return;
       shown = id;
-      const record = id ? document.getElementById(id) : null;
+      const found = id ? document.getElementById(id) : null;
+      const record = found?.closest<HTMLElement>("mark") ?? found; // two quotes that overlap share one mark
       if (!record) return;
       record.tabIndex = -1;
       // In the middle, or the edge of the page cuts what stands above it in half. A long one from its first line.

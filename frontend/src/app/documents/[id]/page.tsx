@@ -99,9 +99,10 @@ function DocumentView({ id }: { id: string }) {
 
   return (
     <div className="page @container">
-      <Link href="/documents" className={`${link} text-sm`}>All documents</Link>
+      <Link href="/documents" className={`${link} inline-block py-1 text-sm max-sm:py-3`}>All documents</Link>
       <div className="mt-2">
         <PageHeader
+          below
           title={doc.title}
           description={`${DOC_TYPE_LABEL[doc.doc_type] ?? doc.doc_type}, added ${formatDate(doc.ingested_at)}. ${WHO_SEES[doc.sensitivity]}.`}
           actions={<>
@@ -114,8 +115,8 @@ function DocumentView({ id }: { id: string }) {
         <p className="mt-3 text-sm text-foreground">A newer version has replaced this one. <Link href={`/documents/${doc.superseded_by_id}`} className={link}>Open the newer version</Link></p>
       )}
 
-      <div className="mt-6 grid items-start gap-6 @4xl:grid-cols-[minmax(0,1fr)_20rem]">
-        <Card>
+      <div className="mt-6 grid items-start gap-6 @4xl:grid-cols-[minmax(0,1fr)_20rem] @4xl:grid-rows-[auto_1fr]">
+        <Card id="passages" className={placed}>
           <h2 className="px-5 pt-5 text-lg font-semibold text-foreground sm:px-6">Passages on record</h2>
           <p className="px-5 pt-1 pb-5 text-sm text-pretty text-muted-foreground sm:px-6">
             {memory === null
@@ -135,7 +136,7 @@ function DocumentView({ id }: { id: string }) {
                     <li key={e.id} id={inText.has(e.id) ? undefined : e.id} className={`${placed} px-5 py-5 sm:px-6`}>
                       <Proof edge={e} here found={text === null || inText.has(e.id)} />
                       {text !== null && !inText.has(e.id) && <Badge tone="warning" className="mt-2">These words are not in the document</Badge>}
-                      {inText.has(e.id) && <a href={`#${encodeURIComponent(e.id)}`} aria-label={`See it in the text: ${e.quote}`} className={`${link} mt-1 inline-block py-1 text-xs`}>See it in the text</a>}
+                      {inText.has(e.id) && <a href={`#${encodeURIComponent(e.id)}`} aria-label={`See it in the text: ${e.quote}`} className={`${link} mt-1 inline-block py-1 text-xs max-sm:py-3.5`}>See it in the text</a>}
                     </li>
                   ))}
                 </ul>
@@ -144,7 +145,7 @@ function DocumentView({ id }: { id: string }) {
           )}
         </Card>
 
-        <Card className="divide-y divide-border text-sm [&>section]:px-5 [&>section]:py-5">
+        <Card className="@4xl:col-start-2 @4xl:row-span-2 @4xl:row-start-1 divide-y divide-border text-sm [&>section]:px-5 [&>section]:py-5">
           {waiting && waiting.length > 0 && (
             <section>
               <h2 className="font-semibold text-foreground">Waiting for approval</h2>
@@ -180,9 +181,13 @@ function DocumentView({ id }: { id: string }) {
           </section>
         </Card>
 
-        <Card id="text" className={`${placed} px-5 py-5 sm:px-6 @4xl:col-start-1`}>
-          <h2 className="text-lg font-semibold text-foreground">The document</h2>
-          <p className="pt-1 pb-5 text-sm text-pretty text-muted-foreground">
+        <Card id="text" className={`${placed} px-5 pb-5 sm:px-6 @4xl:col-start-1`}>
+          {/* Stays in view, or a reader who lands on a quote does not see whose words they are. */}
+          <div className="sticky top-0 z-10 -mx-5 flex items-baseline justify-between gap-4 rounded-t-(--radius-card) border-b border-border bg-surface-raised px-5 py-3 sm:-mx-6 sm:px-6">
+            <h2 className="min-w-0 truncate font-semibold text-foreground">{doc.title}, in full</h2>
+            {proofs.length > 0 && <a href="#passages" className={`${link} shrink-0 py-1 text-sm`}>Back to passages</a>}
+          </div>
+          <p className="pt-4 pb-5 text-sm text-pretty text-muted-foreground">
             {text === null ? "Its text could not be loaded. Reload the page to try again." : marks.length > 0 ? "Its own words. The marked ones are on record." : "Its own words."}
           </p>
           {text !== null && <SourceText className="max-w-prose" blocks={paragraphs(text)} marks={marks} />}

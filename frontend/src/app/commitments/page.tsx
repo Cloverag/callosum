@@ -85,13 +85,17 @@ export default function CommitmentsPage() {
     setAnnouncement("Update recorded.");
   }
 
+  const loadMembers = useCallback(() => {
+    // Including people who have left: they may still own something here.
+    boardMembersApi.list({ active: "all" }).then((all) => { setMembers(all); setMembersError(null); }).catch((e) => setMembersError(asApiError(e)));
+  }, []);
+
   useEffect(() => {
     void load();
-    // Including people who have left: they may still own something here.
     // Only for the link to where each one came from, so the page stands without it.
     decisionsApi.list().then((all) => setTitles(new Map(all.map((d) => [d.id, d.title]))), () => {});
-    boardMembersApi.list({ active: "all" }).then(setMembers).catch((e) => setMembersError(asApiError(e)));
-  }, [load]);
+    loadMembers();
+  }, [load, loadMembers]);
 
   // Of every commitment, not of what the filter leaves.
   const counts = useMemo(() => {
@@ -152,7 +156,8 @@ export default function CommitmentsPage() {
 
       {membersError && !error && (
         <p role="alert" className="mt-4 text-sm text-muted-foreground">
-          {loadFailedText("Owner names", membersError)}
+          {loadFailedText("Owner names", membersError)} Nothing can be added until they are.{" "}
+          <Button size="sm" variant="ghost" className="-my-1" onClick={loadMembers}>Try again</Button>
         </p>
       )}
 

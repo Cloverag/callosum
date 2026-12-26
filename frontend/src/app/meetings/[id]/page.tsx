@@ -20,13 +20,17 @@ import { RecordText } from "@/components/ui/record-text";
 import { Stances } from "@/components/stances";
 import { boardMembersApi } from "@/lib/board-members";
 import { commitmentState, commitmentsApi } from "@/lib/commitments";
+import { unrecorded } from "@/lib/graph";
+import { onSaved } from "@/lib/saved";
 import { useMemory } from "@/lib/use-memory";
+import { Unrecorded, countLeftOut } from "@/components/unrecorded";
 import { agendaApi, type AgendaItem } from "@/lib/agenda";
 import { formatDayFull, formatTime, startOfDay } from "@/lib/calendar";
 import { documentsApi } from "@/lib/documents";
 import { WHO_SEES } from "@/app/documents/who-sees";
 import { decisionsApi } from "@/lib/decisions";
-import { loadFailedText, serverMessage } from "@/lib/error-text";
+import { SaveFailed } from "@/components/ui/save-failed";
+import { loadFailedText } from "@/lib/error-text";
 import { withheld as withheldState } from "@/lib/field-state";
 import type { ApiError } from "@/lib/http";
 import { meetingState, isPast, isScheduled, meetingsApi, type Meeting } from "@/lib/meetings";
@@ -54,12 +58,15 @@ function useRead<T>(read: (meetingId: string) => Promise<T>, meetingId: string):
   const [state, setState] = useState<Read<T>>({});
   useEffect(() => {
     let live = true;
-    read(meetingId).then(
+    const load = () => void read(meetingId).then(
       (data) => live && setState({ data }),
       (e) => live && setState({ error: asApiError(e) }),
     );
+    load();
+    const stop = onSaved(load);
     return () => {
       live = false;
+      stop();
     };
   }, [read, meetingId]);
   return state;
@@ -81,6 +88,8 @@ function MeetingView({ id }: { id: string }) {
   const mayPrepare = canEdit && !!meeting && (meeting.status === "draft" || (meeting.status === "scheduled" && isScheduled(meeting) && startOfDay(new Date(meeting.scheduled_start)) > new Date()));
 
   const over = meeting?.status === "completed";
+  /** Its day has gone by and nobody closed it. What came out of it matters more now than what was planned. */
+  const past = !!meeting && isPast(meeting);
 
   // An address that is no meeting's id is refused rather than not found, and means the same here.
   if (!meeting) {
@@ -103,6 +112,7 @@ function MeetingView({ id }: { id: string }) {
   return (
     <div className="page">
       <PageHeader
+        below
         title={meeting.title}
         description={
           isScheduled(meeting)
@@ -123,20 +133,21 @@ function MeetingView({ id }: { id: string }) {
       {/* Before and during: what is on the table, and beside it what is still owed. Afterwards: what came out of it, first. */}
       {over ? (
         <>
-          <Card className="mt-8"><Recorded meetingId={id} title={meeting.title} /></Card>
+          <Card className="mt-8"><Recorded meeting={meeting} /></Card>
           <Card className="mt-6"><LedTo meetingId={id} /></Card>
           <Card className="mt-6"><AgendaAndPack meetingId={id} /></Card>
         </>
       ) : (
         <>
-          <Card className="@container mt-8">
+          {past && <Card className="mt-8"><Recorded key={recorded} meeting={meeting} /></Card>}
+          <Card className={cn("@container", past ? "mt-6" : "mt-8")}>
             <div className="grid divide-y divide-border @4xl:grid-cols-[minmax(0,5fr)_minmax(0,3fr)] @4xl:divide-x @4xl:divide-y-0">
               <AgendaAndPack meetingId={id} />
               {/* Read again when a suggestion is approved: it may have been an action. */}
               <OpenActions key={recorded} meetingId={id} />
             </div>
           </Card>
-          <Card className="mt-6"><Recorded key={recorded} meetingId={id} title={meeting.title} /></Card>
+          {!past && <Card className="mt-6"><Recorded key={recorded} meeting={meeting} /></Card>}
         </>
       )}
 
@@ -191,7 +202,7 @@ function StatusControl({ meeting, quiet, onChange }: { meeting: Meeting; /** Som
   const [asked, setAsked] = useState<Move | null>(null);
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState<string | null>(null);
+  const [failed, setFailed] = useState<ReactNode>(null);
   const move: Move | null = isPast(meeting) ? MOVES.past : meeting.status === "scheduled" || meeting.status === "in_progress" ? MOVES[meeting.status] : null;
   if (!canEdit || !move) return null;
 
@@ -210,7 +221,7 @@ function StatusControl({ meeting, quiet, onChange }: { meeting: Meeting; /** Som
       const theirs = error.isStale ? await meetingsApi.get(meeting.id).catch(() => null) : null;
       if (theirs) onChange(theirs);
       if (theirs && theirs.status !== meeting.status) setAsking(false);
-      else setFailed(theirs ? "Someone else changed this meeting. This page now shows their version." : serverMessage(error));
+      else setFailed(theirs ? "Someone else changed this meeting. This page now shows their version." : <SaveFailed error={error} />);
     } finally {
       setBusy(false);
     }
@@ -238,6 +249,7 @@ function StatusControl({ meeting, quiet, onChange }: { meeting: Meeting; /** Som
         onClose={close}
         title={`${asked?.label}?`}
         description={asked?.warning}
+        failed={failed}
         footer={
           <>
             <DialogCancel />
@@ -247,13 +259,24 @@ function StatusControl({ meeting, quiet, onChange }: { meeting: Meeting; /** Som
           </>
         }
       >
-        {failed && (
-          <p role="alert" className="text-sm text-danger-emphasis">
-            {failed}
-          </p>
-        )}
+        {asked?.to === "completed" && asking && <ToRecord meeting={meeting} onRecord={close} />}
       </Dialog>
     </>
+  );
+}
+
+/** Closing a meeting shuts out its decisions, so what nobody recorded is named first. */
+function ToRecord({ meeting, onRecord }: { meeting: Meeting; onRecord: () => void }) {
+  const memory = useMemory() ?? null;
+  const { data } = useRead(readRecorded, meeting.id);
+  if (!data) return null;
+  const left = { ...unrecorded(memory, meeting.title, data[0].map((d) => d.title), []), work: [] };
+  const named = countLeftOut(left);
+  return named && (
+    <div className="rounded-(--radius-card) bg-warning-subtle px-4 pt-3">
+      <p className="text-sm font-semibold text-warning-emphasis">Its documents name {named} that nobody recorded:</p>
+      <Unrecorded left={left} onRecord={onRecord} />
+    </div>
   );
 }
 
@@ -356,14 +379,17 @@ function Documents({ rows }: { rows: PackRow[] }) {
 }
 
 const readRecorded = (meetingId: string) =>
-  Promise.all([decisionsApi.list({ meeting_id: meetingId }), minutesApi.list({ meeting_id: meetingId })]);
+  Promise.all([decisionsApi.list({ meeting_id: meetingId }), minutesApi.list({ meeting_id: meetingId }), commitmentsApi.list().catch(() => null)]);
 
 /** What came out of the meeting: each decision, who stood where, and the minutes in force. */
-function Recorded({ meetingId, title }: { meetingId: string; title: string }) {
-  const { data, error } = useRead(readRecorded, meetingId);
+function Recorded({ meeting }: { meeting: Meeting }) {
+  const { data, error } = useRead(readRecorded, meeting.id);
   const memory = useMemory() ?? null;
-  const named = memory?.edges.filter((e) => e.relation === "MADE_IN" && e.targetLabel === title) ?? [];
-  const [decisions, versions] = data ?? [[], []];
+  const [decisions, versions, commitments] = data ?? [[], [], null];
+  // Unread commitments could make recorded work look forgotten, so then no work is named.
+  const all = unrecorded(memory, meeting.title, decisions.map((d) => d.title), commitments?.map((c) => c.title) ?? []);
+  const left = commitments ? all : { ...all, work: [] };
+  const named = countLeftOut(left);
   // The newest version that is final, or the draft if none is yet.
   const newest = [...versions].sort((a, b) => b.version_no - a.version_no);
   const minutes = newest.find((m) => m.status === "final") ?? newest[0];
@@ -377,14 +403,7 @@ function Recorded({ meetingId, title }: { meetingId: string; title: string }) {
       ) : (
         <>
           {decisions.length === 0 ? (
-            <div className={inset}>
-              <p>No decision is recorded for this meeting{named.length > 0 && `, but its documents name ${named.length}`}.</p>
-              {named.length > 0 && (
-                <ul className="mt-2 space-y-1">
-                  {named.map((e) => <li key={e.id}><span className="font-medium text-foreground">{e.sourceLabel}</span>, <DocumentLink id={e.documentId} at={e.id}>see it in {e.document}</DocumentLink></li>)}
-                </ul>
-              )}
-            </div>
+            <p className={inset}>No decision is recorded for this meeting.</p>
           ) : (
             <ul className="divide-y divide-border">
               {decisions.map((d) => (
@@ -397,6 +416,12 @@ function Recorded({ meetingId, title }: { meetingId: string; title: string }) {
                 </li>
               ))}
             </ul>
+          )}
+          {named && (
+            <div className="border-t border-border px-5 pt-4 pb-2 sm:px-6">
+              <h3 className="text-sm font-semibold text-foreground">Not recorded yet: {named} in its documents</h3>
+              <Unrecorded left={left} closed={meeting.status === "completed" || meeting.status === "cancelled"} />
+            </div>
           )}
           <div className="border-t border-border">
             {minutes ? (

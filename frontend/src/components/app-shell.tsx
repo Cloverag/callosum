@@ -6,6 +6,7 @@ import Sidebar, { MobileNav } from "@/components/Sidebar";
 import Header from "@/components/Header";
 import { AssistantRail } from "@/components/AssistantRail";
 import { RETRIED } from "@/components/ui/load-failed";
+import { useReturn } from "@/lib/use-return";
 import { AskContext } from "@/components/assistant/ask-context";
 
 /**
@@ -21,6 +22,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     sayRef.current?.(text);
   }, []);
   const pathname = usePathname();
+  useReturn();
 
   useEffect(() => {
     try {

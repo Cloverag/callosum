@@ -10,6 +10,7 @@ import { boardMembersApi, type BoardMember } from "@/lib/board-members";
 import type { FormId } from "@/lib/commands";
 import { commitmentsApi, type CommitmentCreate } from "@/lib/commitments";
 import { decisionsApi, takesWork, type Decision, type DecisionCreate } from "@/lib/decisions";
+import { graphApi } from "@/lib/graph";
 import { loadFailedText } from "@/lib/error-text";
 import { meetingsApi, type Meeting } from "@/lib/meetings";
 import { NOTES_CLOSED_MEETING_STATUSES } from "@/lib/notes";
@@ -33,21 +34,24 @@ export function AssistantForm({ form, title, rest, onSaved, onClose, onBlocked }
   return <NeedsLists form={form} title={title} onSaved={onSaved} onClose={onClose} onBlocked={onBlocked} />;
 }
 
-type Lists = { meetings: Meeting[]; decisions: Decision[]; members: BoardMember[] };
+type Lists = { meetings: Meeting[]; decisions: Decision[]; members: BoardMember[]; /** The meeting a document says this decision was made in. */ madeIn?: string };
 
 function NeedsLists({ form, title, onSaved, onClose, onBlocked }: Props) {
   const [lists, setLists] = useState<Lists | null>(null);
 
   useEffect(() => {
     let live = true;
-    Promise.all([meetingsApi.list(), decisionsApi.list(), boardMembersApi.list()]).then(
-      ([meetings, decisions, members]) => {
+    Promise.all([meetingsApi.list(), decisionsApi.list(), boardMembersApi.list(), form === "decision" && title ? graphApi.get().catch(() => null) : null]).then(
+      ([meetings, decisions, members, graph]) => {
         if (!live) return;
         if (form === "commitment" && !decisions.some(takesWork)) onBlocked("A commitment belongs to a decision, and there is none to hang it on yet. Record the decision first.");
         else if (form === "commitment" && members.length === 0) onBlocked("A commitment needs an owner. Add the board’s members under People first.");
         else if (form === "decision" && openMeetingsOf(meetings).length === 0) onBlocked("A decision belongs to a meeting, and every meeting has ended. Schedule one first.");
         else if (form === "notes" && meetings.every((m) => NOTES_CLOSED_MEETING_STATUSES.has(m.status))) onBlocked("Notes belong to a meeting, and every meeting has ended. Schedule one first.");
-        else setLists({ meetings, decisions, members });
+        else {
+          const said = graph?.edges.find((e) => e.relation === "MADE_IN" && e.sourceLabel.toLowerCase() === title.toLowerCase())?.targetLabel;
+          setLists({ meetings, decisions, members, madeIn: openMeetingsOf(meetings).find((m) => m.title === said)?.id });
+        }
       },
       (e) => live && onBlocked(loadFailedText("What this form needs", asApiError(e))),
     );
@@ -68,7 +72,7 @@ function NeedsLists({ form, title, onSaved, onClose, onBlocked }: Props) {
       description={commitment ? "Whoever can read the decision can read this." : "It is recorded as proposed. Everyone in this workspace can read it."}
       fields={commitment
         ? commitmentFields(lists.members, readWork(title, lists.members.filter((m) => m.active)), lists.decisions)
-        : [meetingField(openMeetingsOf(lists.meetings)), ...decisionFields({ title })]}
+        : [meetingField(openMeetingsOf(lists.meetings), lists.madeIn), ...decisionFields({ title })]}
       onSave={async (values) => {
         if (commitment) await commitmentsApi.create(values as CommitmentCreate);
         else await decisionsApi.create(values as DecisionCreate);

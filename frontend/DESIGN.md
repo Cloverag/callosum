@@ -197,6 +197,10 @@ Nothing loops but a loading sign. The highlighter is drawn at most once per page
 ## 8. Words
 
 - Name things as the reader does. "Add a document", not "Ingest". No endpoint, schema, id or rule number.
+- Why a form was not saved is said beside its button (`Dialog failed`, `SaveFailed`), never in the part that scrolls.
+- Back returns to the line the reader left (`use-return.ts`).
+- What the documents of a meeting name and nobody recorded is listed with "Record it" (`Unrecorded`), and again before the meeting is closed.
+- The panel never brings up what few may read unless the question is about it.
 - The last button of a form repeats the one that opened it ("Add decision", "Record update"). Enter in a line of text presses it.
 - A button says what happens, and the result uses the same verb: "Approve" gives "Approved: …", said on the page (`ui/said.tsx`).
 - A form names what is still needed beside its button. What was typed is kept if the form is closed, in the tab's memory

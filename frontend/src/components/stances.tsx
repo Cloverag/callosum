@@ -36,7 +36,7 @@ export function Stances({ decision, memory }: { decision: Decision; /** A stance
               <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
                 <span className="font-medium text-foreground">{s.person_name}</span>
                 <Badge tone={STANCE_TONE[s.stance]}>{stanceLabel(s.stance, decision.title)}</Badge>
-                {proof && <DocumentLink id={proof.documentId} at={proof.id}>See the source</DocumentLink>}
+                {proof && <DocumentLink id={proof.documentId} at={proof.id} of={s.person_name}>See the source</DocumentLink>}
               </span>
             );
             return (

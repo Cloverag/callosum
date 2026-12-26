@@ -56,7 +56,7 @@ export default function DuplicateNamesPage() {
 
   return (
     <div className="page">
-      <PageHeader title="Duplicate names" description="These names look alike. Read where each one appears, and say whether they are the same." />
+      <PageHeader title="Duplicate names" description={conflicts?.length === 0 ? "When two names look alike, you say here whether they are the same." : "These names look alike. Read where each one appears, and say whether they are the same."} />
 
       {writeError && (
         <p role="alert" className="mt-6 text-sm text-danger-emphasis">

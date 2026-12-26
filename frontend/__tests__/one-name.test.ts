@@ -1,5 +1,5 @@
 import { awaitsOutcome, decisionState, stanceLabel, type Decision } from "@/lib/decisions";
-import { joinAliases, sentence, type GraphView } from "@/lib/graph";
+import { joinAliases, sentence, unrecorded, type GraphView } from "@/lib/graph";
 
 const node = (id: string, label: string) => ({ id, label, type: "Person", documentId: "d", document: "", degree: 1 });
 const edge = (id: string, source: string, relation: string, target: string) => ({ id, source, target, sourceLabel: source, targetLabel: target, relation, quote: "q", documentId: "d", document: "" });
@@ -34,4 +34,17 @@ it("says that a passed decision was replaced, and leaves the others as they are"
   const d = (status: string) => ({ status }) as Decision;
   expect(decisionState(d("approved"), true)).toEqual({ label: "Passed, later replaced", tone: "neutral" });
   expect([decisionState(d("approved"), false).label, decisionState(d("proposed"), true).label]).toEqual(["Passed", "Proposed"]);
+});
+
+it("names what a meeting's documents hold and nobody recorded", () => {
+  const edge = (id: string, source: string, relation: string, target: string, documentId: string) => ({ id, source, sourceLabel: source, relation, target, targetLabel: target, documentId, quote: "q", document: "T" });
+  const view = {
+    nodes: [{ id: "Ana", type: "Person" }, { id: "Reconcile", type: "ActionItem" }, { id: "Germany", type: "Topic" }, { id: "Ship it", type: "Decision" }],
+    edges: [edge("1", "Ship it", "MADE_IN", "Board 14", "d1"), edge("2", "Hire", "MADE_IN", "Board 13", "d2"), edge("3", "Ana", "OWNS", "Reconcile", "d1"), edge("4", "Ana", "OWNS", "Germany", "d1"), edge("5", "Ana", "OWNS", "Reconcile", "d2")],
+  } as unknown as GraphView;
+  const left = unrecorded(view, "Board 14", [], []);
+  expect(left.decisions.map((e) => e.id)).toEqual(["1"]);
+  expect(left.work).toEqual([expect.objectContaining({ task: "Reconcile", owner: "Ana" })]);
+  const none = unrecorded(view, "Board 14", ["ship it"], ["reconcile"]);
+  expect(none.decisions.length + none.work.length).toBe(0);
 });

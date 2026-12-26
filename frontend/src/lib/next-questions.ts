@@ -13,6 +13,7 @@ const PREPARE = "Prepare for the next meeting";
 const AFTER: Record<ViewId, string[]> = {
   needs: [LATE, NEXT, DECIDED],
   late: [NEEDS, NEXT, DECIDED],
+  owes: [NEEDS, NEXT, DECIDED],
   commitments: [NEEDS, NEXT, DECIDED],
   decisions: [OPPOSED, REVERSED, LATE],
   facts: [NEEDS, DECIDED, "Add a document"],

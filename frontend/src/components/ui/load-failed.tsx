@@ -38,7 +38,7 @@ export function LoadFailed({ what, error }: { what: string; error: ApiError }) {
         } catch { /* the page still loads again */ }
         window.location.reload();
       }}>
-        Try again
+        {error.isUnauthenticated ? "Sign in" : "Try again"}
       </Button>
     </Card>
   );

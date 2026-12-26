@@ -20,7 +20,7 @@ export function CopyReminder({ title, owner, due }: { title: string; owner: stri
   }
   return (
     <>
-      <Button size="sm" onClick={copy} aria-label={`Copy a reminder for ${owner}: ${title}`}>
+      <Button size="sm" onClick={copy} aria-label={state === "ready" ? `Copy reminder for ${owner}: ${title}` : undefined}>
         {state === "copied" ? <Check aria-hidden /> : <Copy aria-hidden />}
         {state === "copied" ? "Copied" : state === "failed" ? "Copy was refused" : "Copy reminder"}
       </Button>

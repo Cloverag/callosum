@@ -340,6 +340,11 @@ export function KnowledgeGraph({
         onNodeDragStart={(_, node) => layout.onDragStart(node.id)}
         onNodeDrag={(_, node) => layout.onDrag(node.id, node.position)}
         onNodeDragStop={(_, node) => layout.onDragStop(node.id)}
+        ariaLabelConfig={{
+          "node.a11yDescription.default": "Press Enter to read the words behind it, and Escape to see everything again.",
+          "node.a11yDescription.keyboardDisabled": "Press Enter to read the words behind it, and Escape to see everything again.",
+          "edge.a11yDescription.default": "",
+        }}
         fitView
         fitViewOptions={FIT}
         // React Flow 13 follows the OS colour scheme by default, putting `.dark` on

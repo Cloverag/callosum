@@ -13,6 +13,8 @@ export type Fact = {
   quote: string | null;
   /** False for a name its passage never uses: the AI's own wording, or its invention. */
   in_text: boolean;
+  /** The sentence that first uses a name. Null for a relationship, which has its quote. */
+  line: string | null;
   document_id: string;
   document_title: string;
   created_at: string;

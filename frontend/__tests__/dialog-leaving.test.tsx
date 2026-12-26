@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { DecideFact } from "../src/app/facts/decide-fact";
 import { reloadIfStale } from "../src/lib/stale-page";
+import { ApiError } from "../src/lib/http";
 import { RecordDialog } from "../src/components/record-dialog";
 import { Said, useSaid } from "../src/components/ui/said";
 
@@ -122,4 +123,26 @@ it("does not reload a page that is offline", () => {
   reloadIfStale(missing, reload);
   expect(reload).toHaveBeenCalledTimes(1);
   online.mockRestore();
+});
+
+/** Seven forms once said why they were not saved below the edge of what scrolls. */
+it("says why it was not saved beside the button, and offers a way to sign in that keeps the text", async () => {
+  render(<RecordDialog title="Add one more" description="" fields={fields} onSave={async () => { throw new ApiError(401, "unauthenticated", "x"); }} onClose={jest.fn()} />);
+  fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Hire" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  const why = await screen.findByRole("alert");
+  expect(why).toHaveTextContent("That was not saved.");
+  expect(why.parentElement).toContainElement(screen.getByRole("button", { name: "Save" }));
+  expect(screen.getByRole("link", { name: /Sign in/ })).toHaveAttribute("target", "_blank");
+  expect(screen.getByLabelText("Title")).toHaveValue("Hire");
+});
+
+it("finds fault with an email only once the reader has left it", () => {
+  render(<RecordDialog title="Add mail" description="" fields={[{ name: "mail", label: "Email", kind: "email" }]} onSave={async () => {}} onClose={jest.fn()} />);
+  const box = screen.getByLabelText(/Email/);
+  fireEvent.change(box, { target: { value: "a" } });
+  expect(screen.queryByText(/not a whole email/)).toBeNull();
+  fireEvent.blur(box);
+  expect(box).toHaveAccessibleDescription("This is not a whole email address.");
+  expect(box).toHaveAttribute("aria-invalid", "true");
 });

@@ -20,25 +20,34 @@ export function SourceText({ blocks, marks, className }: { blocks: Paragraph[]; 
           if (from < 0 || from >= p.text.length) continue;
           const [first, ...rest] = m.ids;
           parts.push(p.text.slice(at, from), (
-            <mark key={first} id={first} className="mark-found scroll-mt-8 bg-transparent text-inherit focus:outline-2 focus:outline-offset-2 focus:outline-focus">
+            <mark key={first} id={first || undefined} className="mark-found scroll-mt-8 bg-transparent text-inherit focus:outline-2 focus:outline-offset-2 focus:outline-focus">
               {rest.map((id) => <span key={id} id={id} />)}
               {p.text.slice(from, m.end - p.start)}
             </mark>
           ));
           at = m.end - p.start;
         }
-        return <p key={p.start}>{parts}{p.text.slice(at)}</p>;
+        if (/^[-*_]{3,}$/.test(p.text)) return <hr key={p.start} className="border-border" />;
+        const rest = p.text.slice(at);
+        // "PRIYA: I did." is a transcript, and who speaks is what a reader looks for.
+        const who = /^[A-Z][A-Z .'’-]{0,30}:(?=\s)/.exec(typeof parts[0] === "string" ? parts[0] : rest)?.[0];
+        if (who && typeof parts[0] === "string") parts[0] = parts[0].slice(who.length);
+        return <p key={p.start}>{who && <b className="font-sans text-sm font-semibold">{who}</b>}{parts}{who && parts.length === 0 ? rest.slice(who.length) : rest}</p>;
       })}
     </div>
   );
 }
+
+/** One sentence of a document, with the name it was read for marked in it. */
+export const SourceLine = ({ line, words, className }: { line: string; words: string; className?: string }) =>
+  <SourceText className={className} blocks={[{ start: 0, text: line }]} marks={marksIn(line, [{ id: "", quote: words }])} />;
 
 /** The lines round some words, opened on request: a quote is judged by what was said before and after it. */
 export function LinesAround({ documentId, words }: { documentId: string; words: string }) {
   const [open, setOpen] = useState(false);
   return (
     <div className="mt-3">
-      <Button size="sm" variant="ghost" className="-ml-3" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Hide the lines round it" : "Read the lines round it"}</Button>
+      <Button size="sm" variant="ghost" className="-ml-3 max-sm:-ml-2" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Hide the lines round it" : "Read the lines round it"}</Button>
       {open && <Lines documentId={documentId} words={words} />}
     </div>
   );

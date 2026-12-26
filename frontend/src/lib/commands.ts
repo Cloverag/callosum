@@ -6,7 +6,7 @@ import { PAGES } from "@/lib/pages";
  * still fills it in and saves it.
  */
 export type FormId = "commitment" | "decision" | "meeting" | "notes" | "document";
-export type ViewId = "needs" | "commitments" | "late" | "decisions" | "facts" | "meeting" | "decided" | "opposed" | "reversed" | "outcome" | "met" | "help";
+export type ViewId = "needs" | "commitments" | "late" | "decisions" | "facts" | "meeting" | "decided" | "opposed" | "reversed" | "outcome" | "met" | "owes" | "help";
 export type Command =
   | { kind: "form"; form: FormId; title: string; /** All that followed the name, which may hold a day and an hour. */ rest?: string }
   | { kind: "view"; view: ViewId; /** The record it is about, as the reader named it. */ about?: string }
@@ -89,11 +89,21 @@ export function readCommand(text: string): Command | null {
   const met = /^what (?:did (?:we|the board|our board) (?:decide|agree|approve)(?: on)?|was decided|happened) (?:in|at|during) ((?:.*\bmeeting\b.*|.*\bboard\b.*))$/i.exec(said);
   if (met) return { kind: "view", view: "met", about: met[1] };
 
+  // "Is anything overdue?", "Which promises are late?": asked in any words, it is the list of what is late.
+  if (/^(?:is|are|do|does|has|have|any|anything|which|what|who|whose|show|list|tell me|give me)\b/i.test(said) && (/\b(?:overdue|past due|behind schedule)\b/i.test(said) || /\b(?:promises?|commitments?|tasks?|actions?|action items?|anything|anyone|anybody|things)\b.*\blate\b/i.test(said))) return { kind: "view", view: "late" };
+  const owes = /^what (?:does|did|has|is) (.+?) (?:owe|owes|promised?|commit(?:ted)? to|working on|have to do|need to do|on the hook for)(?: (?:us|me|the board))?$/i.exec(said);
+  if (owes && !/^(?:we|i|they|the board|our board)$/i.test(owes[1])) return { kind: "view", view: "owes", about: owes[1] };
+
   const view = VIEWS.find(([, phrase]) => phrase.test(said))?.[0];
   if (view) return { kind: "view", view };
 
+  // "Priya will send the plan by Friday", "record that Priya promised to send it": a promise, with its day or its word.
+  const promise = /^(?:(?:[Rr]ecord|[Nn]ote|[Ll]og|[Rr]emember) (?:that )?)?([A-Z][\p{L}'-]+(?: [A-Z][\p{L}'-]+)?) (?:(?:has )?(?:promised|agreed|offered|committed) to|will) (\p{L}.*)$/u.exec(said);
+  if (promise && !NOT_A_NAME.test(promise[1]) && (!/ will /.test(said) || /^(?:record|note|log|remember) /i.test(said) || /\b(?:by|before|on|this|next|tomorrow|today|in \d)\b/i.test(promise[2]))) {
+    return { kind: "form", form: "commitment", title: `For ${promise[1]} to ${promise[2]}` };
+  }
   // "Ana to call Northwind next week" is work for somebody. The form opens, and a person checks it.
-  if (/^[A-Z][\p{L}'-]+(?: [A-Z][\p{L}'-]+)? (?:to|should|must|needs to|has to) \p{L}/u.test(said) && !/^(?:What|Who|When|Why|Where|Which|How|We|I|It|This|That|There) /.test(said)) {
+  if (/^[A-Z][\p{L}'-]+(?: [A-Z][\p{L}'-]+)? (?:to|should|must|needs to|has to) \p{L}/u.test(said) && !NOT_A_NAME.test(said)) {
     return { kind: "form", form: "commitment", title: `For ${said.replace(/ (?:should|must|needs to|has to) /, " to ")}` };
   }
 
@@ -102,6 +112,9 @@ export function readCommand(text: string): Command | null {
   return page ? go(page.href) : null;
 }
 
+/** What starts a sentence with a capital and is nobody. */
+const NOT_A_NAME = /^(?:What|Who|When|Why|Where|Which|How|We|I|It|This|That|There|They|The|Our|My)\b/;
+
 const OTHER_NAMES: Record<string, string> = {
   home: "/dashboard", "institutional memory": "/memory", "prepare meeting": "/prepare", "meeting notes": "/notes", packs: "/packs", facts: "/facts",
 };
@@ -109,21 +122,29 @@ const OTHER_NAMES: Record<string, string> = {
 const go = (href: string): Command => ({ kind: "go", href, label: PAGES.find((p) => p.href === href)?.label ?? href });
 
 // Words in every question about a board, which would match every record.
-const COMMON = new Set("what when where which that this with from have does were they them their there about board meeting decision decided decide approved who's into been than then your ours".split(" "));
+const COMMON = new Set("what when where which that this with from have does were they them their there about board meeting decision decided decide approved who's into been than then your ours said says think thinks thought words quote quotes opinion".split(" "));
 
 /** "Pricing" and "price" are one word here, as are "rejected" and "reject". */
 const stem = (word: string) => word.replace(/(?:ing|ed|es|e|s)$/, "");
+/** From the start of a word, so that "late" is not found in "Platform". What is left of a short word must be all of it. */
+const holds = (text: string, word: string) => {
+  const root = stem(word);
+  return new RegExp(`(?<![\\p{L}\\p{N}])${root.length < 4 ? `${word}(?![\\p{L}\\p{N}])` : root}`, "u").test(text);
+};
+
+/** What a question is about, once the words of every question are gone. */
+export const topicOf = (question: string) => [...new Set(question.toLowerCase().match(/[\p{L}\p{N}]{4,}/gu) ?? [])].filter((w) => !COMMON.has(w));
 
 /** The records that share the most words with a question, best first. For when there is no AI to ask. */
 export function matching<T extends { words: string; title?: string }>(question: string, records: T[], most = 5): T[] {
   const said = question.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
-  const asked = [...new Set(said.match(/[\p{L}\p{N}]{4,}/gu) ?? [])].filter((w) => !COMMON.has(w));
+  const asked = topicOf(said);
   const scored = records.map((r) => {
     const words = r.words.toLowerCase();
     const title = (r.title ?? "").toLowerCase();
     // Two words of the question side by side in the title, "model b" say, mean this very record.
     const pairs = said.split(" ").filter((w, i, all) => i > 0 && !COMMON.has(w) && !COMMON.has(all[i - 1]) && title.includes(`${all[i - 1]} ${w}`)).length;
-    return { r, hits: asked.filter((w) => words.includes(stem(w))).length + asked.filter((w) => title.includes(stem(w))).length + 2 * pairs };
+    return { r, hits: asked.filter((w) => holds(words, w)).length + asked.filter((w) => holds(title, w)).length + 2 * pairs };
   });
   const best = Math.max(0, ...scored.map(({ hits }) => hits));
   return scored

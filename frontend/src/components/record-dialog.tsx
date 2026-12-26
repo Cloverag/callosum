@@ -5,7 +5,7 @@ import { asApiError } from "@/components/ui/load-failed";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogCancel } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { serverMessage } from "@/lib/error-text";
+import { SaveFailed } from "@/components/ui/save-failed";
 import { useKept } from "@/lib/kept";
 import { cn } from "@/lib/utils";
 import { control, field, label, writing } from "../app/notes/notes-dialog";
@@ -24,6 +24,7 @@ export type RecordField = {
   warn?: (value: string) => string | false | undefined;
   /** Height of a "long" field. */
   rows?: number;
+  maxLength?: number;
 };
 
 /**
@@ -66,7 +67,9 @@ export function RecordDialog({
   const { value: draft, set: setDraft, forget, wasKept } = useKept(`${title}:${JSON.stringify(start)}`, { values: start, reason: "" });
   const { values, reason } = draft;
   const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState<string | null>(null);
+  const [failed, setFailed] = useState<React.ReactNode>(null);
+  /** Fields the reader has been in and left. Nobody is told off at the first letter. */
+  const [left, setLeft] = useState<ReadonlySet<string>>(new Set());
 
   const sent = fields.filter((f) => !correcting || values[f.name].trim() !== (f.value ?? ""));
   const badEmail = fields.some((f) => f.kind === "email" && values[f.name].trim() !== "" && !/^\S+@\S+\.\S+$/.test(values[f.name].trim()));
@@ -93,7 +96,7 @@ export function RecordDialog({
       setFailed(
         error.isStale
           ? "Someone else changed this while you were editing. Close this and open it again to see their version."
-          : `That was not saved. ${serverMessage(error)}`,
+          : <SaveFailed error={error} />,
       );
       setBusy(false);
     }
@@ -106,6 +109,7 @@ export function RecordDialog({
       open
       onClose={close}
       needed={needed}
+      failed={failed}
       unsaved={wasKept}
       title={title}
       description={about ? <><p className="mt-1 mb-1 font-semibold break-words text-foreground">{about}</p>{description}</> : description}
@@ -121,9 +125,14 @@ export function RecordDialog({
       <div className="flex flex-col gap-4">
         {wasKept && <p role="status" className="text-sm text-muted-foreground">What you typed before you left is still here.</p>}
         {fields.map((f) => {
+          const wrong = f.kind === "email" && badEmail && left.has(f.name);
           const props = {
             id: `${id}-${f.name}`,
-            "aria-describedby": f.hint && `${id}-${f.name}-hint`,
+            "aria-describedby": [f.hint && `${id}-${f.name}-hint`, wrong && `${id}-${f.name}-wrong`].filter(Boolean).join(" ") || undefined,
+            "aria-required": f.required || undefined,
+            "aria-invalid": wrong || undefined,
+            maxLength: f.maxLength,
+            onBlur: () => setLeft(new Set(left).add(f.name)),
             value: values[f.name],
             onChange: (e: { target: { value: string } }) => setDraft({ ...draft, values: { ...values, [f.name]: e.target.value } }),
           };
@@ -147,7 +156,7 @@ export function RecordDialog({
               )}
               {f.hint && <p id={`${id}-${f.name}-hint`} className="text-xs text-muted-foreground">{f.hint}</p>}
               {f.warn?.(values[f.name]) && <p role="status" className="text-sm text-warning-emphasis">{f.warn(values[f.name])}</p>}
-              {f.kind === "email" && badEmail && <p role="alert" className="text-sm text-danger-emphasis">This is not a whole email address.</p>}
+              {wrong && <p id={`${id}-${f.name}-wrong`} role="alert" className="text-sm text-danger-emphasis">This is not a whole email address.</p>}
             </div>
           );
         })}
@@ -164,9 +173,6 @@ export function RecordDialog({
             />
             <p className="text-xs text-muted-foreground">Your name, the time and the old text are kept with it.</p>
           </div>
-        )}
-        {failed && (
-          <p role="alert" className="text-sm text-danger-emphasis">{failed}</p>
         )}
       </div>
     </Dialog>

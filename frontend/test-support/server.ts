@@ -103,8 +103,8 @@ const RECORDS: Record<string, unknown> = {
   "/api/facts": {
     total: 3, withheld: 1,
     facts: [
-      { id: "f1", kind: "add_entity", source: "Pat Lee", type: "Person", target: null, attributes: { role: "CFO" }, quote: null, in_text: false, document_id: "d1", document_title: "Board deck", created_at: T },
-      { id: "f2", kind: "add_relationship", source: "Pat Lee", type: "ASSIGNED_TO", target: "Plan B", attributes: {}, quote: "Pat takes Plan B.", in_text: true, document_id: "d1", document_title: "Board deck", created_at: T },
+      { id: "f1", kind: "add_entity", source: "Pat Lee", type: "Person", target: null, attributes: { role: "CFO" }, quote: null, in_text: false, line: null, document_id: "d1", document_title: "Board deck", created_at: T },
+      { id: "f2", kind: "add_relationship", source: "Pat Lee", type: "ASSIGNED_TO", target: "Plan B", attributes: {}, quote: "Pat takes Plan B.", in_text: true, line: null, document_id: "d1", document_title: "Board deck", created_at: T },
     ],
   },
   "/api/graph": {

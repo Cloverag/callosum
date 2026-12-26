@@ -29,12 +29,13 @@ import {
 import {
   scheduledOnly,
   type ScheduledMeeting,
+  meetingStanding,
   meetingsApi,
   MEETING_STATUSES,
   MEETING_STATUS_TONE,
   MEETING_STATUS_LABEL,
   type Meeting,
-  type MeetingStatus,
+  type MeetingStanding,
 } from "@/lib/meetings";
 import { MonthView } from "./month-view";
 import { WeekView } from "./week-view";
@@ -45,6 +46,8 @@ import { useSaved } from "@/lib/saved";
 
 type View = "month" | "week" | "day";
 const VIEWS: View[] = ["month", "week", "day"];
+
+const STANDINGS: MeetingStanding[] = [...MEETING_STATUSES, "past"];
 
 export default function CalendarPage() {
   const canEdit = useCanEdit();
@@ -59,7 +62,7 @@ export default function CalendarPage() {
   const [editing, setEditing] = useState<Meeting | null>(null);
   const [formDate, setFormDate] = useState<Date | null>(null);
   const [query, setQuery] = useState("");
-  const [statuses, setStatuses] = useFilter(MEETING_STATUSES);
+  const [statuses, setStatuses] = useFilter(STANDINGS);
   const [focusedDate, setFocusedDate] = useState<Date>(() => startOfDay(new Date()));
 
   const load = useCallback(() => {
@@ -81,7 +84,7 @@ export default function CalendarPage() {
     return (meetings ?? []).filter((m) => {
       const matchesQuery =
         !q || m.title.toLowerCase().includes(q) || (m.location?.toLowerCase().includes(q) ?? false);
-      const matchesStatus = statuses.size === 0 || statuses.has(m.status);
+      const matchesStatus = statuses.size === 0 || statuses.has(meetingStanding(m));
       return matchesQuery && matchesStatus;
     });
   }, [meetings, query, statuses]);
@@ -99,8 +102,8 @@ export default function CalendarPage() {
   }, [filtered]);
 
   const counts = useMemo(() => {
-    const c = new Map<MeetingStatus, number>();
-    for (const m of meetings ?? []) c.set(m.status, (c.get(m.status) ?? 0) + 1);
+    const c = new Map<MeetingStanding, number>();
+    for (const m of meetings ?? []) c.set(meetingStanding(m), (c.get(meetingStanding(m)) ?? 0) + 1);
     return c;
   }, [meetings]);
 
@@ -236,7 +239,7 @@ export default function CalendarPage() {
             className="h-8 max-sm:h-11"
           />
         </div>
-        <StatusFilter statuses={MEETING_STATUSES} label={MEETING_STATUS_LABEL} tone={MEETING_STATUS_TONE} counts={meetings && counts} active={statuses} onChange={setStatuses} />
+        <StatusFilter statuses={STANDINGS} label={{ ...MEETING_STATUS_LABEL, past: "Not closed" }} tone={{ ...MEETING_STATUS_TONE, past: "warning" }} counts={meetings && counts} active={statuses} onChange={setStatuses} />
         {filtersActive && (
           <Button
             variant="ghost"

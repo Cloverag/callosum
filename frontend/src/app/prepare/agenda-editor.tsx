@@ -299,16 +299,16 @@ function AgendaRow({
             </div>
           ) : canEdit && !item.restricted && (
             <div className="-ml-2 flex shrink-0 items-center">
-              <Button ref={upRef} variant="ghost" size="sm" className="px-2" disabled={disabled || first} onClick={() => onMove(-1)} aria-label={`Move "${item.title}" up`}>
+              <Button ref={upRef} variant="ghost" size="sm" className="px-2 max-sm:px-3.5" disabled={disabled || first} onClick={() => onMove(-1)} aria-label={`Move "${item.title}" up`}>
                 <ChevronUp />
               </Button>
-              <Button ref={downRef} variant="ghost" size="sm" className="px-2" disabled={disabled || last} onClick={() => onMove(1)} aria-label={`Move "${item.title}" down`}>
+              <Button ref={downRef} variant="ghost" size="sm" className="px-2 max-sm:px-3.5" disabled={disabled || last} onClick={() => onMove(1)} aria-label={`Move "${item.title}" down`}>
                 <ChevronDown />
               </Button>
-              <Button ref={editRef} variant="ghost" size="sm" className="px-2" disabled={disabled} onClick={() => setMode("edit")} aria-label={`Edit "${item.title}"`}>
+              <Button ref={editRef} variant="ghost" size="sm" className="px-2 max-sm:px-3.5" disabled={disabled} onClick={() => setMode("edit")} aria-label={`Edit "${item.title}"`}>
                 <Pencil />
               </Button>
-              <Button ref={removeRef} variant="ghost" size="sm" className="px-2" disabled={disabled} onClick={() => setMode("confirm-remove")} aria-label={`Remove "${item.title}"`}>
+              <Button ref={removeRef} variant="ghost" size="sm" className="px-2 max-sm:px-3.5" disabled={disabled} onClick={() => setMode("confirm-remove")} aria-label={`Remove "${item.title}"`}>
                 <Trash2 />
               </Button>
             </div>

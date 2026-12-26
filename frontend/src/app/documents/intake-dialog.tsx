@@ -4,10 +4,10 @@ import { useState } from "react";
 import { Dialog, DialogCancel } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { SaveFailed } from "@/components/ui/save-failed";
 import { asApiError } from "@/components/ui/load-failed";
 import { cn } from "@/lib/utils";
 import type { ApiError } from "@/lib/http";
-import { serverMessage } from "@/lib/error-text";
 import {
   documentsApi,
   DOC_TYPE_LABEL,
@@ -111,6 +111,7 @@ export function IntakeDialog({
           ? `Add a corrected version of “${supersedes.title}”. The original stays on record, marked as superseded.`
           : "Paste its text. The AI reads it and lists what it finds, and nothing goes on record until somebody approves it."
       }
+      failed={error && <SaveFailed error={error} />}
       footer={
         <>
           <DialogCancel />
@@ -185,9 +186,6 @@ export function IntakeDialog({
           </p>
         )}
 
-        {error && (
-          <p role="alert" className="text-sm text-danger-emphasis">{serverMessage(error)}</p>
-        )}
       </div>
     </Dialog>
   );

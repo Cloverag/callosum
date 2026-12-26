@@ -14,7 +14,7 @@ export function ReplacedNote({ decision, all, memory }: { decision: Decision; al
       {record
         ? <Link href={`/decisions#${record.id}`} className="font-medium underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">{later.sourceLabel}</Link>
         : <span className="font-medium">{later.sourceLabel}</span>}
-      . <DocumentLink id={later.documentId} at={later.id}>See the source</DocumentLink>
+      . <DocumentLink id={later.documentId} at={later.id} of={later.sourceLabel}>See the source</DocumentLink>
     </p>
   );
 }

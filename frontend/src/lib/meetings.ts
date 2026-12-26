@@ -54,6 +54,10 @@ export function meetingState(m: Meeting): { label: string; tone: BadgeTone } {
   return isPast(m) ? { label: "Not closed", tone: "warning" } : { label: MEETING_STATUS_LABEL[m.status], tone: MEETING_STATUS_TONE[m.status] };
 }
 
+/** How a meeting stands, for a filter: `meetingState` in a word that can be counted. */
+export const meetingStanding = (m: Meeting) => (isPast(m) ? "past" : m.status);
+export type MeetingStanding = ReturnType<typeof meetingStanding>;
+
 export const MEETING_STATUSES = Object.keys(MEETING_STATUS_LABEL) as MeetingStatus[];
 
 /**

@@ -12,7 +12,7 @@ import { ListLoading } from "@/components/ui/list-loading";
 import { LoadFailed, asApiError } from "@/components/ui/load-failed";
 import { PageHeader } from "@/components/ui/page-header";
 import { Said, useSaid } from "@/components/ui/said";
-import { LinesAround } from "@/components/source-text";
+import { LinesAround, SourceLine } from "@/components/source-text";
 import { Passage } from "@/components/ui/passage";
 import { serverMessage } from "@/lib/error-text";
 import { factsApi, type Fact, type FactQueue } from "@/lib/facts";
@@ -60,7 +60,10 @@ export default function FactsPage() {
         (rest.find((b) => row && row.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) ?? rest[0] ?? listRef.current)?.focus({ preventScroll: rest.length === 0 });
       });
     } catch (e) {
-      setFailed({ id: fact.id, text: serverMessage(asApiError(e)) });
+      const error = asApiError(e);
+      setFailed({ id: fact.id, text: serverMessage(error) });
+      // Somebody else decided it, or what it needs is not there yet: show how things stand now.
+      if (error.status === 409 || error.status === 404) await load();
     } finally {
       setBusy(null);
     }
@@ -75,6 +78,7 @@ export default function FactsPage() {
         description="What the AI found in your documents. Nothing enters the memory until you approve it, and then it stays. For a name, check that it is real and spelled right. For a statement, check it against the marked words."
       />
       <Said>{announcement}</Said>
+      {failed && queue && !queue.facts.some((f) => f.id === failed.id) && <p role="alert" className="mt-4 text-sm text-foreground">That one is settled already, so it has left this list. {failed.text}</p>}
 
       <div ref={listRef} tabIndex={-1} role="region" aria-label="Facts to approve" className="mt-6 rounded-(--radius-card) focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-4 focus-visible:ring-offset-surface focus-visible:outline-none">
         {error ? (
@@ -147,7 +151,7 @@ function FactEntry({ fact, decided, busy, disabled, failed, onDecide }: {
     >
       <p className="text-lg font-semibold break-words text-foreground">{name}</p>
       {!fact.target && (
-        <p className="mt-1 text-sm text-muted-foreground">{nodeTypeLabel(fact.type)}. {fact.in_text && "This name is in the document, spelled this way."}</p>
+        <p className="mt-1 text-sm text-muted-foreground">{nodeTypeLabel(fact.type)}. {fact.in_text && "Its name is in the document, spelled this way:"}</p>
       )}
       {/* All of it goes into the memory, so all of it is shown. */}
       {Object.entries(fact.attributes).map(([key, value]) => (
@@ -155,6 +159,7 @@ function FactEntry({ fact, decided, busy, disabled, failed, onDecide }: {
       ))}
       {!fact.in_text && <Badge tone="warning" className="mt-2">This name is not in the document</Badge>}
       {fact.quote && <Passage verified={fact.in_text} quote={fact.quote} className="mt-3 max-w-prose" />}
+      {fact.line && <SourceLine line={fact.line} words={fact.source} className="mt-3 max-w-prose" />}
       {(fact.quote || fact.in_text) && <LinesAround documentId={fact.document_id} words={fact.quote ?? fact.source} />}
       {failed && <p role="alert" className="mt-3 text-sm text-danger-emphasis">That was not recorded. {failed}</p>}
     </Entry>
