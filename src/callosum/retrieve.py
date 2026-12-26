@@ -22,6 +22,7 @@ from pydantic import BaseModel, Field
 
 from callosum import store
 from callosum.llm import embed, structured, text as generate
+from callosum.rank import rerank
 
 
 @dataclass
@@ -87,6 +88,11 @@ _PROMPT_FINGERPRINTS = (
 )
 
 
+#: A citation written with the fence's own label: "【BEGIN_SOURCE_12】", "[BEGIN_SOURCE_1, 3]".
+_LABEL = r"(?:(?:BEGIN|END)_SOURCE_)?\d+"
+_LABEL_CITED = re.compile(rf"[\[【]\s*{_LABEL}(?:\s*[,;]\s*{_LABEL})*\s*[\]】]")
+
+
 def fence_source(index: int, body: str) -> str:
     """Wrap one untrusted excerpt so the model cannot treat it as instructions.
 
@@ -103,7 +109,11 @@ def sanitize_answer(text: str) -> str:
     Application-layer, not a model judgement. A successful injection that repeats
     the data markers or the prompt's opening sentence is discarded; evidence is
     still returned by the caller.
+
+    A label that is the whole of a citation is not an echo: the model named its source by the
+    label instead of the number, and only the number is kept.
     """
+    text = _LABEL_CITED.sub(lambda cited: re.sub(r"[A-Z_]+", "", cited[0]), text)
     if SOURCE_BEGIN in text or SOURCE_END in text:
         return ABSTENTION_TEXT
     if any(marker in text for marker in _PROMPT_FINGERPRINTS):
@@ -642,6 +652,7 @@ def ask(
         if ev.chunk_id not in seen:
             evidence.append(ev)
             seen.add(ev.chunk_id)
+    evidence = rerank(question, evidence, graph_facts)
 
     context = _render(graph_facts, evidence, withheld)
     answer_text = sanitize_answer(

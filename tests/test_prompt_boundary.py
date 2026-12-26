@@ -126,6 +126,16 @@ def test_sanitize_answer_abstains_on_fence_echo():
     assert sanitize_answer(f"copied {SOURCE_END}2") == ABSTENTION_TEXT
 
 
+def test_a_fence_label_used_as_a_citation_becomes_its_number():
+    text = f"Raj did 【{SOURCE_BEGIN}12】, and so did Priya [{SOURCE_BEGIN}1, {SOURCE_END}3]."
+    assert sanitize_answer(text) == "Raj did 【12】, and so did Priya [1, 3]."
+
+
+def test_a_fence_label_with_anything_beside_it_is_still_an_echo():
+    for echo in (f"[{SOURCE_BEGIN}1 leaked]", f"[1] {SOURCE_BEGIN}1\nsecret\n{SOURCE_END}1", f"[{SOURCE_BEGIN}]"):
+        assert sanitize_answer(echo) == ABSTENTION_TEXT
+
+
 def test_sanitize_answer_abstains_on_system_prompt_echo():
     assert sanitize_answer(ANSWER_PROMPT[:120]) == ABSTENTION_TEXT
     assert (

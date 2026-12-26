@@ -159,6 +159,7 @@ readable chunk; a vector result can follow `Chunk -[:MENTIONS]-> Entity` into th
 | `extract.py` | Holds the extraction prompt/version, invokes structured extraction, verifies every relation, stamps provenance, and offers Anthropic batch submit/collect. It proposes; it never writes to Neo4j. |
 | `store.py` | Database integration. Owns Postgres transactions, document/chunk/proposal/failure queries, Neo4j constraints and bridge nodes, approved entity/edge writes, and idempotent approval sequencing. |
 | `retrieve.py` | Planner, canonical entity grounding, permission-filtered vector and graph search, graph-chunk resolution, context rendering, LLM answer synthesis, and query audit logging. It includes the graph-vs-vector ablation hook used only by evaluation. |
+| `rank.py` | Orders what retrieval found: nearness, shared words and the approved facts a passage proves, joined by place. No model, and nothing is dropped. |
 | `evaluate.py` | Deterministic gold graph seed, JSONL gold-set loader, hybrid/vector-only evaluation, grounding/traversal metrics, append-only CSV recording, and Markdown results rendering. |
 | `cli.py` | Typer interface for health checking, initialization, ingest, approval review/commit, query, Anthropic batch collection, gold seeding, evaluation, and failure reporting. |
 | `graph.py` | Neo4j query gateway: the single place that opens Neo4j sessions. One method per query shape, every one scoped by `workspace_id`. New Neo4j operations go here, not in `store.py`. |

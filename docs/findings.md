@@ -794,3 +794,37 @@ citation led nowhere. The product now turns a fact's number into that of a passa
 quote (`cite_passages` in `meridian/api/ask.py`, outside the frozen core).
 
 **Not measured.** The full answer evaluation (#203) was not re-run: the normal model was not available.
+
+## 2026-12-27 (order of passages) — a re-ranker, and right answers the echo check threw away.
+
+Two more changes to the frozen core, both asked for by Devguru and recorded as exceptions to
+`rules.md` §1. The full answer evaluation (#203) has not been run on either.
+
+**1. Order.** Passages came in the order of nearness in meaning, and those the graph led to came last.
+`rank.py` joins three orders by reciprocal rank fusion (k = 60, equal weights): nearness, words shared
+with the question (BM25), and the approved facts a passage proves. It calls no model and drops nothing.
+
+38 gold questions whose source document the asker may read; 19 documents, 21 passages. A document counts
+as right when `source_documents` names it. No model was used: the graph was entered at the first gold
+name, or not at all.
+
+| | Right one first | Right one in the first 3 | MRR | Recall@3 | Precision@3 |
+|---|---:|---:|---:|---:|---:|
+| Before | 21/38 | 32/38 | 0.72 | 76% | 38% |
+| After, no graph | 25/38 | 34/38 | 0.78 | 83% | 40% |
+| After, with the graph | **30/38** | **38/38** | **0.88** | **98%** | **46%** |
+
+**Read it with care.** The best precision@3 any order can reach here is 47%, because most questions have
+one right document. The gold name is the best case: in use, the planner has to find it. The order was
+designed while looking at these questions, and the corpus is tiny. The weights were left equal on purpose:
+the graph alone scored higher (31/38 first), and choosing weights on 38 questions would only fit them.
+The "vector-only" arm of the evaluation now has keywords in it too, so it is not comparable with older runs.
+
+**2. The echo check.** `sanitize_answer` throws a reply away when it repeats a fence label. The model also
+uses that label to cite, as in "【BEGIN_SOURCE_12】", and right answers were lost: 2 of 10 questions in a
+trial with gpt-oss-120b on Groq. Asked again, one of the two did it both times. A label that is the whole
+of a citation now becomes its number; any other label still discards the reply.
+
+**Found on the way, not changed.** `evaluate.py` looks for the expected words letter by letter. The model
+writes "Raj Malhotra" with a narrow no-break space, and that right answer is marked wrong. Older
+exact-match figures may be too low for this reason; how much is not known.
