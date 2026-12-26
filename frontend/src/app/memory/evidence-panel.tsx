@@ -42,7 +42,7 @@ export function EvidencePanel({
   return (
     <div className="flex h-full flex-col overflow-y-auto">
       <div className="border-b border-border px-5 py-4">
-        <div className="text-[10px] font-semibold uppercase tracking-[0.08em] text-subtle-foreground">
+        <div className="text-xs font-medium text-subtle-foreground">
           {nodeTypeLabel(node.type)}
         </div>
         <h3 className="mt-1 text-base font-semibold text-foreground">{node.label}</h3>
@@ -52,7 +52,7 @@ export function EvidencePanel({
       </div>
 
       <div className="px-5 py-4">
-        <div className="text-[10px] font-semibold uppercase tracking-[0.08em] text-subtle-foreground">
+        <div className="text-xs font-medium text-subtle-foreground">
           {edges.length} relationship{edges.length === 1 ? "" : "s"}
         </div>
 
@@ -71,9 +71,9 @@ function EvidenceItem({ edge, from }: { edge: GraphEdgeData; from: string }) {
   const other = outgoing ? edge.targetLabel : edge.sourceLabel;
 
   return (
-    <li className="rounded-[12px] border border-border bg-surface-raised p-3">
+    <li className="rounded-(--radius-control) border border-border bg-surface-raised p-3">
       <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-1 text-sm">
-        <span className="font-mono text-[11px] uppercase tracking-[0.05em] text-accent-emphasis">
+        <span className="font-mono text-xs font-medium text-accent-emphasis">
           {edge.relation}
         </span>
         <span className="text-subtle-foreground">{outgoing ? "→" : "←"}</span>
@@ -87,7 +87,7 @@ function EvidenceItem({ edge, from }: { edge: GraphEdgeData; from: string }) {
       )}
 
       <div className="mt-2 flex items-center justify-between gap-2">
-        <span className="truncate text-[11px] text-subtle-foreground">{edge.document}</span>
+        <span className="truncate text-xs text-subtle-foreground">{edge.document}</span>
         <Badge tone="success">Verified</Badge>
       </div>
     </li>

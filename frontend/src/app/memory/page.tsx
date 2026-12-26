@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
-import { Network } from "lucide-react";
 import { PageHeader } from "@/components/ui/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
@@ -69,7 +68,6 @@ export default function MemoryPage() {
     <PageHeader
       title="Institutional Memory"
       description="Every relationship carries the quote it came from. No quote, no edge."
-      icon={<Network />}
     />
   );
   const withheldBadge = view && withheld > 0 && (
@@ -81,7 +79,7 @@ export default function MemoryPage() {
 
   if (error || view?.nodes.length === 0) {
     return (
-      <div className="p-8">
+      <div className="page">
         {header}
         <div className="mt-6">
           {error ? (
@@ -103,7 +101,7 @@ export default function MemoryPage() {
   }
 
   return (
-    <div className="p-8">
+    <div className="page">
       {header}
 
       <div className="mt-4 flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
@@ -148,7 +146,7 @@ export default function MemoryPage() {
             37 labelled boxes has to be framed by fitView, so pane height sets the zoom
             the graph opens at — at 30rem it settled around 0.45 and the labels were
             barely legible. */}
-        <div className="h-[max(30rem,calc(100vh-18rem))] overflow-hidden rounded-[16px] border border-border bg-surface-raised shadow-card">
+        <div className="h-[max(30rem,calc(100vh-18rem))] overflow-hidden rounded-(--radius-card) border border-border bg-surface-raised shadow-card">
           {view ? (
             <KnowledgeGraph
               view={view}
@@ -162,11 +160,11 @@ export default function MemoryPage() {
         </div>
 
         <div className="grid gap-5 xl:grid-cols-2">
-          <aside className="max-h-[26rem] min-h-[10rem] overflow-hidden rounded-[16px] border border-border bg-surface-raised shadow-card">
+          <aside className="max-h-[26rem] min-h-[10rem] overflow-hidden rounded-(--radius-card) border border-border bg-surface-raised shadow-card">
             {view && <EvidencePanel view={view} selected={selected} />}
           </aside>
 
-          <div className="max-h-[26rem] overflow-y-auto rounded-[16px] border border-border bg-surface-raised px-4 py-4 shadow-card">
+          <div className="max-h-[26rem] overflow-y-auto rounded-(--radius-card) border border-border bg-surface-raised px-4 py-4 shadow-card">
             {view && (
               <ProvenanceTimeline
                 view={view}
@@ -184,7 +182,7 @@ export default function MemoryPage() {
             same comparison in both cases, so the same form. */}
         {view && (
           <div className="grid gap-5 xl:grid-cols-2">
-            <div className="rounded-[16px] border border-border bg-surface-raised px-4 py-4 shadow-card">
+            <div className="rounded-(--radius-card) border border-border bg-surface-raised px-4 py-4 shadow-card">
               <OntologyBars
                 title="Entity types"
                 caption="What the ontology allows to exist, and how much of each the corpus actually produced."
@@ -193,7 +191,7 @@ export default function MemoryPage() {
                 onSelect={(k) => applyFocus(k ? { kind: "entityType", value: k } : null)}
               />
             </div>
-            <div className="rounded-[16px] border border-border bg-surface-raised px-4 py-4 shadow-card">
+            <div className="rounded-(--radius-card) border border-border bg-surface-raised px-4 py-4 shadow-card">
               <OntologyBars
                 title="Relationship types"
                 caption="How entities connect. ALIAS_OF is identity resolution; SUPERSEDES is a decision reversing an earlier one."
@@ -213,13 +211,13 @@ export default function MemoryPage() {
           <summary className="cursor-pointer text-xs text-muted-foreground underline decoration-dotted underline-offset-4 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-surface">
             View the graph as a list
           </summary>
-          <div className="mt-3 overflow-x-auto rounded-[12px] border border-border bg-surface-raised">
+          <div className="mt-3 overflow-x-auto rounded-(--radius-control) border border-border bg-surface-raised">
             <table className="w-full min-w-[44rem] text-sm">
               <caption className="sr-only">
                 Every relationship in institutional memory, with its source quote
               </caption>
               <thead>
-                <tr className="text-left text-xs uppercase tracking-[0.06em] text-subtle-foreground">
+                <tr className="text-left text-xs text-subtle-foreground">
                   <th scope="col" className="px-4 py-2 font-semibold">From</th>
                   <th scope="col" className="px-4 py-2 font-semibold">Relation</th>
                   <th scope="col" className="px-4 py-2 font-semibold">To</th>
@@ -230,7 +228,7 @@ export default function MemoryPage() {
                 {view.edges.map((e) => (
                   <tr key={e.id} className="border-t border-border align-top">
                     <td className="px-4 py-2 text-foreground">{e.sourceLabel}</td>
-                    <td className="px-4 py-2 font-mono text-[11px] uppercase text-accent-emphasis">
+                    <td className="px-4 py-2 font-mono text-xs uppercase text-accent-emphasis">
                       {e.relation}
                     </td>
                     <td className="px-4 py-2 text-foreground">{e.targetLabel}</td>

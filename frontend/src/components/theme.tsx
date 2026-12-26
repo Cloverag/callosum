@@ -75,7 +75,7 @@ export function ThemeToggle({ className }: { className?: string }) {
       role="group"
       aria-label="Colour theme"
       className={cn(
-        "inline-flex items-center gap-0.5 rounded-full border border-border bg-surface-sunken p-0.5",
+        "inline-flex items-center gap-0.5 rounded-full bg-surface-sunken p-0.5",
         className
       )}
     >
@@ -93,7 +93,7 @@ export function ThemeToggle({ className }: { className?: string }) {
               "flex size-7 items-center justify-center rounded-full transition-colors duration-(--duration-hover)",
               "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-surface-elevated",
               active
-                ? "bg-surface-raised text-foreground shadow-card"
+                ? "bg-surface-raised text-foreground"
                 : "text-subtle-foreground hover:text-foreground"
             )}
           >

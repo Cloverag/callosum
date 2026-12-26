@@ -59,7 +59,7 @@ function MemoryNode({ data }: NodeProps<Node<NodePayload>>) {
   return (
     <div
       className={cn(
-        "group rounded-[10px] border bg-surface-raised px-2.5 py-1.5 text-center shadow-card transition-opacity",
+        "group rounded-(--radius-control) border bg-surface-raised px-2.5 py-1.5 text-center shadow-card transition-opacity",
         state === "dim" ? "opacity-25" : "opacity-100",
         state === "focus"
           ? "border-accent ring-2 ring-accent-border"
@@ -90,7 +90,7 @@ function MemoryNode({ data }: NodeProps<Node<NodePayload>>) {
       >
         {node.label}
       </div>
-      <div className="mt-0.5 text-[10px] uppercase tracking-[0.06em] text-subtle-foreground">
+      <div className="mt-0.5 text-xs font-medium text-subtle-foreground">
         {nodeTypeLabel(node.type)}
       </div>
     </div>
@@ -426,7 +426,7 @@ export function KnowledgeGraph({
         */}
         {hoveredEdge && (
           <Panel position="bottom-center" className="!mb-3 max-w-[calc(100%-1rem)] sm:max-w-[26rem]">
-            <div className="pointer-events-none relative rounded-[12px] border border-border bg-surface-raised/95 p-3 pr-8 shadow-card backdrop-blur-sm">
+            <div className="pointer-events-none relative rounded-(--radius-control) border border-border bg-surface-raised/95 p-3 pr-8 shadow-card backdrop-blur-sm">
               {/* Dismiss. Hover has a mouse-leave; a tap does not, so a touch
                   reader needs a way to put the readout away that is not
                   "tap exactly on the pane". `pointer-events-auto` on just the
@@ -439,7 +439,7 @@ export function KnowledgeGraph({
               >
                 <X className="size-3.5" aria-hidden />
               </button>
-              <p className="text-[11px] uppercase tracking-[0.08em] text-muted-foreground">
+              <p className="text-xs font-medium text-muted-foreground">
                 {hoveredEdge.sourceLabel}
                 <span className="mx-1.5 text-accent">{hoveredEdge.relation}</span>
                 {hoveredEdge.targetLabel}
@@ -447,7 +447,7 @@ export function KnowledgeGraph({
               <p className="mt-2 border-l-2 border-accent-border pl-2.5 text-xs italic leading-relaxed text-foreground">
                 &ldquo;{hoveredEdge.quote}&rdquo;
               </p>
-              <p className="mt-2 text-[11px] text-subtle-foreground">
+              <p className="mt-2 text-xs text-subtle-foreground">
                 {hoveredEdge.document}
               </p>
             </div>
@@ -457,7 +457,7 @@ export function KnowledgeGraph({
           <div
             role="group"
             aria-label="Graph layout"
-            className="flex overflow-hidden rounded-[10px] border border-border bg-surface-raised text-xs shadow-card"
+            className="flex overflow-hidden rounded-(--radius-control) border border-border bg-surface-raised text-xs shadow-card"
           >
             {(
               [

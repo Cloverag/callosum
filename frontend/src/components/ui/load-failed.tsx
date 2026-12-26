@@ -23,8 +23,8 @@ import { serverMessage } from "@/lib/error-text";
  */
 export function LoadFailed({ what, error }: { what: string; error: ApiError }) {
   return (
-    <Card role="alert" className="p-10 text-center">
-      <p className="text-sm text-foreground">{what} could not be loaded.</p>
+    <Card role="alert" className="p-6">
+      <p className="text-base font-semibold text-foreground">{what} could not be loaded.</p>
       <p className="mt-1 text-sm text-muted-foreground">
         {serverMessage(error)}
       </p>

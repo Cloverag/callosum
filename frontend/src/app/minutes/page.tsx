@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Plus, ScrollText } from "lucide-react";
+import { Plus } from "lucide-react";
 import { RecordDialog } from "@/components/record-dialog";
 import { useCanEdit } from "@/components/session-gate";
 import { Button } from "@/components/ui/button";
@@ -117,11 +117,10 @@ export default function MinutesPage() {
   }, [minutes, active]);
 
   return (
-    <div className="p-8">
+    <div className="page">
       <PageHeader
         title="Minutes"
         description="What each meeting resolved, and every correction since."
-        icon={<ScrollText />}
         actions={canEdit && unwritten.length > 0 && (
           <Button onClick={() => setEditing({ to: "write" })}>
             <Plus />

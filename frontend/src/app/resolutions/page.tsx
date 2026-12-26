@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Plus, Scale } from "lucide-react";
+import { Plus } from "lucide-react";
 import { RecordDialog, type RecordField } from "@/components/record-dialog";
 import { useCanEdit, useSession } from "@/components/session-gate";
 import { Button } from "@/components/ui/button";
@@ -161,11 +161,10 @@ export default function ResolutionsPage() {
   }, [resolutions, active]);
 
   return (
-    <div className="p-8">
+    <div className="page">
       <PageHeader
         title="Resolutions"
         description="The formal instruments the board passed, and how each director voted."
-        icon={<Scale />}
         actions={canEdit && decisions.length > 0 && (
           <Button onClick={() => setEditing({ to: "draft" })}>
             <Plus />

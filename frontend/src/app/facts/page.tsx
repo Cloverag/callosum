@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowRight, ListChecks, Lock } from "lucide-react";
+import { ArrowRight, Lock } from "lucide-react";
 import { useCanEdit } from "@/components/session-gate";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -49,11 +49,10 @@ export default function FactsPage() {
   }
 
   return (
-    <div className="p-8">
+    <div className="page">
       <PageHeader
         title="Facts to approve"
         description="What the AI found in your documents. Nothing enters the memory until you approve it."
-        icon={<ListChecks />}
       />
       <p aria-live="polite" className="sr-only">{announcement}</p>
 
@@ -138,7 +137,7 @@ function FactRow({ fact, busy, disabled, failed, onDecide }: {
           <p key={key} className="mt-1 break-words text-xs text-muted-foreground">{key}: {String(value)}</p>
         ))}
         {fact.quote && (
-          <blockquote className="mt-2 rounded-[10px] bg-surface-sunken px-3 py-2 text-xs leading-relaxed text-muted-foreground">
+          <blockquote className="mt-2 rounded-(--radius-control) bg-surface-sunken px-3 py-2 text-xs leading-relaxed text-muted-foreground">
             “{fact.quote}”
           </blockquote>
         )}

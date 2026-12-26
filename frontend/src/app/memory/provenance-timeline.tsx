@@ -76,7 +76,7 @@ export function ProvenanceTimeline({
 
               <div
                 className={cn(
-                  "mb-1 min-w-0 flex-1 rounded-[12px] border px-3.5 py-3 transition-colors",
+                  "mb-1 min-w-0 flex-1 rounded-(--radius-control) border px-3.5 py-3 transition-colors",
                   active
                     ? "border-accent-border bg-accent-subtle"
                     : "border-transparent hover:border-border hover:bg-surface-alt"
@@ -118,7 +118,7 @@ export function ProvenanceTimeline({
                   />
                 </div>
 
-                <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-subtle-foreground">
+                <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-subtle-foreground">
                   {entry.types.map((t, n) => (
                     <span key={t.type}>
                       {n > 0 && "· "}
@@ -138,7 +138,7 @@ export function ProvenanceTimeline({
                         key={d.id}
                         type="button"
                         onClick={() => onSelectNode(d.id)}
-                        className="cursor-pointer rounded-full border border-memory-emphasis/35 bg-memory-subtle px-2 py-0.5 text-[11px] font-medium text-memory-emphasis hover:border-memory-emphasis/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-surface-raised"
+                        className="cursor-pointer rounded-full border border-memory-emphasis/35 bg-memory-subtle px-2 py-0.5 text-xs font-medium text-memory-emphasis hover:border-memory-emphasis/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-surface-raised"
                       >
                         {d.label}
                       </button>

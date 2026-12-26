@@ -54,7 +54,7 @@ export function MemoryGrowth({ growth }: { growth: MemoryGrowthPoint[] | null })
         </div>
         <div className="p-6">
           {growth === null ? (
-            <div className="h-[200px] w-full rounded-[12px] bg-surface-sunken" />
+            <div className="h-[200px] w-full rounded-(--radius-control) bg-surface-sunken" />
           ) : (
             <p className="text-sm text-muted-foreground">
               Charted once two documents have approved facts. A graph too large to read whole is
@@ -111,7 +111,7 @@ export function MemoryGrowth({ growth }: { growth: MemoryGrowthPoint[] | null })
             {ticks.map((t) => (
               <span
                 key={t}
-                className="absolute right-0 -translate-y-1/2 text-[11px] tabular-nums text-subtle-foreground"
+                className="absolute right-0 -translate-y-1/2 text-xs tabular-nums text-subtle-foreground"
                 style={{ top: `${(y(t) / VIEW_H) * 100}%` }}
               >
                 {t}
@@ -237,7 +237,7 @@ export function MemoryGrowth({ growth }: { growth: MemoryGrowthPoint[] | null })
 
         {/* Axis ends only, so ten labels never collide. `pl-9` clears the tick
             gutter (w-7 + gap-2) so "first document" sits under the plot origin. */}
-        <div className="mt-1.5 flex justify-between pl-9 text-[11px] text-subtle-foreground">
+        <div className="mt-1.5 flex justify-between pl-9 text-xs text-subtle-foreground">
           <span className="max-w-[45%] truncate">{points[0].label}</span>
           <span className="max-w-[45%] truncate">{last.label}</span>
         </div>

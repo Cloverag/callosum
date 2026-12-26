@@ -72,7 +72,7 @@ export function VersionChain({ document, className }: { document: Document; clas
     return (
       <div className={cn("space-y-2", className)} aria-busy="true">
         {Array.from({ length: 2 }).map((_, i) => (
-          <div key={i} className="h-10 rounded-[12px] bg-surface-sunken" />
+          <div key={i} className="h-10 rounded-(--radius-control) bg-surface-sunken" />
         ))}
       </div>
     );
@@ -99,7 +99,7 @@ export function VersionChain({ document, className }: { document: Document; clas
             <li
               key={revision.id}
               className={cn(
-                "flex flex-wrap items-center gap-x-3 gap-y-1 rounded-[12px] border px-3 py-2",
+                "flex flex-wrap items-center gap-x-3 gap-y-1 rounded-(--radius-control) border px-3 py-2",
                 isCurrent ? "border-accent-border bg-accent-subtle" : "border-border bg-surface-sunken",
               )}
             >
@@ -134,7 +134,7 @@ export function VersionChain({ document, className }: { document: Document; clas
       )}
 
       {chain.current_id === null && (
-        <p role="status" className="rounded-[12px] border border-warning bg-surface-sunken px-3 py-2 text-sm text-foreground">
+        <p role="status" className="rounded-(--radius-control) border border-warning bg-surface-sunken px-3 py-2 text-sm text-foreground">
           The current revision is not visible to you. What you can see above has been
           superseded — do not act on it as the document in force.
         </p>

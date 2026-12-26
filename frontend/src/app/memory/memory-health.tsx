@@ -146,7 +146,7 @@ export function MemoryHealth({
 
           {/* Quality before quantity */}
           <div>
-            <div className="text-[10px] font-semibold uppercase tracking-[0.08em] text-subtle-foreground">Quality</div>
+            <div className="text-xs font-medium text-subtle-foreground">Quality</div>
             <div className="mt-1">
               <Row
                 label="Verified"
@@ -178,7 +178,7 @@ export function MemoryHealth({
                 )}
               />
             </div>
-            <div className="mt-4 text-[10px] font-semibold uppercase tracking-[0.08em] text-subtle-foreground">Coverage</div>
+            <div className="mt-4 text-xs font-medium text-subtle-foreground">Coverage</div>
             <div className="mt-1">
               <Row label="Documents" value={`${memory.documents}${atLeast}`} />
               <Row label="Entities" value={memory.entities.toLocaleString()} />

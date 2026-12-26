@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
-import { CalendarDays, ChevronLeft, ChevronRight, Plus, Search } from "lucide-react";
+import { ChevronLeft, ChevronRight, Plus, Search } from "lucide-react";
 import { PageHeader } from "@/components/ui/page-header";
 import { Skeleton } from "@/components/vendor/skeleton";
 import { LoadFailed, asApiError } from "@/components/ui/load-failed";
@@ -182,7 +182,6 @@ export default function CalendarPage() {
       <PageHeader
         title="Calendar"
         description="Board meetings in this workspace."
-        icon={<CalendarDays />}
         actions={
           <>
             <div className="inline-flex rounded-md border border-border bg-surface-elevated p-0.5">

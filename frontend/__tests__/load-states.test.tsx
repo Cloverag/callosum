@@ -145,10 +145,10 @@ describe("a second request that fails is not passed off as an answer", () => {
 
 describe("dashboard", () => {
   it.each([
-    ["/api/meetings", "Meetings could not be loaded.", ["Needs you", "No upcoming meetings", "Daily brief"], "Recent decisions"],
-    ["/api/conflicts", "Entity conflicts could not be loaded.", ["Needs you", "Daily brief"], "Recent decisions"],
+    ["/api/meetings", "Meetings could not be loaded.", ["Needs you", "Next meeting"], "Recent decisions"],
+    ["/api/conflicts", "Entity conflicts could not be loaded.", ["Needs you"], "Recent decisions"],
     ["/api/decisions", "Decisions could not be loaded.", ["Recent decisions"], "Needs you"],
-    ["/api/graph", "Institutional memory could not be loaded.", ["Recent approved facts", "Institutional memory"], "Needs you"],
+    ["/api/graph", "Institutional memory could not be loaded.", ["In the board’s own words"], "Needs you"],
   ])("%s failing names it and leaves out only the cards that need it", async (path, said, gone, kept) => {
     serve({ fail: [path] });
     render(<DashboardPage />);
@@ -181,10 +181,10 @@ describe("dashboard", () => {
     expect(await screen.findByText("All clear")).toBeInTheDocument();
   });
 
-  it.each(["/api/decisions", "/api/facts"])("does not say all clear while %s is unknown", async (path) => {
+  it.each([["/api/decisions", "Approve decisions"], ["/api/facts", "Approve facts"]])("does not say all clear while %s is unknown", async (path, row) => {
     serve({ empty: true, fail: [path] });
     render(<DashboardPage />);
-    expect(await screen.findByText("Approve decisions", {}, { timeout: 3000 })).toBeInTheDocument();
+    expect(await screen.findByText(row, {}, { timeout: 3000 })).toBeInTheDocument();
     expect(screen.queryByText("All clear")).not.toBeInTheDocument();
   });
 

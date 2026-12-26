@@ -37,7 +37,7 @@ export function WeekView({
               className="min-h-[30rem] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus"
             >
               <div className="border-b border-border px-2 py-2 text-center">
-                <div className="text-[10px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">
+                <div className="text-xs font-medium text-muted-foreground">
                   {WEEKDAYS[i]}
                 </div>
                 <div

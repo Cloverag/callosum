@@ -108,7 +108,7 @@ export function MeetingDetail({
           </dl>
 
           <div>
-            <h3 className="mb-2 text-xs font-semibold uppercase tracking-[0.08em] text-muted-foreground">Agenda</h3>
+            <h3 className="mb-2 text-xs font-semibold text-muted-foreground">Agenda</h3>
             {agenda === null ? (
               <p role="status" className="text-muted-foreground">Loading agenda…</p>
             ) : current?.error ? (

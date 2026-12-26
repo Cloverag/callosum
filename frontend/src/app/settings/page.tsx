@@ -1,6 +1,5 @@
 "use client";
 
-import { Settings as SettingsIcon } from "lucide-react";
 import { PageHeader } from "@/components/ui/page-header";
 import { Card } from "@/components/ui/card";
 import { useSession } from "@/components/session-gate";
@@ -42,7 +41,6 @@ export default function SettingsPage() {
       <PageHeader
         title="Settings"
         description="What this session is, re-derived from the server on every request."
-        icon={<SettingsIcon />}
       />
       <Card className="mt-6 max-w-2xl overflow-hidden">
         <dl className="divide-y divide-border">

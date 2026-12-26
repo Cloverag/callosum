@@ -29,7 +29,7 @@ export function MonthView({
         {WEEKDAYS.map((d) => (
           <div
             key={d}
-            className="px-2 py-2 text-[10px] font-semibold uppercase tracking-[0.08em] text-muted-foreground"
+            className="px-2 py-2 text-xs font-medium text-muted-foreground"
           >
             {d}
           </div>

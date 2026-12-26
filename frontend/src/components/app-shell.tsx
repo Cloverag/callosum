@@ -7,17 +7,8 @@ import Header from "@/components/Header";
 import { AssistantRail } from "@/components/AssistantRail";
 
 /**
- * The application chrome: the static sidebar, the header, the scrolling main
- * area, and the assistant rail — plus the one piece of state the shell owns,
- * whether the mobile nav drawer is open.
- *
- * A client component only because the drawer needs `useState`. `children` is a
- * prop, not an import, so the routed page underneath stays a Server Component:
- * it arrives here already rendered and passes straight through to `<main>`.
- *
- * `layout.tsx` used to hold this JSX inline. It moved here so the drawer's
- * open/close state can be shared between the header's hamburger and the
- * `MobileNav` drawer without making the whole layout a client module.
+ * The sidebar, the header, the page, and the panel for asking. `children` arrives already
+ * rendered and passes straight through, so the page stays a Server Component.
  */
 export function AppShell({ children }: { children: ReactNode }) {
   const [navOpen, setNavOpen] = useState(false);
@@ -47,23 +38,19 @@ export function AppShell({ children }: { children: ReactNode }) {
     return () => mq.removeEventListener("change", onChange);
   }, []);
 
-  // The same for the assistant's drawer, which gives way to the column at 1280px (`xl`).
-  useEffect(() => {
-    const mq = window.matchMedia("(min-width: 1280px)");
-    const onChange = () => {
-      if (mq.matches) setAskOpen(false);
-    };
-    mq.addEventListener("change", onChange);
-    return () => mq.removeEventListener("change", onChange);
-  }, []);
-
   return (
-    <div className="flex h-screen overflow-hidden bg-surface text-foreground">
+    <div className="flex h-dvh overflow-hidden bg-surface text-foreground">
+      <a
+        href="#main"
+        className="sr-only z-50 rounded-(--radius-control) bg-accent px-4 py-2 text-sm font-medium text-accent-foreground focus-visible:not-sr-only focus-visible:absolute focus-visible:top-3 focus-visible:left-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
+      >
+        Skip to the page
+      </a>
       <Sidebar />
       <MobileNav open={navOpen} onOpenChange={setNavOpen} />
       <div className="flex min-w-0 flex-1 flex-col">
-        <Header onMenuClick={() => setNavOpen(true)} onAskClick={() => setAskOpen(true)} />
-        <main className="flex-1 overflow-y-auto">{children}</main>
+        <Header onMenuClick={() => setNavOpen(true)} onAskClick={() => setAskOpen((was) => !was)} askOpen={askOpen} />
+        <main id="main" tabIndex={-1} className="flex-1 overflow-y-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus">{children}</main>
       </div>
       <AssistantRail open={askOpen} onOpenChange={setAskOpen} />
     </div>

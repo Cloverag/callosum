@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ShieldAlert, Check, X, User } from "lucide-react";
+import { Check, X, User } from "lucide-react";
 import { PageHeader } from "@/components/ui/page-header";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -24,7 +24,7 @@ function EntityBlock({ name, quote }: { name: string; quote: string }) {
         <h2 className="truncate text-lg font-light tracking-tight text-foreground">{name}</h2>
       </div>
       <div className="rounded-lg border border-border bg-surface-sunken px-4 py-3">
-        <div className="mb-1 text-[10px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">
+        <div className="mb-1 text-xs font-medium text-muted-foreground">
           Source context
         </div>
         <p className="text-sm leading-relaxed text-foreground/90">&ldquo;{quote}&rdquo;</p>
@@ -68,7 +68,7 @@ function ConflictCard({
             </span>
           </div>
           <div className="flex items-center gap-2 rounded-full border border-border bg-surface-elevated px-3 py-1">
-            <span className="text-[10px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">Similarity</span>
+            <span className="text-xs font-medium text-muted-foreground">Similarity</span>
             <span className="text-sm font-medium tabular-nums text-accent-emphasis">{pct}%</span>
           </div>
         </div>
@@ -188,7 +188,6 @@ export default function EntityConflictsPage() {
   return (
     <div className="relative p-6">
       <PageHeader
-        icon={<ShieldAlert />}
         title="Entity Conflicts"
         description="Review potential duplicate entities detected across the workspace memory graph."
       />

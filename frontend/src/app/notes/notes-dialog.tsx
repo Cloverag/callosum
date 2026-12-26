@@ -15,7 +15,7 @@ import { cn } from "@/lib/utils";
 export const field = "flex flex-col gap-1.5";
 export const label = "text-xs font-medium text-muted-foreground";
 export const control =
-  "h-10 w-full rounded-[12px] border border-border bg-surface-raised px-3 text-sm text-foreground " +
+  "h-10 w-full rounded-(--radius-control) border border-border bg-surface-raised px-3 text-sm text-foreground " +
   "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 " +
   "focus-visible:ring-offset-surface-raised";
 

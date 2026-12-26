@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Briefcase, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import { useCanEdit } from "@/components/session-gate";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page-header";
@@ -118,11 +118,10 @@ export default function PacksPage() {
   }, [packs, active]);
 
   return (
-    <div className="p-8">
+    <div className="page">
       <PageHeader
         title="Board packs"
         description="The pre-read circulated before each meeting, and which version stood."
-        icon={<Briefcase />}
         actions={
           canEdit && (
             <Button onClick={() => setCreating(true)} disabled={meetings === null}>

@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import { useParams } from "next/navigation";
-import { FileText, Lock, Users } from "lucide-react";
+import { FileText, Lock } from "lucide-react";
 import { useCanEdit } from "@/components/session-gate";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -66,7 +66,7 @@ function MeetingView({ id }: { id: string }) {
 
   if (!meeting) {
     return (
-      <div className="p-8">
+      <div className="page">
         {loaded.error ? (
           <LoadFailed what="This meeting" error={loaded.error} />
         ) : meeting === null ? (
@@ -81,7 +81,7 @@ function MeetingView({ id }: { id: string }) {
   }
 
   return (
-    <div className="p-8">
+    <div className="page">
       <PageHeader
         title={meeting.title}
         description={
@@ -89,7 +89,6 @@ function MeetingView({ id }: { id: string }) {
             ? `${formatDayFull(new Date(meeting.scheduled_start))}, ${formatTime(meeting.scheduled_start)} – ${formatTime(meeting.scheduled_end)}${meeting.location ? ` · ${meeting.location}` : ""}`
             : "Not scheduled"
         }
-        icon={<Users />}
         actions={
           <>
             <span role="status">

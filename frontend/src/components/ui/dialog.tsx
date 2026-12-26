@@ -58,7 +58,7 @@ export function Dialog({ open, onClose, title, description, children, footer, cl
       <DialogPrimitive.Portal>
         <DialogPrimitive.Backdrop
           className={cn(
-            "fixed inset-0 z-50 bg-black/40 backdrop-blur-sm",
+            "fixed inset-0 z-50 bg-black/40",
             "transition-opacity duration-(--duration-state) ease-(--ease-out-quart)",
             "data-starting-style:opacity-0 data-ending-style:opacity-0"
           )}
@@ -68,20 +68,17 @@ export function Dialog({ open, onClose, title, description, children, footer, cl
           onChange={() => (typed.current = true)}
           initialFocus={() => popup.current?.querySelector<HTMLElement>("input, select, textarea") ?? true}
           className={cn(
-            // Level 3 — floating UI. The only surfaces that leave the page
-            // plane (DESIGN.md — Elevation). Solid, because translucent white over the
-            // dimmed backdrop turned grey.
             "border border-border bg-surface-raised shadow-overlay fixed top-1/2 left-1/2 z-50 w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2",
-            "rounded-[20px] p-0 text-foreground outline-none",
+            "rounded-(--radius-modal) p-0 text-foreground outline-none",
             "transition-[opacity,transform] duration-(--duration-state) ease-(--ease-out-quart)",
             "data-starting-style:scale-95 data-starting-style:opacity-0",
             "data-ending-style:scale-95 data-ending-style:opacity-0",
             className
           )}
         >
-          <div className="flex items-start justify-between gap-4 border-b border-border px-6 py-5">
+          <div className="flex items-start justify-between gap-4 px-6 pt-6 pb-2">
             <div className="min-w-0">
-              <DialogPrimitive.Title className="text-lg font-semibold tracking-tight text-foreground">
+              <DialogPrimitive.Title className="text-lg font-semibold text-foreground">
                 {title}
               </DialogPrimitive.Title>
               {description && (
@@ -95,13 +92,13 @@ export function Dialog({ open, onClose, title, description, children, footer, cl
             </div>
             <DialogPrimitive.Close
               aria-label="Close"
-              className="-mr-1 flex size-8 shrink-0 items-center justify-center rounded-[10px] text-muted-foreground transition-colors duration-(--duration-hover) hover:bg-surface-sunken hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+              className="-mr-1 flex size-8 shrink-0 items-center justify-center rounded-(--radius-control) text-muted-foreground transition-colors duration-(--duration-hover) hover:bg-surface-sunken hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
             >
               <X className="size-4" />
             </DialogPrimitive.Close>
           </div>
 
-          {children && <div className="px-6 py-5">{children}</div>}
+          {children && <div className="px-6 py-4">{children}</div>}
           {asking ? (
             <div role="group" aria-label="Unsaved text" className="flex flex-wrap items-center justify-end gap-2 border-t border-border px-6 py-5">
               <p role="alert" className="mr-auto text-sm text-foreground">Discard what you typed?</p>

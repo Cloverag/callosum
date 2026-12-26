@@ -265,7 +265,7 @@ function AgendaRow({
 
   if (mode === "edit") {
     return (
-      <li className="rounded-[12px] border border-border px-4 py-3">
+      <li className="rounded-(--radius-control) border border-border px-4 py-3">
         <EditForm
           item={item}
           disabled={disabled}
@@ -279,7 +279,7 @@ function AgendaRow({
   }
 
   return (
-    <li className="flex items-start justify-between gap-4 rounded-[12px] border border-border px-4 py-3">
+    <li className="flex items-start justify-between gap-4 rounded-(--radius-control) border border-border px-4 py-3">
       <div className="min-w-0">
         <p className="text-sm font-medium text-foreground">
           <span className="mr-2 tabular-nums text-subtle-foreground">{item.position}</span>

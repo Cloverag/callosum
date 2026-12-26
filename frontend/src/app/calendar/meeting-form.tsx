@@ -44,7 +44,7 @@ type Conflict = {
 // they gave that one form two different corner radii. Meridian's control
 // radius is 12px (DESIGN.md — Radius).
 const field =
-  "h-10 w-full rounded-[12px] border border-border bg-surface-raised px-3 text-sm text-foreground " +
+  "h-10 w-full rounded-(--radius-control) border border-border bg-surface-raised px-3 text-sm text-foreground " +
   "transition-colors duration-(--duration-hover) " +
   "focus-visible:outline-none focus-visible:border-accent focus-visible:ring-2 focus-visible:ring-focus " +
   "disabled:opacity-50";
@@ -232,7 +232,7 @@ export function MeetingForm({
       }
     >
       {saveError && (
-        <p role="alert" className="mb-3 rounded-[10px] bg-surface-sunken px-3 py-2 text-xs text-muted-foreground">
+        <p role="alert" className="mb-3 rounded-(--radius-control) bg-surface-sunken px-3 py-2 text-xs text-muted-foreground">
           {saveError}
         </p>
       )}
@@ -246,7 +246,7 @@ export function MeetingForm({
         <div
           role="alert"
           aria-live="assertive"
-          className="mb-4 rounded-[10px] border border-warning-emphasis/30 bg-warning-subtle px-3 py-3"
+          className="mb-4 rounded-(--radius-control) border border-warning-emphasis/30 bg-warning-subtle px-3 py-3"
         >
           <p className="text-sm font-medium text-foreground">
             Someone else saved this meeting while you were editing.
@@ -369,7 +369,7 @@ export function MeetingForm({
             >
               <SelectTrigger
                 id="mtg-status"
-                className="h-10 w-full rounded-[12px] bg-surface-raised data-[size=default]:h-10"
+                className="h-10 w-full rounded-(--radius-control) bg-surface-raised data-[size=default]:h-10"
               >
                 <SelectValue />
               </SelectTrigger>

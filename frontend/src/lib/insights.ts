@@ -84,33 +84,7 @@ export type ApprovedFact = {
   source: string;
 };
 
-/** Action counts that aren't derivable from the meetings/conflicts mocks. */
-export type PendingActions = {
-  /** `null` when not measured. A count that was never counted is not a zero. */
-  decisionsToSign: number | null;
-  docsToIngest: number | null;
-};
-
-// REMOVED 2026-07-28: `DecisionStatus` and `Decision` used to be declared here.
-// They were invented — the status set was "approved" | "pending" | "proposed",
-// and the domain has never had a "pending" decision, while "rejected",
-// "superseded" and "deferred" were all missing. There were no stances at all.
-//
-// The real contract shipped in PR #22 (`meridian/decisions.py`, migration
-// `0009_decision`, 20 integration tests). It now lives in `lib/decisions.ts`,
-// mirrored field for field. Import from there.
-
-/** Prep completeness for the next board meeting, 0–100 per track. */
-export type BoardReadiness = {
-  agenda: number;
-  metrics: number;
-  documents: number;
-  approvals: number;
-};
-
 export type DashboardInsights = {
-  /** How ready the next board pack is, by track. */
-  readiness: BoardReadiness | null;
   memory: MemoryHealth;
   quality: GraphQuality;
   approvedFacts: ApprovedFact[];
@@ -123,7 +97,6 @@ export type DashboardInsights = {
   reviewVelocity: number[] | null;
   /** Institutional memory accumulating, document by document. Empty when it cannot be charted. */
   memoryGrowth: MemoryGrowthPoint[];
-  pending: PendingActions;
 };
 
 /**
@@ -244,16 +217,11 @@ const QUALITY: GraphQuality = {
 
 export function insightsOf(view: GraphView): DashboardInsights {
   return {
-    // Nothing computes readiness: each track first needs a stated denominator.
-    readiness: null,
     memory: memoryHealthOf(view),
     quality: QUALITY,
     approvedFacts: approvedFactsOf(view),
     reviewVelocity: null,
     memoryGrowth: memoryGrowthOf(view),
-    // The page counts proposed decisions itself. Nothing knows of a document waiting to
-    // be ingested, so that count has no source at all.
-    pending: { decisionsToSign: null, docsToIngest: null },
   };
 }
 

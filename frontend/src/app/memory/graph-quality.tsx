@@ -78,7 +78,7 @@ function Section({
 }) {
   return (
     <div>
-      <div className="text-[10px] font-semibold uppercase tracking-[0.08em] text-subtle-foreground">
+      <div className="text-xs font-medium text-subtle-foreground">
         {title}
       </div>
       <p className="mt-1 text-xs text-subtle-foreground">{caption}</p>

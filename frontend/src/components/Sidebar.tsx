@@ -2,7 +2,6 @@
 
 import { usePathname } from "next/navigation";
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
-import { LayoutDashboard, CalendarDays, Users, FileText, Gavel, Scale, ClipboardCheck, ClipboardList, Briefcase, ScrollText, Network, NotebookPen, GitMerge, ListChecks, Settings, Contact } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { NavItem } from "./ui/nav-item";
 
@@ -10,51 +9,47 @@ import { NavItem } from "./ui/nav-item";
 // four short groups instead of thirteen flat links. Order inside each group is
 // the FR-EXEC-02 chain: decision → resolution → commitment.
 const groups = [
-  { label: null, items: [{ href: "/dashboard", label: "Dashboard", icon: <LayoutDashboard /> }] },
+  { label: null, items: [{ href: "/dashboard", label: "Today" }] },
   {
     label: "Prepare",
     items: [
-      { href: "/prepare", label: "Prepare meeting", icon: <ClipboardList /> },
-      { href: "/calendar", label: "Calendar", icon: <CalendarDays /> },
-      { href: "/meetings", label: "Meetings", icon: <Users /> },
-      { href: "/packs", label: "Board packs", icon: <Briefcase /> },
+      { href: "/prepare", label: "Prepare meeting" },
+      { href: "/calendar", label: "Calendar" },
+      { href: "/meetings", label: "Meetings" },
+      { href: "/packs", label: "Board packs" },
     ],
   },
   {
     label: "Record",
     items: [
-      { href: "/notes", label: "Meeting notes", icon: <NotebookPen /> },
-      { href: "/minutes", label: "Minutes", icon: <ScrollText /> },
-      { href: "/decisions", label: "Decisions", icon: <Gavel /> },
-      { href: "/resolutions", label: "Resolutions", icon: <Scale /> },
-      { href: "/commitments", label: "Commitments", icon: <ClipboardCheck /> },
+      { href: "/notes", label: "Meeting notes" },
+      { href: "/minutes", label: "Minutes" },
+      { href: "/decisions", label: "Decisions" },
+      { href: "/resolutions", label: "Resolutions" },
+      { href: "/commitments", label: "Commitments" },
     ],
   },
   {
     label: "Memory",
     items: [
-      { href: "/documents", label: "Documents", icon: <FileText /> },
-      { href: "/memory", label: "Institutional Memory", icon: <Network /> },
-      { href: "/facts", label: "Facts to approve", icon: <ListChecks /> },
-      { href: "/entity-conflicts", label: "Duplicate names", icon: <GitMerge /> },
+      { href: "/documents", label: "Documents" },
+      { href: "/memory", label: "Institutional Memory" },
+      { href: "/facts", label: "Facts to approve" },
+      { href: "/entity-conflicts", label: "Duplicate names" },
     ],
   },
 ];
-const people = { href: "/people", label: "People", icon: <Contact /> };
-const settings = { href: "/settings", label: "Settings", icon: <Settings /> };
+const people = { href: "/people", label: "People" };
+const settings = { href: "/settings", label: "Settings" };
 
-// The Meridian mark: a wireframe globe with a highlighted meridian — the line of
-// reference the product is named for. Thin stroke on a solid blue tile.
+// The Meridian mark: a globe and the line of reference the product is named for.
 function MeridianMark() {
   return (
-    <span className="grid size-8 shrink-0 place-items-center rounded-[10px] bg-accent text-accent-foreground shadow-card">
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-        <circle cx="12" cy="12" r="8.5" />
-        <path d="M12 3.5c-3.2 2.4-3.2 14.6 0 17" opacity="0.6" />
-        <path d="M12 3.5c3.2 2.4 3.2 14.6 0 17" />
-        <line x1="3.6" y1="12" x2="20.4" y2="12" opacity="0.6" />
-      </svg>
-    </span>
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="text-accent-emphasis" aria-hidden>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 3c3.4 2.5 3.4 15.5 0 18" />
+      <line x1="3" y1="12" x2="21" y2="12" opacity="0.5" />
+    </svg>
   );
 }
 
@@ -74,16 +69,16 @@ function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
   const isActive = (href: string) => pathname === href || pathname.startsWith(href + "/");
   return (
     <>
-      <div className="flex h-16 items-center gap-2.5 px-4">
+      <div className="flex h-16 shrink-0 items-center gap-2 px-6">
         <MeridianMark />
-        <span className="text-base font-semibold tracking-tight text-foreground">Meridian</span>
+        <span className="text-lg font-semibold tracking-[-0.02em] text-foreground">Meridian</span>
       </div>
 
       <nav aria-label="Workspace" className="flex flex-1 flex-col overflow-y-auto px-3 pb-3" onClick={onNavigate}>
         {groups.map((group) => (
-          <div key={group.label ?? "home"} className={group.label ? "mt-4" : "mt-2"}>
+          <div key={group.label ?? "home"} className={group.label ? "mt-5" : "mt-1"}>
             {group.label && (
-              <div className="px-2.5 pb-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-subtle-foreground">
+              <div className="px-3 pb-1 text-xs text-subtle-foreground">
                 {group.label}
               </div>
             )}
@@ -94,39 +89,20 @@ function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
             </div>
           </div>
         ))}
-        <div className="mt-auto border-t border-border pt-3">
+        <div className="mt-auto space-y-0.5 pt-6">
           <NavItem {...people} active={isActive(people.href)} />
           <NavItem {...settings} active={isActive(settings.href)} />
         </div>
       </nav>
 
-      {/*
-        The account block that sat here is gone. It read "Alex Chen · Founder & CEO"
-        with an "AC" avatar — hard-coded, and nobody's actual session. Once the header
-        began showing the real principal from `/auth/context`, the contradiction was
-        visible on one screen: the sidebar named one person while the header named
-        whoever had signed in.
-
-        It was also a `<button>` with no handler, carrying a chevron that implied an
-        account switcher the product does not have.
-
-        Not replaced with the real identity, because the header already shows it.
-        Naming the signed-in principal twice invites the two to disagree again the
-        moment one of them is changed.
-      */}
     </>
   );
 }
 
-/**
- * The static rail. Unchanged at `lg` and up — same `w-[248px]` column, same
- * border, same surface. Below `lg` it is `hidden` and `MobileNav` takes over;
- * this is the only breakpoint in the shell and the desktop layout is byte-for-
- * byte what it was.
- */
+/** The sidebar, from `lg` up. Below it `MobileNav` shows the same list in a drawer. */
 export default function Sidebar() {
   return (
-    <aside aria-label="Sidebar" className="hidden h-full w-[248px] shrink-0 flex-col border-r border-border bg-surface-elevated lg:flex">
+    <aside aria-label="Sidebar" className="hidden h-full w-[220px] shrink-0 flex-col lg:flex">
       <SidebarNav />
     </aside>
   );
@@ -147,7 +123,7 @@ export function MobileNav({ open, onOpenChange }: { open: boolean; onOpenChange:
       <DialogPrimitive.Portal>
         <DialogPrimitive.Backdrop
           className={cn(
-            "fixed inset-0 z-50 bg-black/40 backdrop-blur-sm lg:hidden",
+            "fixed inset-0 z-50 bg-black/40 lg:hidden",
             "transition-opacity duration-(--duration-state) ease-(--ease-out-quart)",
             "data-starting-style:opacity-0 data-ending-style:opacity-0",
           )}
@@ -159,7 +135,7 @@ export function MobileNav({ open, onOpenChange }: { open: boolean; onOpenChange:
           // for by name and it costs a hint, not a behaviour.
           aria-modal="true"
           className={cn(
-            "fixed inset-y-0 left-0 z-50 flex w-[248px] flex-col border-r border-border bg-surface-elevated outline-none lg:hidden",
+            "fixed inset-y-0 left-0 z-50 flex w-[264px] flex-col bg-surface shadow-overlay outline-none lg:hidden",
             "transition-transform duration-(--duration-state) ease-(--ease-out-quart)",
             "data-starting-style:-translate-x-full data-ending-style:-translate-x-full",
           )}

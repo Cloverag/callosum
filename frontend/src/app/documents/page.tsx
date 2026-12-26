@@ -42,12 +42,12 @@ const SENSITIVITY_TONE: Record<Sensitivity, "neutral" | "info" | "warning" | "da
 };
 
 const rowAction =
-  "inline-flex items-center gap-1 rounded-[12px] px-2 py-1 text-xs font-medium text-muted-foreground " +
+  "inline-flex items-center gap-1 rounded-(--radius-control) px-2 py-1 text-xs font-medium text-muted-foreground " +
   "transition-colors duration-(--duration-hover) hover:bg-surface-sunken hover:text-foreground " +
   "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus";
 
 const panel =
-  "mt-6 rounded-[12px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus " +
+  "mt-6 rounded-(--radius-control) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus " +
   "focus-visible:ring-offset-4 focus-visible:ring-offset-surface";
 
 function formatDate(iso: string): string {
@@ -127,12 +127,11 @@ export default function DocumentsPage() {
   );
 
   return (
-    <div className="p-8">
+    <div className="page">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <PageHeader
           title="Documents"
           description="Every source the graph was built from, and everything the verifier refused."
-          icon={<FileText />}
         />
         {canEdit && (
           <Button onClick={() => setIntakeOpen(true)}>
@@ -224,7 +223,7 @@ function DocumentList({
       <div role="status" className="space-y-3">
         <span className="sr-only">Loading documents…</span>
         {Array.from({ length: 3 }).map((_, i) => (
-          <div key={i} className="h-16 rounded-[16px] bg-surface-sunken" />
+          <div key={i} className="h-16 rounded-(--radius-card) bg-surface-sunken" />
         ))}
       </div>
     );

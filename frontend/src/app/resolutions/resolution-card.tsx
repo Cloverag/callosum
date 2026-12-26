@@ -98,7 +98,7 @@ export function ResolutionCard({
           the reader to spot the mismatch themselves is what makes a page feel
           untrustworthy. */}
       {diverges && (
-        <p className="mt-3 flex gap-2 rounded-[10px] bg-surface-sunken px-3 py-2 text-xs text-muted-foreground">
+        <p className="mt-3 flex gap-2 rounded-(--radius-control) bg-surface-sunken px-3 py-2 text-xs text-muted-foreground">
           <Info className="mt-0.5 size-3.5 shrink-0" aria-hidden />
           <span>
             The recorded outcome differs from a simple majority of the votes shown.
@@ -115,7 +115,7 @@ export function ResolutionCard({
             return (
               <li key={v.id} className="flex items-center gap-3">
                 <span
-                  className="flex size-7 shrink-0 items-center justify-center rounded-full bg-surface-sunken text-[10px] font-semibold text-muted-foreground"
+                  className="flex size-7 shrink-0 items-center justify-center rounded-full bg-surface-sunken text-xs font-semibold text-muted-foreground"
                   aria-hidden
                 >
                   {name ? initialsOf(name) : "—"}

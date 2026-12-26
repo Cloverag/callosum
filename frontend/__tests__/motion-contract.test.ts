@@ -144,7 +144,7 @@ describe("every animation has a reduced-motion answer", () => {
   it("finds the animating utilities it expects to be checking", () => {
     // A guard on the parser itself: a regex that silently matched nothing would
     // make every assertion below vacuously true.
-    expect([...new Set(animating)].sort()).toEqual(["reveal-draw", "reveal-fade", "reveal-grow", "rise-in"]);
+    expect([...new Set(animating)].sort()).toEqual(["mark-drawn", "reveal-draw", "reveal-fade", "reveal-grow", "rise-in"]);
   });
 
   it("switches each of them off under prefers-reduced-motion", () => {
@@ -160,7 +160,7 @@ describe("every animation has a reduced-motion answer", () => {
      * reduced-motion reader, and no screenshot review would catch it, because
      * the reviewer's machine animates.
      */
-    const natural = /^(opacity:\s*1|transform:\s*none|transform:\s*scaleX\(1\)|stroke-dashoffset:\s*0)$/;
+    const natural = /^(opacity:\s*1|transform:\s*none|transform:\s*scaleX\(1\)|stroke-dashoffset:\s*0|background-size:\s*100% 82%)$/;
     const frames = [...CSS.matchAll(/@keyframes\s+([a-z-]+)\s*\{([\s\S]*?)\n\}/g)];
     expect(frames.length).toBeGreaterThan(0);
 

@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { ChevronDown, Users } from "lucide-react";
+import { ChevronDown } from "lucide-react";
 import { PageHeader } from "@/components/ui/page-header";
 import { ListLoading } from "@/components/ui/list-loading";
 import { LoadFailed, asApiError } from "@/components/ui/load-failed";
@@ -50,7 +50,7 @@ function Row({ m }: { m: Meeting }) {
           type="button"
           onClick={() => setOpen((v) => !v)}
           aria-expanded={open}
-          className="flex items-center gap-1 rounded-[10px] px-2 py-1 text-xs text-muted-foreground transition-colors duration-(--duration-hover) hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+          className="flex items-center gap-1 rounded-(--radius-control) px-2 py-1 text-xs text-muted-foreground transition-colors duration-(--duration-hover) hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
         >
           Material
           <ChevronDown className={cn("size-3.5 transition-transform duration-(--duration-hover)", open && "rotate-180")} aria-hidden="true" />
@@ -65,7 +65,7 @@ function Row({ m }: { m: Meeting }) {
 function Section({ title, meetings }: { title: string; meetings: Meeting[] }) {
   return (
     <section>
-      <h2 className="mb-2 text-xs font-semibold uppercase tracking-[0.08em] text-muted-foreground">
+      <h2 className="mb-2 text-xs font-semibold text-muted-foreground">
         {title} · {meetings.length}
       </h2>
       <Card className="overflow-hidden">
@@ -103,7 +103,7 @@ export default function MeetingsPage() {
 
   return (
     <div className="p-6">
-      <PageHeader title="Meetings" description="Every board meeting in this workspace." icon={<Users />} />
+      <PageHeader title="Meetings" description="Every board meeting in this workspace." />
       <div className="mt-6 space-y-6">
         {error ? (
           <LoadFailed what="Meetings" error={error} />

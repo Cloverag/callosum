@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Gavel, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import { RecordDialog, type RecordField } from "@/components/record-dialog";
 import { useCanEdit } from "@/components/session-gate";
 import { Button } from "@/components/ui/button";
@@ -113,11 +113,10 @@ export default function DecisionsPage() {
   }, [decisions, active]);
 
   return (
-    <div className="p-8">
+    <div className="page">
       <PageHeader
         title="Decisions"
         description="What the board decided, who stood where, and what they said."
-        icon={<Gavel />}
         actions={canEdit && meetings && (
           <Button onClick={() => setEditing({ to: "add" })}>
             <Plus />

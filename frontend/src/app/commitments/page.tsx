@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ClipboardCheck, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import { RecordDialog } from "@/components/record-dialog";
 import { useCanEdit } from "@/components/session-gate";
 import { Button } from "@/components/ui/button";
@@ -118,11 +118,10 @@ export default function CommitmentsPage() {
   const filtersActive = active.size > 0 || openOnly;
 
   return (
-    <div className="p-8">
+    <div className="page">
       <PageHeader
         title="Commitments"
         description="What the board asked for, who owes it, and by when."
-        icon={<ClipboardCheck />}
         actions={canEdit && members && (
           <Button onClick={add}>
             <Plus />

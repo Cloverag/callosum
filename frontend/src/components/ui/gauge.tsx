@@ -65,7 +65,7 @@ export function Gauge({
           <div className="text-2xl font-light tabular-nums leading-none text-foreground">
             {label ?? `${clamped}%`}
           </div>
-          {caption && <div className="mt-1 text-[10px] font-medium uppercase tracking-[0.08em] text-muted-foreground">{caption}</div>}
+          {caption && <div className="mt-1 text-xs font-medium text-muted-foreground">{caption}</div>}
         </div>
       </div>
     </div>

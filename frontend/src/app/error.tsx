@@ -39,7 +39,7 @@ export default function RouteError({
   }, [error]);
 
   return (
-    <div className="p-8">
+    <div className="page">
       <Card className="p-10 text-center">
         <h1 className="text-sm text-foreground">This page could not be displayed.</h1>
         <p className="mt-1 text-sm text-muted-foreground">
@@ -54,7 +54,7 @@ export default function RouteError({
           Nothing you submitted has been changed.
         </p>
         {error.digest && (
-          <p className="mt-3 font-mono text-[11px] text-subtle-foreground">
+          <p className="mt-3 font-mono text-xs text-subtle-foreground">
             Reference {error.digest}
           </p>
         )}

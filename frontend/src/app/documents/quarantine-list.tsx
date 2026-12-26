@@ -29,7 +29,7 @@ export function QuarantineList({ items }: { items: QuarantineItem[] | null }) {
       <div role="status" className="space-y-3">
         <span className="sr-only">Loading quarantine…</span>
         {Array.from({ length: 2 }).map((_, i) => (
-          <div key={i} className="h-24 rounded-[16px] bg-surface-sunken" />
+          <div key={i} className="h-24 rounded-(--radius-card) bg-surface-sunken" />
         ))}
       </div>
     );

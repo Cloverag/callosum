@@ -75,7 +75,7 @@ export function MaterialList({ meetingId, className }: { meetingId: string; clas
     return (
       <div className={cn("space-y-2", className)} aria-busy="true">
         {Array.from({ length: 2 }).map((_, i) => (
-          <div key={i} className="h-10 rounded-[12px] bg-surface-sunken" />
+          <div key={i} className="h-10 rounded-(--radius-control) bg-surface-sunken" />
         ))}
       </div>
     );
@@ -99,7 +99,7 @@ export function MaterialList({ meetingId, className }: { meetingId: string; clas
           {material.documents.map((doc) => (
             <li
               key={doc.id}
-              className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-[12px] border border-border bg-surface-sunken px-3 py-2"
+              className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-(--radius-control) border border-border bg-surface-sunken px-3 py-2"
             >
               <FileText className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
               {/* `basis-[18rem]` with wrapping, not `min-w-0` — a long title collapsed

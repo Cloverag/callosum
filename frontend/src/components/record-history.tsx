@@ -37,7 +37,7 @@ export function RecordHistory({
         History
       </Button>
       {open && (
-        <div className="w-full space-y-3 rounded-[12px] bg-surface-sunken p-4 text-sm">
+        <div className="w-full space-y-3 rounded-(--radius-control) bg-surface-sunken p-4 text-sm">
           {error ? (
             <p role="alert" className="text-foreground">{loadFailedText("The history", error)}</p>
           ) : !data ? (

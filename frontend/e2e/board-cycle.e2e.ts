@@ -108,8 +108,8 @@ test("every page loads its data", async ({ page }) => {
 test("the assistant opens on a small screen", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 800 });
   await page.goto("/dashboard");
-  await page.getByRole("button", { name: "Ask Meridian AI" }).click();
-  const drawer = page.getByRole("dialog", { name: "Meridian AI" });
+  await page.getByRole("button", { name: "Ask the record" }).click();
+  const drawer = page.getByRole("dialog", { name: "Ask the record" });
   await expect(drawer.getByLabel("Ask Meridian anything")).toBeInViewport();
   await page.keyboard.press("Escape");
   await expect(drawer).toBeHidden();

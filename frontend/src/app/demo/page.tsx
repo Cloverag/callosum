@@ -106,7 +106,7 @@ export default function DemoPage() {
 
   if (options === null) {
     return (
-      <div className="mx-auto max-w-2xl p-8">
+      <div className="page max-w-2xl">
         <h1 className="text-2xl font-semibold">Demo selector unavailable</h1>
         <p className="mt-2 text-sm opacity-70">
           This build does not have the demo selector enabled.
@@ -122,7 +122,7 @@ export default function DemoPage() {
 
   if (!PACK_ID) {
     return (
-      <div className="mx-auto max-w-2xl p-8">
+      <div className="page max-w-2xl">
         <h1 className="text-2xl font-semibold">Demo pack not configured</h1>
         <p className="mt-2 text-sm opacity-70">
           Set <code>NEXT_PUBLIC_DEMO_PACK_ID</code> to the seeded Board Meeting 14 pack.
@@ -137,7 +137,7 @@ export default function DemoPage() {
   }
 
   return (
-    <div className="mx-auto max-w-2xl p-8">
+    <div className="page max-w-2xl">
       <h1 className="text-2xl font-semibold">Who are you?</h1>
       <p className="mt-1 text-sm opacity-70">
         The same request, as different people. Nothing below is computed in your browser.
@@ -173,13 +173,13 @@ export default function DemoPage() {
           <div className="mt-3 flex gap-8">
             <div>
               <div className="text-3xl tabular-nums">{pack.items.length}</div>
-              <div className="text-xs uppercase tracking-wide opacity-60">
+              <div className="text-xs opacity-60">
                 {pack.items.length === 1 ? "document" : "documents"}
               </div>
             </div>
             <div>
               <div className="text-3xl tabular-nums">{pack.withheld_items}</div>
-              <div className="text-xs uppercase tracking-wide opacity-60">withheld</div>
+              <div className="text-xs opacity-60">withheld</div>
             </div>
           </div>
 

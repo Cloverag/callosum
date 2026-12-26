@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { ClipboardList } from "lucide-react";
 import { PageHeader } from "@/components/ui/page-header";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -131,7 +130,7 @@ export default function PreparePage() {
 
   if (error) {
     return (
-      <div className="mx-auto max-w-3xl p-8">
+      <div className="page max-w-3xl">
         <LoadFailed what="Meeting preparation" error={error} />
       </div>
     );
@@ -139,8 +138,8 @@ export default function PreparePage() {
 
   if (none) {
     return (
-      <div className="mx-auto max-w-3xl p-8">
-        <PageHeader title="Prepare meeting" description="Assembled from what the board has not finished." icon={<ClipboardList />} />
+      <div className="page max-w-3xl">
+        <PageHeader title="Prepare meeting" description="Assembled from what the board has not finished." />
         <Card className="mt-6 p-10 text-center">
           <p className="text-sm text-foreground">No meeting to prepare yet.</p>
           <p className="mt-1 text-sm text-muted-foreground">
@@ -160,7 +159,7 @@ export default function PreparePage() {
     : null;
 
   return (
-    <div className="mx-auto max-w-3xl p-8">
+    <div className="page max-w-3xl">
       <PageHeader
         title="Prepare meeting"
         description={
@@ -168,7 +167,6 @@ export default function PreparePage() {
             ? `${data.meeting.title} — assembled from what the board has not finished.`
             : "Assembled from what the board has not finished."
         }
-        icon={<ClipboardList />}
       />
 
       <Stages />
@@ -266,7 +264,7 @@ export default function PreparePage() {
             {data.packs.map((p) => (
               <li
                 key={p.id}
-                className="flex items-center justify-between rounded-[12px] border border-border px-4 py-3"
+                className="flex items-center justify-between rounded-(--radius-control) border border-border px-4 py-3"
               >
                 <div className="min-w-0">
                   <p className="truncate text-sm font-medium text-foreground">{p.title}</p>
@@ -375,7 +373,7 @@ function SourceLine({ source }: { source: PrepSource }) {
 
 function SignalRow({ signal }: { signal: PrepSignal }) {
   return (
-    <li className="rounded-[12px] border border-border px-4 py-3">
+    <li className="rounded-(--radius-control) border border-border px-4 py-3">
       <p className="text-sm text-foreground">{signal.statement}</p>
       <SourceLine source={signal.source} />
     </li>
@@ -423,7 +421,7 @@ function SuggestionRow({
   }
 
   return (
-    <li className="rounded-[12px] border border-border px-4 py-3">
+    <li className="rounded-(--radius-control) border border-border px-4 py-3">
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0">
           <p className="text-sm font-medium text-foreground">{suggestion.title}</p>
@@ -485,7 +483,7 @@ function SkeletonRows({ n }: { n: number }) {
   return (
     <div className="space-y-2">
       {Array.from({ length: n }).map((_, i) => (
-        <div key={i} className="h-9 rounded-[12px] bg-surface-sunken" />
+        <div key={i} className="h-9 rounded-(--radius-control) bg-surface-sunken" />
       ))}
     </div>
   );

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Plus, Users } from "lucide-react";
+import { Plus } from "lucide-react";
 import { RecordDialog, type RecordField } from "@/components/record-dialog";
 import { useCanEdit, useSession } from "@/components/session-gate";
 import { Badge } from "@/components/ui/badge";
@@ -137,11 +137,10 @@ export default function PeoplePage() {
   const nameOf = (id: string) => people?.find((p) => p.principal_id === id)?.name;
 
   return (
-    <div className="p-8">
+    <div className="page">
       <PageHeader
         title="People"
         description="Who sits on the board, and who can sign in."
-        icon={<Users />}
         actions={canEdit && members && (
           <Button onClick={() => editMember()}>
             <Plus />

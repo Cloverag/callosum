@@ -441,11 +441,11 @@ it("the dashboard does not offer a cancelled or finished meeting as the next one
 });
 
 it("the assistant can be opened from the header, where its column does not fit", async () => {
-  stubBrowser((query) => query === "(max-width: 1279px)");
+  stubBrowser();
   start();
   render(<SessionGate><AppShell><SettingsPage /></AppShell></SessionGate>);
-  fireEvent.click(await screen.findByRole("button", { name: "Ask Meridian AI" }));
-  expect(await screen.findByRole("dialog", { name: "Meridian AI" })).toBeInTheDocument();
+  fireEvent.click(await screen.findByRole("button", { name: "Ask the record" }));
+  expect(await screen.findByRole("dialog", { name: "Ask the record" })).toBeInTheDocument();
   fireEvent.keyDown(window, { key: "j", ctrlKey: true });
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 });

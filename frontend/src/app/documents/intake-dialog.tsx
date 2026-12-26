@@ -24,7 +24,7 @@ const DOC_TYPES = (Object.keys(DOC_TYPE_LABEL) as DocType[]).filter((t) => t !==
 const field = "flex flex-col gap-1.5";
 const label = "text-xs font-medium text-muted-foreground";
 const control =
-  "h-10 w-full rounded-[12px] border border-border bg-surface-raised px-3 text-sm text-foreground " +
+  "h-10 w-full rounded-(--radius-control) border border-border bg-surface-raised px-3 text-sm text-foreground " +
   "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 " +
   "focus-visible:ring-offset-surface-raised";
 
@@ -239,14 +239,14 @@ export function IntakeDialog({
              title, author, date, sensitivity or id (#147). A low-clearance member who
              submits leaked content must not learn what the board calls a confidential
              document merely because dedup fired. */
-          <div role="status" className="rounded-[12px] border border-border-strong bg-surface-sunken px-4 py-3 text-sm text-foreground">
+          <div role="status" className="rounded-(--radius-control) border border-border-strong bg-surface-sunken px-4 py-3 text-sm text-foreground">
             <span className="font-medium">This document matches an existing document.</span>{" "}
             The same text is already in memory, so nothing was duplicated.
           </div>
         )}
 
         {error && (
-          <div role="alert" className="rounded-[12px] border border-danger bg-surface-sunken px-4 py-3 text-sm text-foreground">
+          <div role="alert" className="rounded-(--radius-control) border border-danger bg-surface-sunken px-4 py-3 text-sm text-foreground">
             {/* The server's own words. A 403 here names the level this caller may
                 file at, and paraphrasing it to "permission denied" would throw away
                 the only part that tells them what to do next. */}

@@ -21,7 +21,7 @@
  */
 export default function Loading() {
   return (
-    <div className="p-8" aria-busy="true" aria-live="polite">
+    <div className="page" aria-busy="true" aria-live="polite">
       <span className="sr-only">Loading…</span>
 
       {/* Page header: title, then the one-line description beneath it. */}
@@ -32,13 +32,13 @@ export default function Loading() {
 
       {/* One wide card and one narrow, the proportions most surfaces open with. */}
       <div className="mt-8 grid gap-6 lg:grid-cols-3">
-        <div className="h-48 rounded-[16px] bg-surface-sunken lg:col-span-2" />
-        <div className="h-48 rounded-[16px] bg-surface-sunken" />
+        <div className="h-48 rounded-(--radius-card) bg-surface-sunken lg:col-span-2" />
+        <div className="h-48 rounded-(--radius-card) bg-surface-sunken" />
       </div>
 
       <div className="mt-8 space-y-6">
-        <div className="h-40 rounded-[16px] bg-surface-sunken" />
-        <div className="h-40 rounded-[16px] bg-surface-sunken" />
+        <div className="h-40 rounded-(--radius-card) bg-surface-sunken" />
+        <div className="h-40 rounded-(--radius-card) bg-surface-sunken" />
       </div>
     </div>
   );
