@@ -391,7 +391,7 @@ def _quoted(evidence):
     ("evidence", "kept"),
     [
         ("RAJ: We're not doing Model B.", "We're not doing Model B."),
-        ("Raj: … We're not doing Model B...", "We're not doing Model B."),
+        ("Raj: … We're not doing Model B...", "We're not doing Model B"),
         ("MARCUS: Yes.", "Yes."),
     ],
 )
