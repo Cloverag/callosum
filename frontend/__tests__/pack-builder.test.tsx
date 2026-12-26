@@ -312,7 +312,7 @@ describe("what cannot be edited", () => {
     expect(screen.getByText(/not everything the board holds/i)).toBeInTheDocument();
     // No derived total, no placeholder rows.
     expect(screen.queryByText(/\bof \d+\b.*items|\d+ items?\b/i)).not.toBeInTheDocument();
-    expect(screen.getAllByRole("listitem").length).toBe(1 + 1); // pack row + the one addable doc
+    await waitFor(() => expect(screen.getAllByRole("listitem")).toHaveLength(1 + 1)); // pack row + the one addable doc, once it has loaded
   });
 
   it("says nothing about withheld items when there are none", async () => {

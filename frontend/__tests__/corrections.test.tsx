@@ -5,10 +5,13 @@ import { serve } from "../test-support/server";
 import { SessionGate } from "../src/components/session-gate";
 import CommitmentsPage from "../src/app/commitments/page";
 import DecisionsPage from "../src/app/decisions/page";
+import { forgetDrafts } from "../src/lib/kept";
 
 /** Every change by hand says who, when and why, and shows the old words (FR-LIVE-04). */
 
 jest.mock("next/navigation", () => ({ usePathname: () => "/decisions", useRouter: () => ({ push: jest.fn() }) }));
+
+beforeEach(forgetDrafts);
 
 const card = (id: string) => within(document.getElementById(id)!);
 const sent = (server: jest.Mock, method: string) =>

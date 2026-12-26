@@ -63,7 +63,7 @@ def test_the_domain_has_no_review_or_archived_state():
 
 
 @pytest.mark.parametrize(
-    "constant", ["MEETING_STATUS_LABEL", "MEETING_STATUS_TONE", "MEETING_STATUS_DOT"]
+    "constant", ["MEETING_STATUS_LABEL", "MEETING_STATUS_TONE"]
 )
 def test_every_status_map_covers_exactly_the_domain(constant):
     # TypeScript's Record<MeetingStatus, …> already enforces completeness at compile

@@ -8,6 +8,9 @@ import { useSession } from "@/components/session-gate";
  */
 const drafts = new Map<string, unknown>();
 
+/** For tests: a draft outlives its page on purpose, and would reach the next test too. */
+export const forgetDrafts = () => drafts.clear();
+
 export function useKept<T>(name: string, start: T): { value: T; set: (next: T) => void; forget: () => void; wasKept: boolean } {
   const key = `${useSession()?.context.principal_id}:${name}`;
   const [wasKept] = useState(() => drafts.has(key));

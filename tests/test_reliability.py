@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier
@@ -192,7 +191,7 @@ def test_two_revisions_at_the_same_moment_file_one_and_can_refile_the_other(ws, 
 
 
 @pytest.mark.integration
-def test_removing_a_pack_item_waits_for_the_pack_without_holding_the_item(ws, monkeypatch):
+def test_removing_a_pack_item_waits_for_the_pack_without_holding_the_item(ws, monkeypatch, until_blocked):
     """Every pack edit locks the pack, then its items. Removing did it the other way round, so
     it and a reorder at the same moment each waited for the other."""
     monkeypatch.setattr(llm, "embed", lambda texts, input_type="document": [[0.01] * 1024 for _ in texts])
@@ -209,7 +208,7 @@ def test_removing_a_pack_item_waits_for_the_pack_without_holding_the_item(ws, mo
         other_edit.execute("SET lock_timeout = '3s'")
         other_edit.execute("SELECT 1 FROM board_pack WHERE id = %s FOR UPDATE", (pack.id,))
         removing = pool.submit(packs.remove_pack_item, item.id, workspace_id=ws)
-        time.sleep(0.5)  # long enough for the removal to reach its first lock
+        until_blocked(other_edit)
         other_edit.execute("UPDATE board_pack_item SET note = 'x' WHERE id = %s", (item.id,))
         other_edit.commit()
         removing.result(10)
