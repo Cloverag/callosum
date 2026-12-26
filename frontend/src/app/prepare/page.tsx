@@ -28,6 +28,7 @@ import {
   suggestAgenda,
   type AgendaSuggestion,
 } from "@/lib/prep";
+import { boardMembersApi, type BoardMember } from "@/lib/board-members";
 import { PackCreateDialog } from "../packs/pack-create-dialog";
 import { STAGES, Stages } from "./stages";
 import { AgendaEditor } from "./agenda-editor";
@@ -38,6 +39,7 @@ type Loaded = {
   decisions: Decision[];
   agenda: AgendaItem[];
   packs: BoardPack[];
+  members: BoardMember[];
 };
 
 const link =
@@ -66,14 +68,16 @@ export default function PreparePage() {
         return;
       }
 
-      const [commitments, decisions, agenda, packs] = await Promise.all([
+      const [commitments, decisions, agenda, packs, members] = await Promise.all([
         commitmentsApi.list(),
         decisionsApi.list(),
         agendaApi.list(meeting.id),
         packsApi.list({ meeting_id: meeting.id }),
+        // Only for the names of owners: the page stands without them.
+        boardMembersApi.list({ active: "all" }).catch(() => []),
       ]);
 
-      if (!stale) setData({ meeting, commitments, decisions, agenda, packs });
+      if (!stale) setData({ meeting, commitments, decisions, agenda, packs, members });
     })().catch((e) => {
       if (!stale) setError(asApiError(e));
     });
@@ -113,7 +117,7 @@ export default function PreparePage() {
 function Preparation({ data, onPack, onAgenda }: { data: Loaded; onPack: (pack: BoardPack) => void; onAgenda: (change: (agenda: AgendaItem[]) => AgendaItem[]) => void }) {
   const canEdit = useCanEdit();
   const [making, setMaking] = useState(false);
-  const { meeting, commitments, decisions, agenda, packs } = data;
+  const { meeting, commitments, decisions, agenda, packs, members } = data;
   const today = todayLocal();
   const unfinished = suggestAgenda(commitments, decisions, [], today);
   const notOnAgenda = new Set(suggestAgenda(commitments, decisions, agenda, today).map((s) => s.id));
@@ -154,6 +158,7 @@ function Preparation({ data, onPack, onAgenda }: { data: Loaded; onPack: (pack: 
               <UnfinishedRow
                 key={s.id}
                 item={s}
+                members={members}
                 commitment={commitments.find((c) => s.source.kind === "commitment" && c.id === s.source.id)}
                 today={today}
                 onAgenda={!notOnAgenda.has(s.id)}
@@ -250,12 +255,14 @@ function Stage({ step, children }: { step: 0 | 1 | 2; children: React.ReactNode 
  */
 function UnfinishedRow({
   item,
+  members,
   commitment,
   today,
   onAgenda,
   onAdd,
 }: {
   item: AgendaSuggestion;
+  members: BoardMember[];
   commitment?: Commitment;
   today: string;
   onAgenda: boolean;
@@ -265,6 +272,7 @@ function UnfinishedRow({
   const [added, setAdded] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
   const onAgendaLink = useRef<HTMLAnchorElement>(null);
+  const owner = members.find((m) => m.id === commitment?.owner_board_member_id)?.full_name;
   const late = commitment !== undefined && isOverdue(commitment, today);
 
   // The button that was pressed is gone, so focus goes to what replaced it.
@@ -309,7 +317,7 @@ function UnfinishedRow({
         <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
           <div className="min-w-0 flex-[1_1_12rem]">
             <a href={sourceHref(item.source) ?? undefined} className={`inline-block max-w-full py-0.5 font-semibold break-words text-foreground ${link}`}>{item.title}</a>
-            <p className="text-sm text-muted-foreground">{item.source.label}</p>
+            <p className="text-sm text-muted-foreground">{item.source.label}{owner && `, ${owner}`}</p>
           </div>
           {onAgenda ? (
             <a ref={onAgendaLink} href="#agenda" className={`py-1 text-sm text-accent-emphasis ${link}`}>On the agenda</a>

@@ -333,6 +333,9 @@ function EditForm({
   const [title, setTitle] = useState(item.title);
   const [minutes, setMinutes] = useState(item.duration_minutes?.toString() ?? "");
   const [presenter, setPresenter] = useState(item.presenter ?? "");
+  const [asking, setAsking] = useState(false);
+  const changed = title !== item.title || minutes !== (item.duration_minutes?.toString() ?? "") || presenter !== (item.presenter ?? "");
+  const leave = () => (changed ? setAsking(true) : onCancel());
 
   const parsed = minutes.trim() === "" ? null : Number(minutes);
   const minutesValid = parsed === null || (Number.isInteger(parsed) && parsed > 0);
@@ -342,7 +345,7 @@ function EditForm({
     <form
       className="grid gap-3 @lg:grid-cols-[minmax(0,1fr)_6rem_10rem]"
       onKeyDown={(e) => {
-        if (e.key === "Escape") onCancel();
+        if (e.key === "Escape") leave();
       }}
       onSubmit={(e) => {
         e.preventDefault();
@@ -379,14 +382,20 @@ function EditForm({
           Minutes must be a whole number above zero, or empty for an untimed item.
         </p>
       )}
-      <div className="flex gap-2 @lg:col-span-3">
+      {asking ? (
+        <div role="group" aria-label="Unsaved text" className="flex flex-wrap items-center gap-2 @lg:col-span-3">
+          <p role="alert" className="text-sm text-foreground">Discard what you typed?</p>
+          <Button type="button" variant="secondary" size="sm" autoFocus onClick={() => setAsking(false)}>Keep editing</Button>
+          <Button type="button" variant="danger" size="sm" onClick={onCancel}>Discard</Button>
+        </div>
+      ) : <div className="flex gap-2 @lg:col-span-3">
         <Button type="submit" size="sm" loading={disabled} disabled={!titleValid || !minutesValid}>
           Save
         </Button>
-        <Button type="button" variant="ghost" size="sm" onClick={onCancel}>
+        <Button type="button" variant="ghost" size="sm" onClick={leave}>
           Cancel
         </Button>
-      </div>
+      </div>}
     </form>
   );
 }

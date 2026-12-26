@@ -6,10 +6,10 @@ import { PAGES } from "@/lib/pages";
  * still fills it in and saves it.
  */
 export type FormId = "commitment" | "decision" | "meeting" | "notes" | "document";
-export type ViewId = "needs" | "commitments" | "decisions" | "facts" | "meeting" | "decided" | "opposed" | "reversed" | "help";
+export type ViewId = "needs" | "commitments" | "decisions" | "facts" | "meeting" | "decided" | "opposed" | "reversed" | "outcome" | "help";
 export type Command =
   | { kind: "form"; form: FormId; title: string; /** All that followed the name, which may hold a day and an hour. */ rest?: string }
-  | { kind: "view"; view: ViewId }
+  | { kind: "view"; view: ViewId; /** The record it is about, as the reader named it. */ about?: string }
   | { kind: "go"; href: string; label: string }
   /** Plainly asked for, and not something this can do. Said, rather than sent to the AI to fail at. */
   | { kind: "cannot"; why: string };
@@ -67,13 +67,17 @@ export function readCommand(text: string): Command | null {
   }
 
   if (/^(?:prepare|get (?:me |us )?ready|prep|help me (?:prepare|get ready))(?: me| us)? (?:for )?(?:(?:the|our|my|a) )?(?:next )?(?:board )?meeting$/i.test(said)) return go("/prepare");
-  if (/^(?:mark|close|complete|finish|update) .*\b(?:commitment|action|task|done|complete|completed)$/i.test(said)) return { kind: "view", view: "commitments" };
+  const finished = /^(?:mark|close|complete|finish|update) (?:off )?(.*?)(?: (?:as )?(?:done|complete|completed|finished))?$/i.exec(said);
+  if (finished && /\b(?:commitment|action|task|done|complete|completed|finished)$/i.test(said)) return { kind: "view", view: "commitments", about: finished[1].replace(/^(?:the|my|our) /i, "") };
   if (/^(?:e-?mail|send|forward|message|text|call|notify|remind|ping|slack) /i.test(said)) {
     return { kind: "cannot", why: "Meridian cannot send messages yet. “Show overdue commitments” gives you a reminder to copy and send yourself." };
   }
   if (/^(?:delete|remove|erase) /i.test(said)) return { kind: "cannot", why: "Nothing on the record is deleted. Open it and correct or replace it, and the earlier version is kept." };
 
   if (/^(?:who(?:'s| is| are)? (?:is |are )?(?:on|in) (?:the|my|our) board|(?:show|list)(?: me)? (?:the |my |our )?board members)$/i.test(said)) return go("/people");
+
+  const outcome = /^what (?:came of|followed(?: from)?|happened (?:after|with|to)) (.+)$/i.exec(said);
+  if (outcome) return { kind: "view", view: "outcome", about: outcome[1] };
 
   const view = VIEWS.find(([, phrase]) => phrase.test(said))?.[0];
   if (view) return { kind: "view", view };
@@ -96,11 +100,20 @@ const COMMON = new Set("what when where which that this with from have does were
 const stem = (word: string) => word.replace(/(?:ing|ed|es|e|s)$/, "");
 
 /** The records that share the most words with a question, best first. For when there is no AI to ask. */
-export function matching<T extends { words: string }>(question: string, records: T[], most = 5): T[] {
-  const asked = [...new Set(question.toLowerCase().match(/[\p{L}\p{N}]{4,}/gu) ?? [])].filter((w) => !COMMON.has(w));
-  return records
-    .map((r) => ({ r, hits: asked.filter((w) => r.words.toLowerCase().includes(stem(w))).length }))
-    .filter(({ hits }) => hits > 0)
+export function matching<T extends { words: string; title?: string }>(question: string, records: T[], most = 5): T[] {
+  const said = question.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  const asked = [...new Set(said.match(/[\p{L}\p{N}]{4,}/gu) ?? [])].filter((w) => !COMMON.has(w));
+  const scored = records.map((r) => {
+    const words = r.words.toLowerCase();
+    const title = (r.title ?? "").toLowerCase();
+    // Two words of the question side by side in the title, "model b" say, mean this very record.
+    const pairs = said.split(" ").filter((w, i, all) => i > 0 && !COMMON.has(w) && !COMMON.has(all[i - 1]) && title.includes(`${all[i - 1]} ${w}`)).length;
+    return { r, hits: asked.filter((w) => words.includes(stem(w))).length + asked.filter((w) => title.includes(stem(w))).length + 2 * pairs };
+  });
+  const best = Math.max(0, ...scored.map(({ hits }) => hits));
+  return scored
+    // One word in common is a coincidence beside a record that has them all.
+    .filter(({ hits }) => hits > 0 && hits * 2 >= best)
     .sort((a, b) => b.hits - a.hits)
     .slice(0, most)
     .map(({ r }) => r);

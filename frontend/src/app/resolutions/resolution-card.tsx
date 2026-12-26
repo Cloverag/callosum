@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Entry } from "@/components/ui/entry";
@@ -16,6 +17,7 @@ import {
   type Resolution,
   type Vote,
 } from "@/lib/resolutions";
+import type { Decision } from "@/lib/decisions";
 import { nameOf, type BoardMember } from "@/lib/board-members";
 
 const VOTE_TONE: Record<Vote, BadgeTone> = { for: "success", against: "danger", abstain: "neutral", recused: "neutral" };
@@ -30,12 +32,15 @@ export function ResolutionCard({
   resolution,
   all,
   members,
+  decision,
   actions = [],
 }: {
   resolution: Resolution;
   all: Resolution[];
   /** `null` until the directory has loaded, or if it could not be. */
   members: BoardMember[] | null;
+  /** The decision it carries out, where the reader may see it. */
+  decision?: Decision;
   /** What this reader may do with it now, most likely first. */
   actions?: { label: string; onClick: () => void }[];
 }) {
@@ -96,6 +101,15 @@ export function ResolutionCard({
         >
           {resolution.status === "superseded" ? "Amended by" : "Amendment proposed:"} version {replacement.version_no}
         </a>
+      )}
+      {decision && (
+        <p className="mt-0.5 text-sm text-muted-foreground">
+          Carries out{" "}
+          <Link href={`/decisions#${decision.id}`} className="break-words text-accent-emphasis underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">{decision.title}</Link>
+        </p>
+      )}
+      {decision?.status === "proposed" && resolution.status === "adopted" && (
+        <p className="mt-1 text-sm text-warning-emphasis">This text is adopted, but the decision still waits for its outcome.</p>
       )}
       <RecordText className="mt-2">{resolution.body}</RecordText>
 

@@ -5,6 +5,7 @@ import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import { useState } from "react";
 import { Gavel, ListTodo, LogOut, Presentation, Settings, Sun, Users, Waypoints, type LucideIcon } from "lucide-react";
 import { LAST_PLACES, PLACES, placeOf, type Place } from "@/lib/pages";
+import { useBack } from "@/lib/use-back";
 import { cn } from "@/lib/utils";
 import { MeridianMark } from "./meridian-mark";
 import { useSession } from "./session-gate";
@@ -109,6 +110,7 @@ export default function Sidebar() {
  * `components/ui/dialog.tsx`.
  */
 export function MobileNav({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+  useBack(open, () => onOpenChange(false));
   return (
     <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
       <DialogPrimitive.Portal>

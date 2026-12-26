@@ -35,7 +35,7 @@ import { ResolutionCard } from "./resolution-card";
 /** What the open form is for, and the resolution it is about. */
 type Editing = { to: "draft" } | { to: "edit" | "vote" | "settle" | "amend" | "commit"; was: Resolution };
 
-type Writable = { decisions: Decision[]; dead: Set<string>; commitments: Commitment[] };
+type Writable = { decisions: Decision[]; dead: Set<string>; commitments: Commitment[]; all: Decision[] };
 
 const FORM = {
   draft: { title: "Draft a resolution", description: "Whoever can read the decision can read this.", done: "Resolution drafted." },
@@ -88,6 +88,7 @@ export default function ResolutionsPage() {
             // Turned down or replaced: a resolution can no longer carry these out.
             dead: new Set(decisions.filter((d) => !takesWork(d)).map((d) => d.id)),
             commitments,
+            all: decisions,
           });
         })
         .catch((e) => setWritableError(asApiError(e))),
@@ -196,7 +197,7 @@ export default function ResolutionsPage() {
               {visible.map((r) => (
                 // An amended resolution links to the new version by id.
                 <li key={r.id} id={r.id} className={placed}>
-                  <ResolutionCard resolution={r} all={resolutions ?? []} members={members} actions={actionsFor(r)} />
+                  <ResolutionCard resolution={r} all={resolutions ?? []} members={members} actions={actionsFor(r)} decision={writable?.all.find((d) => d.id === r.decision_id)} />
                 </li>
               ))}
             </ul>
@@ -209,6 +210,7 @@ export default function ResolutionsPage() {
           title={FORM[editing.to].title}
           description={FORM[editing.to].description}
           fields={fieldsFor(editing, writable, activeMembers, voters)}
+          about={"was" in editing ? editing.was.title : undefined}
           saveLabel={editing.to === "settle" ? "Record outcome" : undefined}
           onSave={save}
           onStale={load}

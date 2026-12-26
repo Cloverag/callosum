@@ -89,10 +89,10 @@ describe("the assistant rail asks the live engine", () => {
   });
 
   it.each([
-    [new ApiError(503, "service_unavailable", "Answers are not available right now."), "Answers are not available right now."],
+    [new ApiError(503, "service_unavailable", "Answers are not available right now."), "I cannot write an answer right now."],
     [new ApiError(429, "rate_limited", "Too many requests."), "Too many questions in a short time. Wait a minute, then ask again."],
-    [new TypeError("fetch failed"), "Could not reach the server."],
-    [new ApiError(500, "http_error", "Internal Server Error"), "No answer arrived."],
+    [new TypeError("fetch failed"), "I cannot write an answer right now."],
+    [new ApiError(500, "http_error", "Internal Server Error"), "I cannot write an answer right now."],
   ])("explains a failure and lets the reader ask again", async (failure, message) => {
     post.mockRejectedValueOnce(failure).mockResolvedValueOnce(answer());
     render(<AssistantRail open />);

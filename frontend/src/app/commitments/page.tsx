@@ -188,6 +188,7 @@ export default function CommitmentsPage() {
       {updating && (
         <RecordDialog
           title="Record an update"
+          about={updating.title}
           description="It is added to the trail and cannot be edited afterwards."
           fields={progressFields(updating)}
           onSave={saveUpdate}

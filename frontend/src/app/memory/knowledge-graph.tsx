@@ -18,7 +18,7 @@ import {
 import "@xyflow/react/dist/style.css";
 import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { nodeTypeLabel, relation, type GraphNodeData, type GraphView } from "@/lib/graph";
+import { nodeTypeLabel, relation, relationBack, type GraphNodeData, type GraphView } from "@/lib/graph";
 import { cn } from "@/lib/utils";
 import { useForceLayout } from "./force-layout";
 import { aroundLayout } from "./around-layout";
@@ -31,6 +31,8 @@ import { Proof } from "./proof";
  * The padding is a string because a bare number is pixels since React Flow 13.
  */
 const FIT = { padding: "8%", minZoom: 0.8, maxZoom: 1.1 } as const;
+/** Every name at once: smaller, so that none is cut, and clear of the zoom buttons. */
+const FIT_ALL = { padding: { top: "5%", right: "5%", bottom: "5%", left: "64px" }, minZoom: 0.55, maxZoom: 1.1 } as const;
 
 export type LayoutMode = "force" | "hierarchy";
 
@@ -166,7 +168,7 @@ export function KnowledgeGraph({
   const wanted = useRef<Set<string> | null>(null);
   const refit = useCallback(() => {
     const nodes = wanted.current && [...wanted.current].map((id) => ({ id }));
-    rf.current?.fitView(nodes ? { ...FIT, nodes } : FIT);
+    rf.current?.fitView(nodes ? { ...FIT, nodes } : FIT_ALL);
   }, []);
   useEffect(() => {
     wanted.current = neighbours;
@@ -276,7 +278,8 @@ export function KnowledgeGraph({
             height: 16,
             color: hot ? "var(--accent)" : "var(--border-strong)",
           },
-          label: hot ? relation(e.relation) : undefined,
+          // With one name in the middle, every line is read outward from it.
+          label: hot ? (selected === e.target ? relationBack(e.relation) : relation(e.relation)) : undefined,
           labelShowBg: true,
           labelBgPadding: [4, 2] as [number, number],
           labelBgStyle: { fill: "var(--surface-raised)" },

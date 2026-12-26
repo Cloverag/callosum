@@ -10,13 +10,13 @@ export type ActionCounts = {
   decisions: number | null;
   facts?: number | null;
   requests?: number | null;
-  conflicts: number;
-  meetings: number;
+  conflicts: number | null;
+  meetings: number | null;
 };
 
 const ROWS: { key: keyof ActionCounts; label: string; href: string; icon: LucideIcon }[] = [
   { key: "overdue", label: "Chase overdue commitments", href: "/commitments", icon: AlarmClock },
-  { key: "decisions", label: "Approve decisions", href: "/decisions", icon: Gavel },
+  { key: "decisions", label: "Record outcomes", href: "/decisions", icon: Gavel },
   { key: "facts", label: "Approve facts", href: "/facts", icon: Highlighter },
   { key: "requests", label: "Answer access requests", href: "/people", icon: UserPlus },
   { key: "conflicts", label: "Settle duplicate names", href: "/entity-conflicts", icon: Combine },

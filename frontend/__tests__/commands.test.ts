@@ -40,11 +40,15 @@ it("finds records by the words that matter, best first", () => {
   const records = ["Reject Pricing Model B", "Hire a CFO", "Pricing"].map((words) => ({ words }));
   expect(matching("What did the board decide about pricing model B?", records).map((r) => r.words)).toEqual(["Reject Pricing Model B", "Pricing"]);
   expect(matching("What has the board decided?", records)).toEqual([]);
+  // The very title outranks a longer text that says the words more often, and one shared word is a coincidence beside it.
+  const titled = [{ title: "Adopt Usage-Based Pricing", words: "Adopt Usage-Based Pricing. The pricing model, not Model B" }, { title: "Reject Pricing Model B", words: "Reject Pricing Model B" }, { title: "Write about the price", words: "pricing" }];
+  expect(matching("Pricing Model B", titled).map((r) => r.title)).toEqual(["Reject Pricing Model B"]);
 });
 
 it.each([
   ["prepare for the next board meeting", { kind: "go", href: "/prepare", label: "Prepare" }],
-  ["mark the forecast commitment as done", { kind: "view", view: "commitments" }],
+  ["mark the forecast commitment as done", { kind: "view", view: "commitments", about: "forecast commitment" }],
+  ["mark the forecast as done", { kind: "view", view: "commitments", about: "forecast" }],
   ["take me to my board packs", { kind: "go", href: "/packs", label: "Board packs" }],
 ])("%s", (said, command) => expect(readCommand(said)).toEqual(command));
 

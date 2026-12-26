@@ -247,8 +247,8 @@ describe("the highlighter", () => {
 
   it("is the only gradient, and a flat one", () => {
     const css = CSS.replace(/\/\*[\s\S]*?\*\//g, "");
-    // A mask paints nothing: it fades the tabs out at the edge of a small screen.
-    expect(css.replace(/mask-image:[^;]*;/g, "").match(/\w+-gradient\([^;]*/g)).toEqual([expect.stringMatching(/^linear-gradient\(var\(--mark\), var\(--mark\)\)/)]);
+    // A mask paints nothing: it fades the tabs out at the edge of a small screen. A select's arrow is two strokes.
+    expect(css.replace(/mask-image:[^;]*;/g, "").replace(/\nselect \{[^}]*\}/, "").match(/\w+-gradient\([^;]*/g)).toEqual([expect.stringMatching(/^linear-gradient\(var\(--mark\), var\(--mark\)\)/)]);
   });
 
   it("is drawn only by Passage, which asks whether the words were found", () => {

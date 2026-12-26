@@ -24,7 +24,7 @@ import { BoardTimeline, relativeDay } from "./board-timeline";
 import { NeedsYou, type ActionCounts, type FirstOf } from "./needs-you";
 import { OwnWords } from "./own-words";
 
-type Source = "Commitments" | "Meetings" | "Decisions" | "Facts to approve" | "Access requests" | "Duplicate names" | "Institutional memory";
+type Source = "Commitments" | "Meetings" | "Decisions" | "Facts to approve" | "Access requests" | "Duplicate names" | "Memory";
 
 /** A cancelled or finished meeting is not one to get ready for. */
 const isAhead = (m: Meeting) => m.status !== "cancelled" && m.status !== "completed";
@@ -62,7 +62,7 @@ export default function DashboardPage() {
     // Needs You count were both reading invented rows. A count the page cannot
     // stand behind must not appear at all.
     apiClient.getPendingConflicts().then(setConflicts).catch(failed("Duplicate names"));
-    insightsApi.get().then(setInsights).catch(failed("Institutional memory"));
+    insightsApi.get().then(setInsights).catch(failed("Memory"));
     if (canEdit) factsApi.list().then(setQueue).catch(failed("Facts to approve"));
     if (seesAccess) peopleApi.requests().then((list) => setRequests(list.length)).catch(failed("Access requests"));
   }, [canEdit, seesAccess]);
@@ -77,16 +77,17 @@ export default function DashboardPage() {
 
   const counts: ActionCounts | null = useMemo(() => {
     // Not gated on `insights`: a graph outage must not hide the work that is waiting.
-    if (!meetings || !conflicts) return null;
+    // One list that fails takes only its own row with it.
+    if ((!meetings && !errors.Meetings) || (!conflicts && !errors["Duplicate names"])) return null;
     return {
       overdue,
       decisions: decisions?.filter((d) => d.status === "proposed").length ?? null,
       facts: canEdit ? facts : undefined,
       requests: seesAccess ? requests : undefined,
-      conflicts: conflicts.length,
-      meetings: upcoming.filter((m) => m.status === "draft" || m.status === "scheduled").length,
+      conflicts: conflicts?.length ?? null,
+      meetings: meetings && upcoming.filter((m) => m.status === "draft" || m.status === "scheduled").length,
     };
-  }, [meetings, conflicts, overdue, decisions, upcoming, facts, requests, canEdit, seesAccess]);
+  }, [meetings, conflicts, overdue, decisions, upcoming, facts, requests, canEdit, seesAccess, errors]);
 
   /** What each count holds, by name. A number says how much; this says what. */
   const first: FirstOf = useMemo(() => {
@@ -94,13 +95,18 @@ export default function DashboardPage() {
     const [work] = late ?? [];
     const owner = work && nameOf(work.owner_board_member_id, members);
     const days = work && Math.round((Date.parse(todayLocal()) - Date.parse(work.due_date!)) / 86_400_000);
+    // Not late yet: the board settles it when it meets.
+    const meetingLater = (d: Decision) => {
+      const m = upcoming.find(({ id }) => id === d.meeting_id);
+      return m ? `, at ${m.title}` : "";
+    };
     const waiting = decisions?.filter((d) => d.status === "proposed") ?? [];
     const fact = queue?.facts[0];
     const [pair] = conflicts ?? [];
     const next = upcoming.filter((m) => m.status === "draft" || m.status === "scheduled");
     return {
       ...(work && { overdue: { what: `${work.title}${owner ? `, ${owner}` : ""}, ${days} ${days === 1 ? "day" : "days"} late${more(late!.length)}`, href: `/commitments#${work.id}` } }),
-      ...(waiting[0] && { decisions: { what: waiting[0].title + more(waiting.length), href: `/decisions#${waiting[0].id}` } }),
+      ...(waiting[0] && { decisions: { what: waiting[0].title + (waiting.length === 1 ? meetingLater(waiting[0]) : more(waiting.length)), href: `/decisions#${waiting[0].id}` } }),
       ...(fact && { facts: { what: (fact.target ? sentence(fact.source, fact.type, fact.target) : fact.source) + more(queue!.total), href: "/facts" } }),
       ...(pair && { conflicts: { what: `${pair.name_a} and ${pair.name_b}${more(conflicts!.length)}`, href: "/entity-conflicts" } }),
       ...(next[0] && { meetings: { what: `${next[0].title}, ${relativeDay(new Date(next[0].scheduled_start)).toLowerCase()}${more(next.length)}`, href: `/prepare?meeting=${next[0].id}` } }),
@@ -114,7 +120,7 @@ export default function DashboardPage() {
    * contradict the page beneath it. Clauses with nothing to report are dropped.
    */
   const brief: { lead: string; rest?: string } | null = useMemo(() => {
-    if (!meetings || !conflicts || (overdue === null && !errors.Commitments)) return null;
+    if ((!meetings && !errors.Meetings) || (!conflicts && !errors["Duplicate names"]) || (overdue === null && !errors.Commitments)) return null;
     // The next meeting leads once it is near: everything else is there to be ready for it.
     const [next] = [...upcoming].sort((a, b) => a.scheduled_start.localeCompare(b.scheduled_start));
     const near = next && new Date(next.scheduled_start) < addDays(startOfDay(new Date()), 15);
@@ -122,7 +128,7 @@ export default function DashboardPage() {
     const clauses: string[] = [];
     if (overdue) clauses.push(`${overdue} overdue commitment${overdue === 1 ? "" : "s"}`);
     if (facts) clauses.push(`${facts} fact${facts === 1 ? "" : "s"} to approve`);
-    if (conflicts.length > 0) {
+    if (conflicts?.length) {
       clauses.push(`${conflicts.length} duplicate name${conflicts.length === 1 ? "" : "s"} to settle`);
     }
     const waiting = clauses.length ? new Intl.ListFormat("en").format(clauses) : overdue === null ? undefined : "Nothing is overdue";
@@ -131,11 +137,11 @@ export default function DashboardPage() {
       const when = relativeDay(new Date(next.scheduled_start)).toLowerCase();
       return { lead: `${next.title} is ${when}`, rest: waiting && `${waiting}.` };
     }
+    if (!meetings) return { lead: waiting ?? "Today" };
     return { lead: waiting ?? "No meeting in the next two weeks", rest: waiting && "No meeting in the next two weeks." };
-  }, [meetings, conflicts, overdue, facts, upcoming, errors.Commitments]);
+  }, [meetings, conflicts, overdue, facts, upcoming, errors]);
 
   const firstError = Object.values(errors)[0];
-  const noCounts = errors.Meetings !== undefined || errors["Duplicate names"] !== undefined;
 
   return (
     <div className="page @container">
@@ -149,9 +155,9 @@ export default function DashboardPage() {
       )}
 
       {/* What to do on the left, what is proved on the right. */}
-      <div className="rise-in mt-6 grid gap-6 @4xl:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
-        {!noCounts && <NeedsYou counts={counts} first={first} />}
-        {!errors["Institutional memory"] && <OwnWords facts={insights?.approvedFacts ?? null} />}
+      <div className="rise-in mt-6 grid gap-6 *:only:col-span-full @4xl:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
+        <NeedsYou counts={counts} first={first} />
+        {!errors["Memory"] && <OwnWords facts={insights?.approvedFacts ?? null} />}
       </div>
 
       {!errors.Meetings && (

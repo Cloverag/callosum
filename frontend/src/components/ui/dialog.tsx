@@ -4,6 +4,7 @@ import * as React from "react";
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { useBack } from "@/lib/use-back";
 import { cn } from "@/lib/utils";
 
 export interface DialogProps {
@@ -54,6 +55,15 @@ export function Dialog({ open, onClose, title, description, children, footer, cl
     return () => window.removeEventListener("beforeunload", leaving);
   }, [open, savesAsYouGo]);
 
+  /** Every way out asks alike: Escape, the cross, a click outside, Cancel and the browser's Back. */
+  function leave() {
+    // It is being saved. Closing now would look like it was not.
+    if (popup.current?.querySelector("[aria-busy=true]")) return;
+    if ((typed.current || unsaved) && !savesAsYouGo) setAsking((was) => !was);
+    else onClose();
+  }
+  useBack(open, leave);
+
   function discard() {
     setAsking(false);
     onClose();
@@ -62,14 +72,7 @@ export function Dialog({ open, onClose, title, description, children, footer, cl
   return (
     <DialogPrimitive.Root
       open={open}
-      onOpenChange={(next) => {
-        if (next) return;
-        // It is being saved. Closing now would look like it was not.
-        if (popup.current?.querySelector("[aria-busy=true]")) return;
-        // Every way out asks alike: Escape, the cross, a click outside and Cancel.
-        if ((typed.current || unsaved) && !savesAsYouGo) setAsking((was) => !was);
-        else onClose();
-      }}
+      onOpenChange={(next) => !next && leave()}
     >
       <DialogPrimitive.Portal>
         <DialogPrimitive.Backdrop
@@ -82,7 +85,7 @@ export function Dialog({ open, onClose, title, description, children, footer, cl
         <DialogPrimitive.Popup
           ref={popup}
           onChange={() => (typed.current = true)}
-          initialFocus={() => popup.current?.querySelector<HTMLElement>("input, select, textarea") ?? true}
+          initialFocus={() => popup.current?.querySelector<HTMLElement>("input, select, textarea") ?? popup.current?.querySelector<HTMLElement>("[data-cancel]") ?? true}
           className={cn(
             "border border-border bg-surface-raised shadow-overlay fixed top-1/2 left-1/2 z-50 flex max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-lg flex-col overflow-hidden -translate-x-1/2 -translate-y-1/2",
             "rounded-(--radius-modal) p-0 text-foreground outline-none",
@@ -124,7 +127,8 @@ export function Dialog({ open, onClose, title, description, children, footer, cl
             </div>
           ) : footer && (
             <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-border px-6 py-5">
-              {needed.length > 0 && <p className="mr-auto min-w-0 flex-[1_1_10rem] text-sm text-muted-foreground">Still needed: {needed.join(", ")}</p>}
+              {/* Said aloud as it shortens: the grey button cannot say it. */}
+              <p role="status" className="mr-auto min-w-0 flex-[1_1_10rem] text-sm text-muted-foreground empty:hidden max-sm:basis-full">{needed.length > 0 && `Still needed: ${needed.join(", ")}`}</p>
               {footer}
             </div>
           )}
@@ -136,5 +140,5 @@ export function Dialog({ open, onClose, title, description, children, footer, cl
 
 /** Leaves without saving, and asks first when something was typed. For the footer of a form. */
 export function DialogCancel() {
-  return <DialogPrimitive.Close render={<Button variant="secondary" type="button">Cancel</Button>} />;
+  return <DialogPrimitive.Close data-cancel render={<Button variant="secondary" type="button">Cancel</Button>} />;
 }

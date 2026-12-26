@@ -183,7 +183,8 @@ export default function PeoplePage() {
                   </>
                 }
                 name={m.full_name}
-                detail={[m.organization, m.contact_email, m.active && m.role === "observer" && m.voting === "voting" && "Observers do not usually vote. Check this seat"].filter(Boolean).join(". ")}
+                detail={[m.organization, m.contact_email].filter(Boolean).join(". ")}
+                warning={m.active && m.role === "observer" && m.voting === "voting" ? "Observers do not usually vote: check this seat" : undefined}
               >
                 {canEdit && m.active && (
                   <Button size="sm" variant="secondary" disabled={busy} onClick={() => editMember(m)} aria-label={`Edit ${m.full_name}`}>
@@ -276,6 +277,7 @@ export default function PeoplePage() {
           description={form.description}
           saveLabel={form.saveLabel}
           fields={form.fields}
+          mustChange={form.fields.some((f) => f.value)}
           onSave={async (values) => {
             await form.save(values);
             await load(); // before the form closes, or the next click sends a version that is gone
@@ -302,7 +304,7 @@ function Sheet({ children }: { children: React.ReactNode }) {
   );
 }
 
-function Row({ margin, name, detail, children }: { margin: React.ReactNode; name: string; detail?: string; children?: React.ReactNode }) {
+function Row({ margin, name, detail, warning, children }: { margin: React.ReactNode; name: string; detail?: string; warning?: string; children?: React.ReactNode }) {
   return (
     <li>
       <Entry className="py-4" margin={margin}>
@@ -312,6 +314,7 @@ function Row({ margin, name, detail, children }: { margin: React.ReactNode; name
             <div className="min-w-0">
             <span className="block font-semibold break-words text-foreground">{name}</span>
             {detail && <p className="mt-0.5 text-sm break-words text-muted-foreground">{detail}</p>}
+            {warning && <Badge tone="warning" className="mt-1 whitespace-normal">{warning}</Badge>}
             </div>
           </div>
           <div className="flex flex-wrap gap-2">{children}</div>

@@ -18,6 +18,8 @@ export type RecordField = {
   value?: string | null;
   required?: boolean;
   options?: { id: string; label: string }[];
+  /** Said under the field, for what the label cannot say. */
+  hint?: string;
   /** Height of a "long" field. */
   rows?: number;
 };
@@ -29,6 +31,7 @@ export type RecordField = {
 export function RecordDialog({
   title,
   description,
+  about,
   fields,
   correcting = false,
   mustChange = correcting,
@@ -39,6 +42,8 @@ export function RecordDialog({
 }: {
   title: string;
   description: string;
+  /** The record it changes, by its title. Without it nobody can tell which row they pressed. */
+  about?: string;
   fields: RecordField[];
   correcting?: boolean;
   /** Saving it as it was would be a version that says nothing new. */
@@ -98,7 +103,7 @@ export function RecordDialog({
       needed={needed}
       unsaved={wasKept}
       title={title}
-      description={description}
+      description={about ? <><p className="mt-1 mb-1 font-semibold break-words text-foreground">{about}</p>{description}</> : description}
       footer={
         <>
           <DialogCancel />
@@ -113,6 +118,7 @@ export function RecordDialog({
         {fields.map((f) => {
           const props = {
             id: `${id}-${f.name}`,
+            "aria-describedby": f.hint && `${id}-${f.name}-hint`,
             value: values[f.name],
             onChange: (e: { target: { value: string } }) => setDraft({ ...draft, values: { ...values, [f.name]: e.target.value } }),
           };
@@ -134,6 +140,7 @@ export function RecordDialog({
               ) : (
                 <Input {...props} type={f.kind === "date" || f.kind === "email" ? f.kind : "text"} />
               )}
+              {f.hint && <p id={`${id}-${f.name}-hint`} className="text-xs text-muted-foreground">{f.hint}</p>}
               {f.kind === "email" && badEmail && <p role="alert" className="text-sm text-danger-emphasis">This is not a whole email address.</p>}
             </div>
           );

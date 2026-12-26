@@ -83,7 +83,8 @@ export default function DecisionsPage() {
   useEffect(() => void load(), [load]);
   useSaved(load);
   const memory = useMemory();
-  usePlace(decisions !== null);
+  // The quotes push the list down when they arrive, so a link lands only after them.
+  usePlace(decisions !== null && memory !== undefined);
 
   const openMeetings = openMeetingsOf(meetings ?? []);
   const mayCorrect = (d: Decision) =>
@@ -114,7 +115,10 @@ export default function DecisionsPage() {
 
   const visible = useMemo(() => {
     if (!decisions) return null;
-    return active.size === 0 ? decisions : decisions.filter((d) => active.has(d.status));
+    // What still needs an outcome first; the sort is stable, so the server's order holds within each group.
+    return decisions
+      .filter((d) => active.size === 0 || active.has(d.status))
+      .sort((a, b) => Number(b.status === "proposed") - Number(a.status === "proposed"));
   }, [decisions, active]);
 
   return (
@@ -155,7 +159,7 @@ export default function DecisionsPage() {
                   <DecisionCard
                     decision={d}
                     all={decisions ?? []}
-                    memory={memory}
+                    memory={memory ?? null}
                     meetingTitle={meetingById.get(d.meeting_id)?.title}
                     meetingDate={meetingById.get(d.meeting_id)?.scheduled_start}
                     onCorrect={mayCorrect(d) ? () => setEditing({ to: "correct", was: d }) : undefined}
@@ -182,6 +186,7 @@ export default function DecisionsPage() {
         <RecordDialog
           title={FORM[editing.to].title}
           description={FORM[editing.to].description}
+          about={"was" in editing ? editing.was.title : undefined}
           correcting={editing.to === "correct"}
           saveLabel={editing.to === "settle" ? "Record outcome" : undefined}
           fields={fieldsFor(editing, openMeetings)}

@@ -1,6 +1,6 @@
 import type { RecordField } from "@/components/record-dialog";
 import type { BoardMember } from "@/lib/board-members";
-import { COMMITMENT_STATUS_LABEL, COMMITMENT_TRANSITIONS, type Commitment } from "@/lib/commitments";
+import { COMMITMENT_STATUS_LABEL, COMMITMENT_TRANSITIONS, type Commitment, type CommitmentStatus } from "@/lib/commitments";
 import { DECISION_LOCKED_MEETING_STATUSES, DECISION_STATUS_LABEL, DECISION_TRANSITIONS, takesWork, type Decision } from "@/lib/decisions";
 import type { Meeting } from "@/lib/meetings";
 
@@ -10,6 +10,7 @@ export const openMeetingsOf = (meetings: Meeting[]) => meetings.filter((m) => !D
 
 const decisionsForWork = (decisions: Decision[]): RecordField => ({
   name: "decision_id", label: "Decision it belongs to", kind: "select", required: true,
+  hint: "Every commitment carries out a decision. If none fits, add the decision first: what you typed here is kept.",
   options: decisions.filter(takesWork).map((d) => ({ id: d.id, label: d.title })),
 });
 
@@ -27,10 +28,10 @@ export const commitmentFields = (members: BoardMember[], was?: Partial<Commitmen
   { name: "detail", label: "Detail", kind: "long", value: was?.detail },
 ];
 
-export const progressFields = (commitment: Commitment): RecordField[] => [
+export const progressFields = (commitment: Commitment, to?: CommitmentStatus): RecordField[] => [
   { name: "note", label: "What happened", kind: "long", required: true },
   {
-    name: "new_status", label: "New status", kind: "select",
+    name: "new_status", label: "New status", kind: "select", value: to,
     options: COMMITMENT_TRANSITIONS[commitment.status].map((s) => ({ id: s, label: COMMITMENT_STATUS_LABEL[s] })),
   },
 ];

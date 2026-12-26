@@ -5,7 +5,7 @@ export function DocumentLink({ id, at, children }: { id: string; at?: string; ch
   return (
     <Link
       href={`/documents/${encodeURIComponent(id)}${at ? `#${encodeURIComponent(at)}` : ""}`}
-      className="break-words text-accent-emphasis underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+      className="py-1 break-words text-accent-emphasis underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
     >
       {children}
     </Link>

@@ -42,6 +42,8 @@ const buttonVariants = cva(
         md: "h-10 px-4 text-sm max-sm:h-11",
       },
     },
+    // Tighter on a phone, so a row of them stays one row.
+    compoundVariants: [{ variant: "ghost", size: "sm", class: "max-sm:px-2" }],
     defaultVariants: {
       variant: "primary",
       size: "md",
@@ -61,6 +63,7 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
     <ButtonPrimitive
       ref={ref}
       data-slot="button"
+      data-variant={variant}
       disabled={disabled || loading}
       // A button that works keeps the focus, so whoever pressed it is still there when it fails.
       focusableWhenDisabled={loading}

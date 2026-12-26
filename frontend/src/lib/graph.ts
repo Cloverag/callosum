@@ -86,10 +86,29 @@ const VERB: Record<string, string> = {
   MADE_IN: "was made in",
   PRESENTED_AT: "was presented at",
   REPORTED_IN: "was reported in",
+  SUPERSEDES: "replaced",
+};
+
+/** The same connection read from its other end: "Marcus opposed it" is, of the decision, "opposed by". */
+const BACK: Record<string, string> = {
+  ABOUT: "is the subject of",
+  ALIAS_OF: "is also called",
+  DERIVED_FROM: "led to",
+  EVIDENCE_FOR: "is supported by",
+  MADE_IN: "is where they made",
+  OWNS: "owned by",
+  PRESENTED_AT: "was shown",
+  REPORTED_IN: "reports",
+  SUPERSEDES: "replaced by",
+  ATTENDED: "attended by",
+  WORKS_AT: "employs",
 };
 
 /** `ASSIGNED_TO` reads as "assigned to". */
 export const relation = (type: string) => VERB[type] ?? type.toLowerCase().replaceAll("_", " ");
+
+/** Read from the name in the middle of the map outward. */
+export const relationBack = (type: string) => BACK[type] ?? `${relation(type)} by`;
 
 // These join a title rather than a name. "Raj approved Approve the deploy" needs its quotation marks.
 const TITLE_FIRST = new Set(["ABOUT", "DERIVED_FROM", "MADE_IN", "SUPERSEDES"]);
@@ -104,6 +123,16 @@ const flat = (s: string) => s.toLowerCase().replace(/[‘’]/g, "'").replace(/[
 /** Every approved connection of one decision that keeps its words. Matched by its whole title, never by a part of it. */
 export const proofsOf = (view: GraphView | null, title: string): GraphEdgeData[] =>
   (view?.edges ?? []).filter((e) => e.quote && flat(e.quote) !== flat(e.targetLabel) && [e.sourceLabel, e.targetLabel].some((name) => flat(name) === flat(title)));
+
+/** What one person said about it: the words on the record where a document proves them, or else the words only a document holds. */
+export function saidBy(proofs: GraphEdgeData[], stance: { person_name: string; stance: string; comment: string | null }): { words: string | null; proof?: GraphEdgeData } {
+  const proof = proofs.find((e) => (stance.comment ? isProved([e], stance.comment) : e.sourceLabel === stance.person_name && e.relation === stance.stance));
+  return { words: stance.comment ?? proof?.quote ?? null, proof };
+}
+
+/** The approved fact that a later decision replaced this one, whatever its own status still says. */
+export const replacedBy = (view: GraphView | null, title: string): GraphEdgeData | undefined =>
+  view?.edges.find((e) => e.relation === "SUPERSEDES" && flat(e.targetLabel) === flat(title));
 
 /** Whether these words stand in one of those quotes, letter for letter but for spaces, capitals and curly marks. */
 export const isProved = (proofs: GraphEdgeData[], words: string) => {

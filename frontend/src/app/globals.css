@@ -480,3 +480,19 @@
     scrollbar-width: none;
   }
 }
+
+/* The browser's own arrow differs on every machine. Two strokes of the text colour, outside any layer so padding utilities keep room for it. */
+select {
+  appearance: none;
+  padding-inline-end: 2.25rem;
+  background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%);
+  background-position: right 1.1rem center, right 0.8rem center;
+  background-size: 0.3rem 0.3rem;
+  background-repeat: no-repeat;
+}
+
+/* Forced colours drop shadows and fills, which is all a ring and a button's shape are made of. */
+@media (forced-colors: active) {
+  :focus-visible { outline: 2px solid; outline-offset: 2px; }
+  [data-slot="button"] { border: 1px solid; }
+}

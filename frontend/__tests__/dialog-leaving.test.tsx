@@ -34,6 +34,25 @@ describe("leaving a form", () => {
     fireEvent.click(screen.getByRole("button", { name: "Discard" }));
   });
 
+  it("asks on the browser's Back as well, and leaves the page only when nothing is open", async () => {
+    const history = new EventTarget();
+    Object.assign(window, { navigation: history });
+    const back = () => {
+      const e = Object.assign(new Event("navigate", { cancelable: true }), { navigationType: "traverse" });
+      act(() => void history.dispatchEvent(e));
+      return e.defaultPrevented; // stopped
+    };
+    const { onClose, unmount } = open(async () => {});
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Hire" } });
+    expect(back()).toBe(true);
+    expect(await screen.findByText("Discard what you typed?")).toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Discard" }));
+    unmount();
+    expect(back()).toBe(false);
+    Reflect.deleteProperty(window, "navigation");
+  });
+
   it("cannot be left, or saved twice, while it is saving, and keeps the focus when that fails", async () => {
     let fail: (e: Error) => void = () => {};
     const onSave = jest.fn(() => new Promise<void>((_, reject) => (fail = reject)));

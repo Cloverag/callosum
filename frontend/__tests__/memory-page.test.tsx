@@ -30,6 +30,11 @@ jest.mock("../src/app/memory/force-layout", () => {
   return { useForceLayout: () => layout };
 });
 const get = apiGet as jest.Mock;
+// The map is offered where there is room for it.
+const matchMedia = window.matchMedia;
+const roomy = () => { window.matchMedia = ((q: string) => ({ matches: true, media: q, addEventListener() {}, removeEventListener() {} })) as unknown as typeof window.matchMedia; };
+afterEach(() => { window.matchMedia = matchMedia; });
+
 beforeEach(() => get.mockReset());
 
 describe("/memory reads the live graph", () => {
@@ -53,7 +58,7 @@ describe("/memory reads the live graph", () => {
   it("reports a failed load instead of an empty graph", async () => {
     get.mockRejectedValue(new ApiError(503, "service_unavailable", "Not available right now."));
     render(<MemoryPage />);
-    expect(await screen.findByText("Institutional memory could not be loaded.")).toBeInTheDocument();
+    expect(await screen.findByText("Memory could not be loaded.")).toBeInTheDocument();
     expect(screen.queryByText(/No approved facts/)).not.toBeInTheDocument();
   });
 
@@ -81,6 +86,7 @@ describe("/memory reads the live graph", () => {
   });
 
   it("shows an unknown entity or relation type by its own name", async () => {
+    roomy();
     get.mockResolvedValue(response());
     render(<MemoryPage />);
     expect(await screen.findByRole("option", { name: "Widget (1)" })).toBeInTheDocument();
@@ -90,6 +96,7 @@ describe("/memory reads the live graph", () => {
   });
 
   it("narrows by document id, and opens a decision by its node id", async () => {
+    roomy();
     get.mockResolvedValue(response());
     render(<MemoryPage />);
     // Two documents share the title "Lease memo", so only the id tells them apart.
@@ -106,6 +113,7 @@ describe("/memory reads the live graph", () => {
   });
 
   it("opens a name's words from the keyboard, which React Flow does not report", async () => {
+    roomy();
     get.mockResolvedValue(response());
     render(<MemoryPage />);
     fireEvent.click(await screen.findByRole("button", { name: "Map" }));

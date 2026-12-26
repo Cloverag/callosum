@@ -16,10 +16,14 @@ import { LoadFailed, asApiError } from "@/components/ui/load-failed";
 import { Monogram } from "@/components/ui/monogram";
 import { PageHeader } from "@/components/ui/page-header";
 import { RecordText } from "@/components/ui/record-text";
+import { Stances } from "@/components/stances";
+import { boardMembersApi } from "@/lib/board-members";
+import { COMMITMENT_STATUS_LABEL, COMMITMENT_STATUS_TONE, commitmentsApi } from "@/lib/commitments";
+import { useMemory } from "@/lib/use-memory";
 import { agendaApi, type AgendaItem } from "@/lib/agenda";
 import { formatDayFull, formatTime, startOfDay } from "@/lib/calendar";
 import { SENSITIVITY_LABEL, documentsApi } from "@/lib/documents";
-import { DECISION_STATUS_LABEL, DECISION_STATUS_TONE, decisionsApi, stanceCount } from "@/lib/decisions";
+import { DECISION_STATUS_LABEL, DECISION_STATUS_TONE, decisionsApi } from "@/lib/decisions";
 import { loadFailedText, serverMessage } from "@/lib/error-text";
 import { withheld as withheldState } from "@/lib/field-state";
 import type { ApiError } from "@/lib/http";
@@ -74,6 +78,8 @@ function MeetingView({ id }: { id: string }) {
   // Until the day itself, the thing to do with a meeting is to get ready for it.
   const mayPrepare = canEdit && !!meeting && (meeting.status === "draft" || (meeting.status === "scheduled" && isScheduled(meeting) && startOfDay(new Date(meeting.scheduled_start)) > new Date()));
 
+  const over = meeting?.status === "completed";
+
   // An address that is no meeting's id is refused rather than not found, and means the same here.
   if (!meeting) {
     return (
@@ -112,18 +118,25 @@ function MeetingView({ id }: { id: string }) {
         }
       />
 
-      {/* What is on the table, and beside it what is still owed. */}
-      <Card className="@container mt-8">
-        <div className="grid divide-y divide-border @4xl:grid-cols-[minmax(0,5fr)_minmax(0,3fr)] @4xl:divide-x @4xl:divide-y-0">
-          <AgendaAndPack meetingId={id} />
-          {/* Read again when a suggestion is approved: it may have been an action. */}
-          <OpenActions key={recorded} meetingId={id} />
-        </div>
-      </Card>
-
-      <Card className="mt-6">
-        <Recorded key={recorded} meetingId={id} />
-      </Card>
+      {/* Before and during: what is on the table, and beside it what is still owed. Afterwards: what came out of it, first. */}
+      {over ? (
+        <>
+          <Card className="mt-8"><Recorded meetingId={id} /></Card>
+          <Card className="mt-6"><LedTo meetingId={id} /></Card>
+          <Card className="mt-6"><AgendaAndPack meetingId={id} /></Card>
+        </>
+      ) : (
+        <>
+          <Card className="@container mt-8">
+            <div className="grid divide-y divide-border @4xl:grid-cols-[minmax(0,5fr)_minmax(0,3fr)] @4xl:divide-x @4xl:divide-y-0">
+              <AgendaAndPack meetingId={id} />
+              {/* Read again when a suggestion is approved: it may have been an action. */}
+              <OpenActions key={recorded} meetingId={id} />
+            </div>
+          </Card>
+          <Card className="mt-6"><Recorded key={recorded} meetingId={id} /></Card>
+        </>
+      )}
 
       <div className="mt-10">
         <NotesPanel
@@ -337,6 +350,7 @@ const readRecorded = (meetingId: string) =>
 /** What came out of the meeting: each decision, who stood where, and the minutes in force. */
 function Recorded({ meetingId }: { meetingId: string }) {
   const { data, error } = useRead(readRecorded, meetingId);
+  const memory = useMemory() ?? null;
   const [decisions, versions] = data ?? [[], []];
   // The newest version that is final, or the draft if none is yet.
   const newest = [...versions].sort((a, b) => b.version_no - a.version_no);
@@ -359,7 +373,7 @@ function Recorded({ meetingId }: { meetingId: string }) {
                   <Entry className="py-4" margin={<Badge tone={DECISION_STATUS_TONE[d.status]}>{DECISION_STATUS_LABEL[d.status]}</Badge>}>
                     <Link href={`/decisions#${d.id}`} className="font-semibold break-words text-foreground underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">{d.title}</Link>
                     {d.rationale && <RecordText className="mt-1">{d.rationale}</RecordText>}
-                    <p className="mt-1.5 text-sm text-muted-foreground">{stanceCount(d)}</p>
+                    <Stances decision={d} memory={memory} />
                   </Entry>
                 </li>
               ))}
@@ -376,6 +390,44 @@ function Recorded({ meetingId }: { meetingId: string }) {
             )}
           </div>
         </>
+      )}
+    </Panel>
+  );
+}
+
+const readLedTo = async (meetingId: string) => {
+  const [decisions, commitments, members] = await Promise.all([decisionsApi.list({ meeting_id: meetingId }), commitmentsApi.list(), boardMembersApi.list({ active: "all" })]);
+  const taken = new Set(decisions.map((d) => d.id));
+  return commitments.filter((c) => taken.has(c.decision_id)).map((c) => ({ ...c, owner: members.find((m) => m.id === c.owner_board_member_id)?.full_name }));
+};
+
+/** What a finished meeting set in motion, done or not. The open work of other meetings is not its business. */
+function LedTo({ meetingId }: { meetingId: string }) {
+  const { data, error } = useRead(readLedTo, meetingId);
+  return (
+    <Panel id="actions-heading" title="What it led to">
+      {error ? (
+        <Failed what="Commitments" error={error} />
+      ) : !data ? (
+        <p role="status" className={inset}>Loading commitments…</p>
+      ) : data.length === 0 ? (
+        <p className={inset}>No commitment on record comes from its decisions.</p>
+      ) : (
+        <ul className="divide-y divide-border">
+          {data.map((c) => (
+            <li key={c.id}>
+              <Entry className="py-4" margin={<><Badge tone={COMMITMENT_STATUS_TONE[c.status]}>{COMMITMENT_STATUS_LABEL[c.status]}</Badge>{c.due_date && <span>Due {formatDay(c.due_date)}</span>}</>}>
+                <div className="flex items-center gap-3">
+                  {c.owner && <Monogram name={c.owner} />}
+                  <div className="min-w-0">
+                    <Link href={`/commitments#${c.id}`} className="font-semibold break-words text-foreground underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">{c.title}</Link>
+                    {c.owner && <p className="text-sm text-muted-foreground">{c.owner}</p>}
+                  </div>
+                </div>
+              </Entry>
+            </li>
+          ))}
+        </ul>
       )}
     </Panel>
   );

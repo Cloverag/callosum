@@ -15,7 +15,7 @@ export function AskHero({ brief, date }: { brief: { lead: string; rest?: string 
   return (
     <section aria-label="Today" className="relative overflow-hidden rounded-(--radius-modal) bg-cover px-5 py-7 sm:px-10 sm:py-10">
       <title>Today · Meridian</title>
-      <MeridianMark className="pointer-events-none absolute -right-16 -bottom-72 size-[26rem] max-sm:hidden stroke-[0.12] text-cover-muted opacity-50" />
+      <MeridianMark className="pointer-events-none absolute -right-20 -top-60 size-[26rem] hidden stroke-[0.12] @4xl:block text-cover-muted opacity-50" />
       {/* Room for the sentence and the date from the start, so nothing below jumps when they arrive. */}
       <div className="relative min-h-33 sm:min-h-29">
         <p className="min-h-5 text-sm text-cover-muted">{brief && date}</p>

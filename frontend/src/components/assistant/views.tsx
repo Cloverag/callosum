@@ -1,13 +1,15 @@
 "use client";
 
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
+import { ReplacedNote } from "@/components/replaced-note";
 import { RecordDialog } from "@/components/record-dialog";
 import { useCanEdit } from "@/components/session-gate";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { asApiError } from "@/components/ui/load-failed";
 import { DocumentLink } from "@/components/ui/document-link";
+import { CornerDownRight } from "lucide-react";
 import { Monogram } from "@/components/ui/monogram";
 import { Passage } from "@/components/ui/passage";
 import { RecordText } from "@/components/ui/record-text";
@@ -15,14 +17,15 @@ import { CopyReminder } from "@/components/copy-reminder";
 import { boardMembersApi, nameOf } from "@/lib/board-members";
 import { formatDayFull, formatTime, startOfDay } from "@/lib/calendar";
 import { matching, type ViewId } from "@/lib/commands";
-import { COMMITMENT_STATUS_LABEL, COMMITMENT_STATUS_TONE, commitmentsApi, isOverdue, todayLocal, type Commitment, type CommitmentProgress } from "@/lib/commitments";
+import { COMMITMENT_TRANSITIONS, COMMITMENT_STATUS_LABEL, COMMITMENT_STATUS_TONE, commitmentsApi, isOverdue, todayLocal, type Commitment, type CommitmentProgress } from "@/lib/commitments";
 import { DECISION_STATUS_LABEL, DECISION_STATUS_TONE, STANCE_LABEL, decisionsApi, type Decision, type DecisionOutcome } from "@/lib/decisions";
 import { documentsApi } from "@/lib/documents";
 import { loadFailedText, serverMessage } from "@/lib/error-text";
 import { factsApi } from "@/lib/facts";
-import { graphApi, isProved, nodeTypeLabel, proofsOf, sentence, type GraphView } from "@/lib/graph";
+import { graphApi, nodeTypeLabel, proofsOf, replacedBy, saidBy, sentence, type GraphView } from "@/lib/graph";
 import type { ApiError } from "@/lib/http";
 import { meetingsApi, scheduledOnly } from "@/lib/meetings";
+import { nextQuestions } from "@/lib/next-questions";
 import { outcomeFields, progressFields } from "@/lib/record-fields";
 import { announceSaved, useSaved } from "@/lib/saved";
 import { cn, formatDate, formatDay } from "@/lib/utils";
@@ -69,21 +72,31 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 
 const readCommitments = () => Promise.all([commitmentsApi.list({ open_only: true }), boardMembersApi.list({ active: "all" })]);
 
-function Commitments() {
+function Commitments({ about: done }: { about?: string }) {
   const read = useLive(readCommitments);
   const canEdit = useCanEdit();
   const [updating, setUpdating] = useState<Commitment | null>(null);
   const [all, members] = read.data ?? [[], []];
+  // "Mark the forecast as done": the one it names, or none when two fit as well.
+  const named = done ? matching(done, all.map((c) => ({ c, title: c.title, words: c.title }))) : [];
+  const meant = named.length === 1 ? named[0].c : null;
+  const mayFinish = meant !== null && COMMITMENT_TRANSITIONS[meant.status].includes("completed");
   const today = todayLocal();
   const late = all.filter((c) => isOverdue(c, today)).length;
   // Soonest first, so what is late leads. No date sorts last.
-  const rows = [...all].sort((a, b) => (a.due_date ?? "9999").localeCompare(b.due_date ?? "9999")).slice(0, MOST);
+  const rows = meant ? [meant] : [...all].sort((a, b) => (a.due_date ?? "9999").localeCompare(b.due_date ?? "9999")).slice(0, MOST);
+  const open = `${plural(all.length, "commitment")} still open${late ? `, and ${late} overdue` : ", none overdue"}.`;
+  const says = all.length === 0 ? "Nothing is outstanding. Every commitment is done."
+    : done === undefined ? open
+    : !meant ? "I cannot tell which one you mean. Choose it here:"
+    : mayFinish ? "Is it this one? Nothing changes until you save."
+    : `It is ${COMMITMENT_STATUS_LABEL[meant.status].toLowerCase()}. Record that it has started, and then that it is done.`;
 
   return (
     <View
       what="Commitments"
       read={read}
-      says={all.length === 0 ? "Nothing is outstanding. Every commitment is done." : `${plural(all.length, "commitment")} still open${late ? `, and ${late} overdue` : ", none overdue"}.`}
+      says={says}
       more={{ href: "/commitments", label: "All commitments" }}
     >
       {rows.length > 0 && (
@@ -103,8 +116,8 @@ function Commitments() {
                     <Badge tone={COMMITMENT_STATUS_TONE[c.status]}>{COMMITMENT_STATUS_LABEL[c.status]}</Badge>
                     {canEdit && (
                       <span className="flex flex-wrap gap-2">
-                        {overdue && owner && c.due_date && <CopyReminder title={c.title} owner={owner} due={c.due_date} />}
-                        <Button size="sm" variant="secondary" onClick={() => setUpdating(c)} aria-label={`Record update: ${c.title}`}>Record update</Button>
+                        {overdue && owner && c.due_date && !meant && <CopyReminder title={c.title} owner={owner} due={c.due_date} />}
+                        <Button size="sm" variant={meant ? "primary" : "secondary"} onClick={() => setUpdating(c)} aria-label={`${mayFinish ? "Record as done" : "Record update"}: ${c.title}`}>{mayFinish ? "Record as done" : "Record update"}</Button>
                       </span>
                     )}
                   </div>
@@ -117,8 +130,9 @@ function Commitments() {
       {updating && (
         <RecordDialog
           title="Record an update"
+          about={updating.title}
           description="It is added to the trail and cannot be edited afterwards."
-          fields={progressFields(updating)}
+          fields={progressFields(updating, updating === meant && mayFinish ? "completed" : undefined)}
           onSave={async (values) => {
             await commitmentsApi.update(updating.id, { expected_version: updating.version, ...values } as CommitmentProgress);
             setUpdating(null);
@@ -166,6 +180,7 @@ function Decisions() {
       {settling && (
         <RecordDialog
           title="Record the outcome"
+          about={settling.title}
           saveLabel="Record outcome"
           description="This cannot be undone. An approved decision can only be replaced by a new one."
           fields={outcomeFields}
@@ -185,13 +200,20 @@ function Decisions() {
 const readFacts = () => factsApi.list();
 
 /** One at a time, as on the page: each is a judgement somebody signs. */
+/** Takes the focus once, when it appears. */
+function Landing({ children }: { children: ReactNode }) {
+  const ref = useRef<HTMLParagraphElement>(null);
+  useEffect(() => ref.current?.focus(), []);
+  return <p ref={ref} tabIndex={-1} className="text-sm text-muted-foreground outline-none">{children}</p>;
+}
+
 function Facts() {
   const read = useLive(readFacts);
   const canEdit = useCanEdit();
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
   /** What was just decided. It keeps its place until the reader asks for the next, or a second click would decide that one unread. */
-  const [done, setDone] = useState<string | null>(null);
+  const [done, setDone] = useState<{ text: string; left: number } | null>(null);
   const total = read.data?.total ?? 0;
   const fact = done ? undefined : read.data?.facts[0];
   const name = fact && (fact.target ? sentence(fact.source, fact.type, fact.target) : fact.source);
@@ -202,7 +224,7 @@ function Facts() {
     setFailed(null);
     try {
       await factsApi.decide(fact.id, action);
-      setDone(`${action === "approve" ? "Approved" : "Rejected"}: ${name}.`);
+      setDone({ text: `${action === "approve" ? "Approved" : "Rejected"}: ${name}.`, left: total - 1 });
       announceSaved();
     } catch (e) {
       setFailed(`That was not recorded. ${serverMessage(asApiError(e))}`);
@@ -215,7 +237,7 @@ function Facts() {
     <View
       what="Facts"
       read={read}
-      says={done ?? (total === 0 ? (read.data?.withheld ? "Nothing you can read is waiting." : "No facts are waiting for approval.") : `${plural(total, "fact")} waiting. ${total === 1 ? "Here it is" : "Here is the first"}.`)}
+      says={done?.text ?? (total === 0 ? (read.data?.withheld ? "Nothing you can read is waiting." : "No facts are waiting for approval.") : `${plural(total, "fact")} waiting. ${total === 1 ? "Here it is" : "Here is the first"}.`)}
       more={{ href: "/facts", label: "All facts to approve" }}
     >
       {fact && (
@@ -235,7 +257,10 @@ function Facts() {
           )}
         </div>
       )}
-      {done && total > 0 && <Button size="sm" variant="secondary" onClick={() => setDone(null)}>Show the next fact, {total} waiting</Button>}
+      {/* The button that was pressed has gone. The keyboard goes on from what replaced it. */}
+      {done && (done.left > 0
+        ? <Button size="sm" variant="secondary" autoFocus onClick={() => setDone(null)}>Show the next fact, {done.left} waiting</Button>
+        : <Landing>Nothing else is waiting.</Landing>)}
       {failed && <p role="alert" className="text-sm text-danger-emphasis">{failed}</p>}
     </View>
   );
@@ -320,14 +345,39 @@ function Help({ say, says = "Ask anything about your board’s record, or say wh
 }
 
 /** Live lists from the record, with their actions. No AI writes any of this. */
-export function AssistantView({ view, say }: { view: ViewId; say: (text: string) => void }) {
-  if (view === "commitments") return <Commitments />;
+export function AssistantView({ view, about, say }: { view: ViewId; about?: string; say: (text: string) => void }) {
+  if (view === "commitments") return <Commitments about={about} />;
   if (view === "decisions") return <Decisions />;
   if (view === "facts") return <Facts />;
   if (view === "meeting") return <NextMeeting />;
   if (view === "needs") return <Needs say={say} />;
   if (view === "decided" || view === "opposed" || view === "reversed") return <FromTheRecord ask={view} />;
+  if (view === "outcome") return <Outcome about={about ?? ""} />;
   return <Help say={say} />;
+}
+
+/** Three ways on from the newest reply, as buttons: each says itself. */
+export function NextQuestions({ asked, say }: { asked: string[]; say: (text: string) => void }) {
+  const canEdit = useCanEdit();
+  const { data, error } = useLive(readDecided);
+  if (!data && !error) return null;
+  const [decisions, graph] = data ?? [[], null];
+  return (
+    <ul aria-label="Ask next" className="mb-3 space-y-1 [@media(max-height:34rem)]:hidden">
+      {nextQuestions(asked, decisions, (title) => replacedBy(graph, title)?.sourceLabel, canEdit).map((q) => (
+        <li key={q}>
+          <button
+            type="button"
+            onClick={() => say(q)}
+            className="flex min-h-8 w-full items-center gap-2 rounded-(--radius-control) px-2 py-1 text-left text-sm text-accent-emphasis transition-colors duration-(--duration-hover) hover:bg-accent-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus max-sm:min-h-11"
+          >
+            <CornerDownRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+            <span className="min-w-0 break-words">{q}</span>
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
 }
 
 const orNone = <T,>(read: Promise<T[]>) => read.catch((): T[] => []);
@@ -339,7 +389,7 @@ const readAll = async () => {
   ]);
   return {
     graph,
-    decisions: decisions.map((d) => ({ d, words: `${d.title} ${d.rationale ?? ""}` })),
+    decisions: decisions.map((d) => ({ d, title: d.title, words: `${d.title} ${d.rationale ?? ""}` })),
     // A merged name is a person's choice, not something the board said, and a quote that is only a name says nothing.
     proofs: (graph?.edges ?? []).filter((e) => e.quote.split(" ").length > 3 && e.relation !== "ALIAS_OF").map((edge) => ({ edge, words: `${sentence(edge.sourceLabel, edge.relation, edge.targetLabel)} ${edge.quote}` })),
     records: [
@@ -362,12 +412,13 @@ export function Matches({ question, title, say }: { question: string; title: str
   // Said already under the decision it belongs to.
   const shown = new Set(decisions.flatMap(({ d }) => proofsOf(data.graph, d.title).map((e) => e.id)));
   const proofs = matching(question, data.proofs.filter(({ edge }) => !shown.has(edge.id)), decisions.length > 0 ? 1 : 3);
-  const records = matching(question, data.records, 3);
-  if (decisions.length + proofs.length + records.length === 0) return say ? <Help says="Nothing on record uses these words. You can ask these at any time:" say={say} /> : null;
+  // Beside a decision that answers, other records only distract.
+  const records = decisions.length > 0 ? [] : matching(question, data.records, 3);
+  if (decisions.length + proofs.length + records.length === 0) return say ? <Help says="No decision, commitment, meeting, document or approved fact uses these words. You can ask these at any time:" say={say} /> : null;
   return (
     <div className="space-y-5">
       <p className="text-sm text-muted-foreground">{title}</p>
-      {decisions.map(({ d }) => <DecisionAnswer key={d.id} decision={d} graph={data.graph} />)}
+      {decisions.map(({ d }) => <DecisionAnswer key={d.id} decision={d} all={data.decisions.map((x) => x.d)} graph={data.graph} />)}
       {proofs.map(({ edge }) => <Proof key={edge.id} edge={edge} />)}
       {records.length > 0 && (
         <Rows>
@@ -384,6 +435,43 @@ export function Matches({ question, title, say }: { question: string; title: str
 }
 
 const readDecided = () => Promise.all([decisionsApi.list(), graphApi.get().catch(() => null)]);
+
+const readOutcome = async () => {
+  const [[decisions, graph], commitments, members] = await Promise.all([readDecided(), commitmentsApi.list(), boardMembersApi.list({ active: "all" }).catch(() => [])]);
+  return { decisions, graph, commitments, members };
+};
+
+/** "What came of it?": the work a decision set in motion, and whether it still stands. */
+function Outcome({ about }: { about: string }) {
+  const read = useLive(readOutcome);
+  const { decisions = [], graph = null, commitments = [], members = [] } = read.data ?? {};
+  const [found] = matching(about, decisions.map((d) => ({ d, title: d.title, words: d.title })), 1);
+  const d = found?.d;
+  const work = d ? commitments.filter((c) => c.decision_id === d.id) : [];
+  return (
+    <View
+      what="Decisions"
+      read={read}
+      says={!d ? "No decision you can read goes by that name." : work.length === 0 ? `No commitment on record comes from “${d.title}”.` : `${plural(work.length, "commitment")} came from “${d.title}”:`}
+      more={d ? { href: `/decisions#${d.id}`, label: "Open the decision" } : { href: "/decisions", label: "All decisions" }}
+    >
+      {d && <ReplacedNote decision={d} all={decisions} memory={graph} />}
+      {work.length > 0 && (
+        <Rows>
+          {work.map((c) => (
+            <li key={c.id} className="p-3 text-sm">
+              <Link href={`/commitments#${c.id}`} className={link}>{c.title}</Link>
+              <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                <Badge tone={COMMITMENT_STATUS_TONE[c.status]}>{COMMITMENT_STATUS_LABEL[c.status]}</Badge>
+                {[nameOf(c.owner_board_member_id, members), c.due_date && `due ${formatDay(c.due_date)}`].filter(Boolean).join(", ")}
+              </p>
+            </li>
+          ))}
+        </Rows>
+      )}
+    </View>
+  );
+}
 
 /** The questions a board asks most, read straight from the record: whole, exact, and there when the AI is not. */
 function FromTheRecord({ ask }: { ask: "decided" | "opposed" | "reversed" }) {
@@ -407,27 +495,29 @@ function FromTheRecord({ ask }: { ask: "decided" | "opposed" | "reversed" }) {
   }[ask];
   return (
     <View what="Decisions" read={read} says={says} more={{ href: "/decisions", label: "All decisions" }}>
-      {found.slice(0, MOST).map((d) => <DecisionAnswer key={d.id} decision={d} graph={graph} />)}
+      {found.slice(0, MOST).map((d) => <DecisionAnswer key={d.id} decision={d} all={all} graph={graph} />)}
       {proofs.slice(0, MOST).map((e) => <Proof key={e.id} edge={e} />)}
     </View>
   );
 }
 
-function DecisionAnswer({ decision: d, graph }: { decision: Decision; graph: GraphView | null }) {
+function DecisionAnswer({ decision: d, all, graph }: { decision: Decision; all: Decision[]; graph: GraphView | null }) {
   const proofs = proofsOf(graph, d.title);
   return (
     <article className="rounded-(--radius-card) border border-border bg-surface-raised p-4 text-sm">
       <Link href={`/decisions#${d.id}`} className={link}>{d.title}</Link>
       <p className="mt-1 text-xs"><Badge tone={DECISION_STATUS_TONE[d.status]}>{DECISION_STATUS_LABEL[d.status]}</Badge></p>
+      <ReplacedNote decision={d} all={all} memory={graph} />
       {d.rationale && <RecordText className="mt-3">{d.rationale}</RecordText>}
       {d.stances.length > 0 && (
         <ul className="mt-4 space-y-4 border-t border-border pt-4">
           {d.stances.map((s) => {
-            const who = <><span className="font-medium text-foreground">{s.person_name}</span>, {STANCE_LABEL[s.stance].toLowerCase()}</>;
+            const { words, proof } = saidBy(proofs, s);
+            const who = <><span className="font-medium text-foreground">{s.person_name}</span>, {STANCE_LABEL[s.stance].toLowerCase()}{proof && <>. <DocumentLink id={proof.documentId} at={proof.id}>See the source</DocumentLink></>}</>;
             return (
               <li key={s.id} className="flex gap-3">
                 <Monogram name={s.person_name} />
-                {s.comment ? <Passage verified={isProved(proofs, s.comment)} quote={s.comment} source={who} className="min-w-0" /> : <p className="self-center text-xs text-muted-foreground">{who}</p>}
+                {words ? <Passage verified={proof !== undefined} quote={words} source={who} className="min-w-0" /> : <p className="self-center text-xs text-muted-foreground">{who}</p>}
               </li>
             );
           })}

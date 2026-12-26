@@ -126,6 +126,11 @@ needs help. A ring is not begun, a filled dot is. Colour never stands alone; the
 
 A fact that was decided keeps its place in the list. If the list closed up, a second click would decide the next one.
 
+After each reply the panel offers three next questions, docked over the text box. They are made from the
+question and the record (`lib/next-questions.ts`), never by the AI, and none was asked before in this chat.
+
+Back closes what is open over the page first (`lib/use-back.ts`), and asks when something was typed.
+
 ## 6. Motion
 
 CSS only. There is no animation library, so the one reduced-motion rule in `globals.css` reaches all of it.

@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import "./globals.css";
+import { isStale, reloadIfStale } from "@/lib/stale-page";
 import { THEME_SCRIPT } from "@/components/theme";
 
 /**
@@ -11,19 +12,19 @@ import { THEME_SCRIPT } from "@/components/theme";
  */
 export default function GlobalError({
   error,
-  reset,
 }: {
   error: Error & { digest?: string };
-  reset: () => void;
 }) {
+  const stale = isStale(error);
   useEffect(() => {
     console.error("Root layout render failed:", error);
+    reloadIfStale(error);
   }, [error]);
 
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
-        <title>Meridian could not start</title>
+        <title>{stale ? "Meridian was updated" : "Meridian could not start"}</title>
         <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
       </head>
       <body
@@ -47,14 +48,15 @@ export default function GlobalError({
           }}
         >
           <h1 style={{ fontSize: "1.5rem", fontWeight: 600, margin: 0, letterSpacing: "-0.02em" }}>
-            Meridian could not start
+            {stale ? "Meridian was updated" : "Meridian could not start"}
           </h1>
           <p style={{ margin: "0.5rem 0 0", fontSize: "0.875rem", color: "var(--muted-foreground)" }}>
-            Something broke before any page could open. Your board’s record has not been changed.
+            {stale ? "This page is from before the update. Reload it to go on." : "Something broke before any page could open. Your board’s record has not been changed."}
           </p>
           <button
             type="button"
-            onClick={reset}
+            // The whole document failed, so only a whole new one helps.
+            onClick={() => window.location.reload()}
             style={{
               marginTop: "1.5rem",
               height: "2.5rem",
@@ -68,7 +70,7 @@ export default function GlobalError({
               cursor: "pointer",
             }}
           >
-            Try again
+            {stale ? "Reload" : "Try again"}
           </button>
           {error.digest && (
             <p style={{ margin: "1.5rem 0 0", fontSize: "0.75rem", color: "var(--muted-foreground)" }}>

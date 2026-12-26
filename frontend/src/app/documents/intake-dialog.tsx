@@ -135,7 +135,7 @@ export function IntakeDialog({
           </div>
 
           <div className={field}>
-            <label className={label} htmlFor="doc-sensitivity">Who may see it</label>
+            <label className={label} htmlFor="doc-sensitivity">Who may read it</label>
             <select
               id="doc-sensitivity"
               required
@@ -147,7 +147,7 @@ export function IntakeDialog({
               <option value="">Choose who may see it…</option>
               {offered.map((level) => (
                 <option key={level} value={level}>
-                  {level} {SENSITIVITY_LABEL[level]}: {SENSITIVITY_HINT[level]}
+                  {SENSITIVITY_LABEL[level]}: {SENSITIVITY_HINT[level]}
                 </option>
               ))}
             </select>

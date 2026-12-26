@@ -147,10 +147,10 @@ describe("a second request that fails is not passed off as an answer", () => {
 
 describe("dashboard", () => {
   it.each([
-    ["/api/meetings", "Meetings could not be loaded.", ["Needs you", "Your board, meeting by meeting"], "In the board’s own words"],
-    ["/api/conflicts", "Duplicate names could not be loaded.", ["Needs you"], "Your board, meeting by meeting"],
+    ["/api/meetings", "Meetings could not be loaded.", ["Your board, meeting by meeting"], "Needs you"],
+    ["/api/conflicts", "Duplicate names could not be loaded.", ["All clear"], "Needs you"],
     ["/api/decisions", "Decisions could not be loaded.", ["No decisions yet.", "No decision recorded"], "Q3 board"],
-    ["/api/graph", "Institutional memory could not be loaded.", ["In the board’s own words"], "Needs you"],
+    ["/api/graph", "Memory could not be loaded.", ["In the board’s own words"], "Needs you"],
   ])("%s failing names it and leaves out only the cards that need it", async (path, said, gone, kept) => {
     serve({ fail: [path] });
     render(<DashboardPage />);
@@ -183,7 +183,7 @@ describe("dashboard", () => {
     expect(await screen.findByText("All clear")).toBeInTheDocument();
   });
 
-  it.each([["/api/decisions", "Approve decisions"], ["/api/facts", "Approve facts"]])("does not say all clear while %s is unknown", async (path, row) => {
+  it.each([["/api/decisions", "Record outcomes"], ["/api/facts", "Approve facts"], ["/api/conflicts", "Settle duplicate names"], ["/api/meetings", "Prepare meetings"]])("does not say all clear while %s is unknown", async (path, row) => {
     serve({ empty: true, fail: [path] });
     render(<DashboardPage />);
     expect(await screen.findByText(row, {}, { timeout: 3000 })).toBeInTheDocument();
@@ -213,7 +213,7 @@ describe("a write that fails says so, and keeps what was there", () => {
     const dialog = within(await screen.findByRole("dialog"));
     fireEvent.change(dialog.getByLabelText("Title"), { target: { value: "Memo" } });
     fireEvent.change(dialog.getByLabelText("Source text"), { target: { value: "Text" } });
-    fireEvent.change(dialog.getByLabelText(/Who may see it/), { target: { value: "1" } });
+    fireEvent.change(dialog.getByLabelText(/Who may read it/), { target: { value: "1" } });
     fireEvent.click(dialog.getByRole("button", { name: "Add document" }));
     expect(await dialog.findByRole("alert")).toHaveTextContent("The server said no.");
     expect(dialog.getByLabelText("Title")).toHaveValue("Memo");

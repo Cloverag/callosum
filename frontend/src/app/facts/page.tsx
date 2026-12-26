@@ -69,7 +69,7 @@ export default function FactsPage() {
       />
       <Said>{announcement}</Said>
 
-      <div ref={listRef} tabIndex={-1} role="region" aria-label="Facts to approve" className="mt-6 focus-visible:outline-none">
+      <div ref={listRef} tabIndex={-1} role="region" aria-label="Facts to approve" className="mt-6 rounded-(--radius-card) focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-4 focus-visible:ring-offset-surface focus-visible:outline-none">
         {error ? (
           <LoadFailed what="Facts" error={error} />
         ) : queue === null ? (

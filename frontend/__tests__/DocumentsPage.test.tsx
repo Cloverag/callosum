@@ -71,7 +71,7 @@ async function openIntake() {
   render(<DocumentsPage />);
   await waitFor(() => expect(screen.getByText("Q3 Board Transcript")).toBeInTheDocument());
   fireEvent.click(screen.getAllByRole("button", { name: /add a document/i })[0]);
-  return screen.getByLabelText(/who may see it/i) as HTMLSelectElement;
+  return screen.getByLabelText(/who may read it/i) as HTMLSelectElement;
 }
 
 describe("the sensitivity control", () => {
@@ -101,7 +101,7 @@ describe("the sensitivity control", () => {
     const select = await openIntake();
     const options = within(select).getAllByRole("option").map((o) => o.textContent ?? "");
     expect(options.some((t) => /Restricted/.test(t))).toBe(false);
-    expect(options.filter((t) => /^\d/.test(t))).toHaveLength(4);
+    expect(options.filter((t) => t.includes(":"))).toHaveLength(4);
   });
 });
 
@@ -137,7 +137,7 @@ describe("when the server refuses the filing", () => {
     fireEvent.change(select, { target: { value: "1" } });
     fireEvent.click(screen.getByRole("button", { name: /^add document$/i }));
 
-    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent(/matches an existing document/i));
+    expect((await screen.findByText(/matches an existing document/i)).closest("[role=status]")).not.toBeNull();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
@@ -180,7 +180,7 @@ describe("when the server refuses the filing", () => {
     fireEvent.change(select, { target: { value: "1" } });
     fireEvent.click(screen.getByRole("button", { name: /^add document$/i }));
 
-    const status = await screen.findByRole("status");
+    const status = (await screen.findByText(/matches an existing document/i)).closest("[role=status]")!;
     expect(status).toHaveTextContent(/matches an existing document/i);
 
     for (const leak of ["Halberd", "Termination", "r.malhotra", "sensitivity 3"]) {
@@ -318,7 +318,7 @@ describe("filing a revision", () => {
     render(<DocumentsPage />);
     await waitFor(() => expect(screen.getByText("Q3 Board Transcript")).toBeInTheDocument());
     fireEvent.click(screen.getByRole("button", { name: /^New version/ }));
-    return screen.getByLabelText(/who may see it/i) as HTMLSelectElement;
+    return screen.getByLabelText(/who may read it/i) as HTMLSelectElement;
   }
 
   it("does not offer a classification below the document being revised", async () => {

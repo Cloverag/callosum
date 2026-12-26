@@ -79,6 +79,30 @@ it("offers a reader no way to add, and says why", async () => {
   expect(writes(server)).toEqual([]);
 });
 
+it("finds the commitment said to be done, says what must come first, and records nothing by itself", async () => {
+  const server = await open();
+  await say("mark the forecast as done");
+  expect(await panel().findByText(/It is open. Record that it has started/)).toBeInTheDocument();
+  fireEvent.click(panel().getByRole("button", { name: "Record update: Send the forecast" }));
+  expect(await screen.findByRole("dialog", { name: "Record an update" })).toHaveTextContent("Send the forecast");
+  expect(writes(server)).toEqual([]);
+});
+
+it("offers three next questions beside the box, and asks the one that is pressed", async () => {
+  await open();
+  await say("Who opposed a decision, and what was their reason?");
+  const next = await panel().findByRole("list", { name: "Ask next" });
+  expect(within(next).getAllByRole("button")).toHaveLength(3);
+  fireEvent.change(panel().getByLabelText("Ask Meridian anything"), { target: { value: "my own" } });
+  expect(panel().queryByRole("list", { name: "Ask next" })).toBeNull(); // out of the way of typing
+  fireEvent.change(panel().getByLabelText("Ask Meridian anything"), { target: { value: "" } });
+  const first = within(await panel().findByRole("list", { name: "Ask next" })).getAllByRole("button")[0];
+  const asked = first.textContent!;
+  await act(async () => fireEvent.click(first));
+  expect(await panel().findByText(asked, { selector: "p" })).toBeInTheDocument();
+  await waitFor(() => expect(within(panel().getByRole("list", { name: "Ask next" })).queryByText(asked)).toBeNull());
+});
+
 it("opens a page it is asked for", async () => {
   await open();
   await say("open board packs");
@@ -88,7 +112,7 @@ it("opens a page it is asked for", async () => {
 it("shows matching records when the AI is down, and does not call them an answer", async () => {
   await open({ fail: ["POST /api/ask"] });
   await say("Why did we want to hire a CFO?");
-  expect(await panel().findByText("Here is what the record says in the same words:")).toBeInTheDocument();
+  expect(await panel().findByText("The record uses the same words here:")).toBeInTheDocument();
   expect(panel().getByRole("link", { name: "Hire a CFO" })).toHaveAttribute("href", "/decisions#x2");
   expect(panel().getByRole("button", { name: "Ask again" })).toBeInTheDocument();
   expect(panel().queryByRole("button", { name: "Copy" })).toBeNull();
@@ -97,7 +121,7 @@ it("shows matching records when the AI is down, and does not call them an answer
 it("offers what can be asked when the AI is down and nothing matches", async () => {
   await open({ fail: ["POST /api/ask"] });
   await say("Zebra umbrella?");
-  expect(await panel().findByText(/Nothing on record uses these words/)).toBeInTheDocument();
+  expect(await panel().findByText(/or approved fact uses these words/)).toBeInTheDocument();
   expect(panel().getByRole("button", { name: "What needs me?" })).toBeInTheDocument();
 });
 

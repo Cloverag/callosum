@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import { Menu } from "@base-ui/react/menu";
 import { ArrowUp, CalendarPlus, Check, Copy, FileText, Gavel, ListChecks, ListTodo, NotebookPen, PanelRightClose, Plus, Square, SquarePen } from "lucide-react";
+import { useBack } from "@/lib/use-back";
 import { cn } from "@/lib/utils";
 import { MeridianMark } from "@/components/meridian-mark";
 import { Button } from "@/components/ui/button";
@@ -21,6 +22,7 @@ import { useCanEdit, useSession } from "@/components/session-gate";
 // Every page carries the panel, so what it opens comes only when it is asked for.
 const AssistantForm = dynamic(() => import("@/components/assistant/forms").then((m) => m.AssistantForm));
 const AssistantView = dynamic(() => import("@/components/assistant/views").then((m) => m.AssistantView));
+const NextQuestions = dynamic(() => import("@/components/assistant/views").then((m) => m.NextQuestions));
 const Matches = dynamic(() => import("@/components/assistant/views").then((m) => m.Matches));
 
 /** What each form says once it has saved, and where the record now is. */
@@ -189,6 +191,8 @@ function Rail({ open = false, onOpenChange, sayRef }: Props) {
     </>
   );
 
+  useBack(open && !wide, () => onOpenChange?.(false));
+
   if (wide) return open && <Column>{panel}</Column>;
 
   return (
@@ -255,6 +259,9 @@ function Panel({ turns, input, setInput, waiting, canEdit, say, stop, reopen, re
   // To the newest question, not to the end: an answer is read from its first line. The newest turn is at
   // least as tall as the panel, so its question always reaches the top, before the answer has arrived.
   const newest = turns.at(-1)?.id;
+  // Not over an open form, nor before the answer is in. Help is itself a list of them.
+  const reply = turns.at(-1)?.reply;
+  const settled = reply && reply.kind !== "waiting" && reply.kind !== "form" && !(reply.kind === "view" && reply.view === "help");
   useEffect(() => {
     const box = scrollRef.current;
     const last = box?.lastElementChild;
@@ -294,6 +301,8 @@ function Panel({ turns, input, setInput, waiting, canEdit, say, stop, reopen, re
         }}
         className="shrink-0 border-t border-border px-4 pt-3 pb-3"
       >
+        {/* Beside the box and not under the reply, or a long reply would hide them. */}
+        {settled && !input && <NextQuestions asked={turns.map((t) => t.said)} say={say} />}
         <div className="rounded-(--radius-modal) border border-border-strong bg-surface-raised p-2 has-[textarea:focus-visible]:border-focus has-[textarea:focus-visible]:ring-1 has-[textarea:focus-visible]:ring-focus">
           <textarea
             value={input}
@@ -422,9 +431,9 @@ function ReplyBody({ turn: { said, reply }, say, reopen }: { turn: AssistantTurn
     case "error":
       return (
         <div className="space-y-4">
-          {/* What can be read comes first; that the AI did not answer is a note under it, not the answer. */}
-          {reply.down && <Matches question={said} title="Here is what the record says in the same words:" say={say} />}
-          <div role="alert" className={cn("text-sm", reply.down ? "text-muted-foreground" : "text-danger-emphasis")}>{reply.text}</div>
+          {/* One plain line, or the records under it would pass for the answer. */}
+          <div role="alert" className={cn("text-sm", reply.down ? "text-foreground" : "text-danger-emphasis")}>{reply.down ? "I cannot write an answer right now." : reply.text}</div>
+          {reply.down && <Matches question={said} title="The record uses the same words here:" say={say} />}
           <Button size="sm" variant="secondary" onClick={() => say(said)}>Ask again</Button>
         </div>
       );
@@ -443,7 +452,7 @@ function ReplyBody({ turn: { said, reply }, say, reopen }: { turn: AssistantTurn
         </div>
       );
     case "view":
-      return <AssistantView view={reply.view} say={say} />;
+      return <AssistantView view={reply.view} about={reply.about} say={say} />;
   }
 }
 

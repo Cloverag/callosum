@@ -37,7 +37,7 @@ const connections = (n: number) => `${n} connection${n === 1 ? "" : "s"}`;
 type View = "list" | LayoutMode;
 const VIEWS = [["list", "List"], ["force", "Map"], ["hierarchy", "Tree"]] as const;
 
-/** A map needs room. On a phone the page opens on the words themselves. */
+/** A map needs room. A phone would cut every name on it, so there the page is the words themselves. */
 const ROOM = "(min-width: 768px)";
 const watchRoom = (changed: () => void) => {
   const query = window.matchMedia?.(ROOM);
@@ -66,7 +66,7 @@ export default function MemoryPage() {
   const panel = useRef<HTMLDivElement>(null);
   const roomy = useSyncExternalStore(watchRoom, () => window.matchMedia?.(ROOM).matches ?? false, () => false);
   const [chosen, setChosen] = useState<View | null>(null);
-  const shown = chosen ?? (roomy ? "force" : "list");
+  const shown = roomy ? (chosen ?? "force") : "list";
 
   useEffect(() => {
     let live = true;
@@ -111,7 +111,7 @@ export default function MemoryPage() {
         {header}
         <div className="mt-6">
           {error ? (
-            <LoadFailed what="Institutional memory" error={error} />
+            <LoadFailed what="Memory" error={error} />
           ) : withheld ? (
             <EmptyList title="Nothing here is readable at your clearance.">{withheldBadge}</EmptyList>
           ) : (
@@ -133,7 +133,7 @@ export default function MemoryPage() {
         {view ? (
           <>
             <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
-              <Segmented label="Show as" options={VIEWS} value={shown} onChange={setChosen} />
+              {roomy && <Segmented label="Show as" options={VIEWS} value={shown} onChange={setChosen} />}
               <span>{names(view.nodes.length)}, {connections(view.edges.length)}</span>
               {withheldBadge}
             </div>
@@ -210,7 +210,8 @@ export default function MemoryPage() {
                 <li key={p.documentId}>
                   <Entry className="py-4" margin={<span>{p.entities} new name{p.entities === 1 ? "" : "s"}, {connections(p.relationships)}</span>}>
                     <p className="font-semibold break-words text-foreground">{p.label}</p>
-                    {p.decisions.map((d) => (
+                    {!roomy && p.decisions.map((d) => <p key={d.id} className="mt-1 text-sm break-words text-muted-foreground">{d.label}</p>)}
+                    {roomy && p.decisions.map((d) => (
                       <button
                         key={d.id}
                         type="button"

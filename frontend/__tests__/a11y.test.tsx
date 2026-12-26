@@ -149,7 +149,7 @@ describe("every page", () => {
 
   it("the page shown when the shell itself fails", async () => {
     // It replaces the whole document, so it is parsed as one. axe needs a live tree to run on.
-    const html = renderToStaticMarkup(<GlobalError error={new Error("x")} reset={() => {}} />);
+    const html = renderToStaticMarkup(<GlobalError error={new Error("x")} />);
     const parsed = new DOMParser().parseFromString(html, "text/html");
     expect(parsed.documentElement.lang).toBe("en");
     document.body.replaceChildren(...parsed.body.childNodes);

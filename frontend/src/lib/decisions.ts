@@ -80,11 +80,12 @@ export function isTerminal(status: DecisionStatus): boolean {
 /** `meridian/decisions.py:41-46`. Uppercase in the domain; do not lowercase them. */
 export type Stance = "SUPPORTED" | "OPPOSED" | "APPROVED" | "REQUESTED";
 
+// Said of the decision and not of the plan: whoever backs "Reject Model B" is against Model B.
 export const STANCE_LABEL: Record<Stance, string> = {
-  SUPPORTED: "Supported",
-  OPPOSED: "Opposed",
-  APPROVED: "Approved",
-  REQUESTED: "Requested changes",
+  SUPPORTED: "For this decision",
+  OPPOSED: "Against this decision",
+  APPROVED: "Approved this decision",
+  REQUESTED: "Asked for changes",
 };
 
 // --- Read models -----------------------------------------------------------
