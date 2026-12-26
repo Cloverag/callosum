@@ -1,5 +1,6 @@
 "use client";
 
+import { AnswerText, plainText } from "@/components/assistant/answer-text";
 import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent as Pressed, type ReactNode, type RefObject } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
@@ -471,7 +472,7 @@ function ReplyBody({ turn: { said, after, reply }, say, reopen }: { turn: Assist
         </div>
       );
     case "answer":
-      return <Answer answer={reply.answer} />;
+      return <Answer answer={reply.answer} asked={after ? `${after} ${said}` : said} />;
     case "error":
       return (
         <div className="space-y-4">
@@ -517,17 +518,14 @@ function CopyAnswer({ text }: { text: string }) {
 /** Facts shown before the rest are folded into a count; the panel is narrow. */
 const MAX_CITATIONS = 4;
 
-function Answer({ answer }: { answer: AssistantAnswer }) {
-  const citations = citationsOf(answer);
+function Answer({ answer, asked }: { answer: AssistantAnswer; asked: string }) {
+  const citations = citationsOf(answer, asked);
   const sources = sourcesOf(answer);
   const more = citations.length - MAX_CITATIONS;
 
   return (
     <div className="space-y-4">
-      {/* A text node on purpose: the reply is model output and may quote anything. */}
-      <p className={cn("text-sm leading-relaxed break-words whitespace-pre-wrap", answer.abstained ? "text-muted-foreground" : "text-foreground")}>
-        {answer.text}
-      </p>
+      <div className={cn("text-sm leading-relaxed break-words", answer.abstained ? "text-muted-foreground" : "text-foreground")}><AnswerText text={answer.text} sources={answer.evidence.length} /></div>
 
       {answer.withheld > 0 && (
         <p className="text-sm text-warning-emphasis">
@@ -536,11 +534,11 @@ function Answer({ answer }: { answer: AssistantAnswer }) {
       )}
 
       {citations.slice(0, MAX_CITATIONS).map((c) => (
-        <Passage key={`${c.statement}${c.quote}`} verified={!c.statement.includes("—ALIAS_OF→")} quote={c.quote} source={<span className="break-words">{c.statement}</span>} />
+        <Passage key={`${c.statement}${c.quote}`} verified quote={c.quote} source={<span className="break-words">{c.statement}</span>} />
       ))}
       {more > 0 && (
         <p className="text-xs text-muted-foreground">
-          {more} more approved fact{more === 1 ? "" : "s"} used.
+          {more} more approved fact{more === 1 ? "" : "s"} on this.
         </p>
       )}
 
@@ -557,7 +555,7 @@ function Answer({ answer }: { answer: AssistantAnswer }) {
           </ul>
         </div>
       )}
-      {!answer.abstained && <CopyAnswer text={answer.text} />}
+      {!answer.abstained && <CopyAnswer text={plainText(answer.text, answer.evidence.length)} />}
     </div>
   );
 }

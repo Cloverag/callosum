@@ -18,7 +18,7 @@ const answer = (over: object = {}) => ({
   abstained: false,
   withheld: 0,
   graph_facts: [],
-  evidence: [],
+  evidence: [{ document_title: "Lease", replaced: false }],
   ...over,
 });
 
@@ -62,7 +62,7 @@ describe("the assistant rail asks the live engine", () => {
     );
     render(<AssistantRail open />);
     await ask();
-    expect(screen.getByText("Ana —APPROVED→ Lease")).toBeInTheDocument();
+    expect(screen.getByText("Ana approved “Lease”.")).toBeInTheDocument();
     expect(screen.getByText(/I said "yes" to it/)).toBeInTheDocument();
     expect(screen.queryByText(/path:/)).not.toBeInTheDocument();
     expect(screen.getByText("[1][3] Lease memo")).toBeInTheDocument();
@@ -83,7 +83,7 @@ describe("the assistant rail asks the live engine", () => {
     post.mockResolvedValue(answer({ text: "Nothing you can read answers that.", abstained: true, withheld: 3 }));
     render(<AssistantRail open />);
     await ask();
-    expect(screen.getByText("Nothing you can read answers that.")).toHaveClass("text-muted-foreground");
+    expect(screen.getByText("Nothing you can read answers that.").closest(".text-muted-foreground")).not.toBeNull();
     expect(screen.getByText(/3 sources withheld/)).toBeInTheDocument();
     expect(screen.queryByText("Verified")).not.toBeInTheDocument();
   });

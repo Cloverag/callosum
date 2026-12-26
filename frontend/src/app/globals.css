@@ -386,6 +386,7 @@
 
 @keyframes memo-spin {
   from { transform: rotateY(-360deg); }
+  50%  { transform: translateY(-1.6em) rotateY(-180deg); }
   to   { transform: none; }
 }
 
@@ -428,7 +429,8 @@
   }
 
   .memo-spin {
-    animation: memo-spin var(--duration-reveal) var(--ease-out-quart) both;
+    /* The same pace all the way round. Easing out runs through the turn before anybody sees it. */
+    animation: memo-spin var(--duration-reveal) linear both;
   }
 
   .memo-nod {

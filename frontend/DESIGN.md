@@ -204,6 +204,7 @@ Nothing loops but a loading sign. The highlighter is drawn at most once per page
 - An order the panel cannot carry out is answered as an order. Records that only share its words are never offered as the answer to a question without saying so.
 - "Who was against it?" goes with the question before it.
 - A link inside a sentence is underlined. One that stands alone, such as "See the source", is not.
+- An answer from the AI is drawn from text nodes: bold, headings and lists, never HTML. Its sources are [1], [2], and every number is in the list under it.
 - "Nothing on record" never stands alone: only facts are searched, so the line says that a document may still say it.
 - A quote is shown under a question only when it shares more than one word with it. A highlight reads as proof.
 - A passed decision reads "Checking…" until the memory has answered, and "Passed when recorded" when it cannot.
