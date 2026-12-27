@@ -44,6 +44,7 @@ _CLOSED_MEETINGS = frozenset({"completed", "cancelled"})
 _UNSET: Any = object()
 #: True for notes that somebody has put right in newer ones.
 _CORRECTED = "EXISTS (SELECT 1 FROM meeting_note newer WHERE newer.corrects_id = n.id)"
+_ALREADY = "These notes were already corrected. Correct the newer ones."
 _USE_CORRECTED = "These notes were corrected. Review the corrected ones."
 
 #: Stamped on every suggestion and every refusal. Bump it when the prompt changes.
@@ -262,7 +263,7 @@ def correct_notes(
     if old is None:
         raise NoteNotFound(str(note_id))
     if old["corrected"]:
-        raise NoteLockedError("These notes were already corrected. Correct the newer ones.")
+        raise NoteLockedError(_ALREADY)
     if old["meeting"] == "cancelled":
         raise NoteLockedError("This meeting was cancelled, so its record can no longer change.")
     if raw_text.strip() == old["raw_text"].strip():
@@ -294,18 +295,23 @@ def correct_notes(
         )
 
     after: list[tuple] = []  # as in `add_notes`: somebody waits for the suggestions
-    documents.supersede_document(
-        str(old["document_id"]),
-        title=old["title"],
-        doc_type=DOC_TYPE,
-        raw_text=raw_text,
-        sensitivity=old["sensitivity"],
-        author_clearance=clearance,
-        workspace_id=workspace_id,
-        author_principal_id=actor_principal_id,
-        schedule=lambda *job: after.append(job),
-        alongside=record,
-    )
+    try:
+        documents.supersede_document(
+            str(old["document_id"]),
+            title=old["title"],
+            doc_type=DOC_TYPE,
+            raw_text=raw_text,
+            sensitivity=old["sensitivity"],
+            author_clearance=clearance,
+            workspace_id=workspace_id,
+            author_principal_id=actor_principal_id,
+            schedule=lambda *job: after.append(job),
+            alongside=record,
+        )
+    except documents.DocumentAlreadySupersededError as exc:  # somebody else was faster
+        raise NoteLockedError(_ALREADY) from exc
+    except documents.DuplicateDocumentError as exc:
+        raise NoteLockedError("Exactly this text is already on file. To go back to it, add a line that says so.") from exc
     run = schedule or (lambda fn, *args: fn(*args))
     run(read_notes, str(new_id), workspace_id)
     for job in after:

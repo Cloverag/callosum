@@ -438,10 +438,25 @@ def test_corrected_notes_replace_the_old_ones_and_ask_nothing_twice(b):
     left = b.api.post(f"/api/notes/suggestions/{first['position']['id']}/reject", json={})
     assert left.status_code == 409 and "corrected" in left.json()["error"]["detail"]
     assert b.api.post(url, json={"raw_text": "Something else", "reason": "Again"}).status_code == 409
+    back = b.api.post(f"/api/notes/{new['id']}/correct", json={"raw_text": TEXT, "reason": "It was right"})
+    assert back.status_code == 409 and "add a line" in back.json()["error"]["detail"]
     # Nothing is lost: both texts are on file, and the old one says that it was replaced.
     chain = documents.version_chain(before["document_id"], workspace_id=b.ws, clearance=4)
     assert [d.id for d in chain.revisions] == [before["document_id"], new["document_id"]]
     assert _admin("SELECT raw_text FROM document WHERE id = %s", (before["document_id"],))[0][0] == TEXT
+
+
+@pytest.mark.integration
+def test_of_two_corrections_at_once_one_holds_and_the_other_is_told(b):
+    old = _file(b)["decision"]["note_id"]
+
+    def correct(n):
+        return b.api.post(f"/api/notes/{old}/correct", json={"raw_text": f"{TEXT} v{n}", "reason": "r"})
+
+    with ThreadPoolExecutor(3) as pool:
+        first, *rest = sorted(pool.map(correct, range(3)), key=lambda r: r.status_code)
+    assert first.status_code == 201 and len(_notes(b)) == 2
+    assert {(r.status_code, r.json()["error"]["detail"]) for r in rest} == {(409, notes._ALREADY)}
 
 
 @pytest.mark.integration

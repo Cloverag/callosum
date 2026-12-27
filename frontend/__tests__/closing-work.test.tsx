@@ -360,6 +360,26 @@ it("creates a workspace once, even when opening it fails the first time", async 
   expect(posts(server).map(([url]) => url)).toEqual(["/workspaces", "/auth/workspace", "/auth/workspace"]);
 });
 
+it("signs in where the browser keeps nothing", async () => {
+  const kept = Object.getOwnPropertyDescriptor(window, "localStorage")!;
+  Object.defineProperty(window, "localStorage", { configurable: true, get() { throw new DOMException("denied", "SecurityError"); } });
+  try {
+    const server = start({
+      "GET /auth/context": [409, { error: { code: "workspace_not_selected", detail: "Choose a workspace." } }],
+      "GET /auth/me": [200, { principal_id: "acc-1" }],
+      "POST /auth/workspace": [200, {}],
+    });
+    render(<SessionGate><p>in</p></SessionGate>);
+    fireEvent.change(await screen.findByLabelText("Workspace ID"), { target: { value: "w-1" } });
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    await waitFor(() => expect(posts(server).map(([url]) => url)).toEqual(["/auth/workspace"]));
+    await waitFor(() => expect(server.mock.calls.filter(([url]) => url === "/auth/context").length).toBeGreaterThan(1)); // it went on
+    expect(screen.queryByRole("alert")).toBeNull();
+  } finally {
+    Object.defineProperty(window, "localStorage", kept);
+  }
+});
+
 it("records an update on a commitment, with or without a new status", async () => {
   const server = start({ "POST /api/commitments/c1/updates": [200, {}] });
   const { dialog, type, save } = await form(CommitmentsPage, "Send the forecast", "c1", "Record update");

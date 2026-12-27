@@ -118,6 +118,25 @@ def test_agenda_items_added_at_the_same_moment_all_succeed(ws):
 
 
 @pytest.mark.integration
+def test_one_document_that_breaks_does_not_stop_those_behind_it(ws, monkeypatch):
+    monkeypatch.setattr(llm, "embed", lambda texts, input_type="document": [[0.01] * 1024 for _ in texts])
+    for n in range(2):
+        documents.intake_document(
+            title=f"Memo {n}", doc_type="memo", raw_text=f"Text {n} {ws}.", sensitivity=1, author_clearance=4,
+            workspace_id=ws, schedule=lambda *_a: None)
+    tried = []
+
+    def breaks(doc_uuid, *_rest):
+        tried.append(doc_uuid)
+        raise ValueError("odd document")
+
+    monkeypatch.setattr(documents, "_extract_and_record", breaks)
+    documents.resume_extractions()
+    ours = {r[0] for r in _admin("SELECT id FROM document WHERE workspace_id = %s", (ws,))}
+    assert len(ours) == 2 and ours <= set(tried)
+
+
+@pytest.mark.integration
 def test_an_extraction_lost_to_a_restart_is_finished_once(ws, monkeypatch):
     monkeypatch.setattr(llm, "embed", lambda texts, input_type="document": [[0.01] * 1024 for _ in texts])
     calls = []

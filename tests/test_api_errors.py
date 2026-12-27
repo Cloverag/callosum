@@ -9,10 +9,14 @@ stale taxonomy is a 500 where a 409 belonged.
 """
 
 import inspect
+import socket
 
 import pytest
 from fastapi import FastAPI
+from starlette.testclient import TestClient
 
+from callosum import store
+from callosum.config import settings
 from callosum.identity import IdentityNotProvisioned, PrincipalNotFound
 from meridian import (
     agenda,
@@ -336,3 +340,20 @@ def test_every_domain_error_reaches_the_reader_as_an_answer():
             and not issubclass(c, handled)
         ]
     assert missing == []
+
+
+@pytest.mark.parametrize("path", ["/auth/context", "/api/meetings", "/api/graph"])
+def test_a_database_that_is_away_is_a_plain_answer_and_not_a_crash(monkeypatch, path):
+    """And it comes back soon: a database that takes the call and says nothing must not hold a worker."""
+    from meridian.api.main import app
+
+    silent = socket.create_server(("127.0.0.1", 0))  # listens, and never speaks
+    monkeypatch.setattr(settings(), "postgres_app_dsn", f"postgresql://x:x@127.0.0.1:{silent.getsockname()[1]}/x")
+    monkeypatch.setattr(store, "CONNECT_SECONDS", 2)
+    monkeypatch.setenv("MERIDIAN_DEV_AUTO_AUTH", "true")
+    monkeypatch.setenv("ENVIRONMENT", "test")
+    with silent:
+        answer = TestClient(app).get(path)
+    assert answer.status_code == 503, answer.text
+    assert answer.json()["error"]["code"] == "service_unavailable"
+    assert "127.0.0.1" not in answer.text  # the driver's own words name the server

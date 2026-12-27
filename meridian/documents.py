@@ -183,6 +183,10 @@ class DocumentNotFound(DocumentError):
     """No such document, or one above the caller's clearance."""
 
 
+#: For the reader. What went wrong is the cause, and the log has it.
+_NO_GRAPH = "Institutional memory is not available right now. Nothing was saved. Try again later."
+
+
 class DuplicateDocumentError(DocumentError):
     """Document with identical content hash already exists in this tenant workspace."""
 
@@ -538,7 +542,7 @@ def intake_document(
             try:
                 neo_driver = store.neo(wait=2.0)
             except Exception as exc:
-                raise graph.GraphStoreError(f"Neo4j is not reachable: {exc}") from exc
+                raise graph.GraphStoreError(_NO_GRAPH) from exc
 
         try:
             with store.pg(str(ws_uuid)) as conn:
@@ -610,9 +614,7 @@ def intake_document(
                         # Before the rollback, which releases the hash lock: after it, these
                         # nodes may belong to the next intake of the same text.
                         _try_unbridge(neo_driver, chunk_ids, ws_uuid)
-                        raise graph.GraphStoreError(
-                            f"Failed to bridge chunk nodes to Neo4j: {exc}"
-                        ) from exc
+                        raise graph.GraphStoreError(_NO_GRAPH) from exc
         except psycopg.errors.UniqueViolation as exc:
             # No unbridge here (#249 finding 8): the nodes belong to the winning intake, and
             # this one was refused before it reached the graph.
@@ -769,9 +771,12 @@ def resume_extractions() -> int:
             (_PENDING,),
         ).fetchall()
     for doc_uuid, ws_uuid in waiting:
-        with store.pg(str(ws_uuid)) as conn:
-            unread = _unread_chunks(conn, doc_uuid)
-        _extract_and_record(doc_uuid, *unread, ws_uuid)
+        try:
+            with store.pg(str(ws_uuid)) as conn:
+                unread = _unread_chunks(conn, doc_uuid)
+            _extract_and_record(doc_uuid, *unread, ws_uuid)
+        except Exception:  # noqa: BLE001 - it still waits, for the next start; those behind it need not
+            log.exception("could not resume document %s", doc_uuid)
     return len(waiting)
 
 

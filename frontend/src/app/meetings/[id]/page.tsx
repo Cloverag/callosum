@@ -88,6 +88,7 @@ function MeetingView({ id }: { id: string }) {
     void Promise.allSettled([
       agendaApi.list(id), readPack(id), readRecorded(id), graphApi.get(), packsApi.review(id),
       notesApi.list(id), meetingsApi.material(id), meetingsApi.list(), decisionsApi.list(), boardMembersApi.list(),
+      meetingsApi.attendees(id), boardMembersApi.list({ active: "all" }),
     ]);
   }, [id]);
   const [changed, setChanged] = useState<Meeting | null>(null);
