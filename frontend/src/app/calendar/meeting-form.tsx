@@ -15,6 +15,8 @@ import {
   type MeetingStatus,
 } from "@/lib/meetings";
 import { ApiError } from "@/lib/http";
+import { deviceZone, timeIn } from "@/lib/profile";
+import { useSession } from "@/components/session-gate";
 import { SaveFailed } from "@/components/ui/save-failed";
 
 /** Somebody else saved first: their copy, read after ours was refused, so the reader can choose. */
@@ -111,6 +113,11 @@ export function MeetingForm({
   function isoAt(time: string): string | null {
     return date === "" ? null : new Date(`${date}T${time}`).toISOString();
   }
+
+  // Only where the clocks differ on that day: two zones can agree in winter and not in summer.
+  const companyZone = useSession()?.context.company?.time_zone;
+  const starts = date !== "" && start !== "" ? new Date(`${date}T${start}`) : null;
+  const companyTime = companyZone && starts && timeIn(companyZone, starts) !== timeIn(deviceZone(), starts) ? timeIn(companyZone, starts) : null;
 
   /** Saves against a known version, so "Keep my changes" can run the same save against theirs. */
   async function save(againstVersion: number | null) {
@@ -297,6 +304,7 @@ export function MeetingForm({
         </div>
 
         {backwards && <p id="mtg-backwards" role="alert" className="text-sm text-danger-emphasis">It ends before it starts.</p>}
+        {companyTime && <p role="status" className="text-sm text-muted-foreground">This is your device’s time. For the company it starts at {companyTime}.</p>}
         {!editing && date !== "" && date < todayInput() && <p role="status" className="text-sm text-muted-foreground">That day has passed.</p>}
 
         <div className="space-y-1.5">

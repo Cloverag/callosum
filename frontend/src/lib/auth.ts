@@ -1,3 +1,4 @@
+import type { Company } from "@/lib/profile";
 import { ApiError, forgetReads, toApiError } from "@/lib/http";
 
 /**
@@ -27,6 +28,11 @@ export type AuthContext = {
   workspace_id: string;
   /** Whether the server accepts this caller's edits. Absent from servers older than this field. */
   can_edit?: boolean;
+  /** Whether this person may change their own details: everybody, except in the public demo. */
+  can_edit_self?: boolean;
+  job_title?: string | null;
+  time_zone?: string | null;
+  company?: Company;
 };
 
 /**

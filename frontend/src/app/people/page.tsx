@@ -24,6 +24,7 @@ import {
 import { serverMessage } from "@/lib/error-text";
 import type { ApiError } from "@/lib/http";
 import { ACCESS_ROLES, peopleApi, type AccessRequest, type Person } from "@/lib/people";
+import { zoneLabel } from "@/lib/profile";
 
 type Form = {
   title: string;
@@ -266,7 +267,7 @@ export default function PeoplePage() {
                   );
                 })}
                 {people.map((p) => (
-                  <Row key={p.principal_id} margin={<span>{roleName(p.role)}</span>} name={p.name}>
+                  <Row key={p.principal_id} margin={<span>{roleName(p.role)}</span>} name={p.name} detail={[p.job_title, p.time_zone && zoneLabel(p.time_zone)].filter(Boolean).join(", ")}>
                     {canEdit && (
                       <>
                         <Button size="sm" variant="secondary" disabled={busy} onClick={() => giveAccess(p)} aria-label={`Change ${p.name}'s role`}>

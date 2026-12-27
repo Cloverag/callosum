@@ -1,4 +1,4 @@
-import { apiGet, apiPost } from "@/lib/http";
+import { apiGet, apiPost, apiPostFile } from "@/lib/http";
 import { readableTitle } from "@/lib/utils";
 
 /**
@@ -238,7 +238,16 @@ export type QuarantineItem = {
  */
 const named = (doc: Document): Document => ({ ...doc, title: readableTitle(doc.title) });
 
+/** What `POST /documents/read-file` reads. Mirrors `meridian/files.py`, as the limit does. */
+export const FILE_KINDS = ["pdf", "docx", "txt", "md", "vtt"] as const;
+export type FileKind = (typeof FILE_KINDS)[number];
+export const MAX_FILE_BYTES = 10 * 1024 * 1024;
+
 export const documentsApi = {
+  /** The words in a file, to look over before they are saved. The server keeps nothing. */
+  readFile: (file: File, kind: FileKind) =>
+    apiPostFile<{ text: string; pages_without_text: number[]; has_pictures: boolean }>("/documents/read-file", file, { kind }),
+
   async list(opts?: { doc_type?: DocType }): Promise<Document[]> {
     return (await apiGet<Document[]>("/documents", { doc_type: opts?.doc_type })).map(named);
   },

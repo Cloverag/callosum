@@ -252,6 +252,18 @@ export async function apiPost<T>(path: string, body?: unknown): Promise<T> {
   return send<T>("POST", path, body);
 }
 
+/** `POST` a file as the whole body, and read a JSON answer. Nothing is saved by it, so no reading is out of date. */
+export async function apiPostFile<T>(path: string, file: File, params?: Params): Promise<T> {
+  const response = await fetch(`${API_BASE}${path}${query(params)}`, {
+    method: "POST",
+    credentials: "same-origin",
+    headers: { Accept: "application/json", "Content-Type": "application/octet-stream", "X-Requested-With": "fetch" },
+    body: file,
+  });
+  if (!response.ok) throw await toApiError(response);
+  return (await response.json()) as T;
+}
+
 /**
  * `PATCH` a JSON body.
  *

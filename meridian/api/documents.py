@@ -8,12 +8,14 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
-from typing import Annotated
+from typing import Annotated, Literal
 
-from fastapi import APIRouter, BackgroundTasks, Response, status
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Request, Response, status
+from fastapi.concurrency import run_in_threadpool
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field
 
 from meridian import documents as domain
+from meridian import files
 from meridian.api.deps import CurrentPrincipal
 
 router = APIRouter(prefix="/api/documents", tags=["documents"])
@@ -164,6 +166,34 @@ def read_document_text(document_id: uuid.UUID, principal: CurrentPrincipal, resp
             str(document_id), workspace_id=principal.workspace_id, clearance=principal.clearance
         )
     )
+
+
+class FileTextResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    text: str
+    pages_without_text: list[int]
+    has_pictures: bool
+
+
+@router.post("/read-file", response_model=FileTextResponse)
+async def read_file(
+    kind: Literal["pdf", "docx", "txt", "md", "vtt"], request: Request, _principal: CurrentPrincipal, response: Response
+) -> files.ReadFile:
+    """The words in a file, for a person to look over before `POST /intake`. Nothing is kept.
+
+    The file is the whole body, not a form field: it is read as it arrives, and stops at the limit.
+    """
+    response.headers["Cache-Control"] = "no-store"
+    data = bytearray()
+    async for part in request.stream():
+        data += part
+        if len(data) > files.MAX_BYTES:
+            raise HTTPException(
+                status.HTTP_413_CONTENT_TOO_LARGE,
+                detail={"code": "file_too_large", "detail": "This file is larger than 10 MB. Split it, or paste its text."},
+            )
+    return await run_in_threadpool(files.read, bytes(data), kind, max_chars=MAX_RAW_TEXT_CHARS)
 
 
 @router.post("/intake", status_code=status.HTTP_201_CREATED, response_model=DocumentResponse)

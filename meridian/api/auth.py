@@ -36,6 +36,7 @@ from pydantic import BaseModel
 
 from callosum import store
 from callosum.identity import IdentityNotProvisioned, PrincipalNotFound, resolve_identity
+from meridian import profiles
 from meridian.api import deps
 from meridian.api import session as sess
 from meridian.api.config import ApiSettings, api_settings
@@ -291,7 +292,7 @@ async def select_workspace(request: Request, selection: WorkspaceSelection):
 
 
 @router.get("/context")
-async def context(principal: deps.CurrentPrincipal, current: deps.CurrentSession):
+def context(principal: deps.CurrentPrincipal, current: deps.CurrentSession):
     """The caller's live authorization context, re-derived for this request.
 
     Every field here comes from the database on this call. The session contributed
@@ -299,6 +300,7 @@ async def context(principal: deps.CurrentPrincipal, current: deps.CurrentSession
     from the current membership, which is why revoking one takes effect here
     immediately rather than at session expiry.
     """
+    company, person = profiles.read(workspace_id=principal.workspace_id, principal_id=str(principal.id))
     return {
         "principal_id": str(principal.id),
         "name": principal.name,
@@ -306,4 +308,9 @@ async def context(principal: deps.CurrentPrincipal, current: deps.CurrentSession
         "clearance": principal.clearance,
         "workspace_id": principal.workspace_id,
         "can_edit": deps.may_edit(current, principal),
+        # Everybody may change their own details, except in the demo, where one person is shared by all.
+        "can_edit_self": current.provider != deps.DEMO_PROVIDER,
+        "job_title": person.job_title,
+        "time_zone": person.time_zone,
+        "company": company,
     }

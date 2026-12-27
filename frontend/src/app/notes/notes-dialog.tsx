@@ -1,12 +1,12 @@
 "use client";
 
 import { useState } from "react";
+import { LevelField, useLevel } from "@/components/level-field";
 import { asApiError } from "@/components/ui/load-failed";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogCancel } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { SaveFailed } from "@/components/ui/save-failed";
-import { INTAKE_SENSITIVITIES, SENSITIVITY_HINT, SENSITIVITY_LABEL, type Sensitivity } from "@/lib/documents";
 import { useKept } from "@/lib/kept";
 import type { ApiError } from "@/lib/http";
 import type { Meeting } from "@/lib/meetings";
@@ -23,7 +23,7 @@ export const control =
 export const writing = "h-auto resize-y py-2.5 font-record text-base leading-relaxed";
 
 /**
- * Files a meeting's notes. Nothing is pre-selected, consent least of all: the text goes to a
+ * Files a meeting's notes. Consent is never pre-selected: the text goes to a
  * model, so somebody has to say that the people in the room agreed, and how.
  */
 export function NotesDialog({
@@ -41,7 +41,7 @@ export function NotesDialog({
   const [meetingId, setMeetingId] = useState(initialMeetingId);
   const { value: title, set: setTitle, forget: forgetTitle } = useKept("notes-title", "");
   const { value: text, set: setText, forget: forgetText } = useKept("notes-text", "");
-  const [sensitivity, setSensitivity] = useState("");
+  const who = useLevel();
   const [consented, setConsented] = useState(false);
   const [consentNote, setConsentNote] = useState("");
   const [busy, setBusy] = useState(false);
@@ -50,7 +50,7 @@ export function NotesDialog({
   const needed = [
     meetingId === "" && "meeting",
     title.trim() === "" && "title",
-    sensitivity === "" && "who may read them",
+    who.level === null && "who may read them",
     text.trim() === "" && "the notes",
     (!consented || consentNote.trim() === "") && "consent, and how it was given",
   ].filter((n) => n !== false);
@@ -65,7 +65,7 @@ export function NotesDialog({
   }
 
   async function submit() {
-    if (needed.length > 0) return;
+    if (needed.length > 0 || who.level === null) return;
     setBusy(true);
     setError(null);
     try {
@@ -73,7 +73,7 @@ export function NotesDialog({
         meeting_id: meetingId,
         title: title.trim(),
         raw_text: text,
-        sensitivity: Number(sensitivity) as Sensitivity,
+        sensitivity: who.level,
         consent_confirmed: true,
         consent_note: consentNote.trim(),
       });
@@ -124,22 +124,7 @@ export function NotesDialog({
             <label className={label} htmlFor="notes-title">Title</label>
             <Input id="notes-title" value={title} onChange={(e) => setTitle(e.target.value)} />
           </div>
-          <div className={field}>
-            <label className={label} htmlFor="notes-sensitivity">Who may read them</label>
-            <select
-              id="notes-sensitivity"
-              className={cn(control, sensitivity === "" && "text-muted-foreground")}
-              value={sensitivity}
-              onChange={(e) => setSensitivity(e.target.value)}
-            >
-              <option value="">Choose who…</option>
-              {INTAKE_SENSITIVITIES.map((level) => (
-                <option key={level} value={level}>
-                  {SENSITIVITY_LABEL[level]}: {SENSITIVITY_HINT[level]}
-                </option>
-              ))}
-            </select>
-          </div>
+          <LevelField id="notes-sensitivity" name="Who may read them" state={who} />
         </div>
 
         <div className={field}>

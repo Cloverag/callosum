@@ -13,7 +13,7 @@ export const ACCESS_ROLES = [
   { id: "observer", label: "Observer: reads public records" },
 ];
 
-export type Person = { principal_id: string; name: string; role: string };
+export type Person = { principal_id: string; name: string; role: string; job_title?: string | null; time_zone?: string | null };
 
 /** Access somebody asked for on another's behalf. Nothing is granted until it is approved. */
 export type AccessRequest = { id: string; principal_id: string; role: string; requested_by: string };
