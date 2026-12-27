@@ -208,7 +208,8 @@ def load_corpus() -> int:
     # One transaction: a failure part way leaves Postgres empty, so `load` can be run again.
     with store.pg() as conn:
         for d in corpus:
-            chunks = ingest.chunk(d["text"])
+            chunks = ingest.add_context(
+                ingest.chunk(d["text"]), title=d["title"], doc_type=d["doc_type"], text=d["text"])
             doc_id, is_new = store.upsert_document(
                 conn, title=d["title"], doc_type=d["doc_type"], raw_text=d["text"],
                 content_hash=ingest.content_hash(d["text"]), sensitivity=d["sensitivity"],
@@ -218,7 +219,7 @@ def load_corpus() -> int:
                 raise SystemExit(f"{d['file']} has the same text as another document")
             ids = store.insert_chunks(
                 conn, document_id=doc_id, chunks=chunks,
-                embeddings=ingest.embed([c.text for c in chunks]), sensitivity=d["sensitivity"],
+                embeddings=ingest.embed([c.indexed for c in chunks]), sensitivity=d["sensitivity"],
             )
             for chunk_id, c in zip(ids, chunks, strict=True):
                 store.upsert_chunk_node(
