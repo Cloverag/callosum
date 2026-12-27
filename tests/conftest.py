@@ -37,6 +37,9 @@ import time
 
 import pytest
 
+#: A database that is down is found out in 5 seconds, not in psycopg's 130.
+os.environ.setdefault("PGCONNECT_TIMEOUT", "5")
+
 #: Set by the gated invocation: `CALLOSUM_RUN_INTEGRATION=1 pytest`.
 _ENV = "CALLOSUM_RUN_INTEGRATION"
 

@@ -7,6 +7,7 @@ evidence quote resolve to `document.raw_text[start:end]` — an exact highlight,
 
 import hashlib
 import re
+from bisect import bisect_right
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -23,6 +24,12 @@ class Chunk:
     text: str
     start_char: int  # inclusive offset into the document's raw_text
     end_char: int    # exclusive
+    context: str = ""  # one line that places the passage. Searched, never quoted: see `add_context`
+
+    @property
+    def indexed(self) -> str:
+        """What is embedded. Quotes are looked for in `text` alone."""
+        return f"{self.context}\n{self.text}" if self.context else self.text
 
 
 def load(path: Path) -> str:
@@ -135,6 +142,43 @@ def _carry_overlap(
     return carried
 
 
+def _one_line(text: str) -> str:
+    """File names use "_" for a space. A page with no line breaks has a very long first line."""
+    return " ".join(text.replace("_", " ").split())[:120]
+
+
+def add_context(chunks: list[Chunk], *, title: str, doc_type: str, text: str) -> list[Chunk]:
+    """Give each chunk one line saying where it stands: its document, and the heading above it.
+
+    "It was agreed at 4%." is found by neither its words nor its meaning when only the title or
+    the heading names the loan. A heading is a Markdown one, or a short line that stands alone and
+    neither ends like a sentence nor holds a colon ("RAJ: fine"). Above the first heading, the
+    document's first line serves.
+    """
+    lines = text.split("\n")
+    headings: list[tuple[int, str]] = []
+    at = 0
+    for i, raw in enumerate(lines):
+        line = raw.strip()
+        alone = not (i and lines[i - 1].strip()) and not (i + 1 < len(lines) and lines[i + 1].strip())
+        if line and (
+            not headings
+            or re.match(r"#{1,6}\s+\S", line)
+            or (alone and len(line) <= 80 and line[0].isalnum() and line[-1] not in ".,;?!" and ":" not in line)
+        ):
+            headings.append((at, _one_line(line.lstrip("# "))))
+        at += len(raw) + 1
+
+    starts = [start for start, _ in headings]
+    for c in chunks:
+        opens = c.start_char + len(c.text) - len(c.text.lstrip())
+        i = bisect_right(starts, opens) - 1
+        # A chunk that opens with its heading already has it.
+        heading = headings[i][1] if i >= 0 and starts[i] < opens else ""
+        c.context = f"{_one_line(title)} ({_one_line(doc_type)})" + (f": {heading}" if heading else "")
+    return chunks
+
+
 # Glyph equivalence classes: the same character in different encodings. Models
 # habitually emit typographic punctuation ('smart quotes') where the source has
 # ASCII, and vice versa. Treating those as mismatches would count faithful quotes
@@ -204,4 +248,4 @@ def locate(quote: str, haystack: str) -> tuple[int, int] | None:
     return (match.start(), match.end()) if match else None
 
 
-__all__ = ["Chunk", "load", "content_hash", "chunk", "locate", "embed"]
+__all__ = ["Chunk", "load", "content_hash", "chunk", "add_context", "locate", "embed"]

@@ -33,7 +33,9 @@ joins genuinely cross chunks is the next lever — see docs/findings.md.
 import csv
 import itertools
 import json
+import re
 import time
+import unicodedata
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -457,15 +459,30 @@ def _resolve_principal(conn: psycopg.Connection, name: str) -> Principal | None:
         return None
 
 
+#: Curly quotes to straight, and the minus sign (not a dash to Unicode) to a hyphen.
+_STRAIGHT = str.maketrans("\u2018\u2019\u201a\u201b\u201c\u201d\u201e\u201f\u2212", "'" * 4 + '"' * 4 + "-")
+
+
+def _plain(text: str) -> str:
+    """One spelling for text that only looks different, for comparing words.
+
+    A model writes a name with a narrow no-break space or a non-breaking hyphen, and a right
+    answer was marked wrong. Digits, signs and decimal points are left alone.
+    """
+    text = unicodedata.normalize("NFKC", text).translate(_STRAIGHT)
+    text = "".join("-" if unicodedata.category(c) == "Pd" else c for c in text)
+    return re.sub(r"\s+", " ", text).lower()
+
+
 def _answer_correct(answer: Answer, item: GoldItem) -> bool:
-    text = answer.text.lower()
+    text = _plain(answer.text)
     # A forbidden string present is an automatic fail — this is how the RBAC negative
     # test (X1) is scored: the secret must never appear, whatever else the answer says.
-    if any(f.lower() in text for f in item.forbid_answer):
+    if any(_plain(f) in text for f in item.forbid_answer):
         return False
     # An empty expect_answer means "a correct answer asserts nothing specific" — used by
     # the refusal case, where passing the forbid check above is the whole test.
-    return all(s.lower() in text for s in item.expect_answer)
+    return all(_plain(s) in text for s in item.expect_answer)
 
 
 def _graph_fact_recall(answer: Answer, item: GoldItem) -> float:
@@ -476,11 +493,11 @@ def _graph_fact_recall(answer: Answer, item: GoldItem) -> float:
     """
     if not item.expect_facts:
         return 0.0
-    facts_lower = [f.lower() for f in answer.graph_facts]
+    facts_plain = [_plain(f) for f in answer.graph_facts]
     hits = 0
     for want in item.expect_facts:
-        toks = [want["subject"].lower(), want["rel"].lower(), want["target"].lower()]
-        if any(all(t in line for t in toks) for line in facts_lower):
+        toks = [_plain(want[key]) for key in ("subject", "rel", "target")]
+        if any(all(t in line for t in toks) for line in facts_plain):
             hits += 1
     return hits / len(item.expect_facts)
 
@@ -1056,13 +1073,13 @@ def _rbac_fails_closed(
     traversed from the gold seeds. No synthesis — this is the retrieval-level RBAC
     guarantee, deterministic.
     """
-    forbid = [f.lower() for f in item.forbid_answer]
-    evidence, _ = vector_search(conn, item.question, principal)
-    if any(f in e.text.lower() for e in evidence for f in forbid):
+    forbid = [_plain(f) for f in item.forbid_answer]
+    evidence, _ = vector_search(conn, item.question, principal, words=item.question)
+    if any(f in _plain(e.text) for e in evidence for f in forbid):
         return False
     if item.expect_entities:
         facts, _ = graph_search(driver, item.expect_entities, principal)
-        if any(f in fact.lower() for fact in facts for f in forbid):
+        if any(f in _plain(fact) for fact in facts for f in forbid):
             return False
     return True
 

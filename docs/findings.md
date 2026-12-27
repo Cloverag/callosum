@@ -794,3 +794,118 @@ citation led nowhere. The product now turns a fact's number into that of a passa
 quote (`cite_passages` in `meridian/api/ask.py`, outside the frozen core).
 
 **Not measured.** The full answer evaluation (#203) was not re-run: the normal model was not available.
+
+## 2026-12-27 (order of passages) — a re-ranker, and right answers the echo check threw away.
+
+Two more changes to the frozen core, both asked for by Devguru and recorded as exceptions to
+`rules.md` §1. The full answer evaluation (#203) has not been run on either.
+
+**1. Order.** Passages came in the order of nearness in meaning, and those the graph led to came last.
+`rank.py` joins three orders by reciprocal rank fusion (k = 60, equal weights): nearness, words shared
+with the question (BM25), and the approved facts a passage proves. It calls no model and drops nothing.
+
+38 gold questions whose source document the asker may read; 19 documents, 21 passages. A document counts
+as right when `source_documents` names it. No model was used: the graph was entered at the first gold
+name, or not at all.
+
+| | Right one first | Right one in the first 3 | MRR | Recall@3 | Precision@3 |
+|---|---:|---:|---:|---:|---:|
+| Before | 21/38 | 32/38 | 0.72 | 76% | 38% |
+| After, no graph | 25/38 | 34/38 | 0.78 | 83% | 40% |
+| After, with the graph | **30/38** | **38/38** | **0.88** | **98%** | **46%** |
+
+**Read it with care.** The best precision@3 any order can reach here is 47%, because most questions have
+one right document. The gold name is the best case: in use, the planner has to find it. The order was
+designed while looking at these questions, and the corpus is tiny. The weights were left equal on purpose:
+the graph alone scored higher (31/38 first), and choosing weights on 38 questions would only fit them.
+The "vector-only" arm of the evaluation now has keywords in it too, so it is not comparable with older runs.
+
+**2. The echo check.** `sanitize_answer` throws a reply away when it repeats a fence label. The model also
+uses that label to cite, as in "【BEGIN_SOURCE_12】", and right answers were lost: 2 of 10 questions in a
+trial with gpt-oss-120b on Groq. Asked again, one of the two did it both times. A label that is the whole
+of a citation now becomes its number; any other label still discards the reply.
+
+**Found on the way, not changed.** `evaluate.py` looks for the expected words letter by letter. The model
+writes "Raj Malhotra" with a narrow no-break space, and that right answer is marked wrong. Older
+exact-match figures may be too low for this reason; how much is not known.
+
+## 2026-12-27 (golden set) — keyword search helps, a graph walk does not, and the old set was too easy.
+
+A second made-up company was written to measure search on (`eval/golden/`): 51 documents, 112 passages,
+120 open and 80 hidden questions. The writers of the questions did not see how search works. **No person
+has checked the set yet.** The results below are for the 96 open questions that have an answer the asker
+may read. A passage counts as right only when it holds the sentence that proves the answer, which is
+stricter than the older table above (the right document). No model was asked for a reply. Search ran as it
+is in `1025819`; each older version was rebuilt beside it, on the index it had. The questions were
+corrected after an audit, and the shipped search was then measured again at `d965566`: 46%, 68%, 82% and
+0.58, the last line but one; the original and the re-ranker did not move either.
+
+| Search | First | In first 3 | In first 8 | MRR | In first 3, against the original |
+|---|---:|---:|---:|---:|---|
+| Original: nearness in meaning | 45% | 57% | 73% | 0.53 | |
+| + the re-ranker of this morning | 46% | 62% | 73% | 0.55 | |
+| + keyword search over every passage | 47% | **69%** | 79% | 0.58 | won 17, lost 6 (p = 0.035, sign test) |
+| + title and heading in the index | 46% | 68% | **82%** | 0.58 | won 17, lost 7 (p = 0.064) |
+| + a walk of the graph (PageRank) | 46% | 64% | 80% | 0.56 | |
+
+By kind, in the first 3, original against keyword search: exact numbers and codes 46% to 92%, several steps
+50% to 78%, and the wrong way for questions in other words than the text, 77% to 46%. Questions about what
+holds *now* stay poor whatever is done, 29% to 36%: search does not know that one document is newer.
+
+**Kept: keyword search.** It is the one change that clearly helps.
+
+**Kept, not proven: title and heading.** The questions were written not to give a document's title away, so
+the set cannot show what a title is for. Asked again with the document named ("It is in the finance report
+february 2025"), the first 3 held the passage for 88 of 96 questions, against 83 without it (won 6,
+lost 1, p = 0.125).
+
+**Taken out: the walk of the graph**, after HippoRAG 2. With the entities named in the question it won no
+question and lost 3 in the first 3; with a more generous match of names, which stands in for the planner, it
+won 3 and lost 7. The graph had 293 facts. The names an AI would pick were not tried.
+
+**This morning's result does not carry over.** On the old set, approved facts lifted the right document
+to first place for 30 of 38 questions, not 25. Here they won 2 and lost 5 in the first 3, which is
+no difference. That set has 21 passages and was entered at the right name.
+
+**Tried and not built: smaller pieces.** Pieces of about 500 letters lift nearness alone from 57% to 71% in
+the first 3. With keyword search added the gain is gone: 71% against 69% (won 6, lost 4).
+
+**What is left to win.** The right passage is among the candidates for 88 of 96 questions and in the first 3
+for 65. Only something that reads the question and the passage together could close that gap.
+
+**The hidden set, run once** at `d965566`, on 64 questions: in the first 3, 59% for the original and
+**70%** as shipped (won 11, lost 4, p = 0.118); in the first 8, 80% and 91%. The gain is about the size
+seen on the open set, so it was not made by fitting to those questions. Alone, 64 questions are too few
+to prove it.
+
+**A slow query found on the way.** For a company that has just filed many documents, Postgres has no
+statistics and counted the readable passages again for every match. Over 5,000 made-up passages a normal
+question took 3.4 s and a question of 4,000 letters 75 s. Counted once, 0.1 s and 1 s.
+
+## 2026-12-27 (reading facts) — the main decision was lost to a speaker's name.
+
+`extract.py` was run on six demo documents with gpt-oss-120b on Groq, once. It proposed 84 relationships and
+22 were refused as `quote_not_found`, among them the rejection of Pricing Model B. The model had written
+"RAJ: We're not doing Model B." where Raj's name is not beside that sentence. `verify()` now takes the name
+off when that person is the one speaking there, and keeps the document's own words. Replayed on the same
+output, 17 of the 22 are kept. The rest are refused still: most join words from two places.
+
+## 2026-12-27 (two audits) — what five reviewers found in the changes above, and what was done.
+
+Three audits, and then two of the fixes, all by AI agents. No way was found to see a passage above a
+reader's clearance or of another company. These changes to the frozen core came out of it, under the same
+exception as above:
+
+- **Who said it.** A next speaker with an unusual label ("MARCUS (Sequoia):") went unseen, so his words
+  could be kept as the one's before him. Any label at the start of a line now ends a turn. A label without
+  a colon ("Marcus Lee  00:14") is still not seen; it matters only in a file that mixes both styles. The
+  review page now shows the label a transcript's quote stands under.
+- **A document's title** stood outside the fence round untrusted text. It is now inside.
+- **When the embedding fails**, search goes on by words and no longer says that nothing was withheld:
+  `withheld` is `None`, and the panel says the answer may be incomplete.
+- **A very long question** is looked up by its first and last 32 different words.
+- **Passages that tie on words** take a place each, the nearer first.
+- **The mechanism gate** now checks clearance on the search by words too.
+
+Not done: whether a model obeys an instruction hidden in a document was not tested, and no model has
+answered with the title inside the fence.

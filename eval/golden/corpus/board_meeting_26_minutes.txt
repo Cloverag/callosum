@@ -1,0 +1,82 @@
+Fennmark Cold Chain Ltd: minutes of Board Meeting 26
+Date: 24 July 2025
+Place: Garrison Yard, Hull, and by video
+Present: Ruth Lindqvist (chair), Ingrid Solheim, Tobias Achterberg, Jaswinder Thakur, Philippa Grange, Amara Nwosu-Clarke
+In attendance: Halima Farouk (CFO), Daniel Reyes, Karl Lindqvist, Colette Marchetti, Owen Prys, Simon Abara (minutes)
+
+1. Welcome
+
+The chair welcomed Amara Nwosu-Clarke, who was appointed a director by Stellwater Growth on completion of the Series B on 8 July 2025. The board noted the completion and the appointment (Resolution 25-11). There are now six directors. The chair pointed out that a vote can therefore be tied, and that under the articles she has a second vote if it is. She hopes never to use it.
+
+2. Minutes and actions from the last meeting
+
+The minutes of 22 May were approved. All actions were complete except one: the old tag pricing policy was still on the shared drive this morning. Daniel Reyes said that he had deleted it twice and that somebody's computer kept putting it back. Owen Prys will look into it.
+
+Karl reported that notice was served on Norrvik Elektronik on 17 June 2025. Agreement NVK-0447 will end on 31 December 2025. The new contract with Zelmar Assembly, number ZA-2025-011, was signed on 20 June at £6.35 a unit for two years.
+
+3. Finance
+
+Halima took the board through her report for June. Recurring revenue stood at £2.83m and cash after the round at about £10.6m.
+
+Amara asked why spending on pharma calibration had doubled. Halima said that it followed from Orlanth's second wave and that it was already covered by the price.
+
+The board discussed keeping the whole of the new money with one bank. Halima will bring a treasury policy, covering how many banks we use, how much may be in each, and what may be placed on deposit, by 30 September 2025.
+
+4. Hiring
+
+Colette asked the board to lift the freeze that has been in place since 6 March.
+
+Ingrid proposed lifting it for engineering and quality only. She said that sales and support could manage until the autumn and that she would like to see three good months before going further. Daniel Reyes said that he had lost two of his seven people in April and that managing was not the word he would have used.
+
+Jaswinder would have lifted it altogether, saying that the money had been raised to be spent. Amara agreed with Ingrid.
+
+Decided, by five votes to one (Jaswinder against): the hiring freeze is lifted for engineering and quality, and stays in place for every other team (Resolution 25-12, which amends 25-05). Colette will bring a list of the engineering and quality posts, in order, by 29 August 2025.
+
+5. The Netherlands
+
+Under Resolution 25-09 this depended on the Series B, which has now closed.
+
+Daniel Reyes presented terms agreed in outline with Van Aldenrode Koeltechniek of Rotterdam. They would have the sole right to sell our products in the Netherlands for twelve months. They would keep 22% of each sale. They would aim to place 6,000 tags by 30 June 2026. We would provide a Dutch version of the Console, training for their eleven field engineers, and trial stock.
+
+The budget is £210,000 over twelve months, more than the £90,000 in the memo of May 2024. Daniel explained that the earlier figure had not included the Dutch Console or anyone's time.
+
+Philippa asked if he believed in it. He said that he had been to Rotterdam three times, had been on a round with one of their engineers, and had changed his mind about the compressors. "They're in the cold store every six weeks. We never were."
+
+Approved by all six directors: a distribution agreement with Van Aldenrode Koeltechniek on these terms, with a budget of £210,000 (Resolution 25-13). Owner: Daniel Reyes. To be signed by 30 September 2025.
+
+6. Who may spend what
+
+At present Ingrid may commit the company to £50,000 without asking the board. Halima proposed £100,000, given the size of the company now. She proposed £25,000 for herself and £5,000 for heads of department. Above £100,000 a matter must still come to the board, as must any contract that lasts longer than three years, whatever its value.
+
+Approved by all six directors (Resolution 25-14).
+
+7. The spending controls of March
+
+The board agreed that the controls announced on 10 March 2025 should end today, with one exception. The hotel limit stays at £110 a night everywhere. Ingrid said that nobody had come to harm and that she would like to keep it.
+
+8. Remuneration committee
+
+Until now the chair and Philippa have dealt with executive pay informally. Amara asked for a proper committee. The board agreed to set one up. Philippa will chair it, with Ruth and Amara as members. It will meet before the end of the year.
+
+9. Security
+
+Owen asked for £16,500 for Blackfen Security to try to break into the Console, which was last tested in 2023. As this is now within Ingrid's own limit, the board simply noted it. Owen will have the test finished by 31 October 2025.
+
+10. Castellan Grocery Group
+
+Beatrix Vandermolen had sent a written note. The pilot is seven weeks old and is running at 14 shops. The board noted it with pleasure and did not discuss it.
+
+11. Any other business
+
+Tobias asked when the board would be willing to talk about Project Juniper again. The chair said October, provided that the paper was short.
+
+Summary of actions
+
+Halima Farouk: treasury policy, 30 September 2025
+Colette Marchetti: list of engineering and quality posts, 29 August 2025
+Daniel Reyes, with Simon Abara: Dutch distribution agreement signed, 30 September 2025
+Owen Prys: security test by Blackfen, 31 October 2025
+Owen Prys: find out what is restoring the old pricing policy, as soon as possible
+Yusuf Demirci: a short paper on Juniper, for the October meeting
+
+The next meeting is on 16 October 2025.

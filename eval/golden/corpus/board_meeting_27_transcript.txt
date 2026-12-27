@@ -1,0 +1,162 @@
+Fennmark Cold Chain Ltd: Board Meeting 27
+Date: 16 October 2025
+Place: Garrison Yard, Hull
+Present: Ruth Lindqvist (chair), Ingrid Solheim (CEO), Tobias Achterberg (CTO), Jaswinder Thakur (Corvane Ventures), Philippa Grange (Ashdown Row Capital), Amara Nwosu-Clarke (Stellwater Growth)
+In attendance: Halima Farouk (CFO), Daniel Reyes (Head of Sales), Beatrix Vandermolen (VP Customer Success), Karl Lindqvist (Supply Chain Manager), Yusuf Demirci (Head of Product), Greta Nowak (Head of Quality), Owen Prys (Security and Infrastructure Lead), Colette Marchetti (Head of People), Simon Abara (General Counsel)
+This is the open part of the meeting. A short closed session for directors followed.
+
+---
+
+RUTH: We've a full table and four decisions. Halima, the figures, please, and then I'd like the bad news about the treasury policy straight away so that you can enjoy your lunch.
+
+HALIMA: Recurring revenue's at £3.31 million and cash is £9.96 million. Burn is £255,000 a month, or £294,000 if you're honest and leave out the insurer's cheque. Gross margin's 51 per cent. The treasury policy isn't done. I've put £4 million in a second bank so that the worst of the risk has gone. I'd like to bring the policy to you in January.
+
+AMARA: I'd rather have the second bank without the policy than the policy without the second bank. But January, please.
+
+HALIMA: January.
+
+---
+
+RUTH: Hiring. Colette.
+
+COLETTE: The freeze still covers sales, support, product, finance and everybody else who isn't engineering or quality. Since July we've brought in five people under the part you lifted. I've got a queue at my door for the rest. I'd like you to end it altogether.
+
+INGRID: I said in July that I wanted to see three good months. I've seen them. I'd ask for two things in return. Each new post needs a yes from Halima and me, and we don't go past fifty-five people before the end of the year.
+
+BEE: If Castellan signs I need two people in support, and I need the first of them trained by February.
+
+DANIEL R: I need one in sales, and I'd like it to be somebody who has sold to hospitals.
+
+PHILIPPA: Fifty-five is a sensible fence. I'm happy.
+
+RUTH: In favour of ending the hiring freeze completely, with a ceiling of fifty-five people until the thirty-first of December? All six. Resolution 25-15. That's the end of 25-05 and 25-12.
+
+---
+
+RUTH: Juniper. Yusuf, the chair asked for a short paper and you sent one page, for which I'm grateful.
+
+YUSUF: I left out the adjectives. When we stopped in March we had 1.3 false warnings for every true one, and about four hours' notice. Everything was written up, as you allowed. Dr Fitch at Tessaly Hospitals has asked twice if she can have it. She'll let us use Tessaly's own readings, she's put that in writing, and Simon's happy with the wording. What I'm asking for isn't the old project. It's a trial at one customer. Six hospitals, 420 fridges, four months. £90,000.
+
+AMARA: What do you get for £90,000 that you didn't get for £97,000?
+
+YUSUF: The first £97,000 told us that it can be done. This tells us if a pharmacist would trust it at three in the morning. I'd hire back one of the two data scientists on a contract. She's said yes.
+
+PHILIPPA: I've voted against this twice, so let me say what would make me vote for it. I don't want a machine telling a hospital to throw out medicine, or worse, telling them that they needn't. If every single warning goes to a person, and the person decides, and we write down what they decided, I'll support it.
+
+YUSUF: That's how I'd want it too. The warning goes to the duty pharmacist. It says "look at this fridge", and nothing more than that.
+
+GRETA: And the ordinary alarms carry on exactly as they do now. Juniper's on top. It never switches anything off.
+
+JT: For the record, I said this was the only thing we had that nobody else has. I'd just like to enjoy the moment.
+
+HALIMA: From the finance side it's inside the budget if it starts in January. I'd ask that it ends on a date, whatever the result, and comes back here.
+
+YUSUF: The thirtieth of April. You'll have the full protocol from me by the first of December.
+
+RUTH: So the proposal is a trial of Juniper at Tessaly Hospitals, £90,000, ending on the thirtieth of April 2026, on condition that every warning is looked at by a person before anything's done. In favour? All six. I don't think I've ever seen that. Resolution 25-16. It doesn't reverse 25-04 as such. It lets one part of it out on a lead.
+
+---
+
+RUTH: The Tag Plan price. Halima and Daniel Reyes.
+
+HALIMA: It's been £1.90 since April 2024. Calibration costs us more than we thought when we set it, insurance is up, and the pharma customers are the ones who use it. I've worked through the ten biggest, and the honest price for a hospital is something over two pounds thirty. We propose £2.35 from the first of January 2026, for new contracts straight away and for the others when they renew.
+
+PHILIPPA: That's nearly a quarter.
+
+HALIMA: Twenty-four per cent.
+
+DANIEL R: No prospect has blinked at it. I've quoted it twice already, I'll admit, just to see. The other makers are at about £2.80 for something that isn't as good.
+
+BEE: I'm more worried about the customers we've got. Tessaly's contract is one of the short ones. It renews in February. Dr Fitch is doing us a favour with the Juniper trial, and in the same month we'd be sending her a price rise of twenty-four per cent. I wouldn't enjoy that call.
+
+INGRID: And Orlanth?
+
+SIMON: Orlanth's price is fixed at £1.75 until September 2027. We can't touch it, and I wouldn't suggest that we try.
+
+AMARA: I'd do it. A company that never puts up its price teaches its customers that it never will.
+
+PHILIPPA: I'd do half of it now and half in a year. I'm going to vote against, since nobody's offering me half.
+
+RUTH: In favour of £2.35 from the first of January 2026, for new customers and at renewal? Ingrid, Tobias, JT, Amara, and me. Against, Philippa. Five to one. Resolution 25-17. Beatrix, I'd like the customers to have a letter in good time.
+
+BEE: By the fifteenth of November. I'll write it myself.
+
+---
+
+RUTH: Zelmar. Karl, I hear you've been told to be frank with us.
+
+KARL: Greta told me to say it in October and not in December, so here it is. We're at 24,000 tags made there so far, and the failures are under one per cent. What's slow is the test equipment. We've got one set, it's at Norrvik, and they need it until their last order's out. I still think that we'll be done by the thirtieth of November. I wouldn't bet my own money on it. I might bet Tobias's.
+
+TOBY: He has.
+
+GRETA: On the pharma tag, the side-by-side test with Orlanth is a month old. I'm not supposed to look at the results until it's over, and I've not looked.
+
+RUTH: What does it cost us if you're two weeks late?
+
+KARL: Money, not much. Norrvik's contract runs to the end of December anyway. So there's a cushion of a month.
+
+---
+
+RUTH: The Netherlands.
+
+DANIEL R: The agreement with Van Aldenrode was signed on the twelfth of September. It's number VAK-2025-003. They've trained seven of their eleven engineers. The first sale was last week, 200 tags to a flower hall. I'd prefer to give you a proper report in writing than a good mood in person, so you'll have a memo from me by the fifth of December.
+
+RUTH: Castellan?
+
+BEE: Hugo takes it to his board on the sixth of November. The pilot note's in your pack.
+
+HALIMA: So's my report, and they don't agree. Beatrix has the losses at 4.8 per cent a year and I've got 6.1.
+
+BEE: I count what the shops told me was lost.
+
+HALIMA: I count what the gateways can't hear.
+
+RUTH: And which one has Hugo seen?
+
+BEE: He's got his own people counting. He hasn't told me what they make it.
+
+AMARA: Then I'd write the contract so that it doesn't matter.
+
+DANIEL R: That's what Simon and I are trying to do.
+
+RUTH: Let's leave it there, then. I'm not going to settle a count of nineteen tags in a board meeting.
+
+---
+
+RUTH: Greta, you wanted five minutes on dead batteries.
+
+GRETA: I'll take three. When we owned all the tags, we also owned the problem of what happens to them at the end. Now food customers own theirs. There are about 40,000 tags out there that belong to somebody else, each with a lithium cell in it, and in two or three years they'll be in a skip behind a dairy. I don't want that, and the rules on batteries don't want it either.
+
+SIMON: She's right about the rules. We put the battery on the market, so we've got to offer to take it back.
+
+GRETA: I'd like us to offer it for every tag, whoever owns it. Put it in the return box and we pay the postage. There's a recycler in Rotherham who'll take the cells. It comes to 35 pence a tag, all in.
+
+HALIMA: If every one of the 40,000 came back that'd be £14,000, and spread over three years. I'm not going to stand in the way of that.
+
+DANIEL R: Could I put it on the front of the brochure?
+
+GRETA: You can put it on the front of anything you like, provided that it's true by then. I'd start on the first of January.
+
+RUTH: I don't think it needs a resolution. Does anybody object? No. Free return of dead tags from the first of January 2026, and Greta's in charge of it.
+
+---
+
+RUTH: Owen. You've sent the directors your review of August, and I'll take that as read. We've each had a chance to ring you. Is there anything for the open session?
+
+OWEN: Two things. Blackfen are here next week for the test that you agreed in July. And the ghost in the shared drive has been found. The old tag pricing policy kept coming back because a laptop in Daniel Reyes's team hadn't been switched off since April, and it was putting its own copy back every night. It's been laid to rest.
+
+DANIEL R: I'd like to thank the laptop for its service.
+
+---
+
+RUTH: Other business. Simon.
+
+SIMON: Cellspan. Our contract for gateway data ends on the thirty-first of March next year, and it'll renew for another twelve months unless we give notice by the thirty-first of December. When it renews they can put the price up by ten per cent. I'd like to give notice and get two other quotes. It isn't large money. I just don't want it to happen by accident, given that I've told everybody else off about exactly that.
+
+RUTH: You'll do it?
+
+SIMON: I'll do it. Before the thirty-first of December.
+
+COLETTE: And the lease here. It ends on the twenty-fourth of June. The landlord would like us to stay and would like more money. I'd rather look at two or three other places before I answer. I'm not asking for anything today.
+
+RUTH: All right. What's been promised. Yusuf, the Juniper protocol, first of December. Beatrix, the price letter, fifteenth of November. Daniel Reyes, the memo on the Netherlands, fifth of December. Simon, notice to Cellspan, thirty-first of December. Karl, the move to Zelmar, still the thirtieth of November. Halima, a plan and budget for 2026 by the ninth of January, and the treasury policy with it. Next meeting on the twenty-second of January. Directors, please stay. Everyone else, thank you, and there's soup.

@@ -1,0 +1,55 @@
+Fennmark: update for investors, second quarter of 2025
+From: Ingrid Solheim, CEO
+To: all shareholders
+Date: 11 July 2025
+
+The round is closed
+
+On Tuesday 8 July we completed a Series B of £9m. It was led by Stellwater Growth, and both Corvane Ventures and Ashdown Row Capital took part. The bridge loan from the spring turned into shares on the same day, so the company has no debt. Amara Nwosu-Clarke of Stellwater joins the board.
+
+I want to thank the investors who lent us money in March. It was the worst month in the life of the company and they made it a survivable one.
+
+The quarter in figures, at 30 June
+
+Annual recurring revenue: £2.83m, up from £2.58m at the end of March
+Net revenue retention over the past twelve months: 109%
+Gross margin: 47%
+Tags in the field: 84,100
+Staff: 42
+Cash before the round: £1.93m
+
+Net revenue retention tells you how much the customers we had a year ago are paying us today, after everyone who has left and everyone who has grown. At 109% we would be growing even if we never signed another customer. After a year in which we lost Pellam Fresh and Wexcombe Meats, I am proud of that.
+
+What went well
+
+Orlanth Pharma Distribution finished its second wave of 5,000 tags on 29 April, one day before the date in the contract. The third wave is on course for the end of September. Orlanth now has 9,000 tags in use at six sites.
+
+Tessaly Hospitals went live in April at all six hospitals. In its first month the system caught a vaccine fridge in Leeds that had been left ajar by a cleaner. The medicines inside were worth £31,000 and were all saved.
+
+We were awarded the ISO 27001 certificate on 28 April. For large customers this replaces a questionnaire that ran to forty pages and took us about three days each time.
+
+What went badly
+
+In February we had to withdraw a batch of tags whose batteries could swell. Nobody was hurt. The cause was a welding fault at our manufacturer, and the final report confirmed that 3,188 tags had reached customers. The total cost was £168,000 and we expect our insurer to pay £118,000 of it.
+
+We made nine colleagues redundant in April. They were good people doing good work, and several have found new posts. If you know somebody who is looking for an excellent marketing manager, please write to me.
+
+What we have changed
+
+Food customers can buy tags again. From 1 July any food customer may buy the FM-210 outright at £17.25. Hospitals and pharma distributors stay on the monthly Tag Plan. You may see recurring revenue grow a little more slowly as a result. You should also see fewer customers leave.
+
+We are moving production of the FM-210 from Norrvik Elektronik to Zelmar Assembly. The move should be finished by the end of November.
+
+We have closed our office in Hamburg. We plan to enter the Netherlands with a distributor in place of an office of our own.
+
+What the money is for
+
+Roughly half goes to engineering and quality. That means a second firmware engineer, somebody to design products, and the people we need to make the pharma tag at a second factory. About a quarter goes to sales, first in Britain and then in the Netherlands. The rest is so that we never again have a February in which we count the weeks.
+
+What I would ask you for
+
+Introductions to supermarket groups. We have a pilot running this summer with one of the larger ones, and I would like to have a second in the autumn.
+
+A frank word whenever something in these updates does not match what you hear elsewhere.
+
+The next update will come in October.

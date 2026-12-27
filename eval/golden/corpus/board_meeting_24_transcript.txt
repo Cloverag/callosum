@@ -1,0 +1,169 @@
+Fennmark Cold Chain Ltd: Board Meeting 24
+Date: 12 December 2024
+Place: Garrison Yard, Hull
+Present: Ruth Lindqvist (independent chair), Ingrid Solheim (CEO), Tobias Achterberg (CTO), Jaswinder Thakur (Corvane Ventures), Philippa Grange (Ashdown Row Capital)
+In attendance: Desmond Kyle (CFO), Daniel Reyes (Head of Sales), Karl Lindqvist (Supply Chain Manager), Greta Nowak (Head of Quality), Owen Prys (Security and Infrastructure Lead), Colette Marchetti (Head of People), Felix Arne (observer, Corvane Ventures)
+
+---
+
+RUTH: Thank you for coming in person. It's four degrees outside and, thanks to an open door in the test room, about the same in here. Desmond, where are we?
+
+DESMOND: Cash at the end of November was £2.96 million. By the end of this month I expect it to be close to £2.6 million. Recurring revenue is £2.66 million. We're spending £340,000 a month more than we earn. I'd put it this way: we have about seven and a half months, and a fundraise takes six.
+
+RUTH: Then we know what this meeting is about. Let's do the factory first, since it's quick, or ought to be. Greta.
+
+GRETA: You have my report. 8.4 per cent of the Zelmar tags failed and the limit was two. The second lot was worse than the first. I recommend that we close the contract.
+
+KARL: And I'd like to say, once, that I think it's a mistake, and then I'll do whatever's decided. They've bought the soldering machine. They've offered us 2,000 more units for nothing. If we walk away now we're back to a single factory, and Norrvik knows it. I had their 2025 price on Tuesday. It's £7.20.
+
+RUTH: Up from?
+
+KARL: Six eighty-five. They didn't even dress it up.
+
+TOBY: I'm with Karl. We're throwing away six months of teaching somebody how to make our product at the point where they've learned it. Take the free units. What do we lose?
+
+GRETA: Six weeks of my two technicians, while the second Orlanth wave needs 5,000 calibrations.
+
+INGRID: That's what settles it for me. If I have to choose between Zelmar and Orlanth in January it isn't a choice. I'd ask Karl to leave the door open, politely.
+
+PHILIPPA: We set a number in June so that we wouldn't have this conversation in December. The number was two.
+
+RUTH: The proposal, then, is to end the Zelmar pilot and go back to Norrvik as the only source for 2025. In favour? Ingrid, Philippa, JT, me. Against, Tobias. Carried, four to one, and that's Resolution 24-13. It ends the split of production we had in mind under 24-06. Karl, the deposit?
+
+KARL: £28,000. I'll have it back by the end of January. The thirty-first.
+
+---
+
+RUTH: Hamburg.
+
+DANIEL R: The office opened on the twenty-eighth of October. Anselm Roth's been in post ten weeks. We have two trials running and no signed customer. I've spent £121,000 to the end of November. I still think it's a good market. I also think I'd be a fool to stand here and ask for the other £259,000 today.
+
+RUTH: What are you asking for?
+
+DANIEL R: A pause. Keep Anselm, keep the two trials, don't hire the field engineer, cancel the trade fair. That takes it down to about £11,000 a month. When the round closes, we pick it up again.
+
+JT: That's fair. I'd have been more worried if you'd come in here with a hockey stick.
+
+PHILIPPA: A pause has a way of being a very slow no.
+
+DANIEL R: It might be. I'd rather it was a slow no than a fast one.
+
+RUTH: Hamburg is paused until the Series B closes, spending held to the country manager, the office and the two trials. All in favour? All five. Resolution 24-14. Daniel, down to the minimum by when?
+
+DANIEL R: The fifteenth of January. The trade fair people want thirty days.
+
+---
+
+RUTH: The plan for next year. Desmond.
+
+DESMOND: Three numbers. Recurring revenue of £4.2 million by the end of December 2025. Net burn averaging £310,000 a month. Eleven hires, taking us to sixty-three people. All of it assumes a Series B of £12 million that closes by the end of June.
+
+PHILIPPA: From 2.66 to 4.2 is nearly sixty per cent growth. This year we've done what, fifty?
+
+DESMOND: About sixty-six from January to December, if December goes well.
+
+PHILIPPA: With a much smaller number to start from.
+
+INGRID: Orlanth's second and third waves are £210,000 of it, and they're signed. Tessaly Hospitals is very close. Six hospitals, 3,500 tags. The rest we have to go and find.
+
+JT: The number that new investors will test is the growth rate. I'd rather show them 4.2 and be asked about it than show them 3.5 and not be asked at all.
+
+RUTH: And if June comes and there isn't a round?
+
+DESMOND: Then there's about two months' cash. Which is why I'd like the board to agree now that if we have no signed term sheet by the end of March, we cut.
+
+INGRID: I can live with that. It'll be a horrible March, but I can live with it.
+
+RUTH: The 2025 plan, with recurring revenue of £4.2 million as the target and a decision on costs at the end of March if there's no term sheet. In favour? All five. Resolution 24-15.
+
+RUTH: And the round itself. Ingrid?
+
+INGRID: We're looking for £12 million. Desmond and I start calls on the thirteenth of January. JT and Philippa have each given us a list. I'd like to have a term sheet by the end of March, and I've had two people tell me privately that the market's slow and to double whatever time I had in mind.
+
+JT: Corvane will do its share in the round. I can't lead it. Our fund doesn't lead twice.
+
+PHILIPPA: Ashdown Row the same. We're small. We'll follow if somebody sensible is in front.
+
+---
+
+RUTH: Pay. Colette has asked for ten minutes, since it affects the plan that we've just agreed.
+
+COLETTE: It does. Nobody's had a general rise since January 2023. Prices have gone up by something like nine per cent since then. I'd like to give everybody four per cent from the first of January. It costs £94,000 over the year.
+
+DESMOND: I'd have to argue for two. I've got a slide that says seven and a half months, and I can't see how I'd explain four.
+
+TOBY: I lost two people this year to better paid jobs. It cost us more than £94,000 to replace them, if you count what they knew.
+
+JT: Is it the same for everybody? I'm not sure that somebody on ninety thousand feels nine per cent in the way that somebody on twenty-six does.
+
+COLETTE: No. If you made me choose I'd look after the lower end.
+
+INGRID: What if we gave three per cent to everybody who earns less than £60,000, and nothing above that? That'd include me, Toby and Desmond, in the nothing.
+
+DESMOND: That'd be about £49,000. I can find that.
+
+PHILIPPA: I'd support it. I'd want it to be explained as what it is, though. It isn't generous. It's what we can manage.
+
+COLETTE: I can write that sentence. I've had practice.
+
+RUTH: Three per cent from the first of January 2025 for everyone paid less than £60,000 a year, and no change for those above. In favour? All five. Resolution 24-16. Colette, you'll tell people before Christmas?
+
+COLETTE: On the eighteenth, at the mince pies. Good news goes better with pastry.
+
+GRETA: May I say thank you on behalf of two calibration technicians, neither of whom is in the room, and both of whom have worked the last two weekends.
+
+INGRID: Were they paid for the weekends?
+
+GRETA: They will be now.
+
+---
+
+RUTH: Owen. I think you're about to disappoint me gently.
+
+OWEN: I am. The ISO 27001 certificate won't happen this month. Carrow Assurance did the first stage in November, and it went well, eleven small findings. The second stage is in the last week of March, and the certificate would follow in April. I'd like to give you a new date, the thirtieth of April 2025.
+
+RUTH: Odds?
+
+OWEN: Nine in ten this time. The auditor's been booked and paid for.
+
+INGRID: Orlanth took a promise on this. Has Piers been told?
+
+OWEN: I rang him on Monday. He said "I assumed April", which was both kind and a bit wounding.
+
+---
+
+RUTH: Other promises from September. The lost-tag finder.
+
+TOBY: Shipped on Tuesday, the tenth. Eleven days late. It shows the last gateway that heard the tag, and the time.
+
+RUTH: And does it work?
+
+TOBY: Skerrivore found forty tags in a chest freezer in Oban.
+
+RUTH: That's the best thing anyone's told me this quarter. Yusuf's plan for Juniper came in on time and is in the pack. Two people started in November. Nothing to decide there. Philippa's number?
+
+DESMOND: Since the allowance began on the first of October, thirty-one tags billed.
+
+PHILIPPA: Lovely.
+
+RUTH: Colette, you had something on hiring.
+
+COLETTE: Only a date. If the plan's approved I'll turn the eleven hires into a proper list, with roles, pay bands and an order. You'd have it by the twenty-fourth of January. Four of them depend on the round and I'll mark which.
+
+COLETTE: And Simon can't be here today. He's asked me to pass on that he's putting together a register of every contract we have, with the dates by which we'd have to give notice. He says he found two that renewed themselves without anyone noticing. He's aiming for the seventeenth of January.
+
+RUTH: Tell him the board's grateful and slightly alarmed. So. Karl, the deposit, thirty-first of January. Daniel Reyes, Hamburg at its minimum by the fifteenth. Colette, the hiring plan, twenty-fourth of January. Simon, the register, seventeenth. Owen, the certificate, thirtieth of April. Desmond and Ingrid, investor calls from the thirteenth.
+
+DESMOND: One last thing, for information. Brackwater has placed an order for 12,000 more tags. They want to buy these ones outright. It's £189,000, and I expect to book it this month.
+
+DANIEL R: It's at the £15.75 price.
+
+PHILIPPA: I thought that price was for customers with fewer than 2,000 tags.
+
+DESMOND: It is. Daniel and I made an exception, given the size and the time of year.
+
+RUTH: I'd have liked to be asked about that before it was done.
+
+DESMOND: Noted.
+
+RUTH: We'll come back to it. Lunch is upstairs, where I'm told it's warmer.

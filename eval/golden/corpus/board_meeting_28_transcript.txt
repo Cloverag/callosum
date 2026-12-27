@@ -1,0 +1,173 @@
+Fennmark Cold Chain Ltd: Board Meeting 28
+Date: 22 January 2026
+Place: Garrison Yard, Hull
+Present: Ruth Lindqvist (chair), Ingrid Solheim (CEO), Tobias Achterberg (CTO), Jaswinder Thakur (Corvane Ventures), Philippa Grange (Ashdown Row Capital), Amara Nwosu-Clarke (Stellwater Growth)
+In attendance: Halima Farouk (CFO), Daniel Reyes (Head of Sales), Beatrix Vandermolen (VP Customer Success), Karl Lindqvist (Supply Chain Manager), Yusuf Demirci (Head of Product), Greta Nowak (Head of Quality), Owen Prys (Security and Infrastructure Lead), Colette Marchetti (Head of People), Simon Abara (General Counsel)
+
+---
+
+RUTH: Good morning and a happy new year, just about. Before the agenda, Simon has asked to go first.
+
+SIMON: I have. In October I told this board that I'd give notice to Cellspan before the thirty-first of December. I didn't. I wrote the letter on the twelfth of November, I put it in a folder to wait for the second quote, and the second quote never came. So the contract has renewed itself for a year from the first of April at 46 pence a SIM. It costs us about eleven hundred pounds. It costs me rather more than that, given how many of you I've lectured.
+
+PHILIPPA: Is it worth trying to get out of it?
+
+SIMON: I'd like to try to talk the price back down to 42. I'll have an answer for you by the thirtieth of April. And the register now rings Halima's telephone as well as mine.
+
+RUTH: Thank you for going first. I've sat on boards where we'd have found out from the invoice.
+
+---
+
+RUTH: Halima, the year.
+
+HALIMA: £3.92 million of recurring revenue, £9.11 million in the bank, 54 people, burn of £282,000. We beat the March target and we missed the one before it. I'd ask everyone to remember that Castellan's in that number and hasn't gone live.
+
+AMARA: What's the number without it?
+
+HALIMA: £3.74 million.
+
+AMARA: That's the one I'll use, then.
+
+RUTH: And the treasury policy?
+
+HALIMA: You've had it, you've sent it back, and you were right to. I'd like until the twenty-seventh of February. It'll be sent round for signature, so that it doesn't need to wait for a meeting.
+
+RUTH: That's the third date, Halima.
+
+HALIMA: It is, and I don't enjoy it. The money itself is safe. £5 million's on deposit at the second bank.
+
+---
+
+RUTH: The plan for 2026.
+
+HALIMA: Recurring revenue of £6.0 million by the end of December. Sixty-eight people. Burn averaging no more than £300,000 a month. Roughly £900,000 of the growth is signed or very likely. About £1.2 million isn't.
+
+JT: I'd go for seven.
+
+HALIMA: I'd written down that you'd say that.
+
+JT: We've got nine million in the bank and a rival who's losing pharma customers. This is the year to be greedy.
+
+INGRID: I'd rather promise six and do six and a half. We had a year of promising 4.2.
+
+TOBY: I'd need nine more engineers for seven and I can't find the three I'm looking for now.
+
+AMARA: Six is fine by me. I'd like us to look at it again in July and not wait until it's either hopeless or easy.
+
+RUTH: In favour of the 2026 plan, £6.0 million, with a review in July? All six. JT, was that a sigh?
+
+JT: It was a yes with a sigh in it.
+
+RUTH: Resolution 26-02. Number one is being kept for the Netherlands, since that paper came in first.
+
+---
+
+RUTH: So let's do the Netherlands. Daniel.
+
+DANIEL R: You've read the memo. 1,150 tags in twelve weeks. It's 1,480 as of last night. I'm asking for one engineer of our own in Rotterdam, £74,000 a year, and for the board to decide now that we don't renew the exclusive right in September.
+
+PHILIPPA: I proposed the distributor in May, so you'd think that I'd be pleased. I'm pleased with the distributor. I don't see why we'd add a person before we've seen the June figure. The target's 6,000 by the end of June. If they get there without us, we've saved £74,000. If they don't, we've learned something.
+
+DANIEL R: By June the two hospital groups will have bought from somebody else. That's the part Van Aldenrode can't do. They'd be the first to say so. Maartje did say so, on Monday.
+
+AMARA: I'd support it. I'd support it more if I knew that the person would report to you and not to them.
+
+DANIEL R: To me.
+
+INGRID: I was in the room in Hamburg and I was wrong. What's different this time is that we've customers first and a person second. It's the right way round.
+
+RUTH: In favour of employing an engineer in Rotterdam at up to £74,000 a year, and not renewing the distributor's exclusive right when it ends on the twelfth of September 2026? Ingrid, Tobias, JT, Amara, and me. Against, Philippa. Five to one. Resolution 26-01, which amends 25-13. Daniel, the advert?
+
+DANIEL R: Out by the thirteenth of February. In Dutch, before anyone asks.
+
+---
+
+RUTH: Karl, the factory. You owe us a confession as well, I think.
+
+KARL: A small one. The move to Zelmar was finished on the twelfth of December and not on the thirtieth of November. Twelve days late. The test equipment left Norrvik on the first. Norrvik delivered their last order on the nineteenth, and shook hands, which I hadn't expected. Since August Zelmar have made 41,000 tags for us and 0.8 per cent have failed.
+
+GRETA: And Orlanth have said yes. The side-by-side test finished in November, 200 tags from each factory. The Zelmar ones were a little better, if anything. Piers Hallworth signed the approval on the twenty-second of December. So the pharma tag can move as well. We'll begin in April, and by June everything we sell will come from Zelmar.
+
+RUTH: Which means that we're down to one factory again. I say it each time so that nobody can say that nobody did.
+
+KARL: We own the drawings, the cells and the test set. It's ten weeks to move. I tested that on paper in December.
+
+RUTH: Simon, the claim on Norrvik.
+
+SIMON: We asked for £50,000, the part that the insurance didn't cover. They've offered £20,000 and no admission. My advice is to take it. A court case would cost more than the other thirty.
+
+TOBY: It annoys me.
+
+SIMON: It annoys me too. It's still £20,000.
+
+RUTH: In favour of accepting? All six, some of them annoyed. Resolution 26-05. Before anyone writes in, the numbers follow the papers and not the order in which I take them.
+
+---
+
+RUTH: The FM-110. Yusuf.
+
+YUSUF: It's our oldest product. We sold 1,900 last month, against 9,200 a month at the start of 2023. It has ten times the complaints of the FM-210. Four customers buy nearly all of it, and three of them are content to move to the FM-210. The fourth is Coldhand Relief, the charity that sends donated insulin abroad. They can't get their tags back, so a reusable one's no use to them.
+
+BEE: I went to see them in September. There are two people and a cupboard. I promised that they wouldn't be left with nothing.
+
+YUSUF: So the proposal is this. Last orders on the thirtieth of April. The product ends on the thirtieth of June. We make one final run of 20,000 and set it aside for Coldhand Relief at cost price, which is £1.15 each. That's about four years' supply, and the batteries will last for five.
+
+GRETA: I'll test that run myself.
+
+RUTH: In favour of ending the FM-110 on the thirtieth of June 2026, on those terms? All six. Resolution 26-03. Karl, the customers need a letter about last orders.
+
+KARL: By the twenty-seventh of February.
+
+---
+
+RUTH: The Tag Plan price. I thought that we'd done this in October. Beatrix.
+
+BEE: We had. The new price is £2.35 and everybody had the letter in November. New customers are paying it with no fuss. Averley Hospitals signed at it. It's the old ones. I've rung all nine of the hospital groups and pharmacies that are still on £1.90. Three were cross. Dr Fitch wasn't cross. She was tired. Her budget was fixed last April and she'd have to find £18,900 a year that isn't there, and she's in the middle of a trial for us. She renews on the twenty-first of February.
+
+INGRID: I'd like us to hold the old price for them. That's the hospitals and pharmacies who are on £1.90 today, and they'd stay on it until the end of December. After that it's £2.35 for everybody.
+
+HALIMA: It costs about £61,000 in this year's revenue. It's not in the plan. I can find it, but I'd be happier if we didn't make a habit of it.
+
+AMARA: I'm against. We told them in November. If we take it back in January, then the next letter we write is only an opening bid.
+
+JT: I'm with Amara. I'm fond of Dr Fitch, and I still think that you do her a favour by herself and not nine customers.
+
+PHILIPPA: I voted against the rise because it was too much at once. So I'm for this. It's the half that nobody offered me in October.
+
+TOBY: For. We asked Tessaly for something and they gave it to us.
+
+RUTH: I'm for it as well, with some discomfort. In favour: Ingrid, Tobias, Philippa, and me. Against: Amara and JT. Four to two. Resolution 26-04, which amends 25-17. New customers pay £2.35. Hospitals and pharmacies who are on £1.90 today stay on it until the thirty-first of December 2026, whenever they renew. Beatrix, you'll tell them?
+
+BEE: This afternoon.
+
+---
+
+RUTH: Juniper. I know that Yusuf won't tell us anything.
+
+YUSUF: It began on the twelfth, on time. The telephone line works. That's all you'll get until the second of March.
+
+JT: Not even a hint?
+
+YUSUF: You've had the hint. The line works.
+
+RUTH: Owen.
+
+OWEN: Blackfen finished their test on the twenty-fourth of October. They found fourteen things. One was serious, a page that let a support agent see more than she should. That was closed on the third of November and the other thirteen by Christmas. And the practice call to Orlanth was on the fourth of December. It took seven minutes from the invented problem to Piers's telephone ringing. He said that he'd been hoping for under ten.
+
+RUTH: Good. Colette, the building.
+
+COLETTE: The landlord wants £118,000 a year for a new five-year lease. It's £96,000 now. I've seen two other places, one by the marina and one in Hessle. I'd like to put three proper choices in front of you, with costs, by the thirty-first of March. If we do nothing we're in the street on the twenty-fourth of June.
+
+RUTH: Then let's not do nothing. Is anyone attached to this building?
+
+GRETA: The test chamber weighs two tonnes. I'm attached to it in that sense.
+
+---
+
+RUTH: Last item, and it's mine. I've chaired this board for five years, and I'd like to step down at the end of June. The company's in better order than it's ever been, which is the time to go. I'd like Amara and Philippa to lead the search for the next chair, with a short list by the thirtieth of April.
+
+INGRID: Ruth told me on Tuesday and I've had two days to think of something to say. I still haven't. Thank you.
+
+JT: You've had the casting vote for six months and never used it.
+
+RUTH: I'm prouder of that than of anything else. Now, what's been promised. Simon, Cellspan's price, thirtieth of April. Halima, treasury policy, twenty-seventh of February. Daniel Reyes, the Rotterdam advert, thirteenth of February. Karl, the last-order letter for the FM-110, twenty-seventh of February. Colette, three choices for a building, thirty-first of March. Amara and Philippa, a short list for the chair, thirtieth of April. We meet on the twenty-first of May. Thank you all. There's soup again.

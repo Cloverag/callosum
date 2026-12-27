@@ -175,11 +175,11 @@ def ingest_doc(
     """Ingest one document: load → chunk → embed → extract → queue for approval."""
     text = ingest.load(path)
     digest = ingest.content_hash(text)
-    chunks = ingest.chunk(text)
+    chunks = ingest.add_context(ingest.chunk(text), title=path.stem, doc_type=doc_type, text=text)
     console.print(f"[dim]{path.name}: {len(text):,} chars → {len(chunks)} chunks[/]")
 
     with console.status("Embedding..."):
-        vectors = ingest.embed([c.text for c in chunks])
+        vectors = ingest.embed([c.indexed for c in chunks])
 
     driver = store.neo()
     with store.pg() as conn:
@@ -249,6 +249,78 @@ def ingest_doc(
     # After queuing proposals, scan for entity name conflicts (e.g. "Raj" vs "Rajesh Malhotra").
     # This is a read-only scan on the graph — nothing reaches Neo4j without a human approval.
     driver.close()
+
+
+@app.command()
+def reembed(
+    every: bool = typer.Option(False, "--all", help="Every passage, as after a change of embedding model."),
+) -> None:
+    """Index stored documents again, so that search also sees each passage's title and heading.
+
+    Run it once after migration 0036, while people work: no document is locked for more than a moment.
+    Only passages whose line of context is missing or out of date are done, unless --all. Each document
+    is saved by itself, so it can be stopped and run again; with --all it then starts from the beginning.
+    No text, offset or graph fact changes.
+    """
+    with psycopg.connect(settings().postgres_dsn) as admin:
+        workspaces = [str(row[0]) for row in admin.execute("SELECT id FROM workspace ORDER BY created_at, id")]
+    done, failed, stopped = _reembed_workspaces(workspaces, every)
+    console.print(f"{done} passage(s) indexed again in {len(workspaces)} workspace(s)")
+    if failed:
+        console.print(f"[red]{len(failed)} document(s) could not be embedded:[/] {', '.join(failed)}")
+        if stopped:
+            console.print("[red]Stopped: the embedding model is not answering. The rest was not tried.[/]")
+        if every:
+            console.print("Run it again with --all: without it, these keep the vectors of the old model.")
+        raise typer.Exit(1)
+
+
+def _reembed_workspaces(workspaces: list[str], every: bool = False) -> tuple[int, list[str], bool]:
+    """Returns how many passages were done, the documents that failed, and if the model stopped answering."""
+    done, failed, in_a_row = 0, [], 0
+    for workspace_id in workspaces:
+        # The app role under this workspace's row-level security, as for every other write.
+        with store.pg(workspace_id) as conn:
+            for doc in conn.execute("SELECT id FROM document ORDER BY ingested_at, id").fetchall():
+                try:
+                    done += _reembed_document(conn, doc["id"], every)
+                    in_a_row = 0
+                except llm.EmbeddingProviderError:
+                    # One document the model cannot take must not hold up every company after it.
+                    failed.append(str(doc["id"]))
+                    in_a_row += 1
+                    if in_a_row % 3 == 0 and not _model_answers():
+                        return done, failed, True
+    return done, failed, False
+
+
+def _model_answers() -> bool:
+    try:
+        return bool(ingest.embed(["board"]))
+    except llm.EmbeddingProviderError:
+        return False
+
+
+def _reembed_document(conn: psycopg.Connection, document_id: uuid.UUID, every: bool = False) -> int:
+    doc = conn.execute("SELECT title, doc_type, raw_text FROM document WHERE id = %s", (document_id,)).fetchone()
+    rows = conn.execute(
+        "SELECT id, ordinal, text, start_char, end_char, context FROM chunk WHERE document_id = %s ORDER BY ordinal",
+        (document_id,),
+    ).fetchall()
+    # The trigger puts the words in, and that needs no model: a document it cannot embed is still found by them.
+    conn.execute("UPDATE chunk SET search = NULL WHERE document_id = %s AND search IS NULL", (document_id,))
+    conn.commit()  # no transaction stays open while the model works
+    if not doc:
+        return 0
+    chunks = ingest.add_context(
+        [ingest.Chunk(r["ordinal"], r["text"], r["start_char"], r["end_char"]) for r in rows],
+        title=doc["title"], doc_type=doc["doc_type"], text=doc["raw_text"],
+    )
+    stale = [(r["id"], c) for r, c in zip(rows, chunks, strict=True) if every or r["context"] != c.context]
+    for (chunk_id, c), vector in zip(stale, ingest.embed([c.indexed for _, c in stale]), strict=True):
+        conn.execute("UPDATE chunk SET embedding = %s, context = %s WHERE id = %s", (vector, c.context, chunk_id))
+    conn.commit()
+    return len(stale)
 
 
 @app.command()
@@ -384,6 +456,8 @@ def query(
         for i, e in enumerate(answer.evidence, 1):
             console.print(f"  [{i}] {e.document_title} [dim]({e.source})[/]")
 
+    if answer.withheld is None:
+        console.print("\n[yellow]⚠ Part of the search was not available. The answer may be incomplete.[/]")
     if answer.withheld:
         console.print(
             f"\n[yellow]⚠ {answer.withheld} source(s) withheld — above your clearance.[/]"

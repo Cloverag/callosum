@@ -128,11 +128,11 @@ def insert_chunks(
         row = conn.execute(
             """
             INSERT INTO chunk (document_id, ordinal, text, start_char, end_char,
-                               sensitivity, embedding)
-            VALUES (%s, %s, %s, %s, %s, %s, %s)
+                               sensitivity, embedding, context)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, NULLIF(%s, ''))
             RETURNING id
             """,
-            (document_id, c.ordinal, c.text, c.start_char, c.end_char, sensitivity, vector),
+            (document_id, c.ordinal, c.text, c.start_char, c.end_char, sensitivity, vector, c.context),
         ).fetchone()
         ids.append(row["id"])
     return ids

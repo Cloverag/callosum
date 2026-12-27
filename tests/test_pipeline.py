@@ -7,7 +7,9 @@ regardless of how good the model is.
 
 import time
 
-from callosum.extract import verify
+import pytest
+
+from callosum.extract import speaker_at, verify
 from callosum.ingest import chunk, locate
 from callosum.retrieve import Plan, _render_chain
 from callosum.ontology import (
@@ -368,6 +370,83 @@ def test_verifier_quarantines_fabricated_quote():
     assert v.failures[0].reason == FailureReason.QUOTE_NOT_FOUND
     # Quarantined, not dropped — the claim and its (false) confidence are preserved.
     assert v.failures[0].confidence == 0.9
+
+
+_TURNS = """PRIYA: It costs us margin. I can't recommend it.
+
+RAJ: I read the analysis. We're not doing Model B. Yes.
+
+MARCUS: I still like it. Yes."""
+
+
+def _quoted(evidence):
+    rel = Relationship(
+        source="Raj", type=RelationType.APPROVED, target="Reject Model B",
+        evidence=evidence, confidence=0.9,
+    )
+    return verify(_ext([rel]), _TURNS)
+
+
+@pytest.mark.parametrize(
+    ("evidence", "kept"),
+    [
+        ("RAJ: We're not doing Model B.", "We're not doing Model B."),
+        ("Raj: … We're not doing Model B...", "We're not doing Model B"),
+        ("MARCUS: Yes.", "Yes."),
+    ],
+)
+def test_verifier_takes_off_a_true_speakers_name_and_keeps_the_documents_words(evidence, kept):
+    v = _quoted(evidence)
+    assert [r.evidence for r in v.relationships] == [kept]
+    start, end = v.spans[0]
+    assert _TURNS[start:end] == kept
+    # "Yes." is said twice; the span must be Marcus's.
+    assert not evidence.startswith("MARCUS") or start > _TURNS.index("MARCUS")
+
+
+@pytest.mark.parametrize(
+    "evidence",
+    [
+        "MARCUS: We're not doing Model B.",  # said by Raj
+        "ELENA: We're not doing Model B.",  # nobody here
+        "RAJ: I read the analysis. ... Yes.",  # two places joined
+        "RAJ: We will not do Model B.",  # other words
+        "RAJ: ...",
+    ],
+)
+def test_verifier_still_refuses_a_wrong_speaker_or_other_words(evidence):
+    v = _quoted(evidence)
+    assert not v.relationships
+    assert v.failures[0].reason == FailureReason.QUOTE_NOT_FOUND
+
+
+@pytest.mark.parametrize(
+    "label",
+    [
+        "MARCUS (Sequoia): ", "MARCUS LEE, CFO: ", "**MARCUS:** ", "[00:12] MARCUS: ", "- MARCUS: ", "PRIYA/MARCUS: ",
+        "SINEAD O\u2019BRIEN: ", "JOSE\u0301: ", "\u092e\u0940\u0930\u093e: ", "MARCUS:\u00a0", "MARCUS:\n", "MARCUS:", "MARCUS\uff1a",
+        "The representative of the Sequoia growth fund, second of two: ", "## Later\n",
+    ],
+)
+def test_a_turn_with_an_unusual_label_still_ends_the_one_before(label):
+    """Else words of the next speaker were kept as Raj's, with his name taken off the quote."""
+    rel = Relationship(
+        source="Raj", type=RelationType.APPROVED, target="Reject Model B",
+        evidence="RAJ: We're not doing Model B.", confidence=0.9,
+    )
+    said = f"RAJ: I read the analysis.\n\n{label}Well. We're not doing Model B."
+    assert not verify(_ext([rel]), said).relationships
+    assert verify(_ext([rel]), "RAJ: I read the analysis. We're not doing Model B.").relationships
+
+
+def test_the_speaker_of_a_place_is_the_label_above_it():
+    for position, speaker in ((_TURNS.index("margin"), "PRIYA"), (_TURNS.index("Yes. "[:4]), "RAJ"), (0, "PRIYA")):
+        assert speaker_at(_TURNS, position) == speaker
+    # The model's quotes often start with the label itself.
+    assert speaker_at(_TURNS, _TURNS.index("RAJ: I read")) == "RAJ"
+    assert speaker_at("**Marcus Lee:** I like it.", 18) == "Marcus Lee"
+    assert speaker_at("RAJ: We meet\n10:30 at https://example.com today.", 30) == "RAJ"
+    assert speaker_at("No label here.", 5) is None
 
 
 def test_verifier_quarantines_edge_to_unextracted_entity():

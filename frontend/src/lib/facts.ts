@@ -11,6 +11,8 @@ export type Fact = {
   attributes: Record<string, unknown>;
   /** The exact words that support a relationship. A name has none. */
   quote: string | null;
+  /** The label of the turn the quote stands in, in a transcript. Null when it cannot be told. */
+  speaker: string | null;
   /** False for a name its passage never uses: the AI's own wording, or its invention. */
   in_text: boolean;
   /** The sentence that first uses a name. Null for a relationship, which has its quote. */

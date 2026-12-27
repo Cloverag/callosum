@@ -1,0 +1,146 @@
+Fennmark Cold Chain Ltd: special board meeting
+Date: 6 March 2025
+Place: Garrison Yard, Hull, and by video
+Present: Ruth Lindqvist (independent chair), Ingrid Solheim (CEO), Tobias Achterberg (CTO), Jaswinder Thakur (Corvane Ventures), Philippa Grange (Ashdown Row Capital)
+In attendance: Desmond Kyle (CFO), Greta Nowak (Head of Quality), Karl Lindqvist (Supply Chain Manager), Simon Abara (General Counsel), Colette Marchetti (Head of People), Yusuf Demirci (Head of Product)
+This is the open part of the meeting. A closed session for directors followed and is minuted separately.
+
+---
+
+RUTH: This meeting was called at nine days' notice and I'm grateful that everyone's here. There are five things to settle, and I'd like to be kind and quick. First, the batteries. Greta.
+
+GRETA: Since my review of the fourteenth of February we've had more reports. It's seventeen swollen tags now, all from batch 24K7. Still nobody hurt. Most of the affected tags have come back to Hull and they're in steel drums in the yard, forty metres from the building, because the fire service told us to. The laboratory has our six cells. Norrvik says in writing that they changed nothing on the line.
+
+TOBY: Do you believe them?
+
+GRETA: I believe that the person who wrote the letter believes it.
+
+JT: Can I ask a stupid question? The report said 3,412 tags and Desmond's paper says 2,960. Which is it?
+
+GRETA: It isn't a stupid question. I'll have one number for you when I've matched every serial, and I'd rather not give you a third one today.
+
+RUTH: When?
+
+GRETA: The final report by the sixteenth of May. It depends on the laboratory.
+
+RUTH: Ingrid ordered the withdrawal on the tenth of February without coming to us. She's asked us to confirm it. I'd like to say she was right. In favour of confirming? All five. Resolution 25-01.
+
+SIMON: One thing to add. Norrvik's contract excludes battery cells. But if it turns out to be the way the cell was fitted, and not the cell, that exclusion may not help them. I'd like to put them on notice now so that we don't lose the right to say so later. I'll send the letter by the fourteenth of March.
+
+RUTH: Please do.
+
+---
+
+RUTH: Money. Desmond.
+
+DESMOND: £1.92 million at the end of February, and we spend £346,000 a month more than we earn. Middle of August. No term sheet. We agreed in December to decide at the end of March and I've asked you to decide today instead.
+
+INGRID: I'll take it from here, because it's my proposal and not Desmond's. I'm proposing that we reduce the company by nine roles. We've cut everything that isn't a person already, or we will by Monday. Colette and I went through every team. I'm not going to go through the roles in this session, because the people don't know yet, and they'll know on Monday the tenth.
+
+PHILIPPA: Will nine be enough? The worst thing you can do is to come back in the summer with another six.
+
+INGRID: Nine, plus a freeze on hiring, plus one project that we'll come to. That gets us from £346,000 to around £230,000 a month by the early summer. I asked Desmond for the version with five, and it just moves the date by three weeks.
+
+COLETTE: The individual conversations begin on Monday the tenth of March and we'd finish by the thirtieth of April. With fewer than twenty roles the law doesn't require collective consultation. I'd like us to go further than the minimum all the same, and I've written down how.
+
+TOBY: I'll vote for it. I'd just like to say that two of those people came because I rang them up and told them this was a safe place to come.
+
+INGRID: I know. I'll tell them with you, if you want.
+
+TOBY: I want.
+
+PHILIPPA: Before we vote, I'd like to be sure that the other ways were looked at. I'd be asked by my own partners.
+
+COLETTE: They were. We looked at four. The first was a four-day week for everyone. It would save about £38,000 a month, and it'd mean that the battery work and Orlanth's second wave both take a fifth longer, at the worst time. The second was a ten per cent pay cut for all. That saves £21,000. When a company does that, the people who can leave do, and they're the ones you'd least like to lose. The third was unpaid leave for anyone who wanted it. I asked three people, quietly and in general terms, and I think that it'd be worth £5,000. The fourth was moving out of this building, and the lease doesn't let us do that before June of next year.
+
+JT: What about selling something? We've a warehouse full of tags.
+
+KARL: We've a warehouse full of tags that I'm not allowed to ship. What's left over is what I need for replacements. Norrvik have brought the March build forward, 8,000 units, and I'd ask you not to touch that order.
+
+INGRID: Nobody's touching it.
+
+DESMOND: I did speak to a bank about lending against our invoices. They'd advance about £150,000 at eleven per cent, and they'd want to write to every one of our customers. I don't think that this is the month for our customers to get a letter from a bank.
+
+PHILIPPA: No. Thank you. I'm satisfied that you've been round all the doors.
+
+RUTH: In favour of nine redundancies, on the terms in Colette's plan? All five, and nobody happily. Resolution 25-02.
+
+---
+
+RUTH: The loan. Two of you are lenders, so I'll ask you to explain it and then not vote.
+
+JT: Corvane and Ashdown Row will lend the company £1.2 million between them, and it turns into shares when the Series B happens. Corvane's putting in eight hundred thousand and Ashdown Row four hundred. The detailed terms are for the closed session. I'd like to be clear about why we're doing it. It isn't charity. We think the product's good and the batteries are bad luck.
+
+PHILIPPA: From my side there's a condition, which is that the cuts are made first. That's now happened. We can have the money here by the end of the month.
+
+RUTH: Those with no interest in it, then. Ingrid, Tobias and I are in favour. JT and Philippa don't vote. Resolution 25-03, a bridge of £1.2 million from Corvane Ventures and Ashdown Row Capital.
+
+---
+
+RUTH: Project Juniper. Yusuf, I'm sorry.
+
+YUSUF: I know what's coming, so I'd like to use my five minutes. We've spent £97,000 out of £240,000. When we began there were four false warnings for each true one. Today there are one point three. We get about four hours' notice of a failure. That was the difficult part. What's left is making it into something a person can use, and we'd have been there by the end of June.
+
+INGRID: It's good work. I'm proposing to stop it, and it isn't because I think it's bad. It costs £27,000 a month and it can't bring in a penny this year. If I keep it, I have to find two more people elsewhere, and there isn't an elsewhere.
+
+JT: I'm going to vote against. That's the only thing we have that nobody else has. If you stop this you save a hundred and forty thousand pounds and you turn into a company that sells thermometers at a discount.
+
+TOBY: I'm against too, for the same reason. I also think the people will be gone by Easter and we'll never get it back.
+
+PHILIPPA: They may. I voted against starting it, for just this reason, and I take no pleasure in it. You can't buy a future with a payroll you can't meet.
+
+RUTH: I voted for it in September with some hesitation. I should have hesitated harder. In favour of cancelling Juniper: Ingrid, Philippa, me. Against: JT, Tobias. Three to two. Resolution 25-04, Project Juniper is cancelled from today and it replaces 24-10.
+
+YUSUF: May I ask that everything's written up and kept, and not just switched off? Two weeks. I'll do it myself.
+
+INGRID: Yes. Please do that.
+
+---
+
+RUTH: Hiring.
+
+COLETTE: The plan I sent in January had eleven roles in it. The calibration technician and the pharma customer manager have accepted offers. I'd ask that we honour those two. Everything else stops.
+
+GRETA: Without the technician I can't do Orlanth's second wave, so thank you.
+
+RUTH: Then the proposal is a freeze on all hiring from today except for the two people who've already accepted, until the board lifts it. All in favour? All five. Resolution 25-05. That also puts an end to the January hiring plan.
+
+RUTH: And we need a plan to measure ourselves against, because the one from December is dead.
+
+DESMOND: I'd suggest £3.4 million of recurring revenue by the end of December and not 4.2. Burn of no more than £240,000 a month from the first of June.
+
+INGRID: 3.4 is still hard. We lost Wexcombe last month and I think we'll lose another.
+
+PHILIPPA: It should be hard. It shouldn't be a fantasy.
+
+RUTH: In favour? All five. Resolution 25-06, revised plan for 2025, recurring revenue of £3.4 million, in place of the target in 24-15.
+
+---
+
+RUTH: What about customers? If I were buying tags from us I'd be nervous.
+
+INGRID: I'm going to see the ten biggest in person before the fourth of April. I've started. Moira Stannard at Brackwater gave me a cup of tea and a very direct half hour.
+
+JT: And the investors?
+
+INGRID: Two are still serious. One of them, and I won't say who in this session, asked for the battery report before anything else and then rang Greta. I thought that was a good sign.
+
+JT: One more, if I may. What do we say to the outside world? Somebody'll post about it by lunchtime on Monday.
+
+INGRID: The truth, and briefly. We're making the company smaller because the round's taken longer than we'd planned and because we've had to withdraw some tags. I'd rather people read that from me than work it out. There won't be a press release. If a journalist rings, it's me.
+
+COLETTE: I've written half a page for managers with the seven questions that people will ask. "Is there going to be another round of this?" is the first. The answer says that none is planned. It doesn't say never.
+
+RUTH: Will you tell customers about the redundancies?
+
+INGRID: I'll tell the ten myself. For everybody else, only if they ask. They'll care about whether the telephone's answered. It will be.
+
+SIMON: And please, nobody should mention the nine and the batteries in one sentence, in writing, as if one had caused the other. It isn't true, and the insurer reads our letters.
+
+RUTH: That's useful. Thank you, Simon.
+
+RUTH: Then to close the open part. Greta, final battery report, sixteenth of May. Simon, a letter to Norrvik, fourteenth of March. Colette, consultation finished by the thirtieth of April. Ingrid, the ten customers by the fourth of April. Desmond, I'd like a cash forecast for the next thirteen weeks, sent every Friday, starting on the fourteenth.
+
+DESMOND: Every Friday. Yes.
+
+RUTH: Thank you. Would everyone except the directors and Simon please leave us now.

@@ -167,7 +167,7 @@ function FactEntry({ fact, onBoard, decided, busy, disabled, failed, onDecide }:
         <p key={key} className="mt-1 text-sm break-words text-muted-foreground">{key}: {String(value)}</p>
       ))}
       {!fact.in_text && <Badge tone="warning" className="mt-2">This name is not in the document</Badge>}
-      {fact.quote && <Passage verified={fact.in_text} quote={fact.quote} className="mt-3 max-w-prose" />}
+      {fact.quote && <Passage verified={fact.in_text} quote={fact.quote} source={fact.speaker && `Under “${fact.speaker}:” in the transcript`} className="mt-3 max-w-prose" />}
       {fact.line && <SourceLine line={fact.line} words={fact.source} className="mt-3 max-w-prose" />}
       {(fact.quote || fact.in_text) && <LinesAround documentId={fact.document_id} words={fact.quote ?? fact.source} />}
       {failed && <p role="alert" className="mt-3 text-sm text-danger-emphasis"><SaveFailed error={failed} what="recorded" /></p>}

@@ -1,0 +1,40 @@
+Castellan Grocery Group: summary of the contract
+From: Simon Abara, General Counsel
+To: department heads
+Date: 24 November 2025
+
+Signed on 21 November 2025 by Hugo Marsh-Delacroix for Castellan and Ingrid Solheim for us. The number is FNK-2025-052. It runs for three years, to 20 November 2028, and does not renew by itself.
+
+What they buy
+
+18,000 FM-210 tags, bought outright at £15.40 each: £277,200.
+420 gateways at £280 each: £117,600.
+The Console, support and alarm reports for 340 shops and four distribution centres: £181,700 a year.
+Over three years that comes to about £940,000.
+
+The tag price is £1.85 below the list. Ingrid approved the discount herself. The list price of £17.25 stays the same for everyone else, and sales staff should not mention £15.40 to anyone.
+
+When
+
+The first 40 shops go live in the week of 2 February 2026, then about 40 a month. All 340 should be finished by the end of September. We invoice tags when they are delivered, and the Console from the day on which each group of shops goes live.
+
+Lost tags
+
+This was the hardest part. Our own two counts from the summer pilot do not agree, and Castellan's people had a third. None of the three is mentioned in the contract. What we agreed instead is a rule for counting. A tag is lost when no gateway has heard it for sixty days. Both sides look at the same list on the first of each quarter.
+
+Up to 3% a year: we replace them free of charge, as we do for everyone.
+Between 3% and 5%: Castellan buys replacements at £15.40.
+Above 5%: we supply replacements at what the factory charges us, at present £6.35. If losses stay above 5% for two quarters running, either side can ask for a review, and Castellan may stop adding shops until it is finished.
+
+Other points
+
+Our source code is held by a third party and released to Castellan if we stop trading. This is the same arrangement that we made for Lowther Cross Meals in June 2025.
+Our liability is limited to £500,000, the ordinary figure.
+No promise about availability of the Console. They asked for 99.5%, as in the Orlanth contract. We said no, because that promise is priced into the Tag Plan and not into this.
+They must be told of a security incident within 48 hours. The red bar in the support system has been set. I checked it myself.
+
+Who does what
+
+Karl: first 2,200 tags in Lutterworth by 23 January.
+Beatrix: two new support staff, the first in post by 1 February.
+Daniel Reyes: hand the account to Beatrix's team by Christmas.

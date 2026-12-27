@@ -1,0 +1,43 @@
+What to do when something goes wrong with our systems
+Owner: Owen Prys, Security and Infrastructure Lead
+Version 3, 28 January 2025
+
+If you think something is wrong now, stop reading and ring the duty phone. The number is on the back of your office pass. Do not send a message and wait.
+
+What counts
+
+An incident is anything that has made, or could have made, customer information visible to the wrong person, made it wrong, or made it unavailable. A lost laptop counts. So does a password in a chat message. So does "this looks odd but it's probably nothing", which is how each of our last three incidents was first described.
+
+The first hour
+
+Whoever answers the duty phone is in charge until they hand over to somebody else by name. They write down the time. They decide whether to cut something off, and they do not need permission to do it: taking the Console down for an hour is a bad day, and being afraid to take it down is a worse one. They ring Owen, and if Owen does not answer within ten minutes they ring Toby.
+
+Do not try to tidy up. Do not delete the file, close the account or restart the machine until someone has made a copy of what was there.
+
+How serious is it
+
+Level A. Somebody outside the company has seen or changed customer data, or could easily have done so. Ingrid and Simon are told within the hour, whatever the time.
+Level B. Something is down or wrong and customers can tell. The head of the affected team is told within the hour.
+Level C. We caught it before it mattered. Write it up the next working day.
+
+If you hesitate between two levels, take the higher one. It is easy to come down.
+
+Telling customers
+
+For a level A incident we tell every affected customer in writing within 72 hours of confirming it. The notice says what happened, what information was involved, what we have done and what they should do. It does not say "we take security seriously". Simon reads it before it goes. Beatrix's team sends it, because customers should hear from someone they know.
+
+Some customers have been promised a faster warning in their contract. The support system shows a red bar on their page with the number of hours. Check it for every affected customer before you decide on the order of the calls.
+
+If personal data is involved, Simon decides within 72 hours whether the regulator has to be told.
+
+Afterwards
+
+A written review within ten working days. It lists what happened in order, with times, and what we will change, with a name and a date for each change. It does not name the person who made the mistake unless that person asks to be named. The review goes to the board if the incident was level A.
+
+Practice
+
+Twice a year, without warning, Owen will invent an incident. The last one, in October, took 26 minutes from the first call to a decision. The one before took an hour and fifty minutes, chiefly because the duty phone was in a drawer.
+
+Contractors and suppliers
+
+Anyone who can log in to our systems is bound by this policy, including people we pay by the day. The manager who brings in a contractor is responsible for making sure that they have read it and for closing their access on the last day.

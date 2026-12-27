@@ -1,0 +1,100 @@
+Swollen batteries in batch 24K7: first review
+From: Greta Nowak, Head of Quality, with Daniel Osei, Firmware Lead
+To: Ingrid Solheim, the board, department heads
+Date: 14 February 2025
+
+This is a first review, written ten days after the first report. Some of it will turn out to be wrong. Where we are guessing we say so.
+
+1. What has happened
+
+On the morning of 4 February a member of staff at Brackwater Dairies' depot in Selby noticed that the lid of a crate would not close. The tag inside had swollen to roughly twice its normal thickness. She took it off, put it in a bucket of sand, which was exactly right, and rang our support line at 09.35.
+
+By 14 February we have had nine reports of swollen tags: six from Brackwater, two from Wexcombe Meats and one from Skerrivore Seafoods. No tag has caught fire. Nobody has been hurt. All nine are FM-210 tags from a single batch, 24K7.
+
+2. What the batch code tells us
+
+The code reads as follows: 24 is the year, K is the eleventh month, and 7 is the line. So the tags in batch 24K7 were built in November 2024 on line 7 at Norrvik. Line 7 makes only the ordinary FM-210. The pharma tag, FM-210P, is made on line 4 from a different lot of cells. No FM-210P tag is affected, and we have told Orlanth and Tessaly so by telephone.
+
+3. How many tags
+
+Norrvik's build record shows 3,412 units in batch 24K7. We are therefore treating 3,412 tags as affected. They were part of three deliveries to Hull, on 29 November, 6 December and 13 December.
+
+We know from the shipping records which customers received something from those deliveries. The largest is Brackwater, whose order of 12,000 tags was delivered to Selby on 24 January and contained tags from five different batches.
+
+4. What we have done
+
+4 February, 11.00: asked Brackwater to set aside every tag from the January delivery and to keep them out of closed containers.
+5 February: collected the first tag. Daniel Osei opened it in the test chamber behind a screen.
+6 February: put a hold on all stock in Hull with a batch code starting 24K.
+7 February: second and third reports. We raised it with Ingrid as a safety matter.
+10 February: Ingrid ordered a full withdrawal of batch 24K7 from the field. She did not wait for a board meeting, and has asked the board to confirm the decision when it next meets.
+10 February: Simon notified Merrow Mutual under policy MM-PL-55093.
+11 February: letters and telephone calls to all customers who may have received tags from the batch. Bee's team reached every one of them within two days.
+12 February: Karl arranged for a carrier licensed to move damaged lithium cells. They collect in steel drums. It is slow.
+
+The nine tags, one by one
+
+1. Brackwater, Selby, 4 February. Found in a closed crate. Case pushed open by 9 mm. Still reporting the temperature correctly when it was taken off.
+2. Brackwater, Selby, 7 February. In the same cold room, on a different rack. Found when staff checked every tag by hand after the first report.
+3. Wexcombe Meats, Malton, 7 February. On a hook in a chiller at one degree. The night cleaner heard the case crack.
+4. Brackwater, Goole, 10 February. Had been through a crate washer the day before.
+5. Brackwater, Selby, 10 February. The one that leaked into an insulated box of yoghurt.
+6. Skerrivore Seafoods, Oban, 11 February. In a boat's engine room, on a spare crate, at about 35 degrees. The warmest of the nine.
+7. Brackwater, Selby, 12 February.
+8. Brackwater, Goole, 12 February.
+9. Wexcombe Meats, Malton, 13 February. On a pallet that was already on a lorry. The driver had read our letter in the canteen and turned back.
+
+They were found between one degree and about thirty-five. We can see no link with temperature, with age beyond the twelve weeks or so that all of them share, or with how hard the tag had been working. Eight of the nine were still sending correct readings when they were found. That matters, because it means that nothing in the Console would have told us.
+
+5. How a customer can tell
+
+The batch code is printed under the serial number on the back. The Console now shows a yellow triangle beside any tag that belongs to 24K7. Customers can press "withdraw" and print a label for the return. Until it is collected, the tag should be stored outside in a metal container, away from food.
+
+6. What we think went wrong
+
+What we know. The cells are lithium cells made by Kordite Cells and fitted by Norrvik. In the four tags we have opened, gas has built up inside the cell and pushed the case apart. The electronics around the cell are undamaged.
+
+What we suspect. We believe that Kordite supplied a bad lot of cells. All four of the cells we have looked at carry the same lot number, KC-2409-B, and an identical fault in cells from the same lot points to the maker. Kordite have been asked for their test records for that lot and have not yet replied.
+
+What we have ruled out. The firmware. Two colleagues asked if version 4.2.1, released in December, could be overworking the battery. Daniel Osei measured the current drawn by twenty tags over three days. It is lower with 4.2.1 than with the version before it.
+
+What we have not looked at yet. Whether anything about the way Norrvik fits the cells changed in the autumn. We have asked, and they say nothing did.
+
+7. Risk to people and goods
+
+A swollen cell can leak or, if it is pierced, burn. The risk is highest where tags are crushed in a stack or put through hot washing. We have told customers not to send any tag from this batch through a crate washer.
+
+One tag at Brackwater leaked into an insulated box of yoghurt. The contents, worth about £4,300, were thrown away. Brackwater have been good about it. They will want to be paid.
+
+What support staff should say
+
+If a customer rings and says that a tag looks fat, bent or cracked, or that it smells sweet, treat it as swollen. Do not ask them to photograph it first.
+Ask them to put it outside, in metal, on sand or dry earth, and at least five metres from a door. Water does not help.
+Ask if anyone touched liquid from it. If they did, they should wash with plenty of water and see a doctor, and you should ring Greta at once.
+Do not say that it is safe, and do not say that it is dangerous. Say what we know: nine tags, one batch, no fires and no injuries.
+Do not tell them to post it. It is against the law to put a damaged lithium cell in the post, and two customers have already offered.
+If they ask about money, say that every tag from the batch will be replaced free of charge and that Bee will ring them about anything else.
+
+We have had 212 calls in ten days, against about 70 in an ordinary ten days. Leon Achebe-Ward has written the rota for the weekends and nobody has complained about it to me. Somebody ought to thank them.
+
+8. What it means for supply
+
+With all 24K stock on hold we have 5,600 FM-210 tags in Hull that can be shipped. We will need most of them as replacements. Karl has asked Norrvik to bring forward the March build and to use cells from another lot. They have agreed to do the first and are considering the second. Several people have remarked that this would be easier if we had kept a second factory. That is true and does not help us this month.
+
+9. What we do not know
+
+If the fault can appear in tags that look fine today. The nine reports came between ten and fourteen weeks after the tags were built. There may be more to come.
+If other batches contain cells from lot KC-2409-B. Norrvik is checking.
+Who will pay. Norrvik's contract excludes battery cells. We have no contract with Kordite at all; we buy their cells through Norrvik.
+
+10. Next steps
+
+Collect as many of the affected tags as we can by the end of March. Karl Lindqvist.
+Independent laboratory to cut open six cells, two of them unswollen. Greta Nowak, sent on 17 February, results expected in five to six weeks.
+Written answer from Norrvik on any change to the line since September. Karl Lindqvist, by 28 February.
+Match every returned tag to its serial number, and count what is still missing. Greta Nowak, weekly.
+Final report with a confirmed cause and a confirmed count. Greta Nowak, date to be agreed with the board.
+
+11. A note on how we heard
+
+The person at Selby who found the first tag did everything right with no instructions from us. Our safety sheet says nothing about a swollen battery. It now does, and the first line is hers.

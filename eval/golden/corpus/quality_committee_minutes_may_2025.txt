@@ -1,0 +1,55 @@
+Quality committee: minutes
+Date: 8 May 2025
+Present: Greta Nowak (chair of the committee), Tobias Achterberg, Karl Lindqvist, Daniel Osei, Yusuf Demirci
+Apologies: Beatrix Vandermolen
+Minutes: Leon Achebe-Ward
+
+1. Second look at Zelmar
+
+After the CEO's customer visits, Greta and Karl were asked to go back to Zelmar Assembly. They spent 23 and 24 April at the factory near Bydgoszcz. This was the same line that failed the pilot last autumn, now with the soldering machine that had arrived in November.
+
+Zelmar had built 2,000 FM-210 units in March at their own cost. Greta's team tested all of them in Hull. Eighteen failed, which is 0.9%. That is under our limit of 2.0% and better than Norrvik's average for the past twelve months, which is 2.2%.
+
+Greta asked to see the line's failure records for every week since December, the bad ones included. She was shown them without delay. The worst week was the second week of January, at 6.1%, when the machine's nozzle was worn. It was replaced and there is now a spare on the shelf.
+
+Three things are still open. The room where the cells are kept has no record of humidity. The training records of two operators are missing. There is nobody trained to stand in for the engineer who sets up the machine. Zelmar has promised to close all three by 30 June.
+
+The committee agreed that Zelmar is fit to make the FM-210. Greta wished the minutes to show that she had recommended stopping in November, and that she now recommends starting, and that both were right on the day.
+
+2. Which cells to use
+
+Karl has quotations for the lithium cell from two makers. Kordite Cells, whom we use now through Norrvik, ask £0.74. Voltaine Cells ask £0.81.
+
+Daniel O. argued for staying with Kordite. At minus thirty degrees the Voltaine cell gives about 9% less life, and Skerrivore's tags live at minus thirty. He also said that nobody should assume Kordite was to blame for batch 24K7 before the laboratory's answer had been published.
+
+Greta said that she had the laboratory's answer and that it would be in her final report next week. She would not pre-empt it, but she asked the committee not to choose a cell on the basis of blame. Her own reason for preferring Voltaine was that they had agreed to send test data with every lot, and that Kordite had taken eleven weeks to answer one letter.
+
+Tobias supported Voltaine. Karl supported Voltaine, provided that we buy the cells ourselves and send them to the factory, so that there is a contract with the maker and somebody to talk to. Yusuf had no view.
+
+Agreed: Voltaine for all new FM-210 tags, bought by us. Kordite stays approved as a reserve. Daniel O. asked for his disagreement to be recorded. He will measure 50 Voltaine tags at minus thirty for ninety days, starting on 2 June, and will report in September.
+
+3. The pharma tag
+
+The FM-210P is not part of the present proposal. Orlanth's contract gives them the right to approve a new factory. Piers Hallworth has told Greta that he would want 200 tags from the old factory and 200 from the new one to run side by side at three of their sites for sixty days. Greta thinks that is reasonable. The committee suggests that this runs from September.
+
+4. A tag that knows it is ill
+
+Ingrid has asked for the tag to report its battery voltage every day. Daniel O. showed a trial on 40 tags. The voltage begins to fall six to nine days before a cell starts to swell, on the three examples that he has. Yusuf asked if three examples were enough. Daniel said no, and that he hoped not to be given more. The daily reading goes into firmware 4.4, planned for 24 June.
+
+5. Checks when tags arrive
+
+From 1 June every delivery is measured for thickness. A tag more than 0.3 mm over the drawing is set aside. This takes about four seconds a tag and Greta's technicians have stopped complaining about it, which she regards as acceptance.
+
+6. Other
+
+Two customers have sent back tags in ordinary post marked "gift". Leon will add a line to the returns page.
+
+The next meeting is on 4 September.
+
+Actions
+
+Karl: written confirmation from Zelmar that the three open points are closed, by 30 June.
+Karl: draft purchase agreement with Voltaine, by 13 June.
+Greta: final report on batch 24K7, by 16 May.
+Daniel O.: cold test of Voltaine cells, report to the September meeting.
+Greta: agree the side-by-side test with Orlanth, by 31 July.

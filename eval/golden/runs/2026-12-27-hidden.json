@@ -1,0 +1,31 @@
+{
+  "set": "hidden",
+  "commit": "d965566",
+  "measured_at": "2026-12-27T00:54:45+00:00",
+  "embedding_model": "bge-m3",
+  "counts": {
+    "questions": 80,
+    "searched": 64,
+    "access": 8,
+    "passages": 112,
+    "passages_with_context": 112,
+    "documents": 51,
+    "not_checked": 80
+  },
+  "above_clearance": 0,
+  "figures": {
+    "overall": {
+      "questions": 64,
+      "first": 0.421875,
+      "in_first_3": 0.703125,
+      "in_first_8": 0.90625,
+      "recall_3": 0.5578947368421052,
+      "recall_8": 0.8,
+      "precision_3": 0.2708333333333333,
+      "best_precision_3": 0.4895833333333333,
+      "mrr": 0.5815476190476191,
+      "median_ms": 71,
+      "slowest_ms": 287
+    }
+  }
+}

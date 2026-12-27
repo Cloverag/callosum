@@ -1,0 +1,47 @@
+Account note: Orlanth Pharma Distribution
+From: Beatrix Vandermolen
+For: Owen Prys, Greta Nowak, Karl Lindqvist, support team
+Date: 8 October 2024
+
+The contract was signed on 30 September. It is number FNK-2024-031 and runs until 30 September 2027. This note picks out the parts that change how we work, because the contract itself is 41 pages and several of the promises in it are ones we have never made to anybody before.
+
+What they are buying
+
+14,000 FM-210P tags at £1.75 per tag per month, and 62 gateways. They have 9 warehouses, all in Britain. The rollout is in three waves: 4,000 tags by 20 December 2024 at their Doncaster and Warrington sites, 5,000 by the end of April 2025, and the last 5,000 by the end of September 2025. Billing starts for each wave when the tags are live, and not when they are shipped.
+
+Who is who
+
+Piers Hallworth is head of quality and signs everything that matters. He reads the footnotes. He is courteous and does not forget. Their IT contact is Marguerite Sow. Deliveries go to the site managers by name, and Karl has the list.
+
+What we promised that is unusual
+
+Keeping their readings. They need every reading kept for seven years, because that is what their own licence conditions require of them. Our standard period for pharma is five. Owen, this is the formal notice your policy asks for: please set seven years for Orlanth before the first wave goes live.
+
+Where the data is. United Kingdom only, backups included. If we ever wish to move it, they must agree in writing ninety days ahead.
+
+Telling them when something goes wrong. If there is a security incident that touches their data, we must tell them within 24 hours of finding out. That is much shorter than what we usually offer. The notice goes to Piers and to Marguerite, by telephone first and then in writing.
+
+Being available. The Console must be up 99.5% of each calendar month. Below that they get 5% off that month's bill for every half point.
+
+Calibration. Each FM-210P must be re-checked every twelve months, and they want the certificate for every serial number, not a sample. Greta's estimate is 55 tags a day with two technicians, so the second wave will keep both of them busy for four and a half months of the year.
+
+Limit on what we can be made to pay. £2m, against £500,000 in our ordinary terms. Simon agreed to that only after Merrow Mutual confirmed that our cover stretches to it.
+
+What we did not agree to
+
+They asked for the right to inspect our factory suppliers without notice. We offered ten working days' notice and they accepted. They asked for a named support engineer at weekends. We said no and offered a telephone number that a real person answers, which seems to have satisfied everyone. They wanted us to promise that readings would never be used for product development. We went further than they expected and said that we never use pharma data for that.
+
+Things that could catch us out
+
+Their sites are kept at between two and eight degrees, and their alarm limit is half a degree inside that range. A tag that reads 0.2 too high will set off alarms on a perfectly good fridge. This is why Piers cares so much about the figure at the edges.
+
+They print labels for each tag with their own numbering. If a tag is replaced, their number has to be moved to the new serial in the Console on the same day or their paperwork no longer matches. Leon in support has written a checklist.
+
+Their financial year ends on 31 March. Any price discussion should happen before Christmas, not after it.
+
+What I need from each of you
+
+Owen: retention setting at seven years, confirmed to me in writing by 1 November. Also the names of two people who can be rung at night.
+Greta: calibration certificates for the first 4,000, by 13 December.
+Karl: hold 300 spare FM-210P in Hull for the length of the contract.
+Support: read the section on alarms, please. Then read it again.
