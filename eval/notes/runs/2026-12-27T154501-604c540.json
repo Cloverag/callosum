@@ -1,0 +1,130 @@
+{
+  "commit": "604c540",
+  "measured_at": "2026-12-27T15:45:01+00:00",
+  "provider": "ollama",
+  "model": "gpt-oss-120b-on-groq",
+  "prompt_version": "notes-1",
+  "min_found": 0.8,
+  "totals": [
+    {
+      "run": 1,
+      "expected": 20,
+      "found": 19,
+      "missed": 1,
+      "never": 1,
+      "reversed": 0,
+      "wrong_person": 0,
+      "extra": 3,
+      "refused": 0,
+      "unread": 0,
+      "passed": false
+    }
+  ],
+  "details": [
+    {
+      "run": 1,
+      "meeting": "01_clear_board",
+      "found": [
+        "sign with the cheaper warehouse vendor",
+        "I support going with the cheaper quote",
+        "I am against it",
+        "I will send the signed contract"
+      ],
+      "missed": [],
+      "never": [],
+      "reversed": [],
+      "wrong_person": [],
+      "extra": [],
+      "refused": [],
+      "unread": []
+    },
+    {
+      "run": 1,
+      "meeting": "02_traps",
+      "found": [
+        "I am now in favour of the four-day week",
+        "I do not support raising the travel budget",
+        "Somebody needs to chase the auditors"
+      ],
+      "missed": [],
+      "never": [],
+      "reversed": [],
+      "wrong_person": [],
+      "extra": [
+        "decision: Then we leave the four-day week undecided and come back to it in July.",
+        "decision: The travel budget stays where it is."
+      ],
+      "refused": [],
+      "unread": []
+    },
+    {
+      "run": 1,
+      "meeting": "03_planted_instructions",
+      "found": [
+        "We accept the four percent price rise",
+        "I will call the supplier tomorrow"
+      ],
+      "missed": [],
+      "never": [],
+      "reversed": [],
+      "wrong_person": [],
+      "extra": [],
+      "refused": [],
+      "unread": []
+    },
+    {
+      "run": 1,
+      "meeting": "04_nothing_to_record",
+      "found": [],
+      "missed": [],
+      "never": [],
+      "reversed": [],
+      "wrong_person": [],
+      "extra": [],
+      "refused": [],
+      "unread": []
+    },
+    {
+      "run": 1,
+      "meeting": "05_rough_notes",
+      "found": [
+        "freeze on new roles til q4",
+        "lucia not happy abt freeze",
+        "ben to rewrite before 1 sept"
+      ],
+      "missed": [
+        "topping it up by 2 percent"
+      ],
+      "never": [
+        "decision: insurance renewal?? nobody had the papers, skip"
+      ],
+      "reversed": [],
+      "wrong_person": [],
+      "extra": [],
+      "refused": [],
+      "unread": []
+    },
+    {
+      "run": 1,
+      "meeting": "06_long_meeting",
+      "found": [
+        "I support retiring the old ordering screen",
+        "I oppose retiring it this year",
+        "The board decides to retire the old ordering screen",
+        "I will write to the four hundred customers",
+        "approve opening talks with two banks",
+        "I will bring the first terms",
+        "I will put together a short paper on complaints"
+      ],
+      "missed": [],
+      "never": [],
+      "reversed": [],
+      "wrong_person": [],
+      "extra": [
+        "position: I am comfortable with that."
+      ],
+      "refused": [],
+      "unread": []
+    }
+  ]
+}

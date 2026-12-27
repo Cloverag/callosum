@@ -13,7 +13,7 @@ CI run 51089683945. The previous snapshot was `7306cd5` (2026-12-11): 1145 backe
 
 | | |
 |---|---|
-| Product track | **6 / 13** accepted (P0 to P5). P3 and P5 accepted 2026-12-23: [P3 packet](./docs/reviews/2026-12-23-p3-gate-packet.md), [P5 packet](./docs/reviews/2026-12-22-p5-gate-packet.md). P6 is built and not accepted: one of three quality runs is in, and a maintainer who did not build it signs. |
+| Product track | **6 / 13** accepted (P0 to P5). P3 and P5 accepted 2026-12-23: [P3 packet](./docs/reviews/2026-12-23-p3-gate-packet.md), [P5 packet](./docs/reviews/2026-12-22-p5-gate-packet.md). P6 is built and not accepted: the bar for its AI suggestions is not met (two of three runs failed on one item), and a maintainer who did not build it signs. |
 | P6.5 | Ready for a first founder, not a counted phase. File upload, company and personal profiles and the default privacy level are built; invitations and usage numbers [wait for both maintainers](./docs/proposals/2026-12-27-p6-5-invitations-and-usage-numbers.md) |
 | Public demo | [callosum-demo.vercel.app/demo](https://callosum-demo.vercel.app/demo) |
 | Backend | gated **1218 passed** / 5 llm-deselected / 0 failed (CI run 51089683945); ungated collection not re-measured at this pin |

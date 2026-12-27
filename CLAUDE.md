@@ -11,8 +11,8 @@ one of them, they win. Fix this file.
 
 - Research track: closed, frozen at `eval-baseline-v3`. `src/callosum/` is frozen (`rules.md` §1).
 - Product track: **6 / 13** phases accepted (P0 to P5). P3 and P5 were accepted on 2026-12-23
-  (packets in `docs/reviews/`). P6 is built (#333 to #337, attendance and note corrections in `0037`) and **not accepted**: one of three
-  quality runs is in (`scripts/eval_notes.py`, `eval/notes/runs/`), and a maintainer who did not build it signs.
+  (packets in `docs/reviews/`). P6 is built (#333 to #337, attendance and note corrections in `0037`) and **not accepted**: two of
+  three quality runs failed on one item (`scripts/eval_notes.py`, `eval/notes/runs/`, packet §2), and a maintainer who did not build it signs.
 - P6.5, ready for a first founder, sits between P6 and P7 and is not a counted phase. File upload, the
   company and personal profiles and the default privacy level are built (`0038`). Invitations and usage
   numbers wait for both maintainers (`docs/proposals/2026-12-27-p6-5-invitations-and-usage-numbers.md`).
