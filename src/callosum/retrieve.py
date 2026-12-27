@@ -368,6 +368,9 @@ def grounded_plan(
 #: shape would each have counted as much as the best passage by meaning.
 #: Only the first and the last 32 different words are looked up: each is compared with every readable
 #: passage, and a pasted page of 450 took 6 seconds. The question stands before or after what was pasted.
+#: `asked` and `readable` are MATERIALIZED so that each is worked out once. For a company that has just
+#: filed many documents the database has no statistics yet, and it counted again for every match: a long
+#: question over 5,000 passages took 75 seconds.
 #: The text of the question is only ever data: it is split into letters and digits, and each word is
 #: cast by itself, so nothing in it can act as search syntax.
 _FOUND = """
@@ -378,17 +381,21 @@ _FOUND = """
                  WHERE sensitivity <= %(top)s AND embedding IS NOT NULL AND %(vector)s::vector IS NOT NULL
                  ORDER BY embedding <=> %(vector)s::vector
                  LIMIT %(k)s) nearest
-    ), held AS (
-        SELECT c.id, ts_rank(c.search, w.lexeme::tsquery, 1) AS weight,
-               count(*) OVER (PARTITION BY w.lexeme) AS holders
+    ), asked AS MATERIALIZED (
+        SELECT lexeme::tsquery AS word
           FROM (SELECT lexeme, row_number() OVER (ORDER BY positions[1]) AS from_start,
                        row_number() OVER (ORDER BY positions[cardinality(positions)] DESC) AS from_end
                   FROM unnest(to_tsvector('english', regexp_replace(normalize(%(words)s, NFC), '[^[:alnum:]]+', ' ', 'g')))) w
-          JOIN chunk c ON c.search @@ w.lexeme::tsquery
-         WHERE c.sensitivity <= %(top)s AND (from_start <= 32 OR from_end <= 32)
+         WHERE from_start <= 32 OR from_end <= 32
+    ), held AS (
+        SELECT c.id, ts_rank(c.search, word, 1) AS weight, count(*) OVER (PARTITION BY word::text) AS holders
+          FROM asked JOIN chunk c ON c.search @@ word
+         WHERE c.sensitivity <= %(top)s
+    ), readable AS MATERIALIZED (
+        SELECT count(*) AS n FROM chunk WHERE sensitivity <= %(top)s
     ), scored AS (
         SELECT id, sum(weight * ln(1 + (n - holders + 0.5)::float8 / (holders + 0.5)::float8)) AS score
-          FROM held, (SELECT count(*) AS n FROM chunk WHERE sensitivity <= %(top)s) readable
+          FROM held, readable
          GROUP BY id
     ), said AS (
         SELECT id, row_number() OVER (ORDER BY scored.score DESC, near.place, id) AS place
