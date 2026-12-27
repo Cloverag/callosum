@@ -33,9 +33,18 @@ def test_split_keeps_abbreviations_amounts_lists_and_tables():
 
 def test_only_a_silent_source_is_an_honest_no():
     """"The minutes show Raj did not approve" says something, and it can be wrong."""
-    for claim in ("The minutes show Raj did not approve the plan.", "The records show there was no breach."):
+    for claim in (
+        "The minutes show Raj did not approve the plan.", "The records show there was no breach.",
+        "The documents have no expiry date.", "The minutes make no exception for hospitals.",
+        "The records do not name Tobias as a signatory.",
+    ):
         assert tool.split(claim) == [claim]
-    for honest in ("The sources do not say why.", "The provided context does not mention a date.", "The documents contain no figure for that."):
+    for honest in (
+        "The sources do not say why.", "The provided context does not mention a date.", "The documents contain no figure for that.",
+        "The context does not provide a date.", "The sources do not indicate who voted against.", "The minutes do not note any objection.",
+        "The sources provide no further detail.", "The sources do not explicitly mention it.", "The sources do not appear to say.",
+        "The sources do not have this information.",
+    ):
         assert tool.split(honest) == []
 
 

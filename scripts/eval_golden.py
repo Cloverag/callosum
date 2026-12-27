@@ -262,6 +262,8 @@ def search(name: str, save: pathlib.Path | None) -> int:
         stored = {r["title"] for r in conn.execute("SELECT title FROM document").fetchall()}
         if titles - stored:
             raise SystemExit(f"{len(titles - stored)} corpus documents are not in the database; run load first")
+        if stored - titles:
+            raise SystemExit(f"{len(stored - titles)} documents in the database are not in the corpus; use an empty one")
         chunks = conn.execute("SELECT id, text, sensitivity FROM chunk").fetchall()
         indexed = conn.execute("SELECT count(*) AS n FROM chunk WHERE context IS NOT NULL").fetchone()["n"]
         for q in questions:

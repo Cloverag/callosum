@@ -122,7 +122,7 @@ def searched(monkeypatch):
     monkeypatch.setattr(store, "pg", pg)
     monkeypatch.setattr(store, "neo", lambda: type("D", (), {"close": lambda _s: None})())
 
-    def run(found, embed=lambda *_a, **_k: [[0.0]], name="open"):
+    def run(found, embed=lambda *_a, **_k: [[0.0]], name="open", save=None):
         monkeypatch.setattr(retrieve, "embed", embed)
 
         def gather(_conn, _driver, words, *_a, **_k):
@@ -133,7 +133,7 @@ def searched(monkeypatch):
             return [], [retrieve.Evidence(0, d["title"], d["text"], "vector") for d in CORPUS if d["title"] in found], 0
 
         monkeypatch.setattr(retrieve, "gather", gather)
-        monkeypatch.setattr(sys, "argv", ["eval_golden.py", "search", name])
+        monkeypatch.setattr(sys, "argv", ["eval_golden.py", "search", name, *(["--save", str(save)] if save else [])])
         return golden.main()
 
     return run
@@ -146,19 +146,35 @@ def test_search_reports_and_a_leak_fails_the_run(searched, capsys):
     assert searched(["Notes", "Pay"]) == 1
 
 
-def test_a_failed_embedding_is_not_a_result(searched):
+def test_a_failed_embedding_is_not_a_result(searched, tmp_path, capsys):
     def down(*_a, **_k):
         raise RuntimeError("no model")
 
+    out = tmp_path / "run.json"
     with pytest.raises(SystemExit, match="2 questions could not be embedded"):
-        searched(["Notes"], down)
+        searched(["Notes"], down, save=out)
+    assert not out.exists() and capsys.readouterr().out == ""
 
 
 def test_nothing_of_a_hidden_question_is_printed(searched, capsys):
     def names_it(texts, **_k):
         raise RuntimeError(f"cannot embed {texts}")
 
-    with pytest.raises(SystemExit):
-        searched(["Notes"], names_it, "hidden")
-    out = capsys.readouterr()
-    assert "launch" not in (out.out + out.err).lower()
+    def breaks_on_it(texts, **_k):
+        raise ValueError(f"cannot read {texts}")  # nothing in search catches this one
+
+    for fault in (names_it, breaks_on_it):
+        with pytest.raises(SystemExit) as stopped:
+            searched(["Notes"], fault, "hidden")
+        out = capsys.readouterr()
+        assert "launch" not in (out.out + out.err + str(stopped.value)).lower() and stopped.value.__cause__ is None
+
+
+def test_a_check_that_breaks_names_no_question(monkeypatch):
+    def broken(*_a, **_k):
+        raise AttributeError("SECRET QUESTION")
+
+    monkeypatch.setattr(golden, "check", broken)
+    monkeypatch.setattr(sys, "argv", ["eval_golden.py", "check", "open"])
+    with pytest.raises(SystemExit, match="^check failed: AttributeError$"):
+        golden.main()

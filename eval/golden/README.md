@@ -18,6 +18,10 @@ see if search gets better or worse. No person has checked it until `checked_by` 
  "evidence":[{"doc":"<title>","quote":"<exact sentence from the document>"}],"checked_by":""}
 ```
 
+`expect` and `forbid` are a first, rough filter for marking answers: they compare letters, so "two extra
+days" and "2 extra days" differ. Nothing scores by them yet, and a person or a judge has the last word.
+Search is measured by `evidence` alone.
+
 `kind` is one of: lookup, exact, several_steps, over_time, conflict, same_name, other_words,
 no_answer, access.
 

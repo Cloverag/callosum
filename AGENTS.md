@@ -216,7 +216,7 @@ Key tables:
 | `data/demo/compensation_review_CONFIDENTIAL.txt` | Sensitivity-3 corpus used to prove both vector and graph RBAC behavior. |
 | `eval/notes/` | Made-up meetings and `gold.json`, the known answers for `scripts/eval_notes.py`, which scores what the model suggests from meeting notes (P6-D). Each run is its own file in `runs/`; never edit one. |
 | `eval/gold.jsonl` | Versioned JSONL questions with expected/forbidden answer fragments, graph facts, canonical entity targets, and negative-grounding cases. Strata: lookup, relational, multi-hop, temporal, grounding adversarial/negative, and RBAC. |
-| `eval/golden/` | A second made-up company (51 documents, 293 facts) with 120 open and 80 hidden questions, each with the sentence that proves its answer. `scripts/eval_golden.py` checks it and measures search without a model. **Whoever changes search never opens `hidden.jsonl`.** |
+| `eval/golden/` | A second made-up company (51 documents, 295 facts) with 120 open and 80 hidden questions, each with the sentence that proves its answer. `scripts/eval_golden.py` checks it and measures search without a model. **Whoever changes search never opens `hidden.jsonl`.** |
 | `eval/support/` | Sentences marked by hand, to test `scripts/eval_support.py`: is each sentence of an answer backed by the source it cites? |
 | `eval/results.csv` | Append-only historical per-question run log. Do not overwrite it; each evaluation appends rows. |
 

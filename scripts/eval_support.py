@@ -43,8 +43,10 @@ _BULLET = re.compile(r"^(?:[-*+•]|\d+[.)])\s+")
 _HONEST = re.compile(
     # The document is what falls silent. "The minutes show Raj did not approve" is a claim.
     r"\b(?:sources?|passages?|context|documents?|records?|facts|information|minutes)\s+(?:provided |given |above |here )?"
-    r"(?:(?:do|does|did)(?: not|n't)\s+(?:say|mention|state|show|cover|give|tell|record|name|specify|contain|include|explain|answer)"
-    r"|(?:contain|give|have|hold|make)s? no\b)"
+    r"(?:(?:do|does|did)(?: not|n't)\s+(?:clearly |explicitly |actually |appear to |seem to )?"
+    r"(?:say|mention|state|show|cover|give|tell|record|specify|contain|include|explain|answer|provide|indicate|discuss|list"
+    r"|note|reveal|address|describe|identify|clarify|confirm|have (?:this|that|any|enough) information)\b"
+    r"|(?:contain|give|provide)s? no\b)"
     r"|\bnot (?:stated|mentioned|specified|recorded|given|covered|said)\b"
     r"|\b(?:no|not enough) information\b|\bcannot (?:tell|say|determine|answer)\b"
     r"|\banswer may be incomplete\b|\babove your clearance\b",
