@@ -30,6 +30,12 @@ itself needed 40 ms. `llm.py` now reads them once: one vector takes 35 ms, again
 same hour (middle of 10 and of 8). A question makes four such calls, two vectors and two replies, so it
 should save a little over a second. That sum was not measured end to end.
 
+### Done: search no longer counts the same thing thousands of times
+
+When a company has just filed many documents, Postgres has no statistics on them and chose a plan that
+counted the readable passages again for every match. Over 5,000 made-up passages a normal question took
+3.4 s and one of 4,000 letters 75 s. Counted once (`d965566`): 0.1 s and 1 s.
+
 ## Pages and the API
 
 | What | Time | Note |

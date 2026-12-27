@@ -889,3 +889,23 @@ question took 3.4 s and a question of 4,000 letters 75 s. Counted once, 0.1 s an
 "RAJ: We're not doing Model B." where Raj's name is not beside that sentence. `verify()` now takes the name
 off when that person is the one speaking there, and keeps the document's own words. Replayed on the same
 output, 17 of the 22 are kept. The rest are refused still: most join words from two places.
+
+## 2026-12-27 (two audits) — what five reviewers found in the changes above, and what was done.
+
+Three audits, and then two of the fixes, all by AI agents. No way was found to see a passage above a
+reader's clearance or of another company. These changes to the frozen core came out of it, under the same
+exception as above:
+
+- **Who said it.** A next speaker with an unusual label ("MARCUS (Sequoia):") went unseen, so his words
+  could be kept as the one's before him. Any label at the start of a line now ends a turn. A label without
+  a colon ("Marcus Lee  00:14") is still not seen; it matters only in a file that mixes both styles. The
+  review page now shows the label a transcript's quote stands under.
+- **A document's title** stood outside the fence round untrusted text. It is now inside.
+- **When the embedding fails**, search goes on by words and no longer says that nothing was withheld:
+  `withheld` is `None`, and the panel says the answer may be incomplete.
+- **A very long question** is looked up by its first and last 32 different words.
+- **Passages that tie on words** take a place each, the nearer first.
+- **The mechanism gate** now checks clearance on the search by words too.
+
+Not done: whether a model obeys an instruction hidden in a document was not tested, and no model has
+answered with the title inside the fence.
