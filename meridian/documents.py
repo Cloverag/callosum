@@ -1117,6 +1117,7 @@ def supersede_document(
     author_principal_id: str | None = None,
     source_uri: str | None = None,
     schedule: Callable[..., Any] | None = None,
+    alongside: Callable[[psycopg.Connection, uuid.UUID], None] | None = None,
 ) -> tuple[Document, Document]:
     """File a corrected revision of an existing document. Returns `(new, old)`.
 
@@ -1145,7 +1146,7 @@ def supersede_document(
     with store.pg(str(ws_uuid)) as conn:
         old_row = conn.execute(
             """
-            SELECT id, sensitivity, revision, superseded_by_id, title
+            SELECT id, sensitivity, revision, superseded_by_id, title, doc_type
               FROM document
              WHERE id = %s AND sensitivity <= %s
             """,
@@ -1168,6 +1169,10 @@ def supersede_document(
             f"Document {old_document_id} has already been superseded. "
             "Read its version chain and supersede the current revision instead."
         )
+
+    # Notes carry a consent record and suggestions, which only `notes.correct_notes` takes along.
+    if old_row["doc_type"] == "meeting_notes" and alongside is None:
+        raise DocumentLockedError("These are meeting notes. Correct them where the notes are listed.")
 
     if sensitivity < old_row["sensitivity"]:
         raise SensitivityDowngradeError(
@@ -1225,6 +1230,8 @@ def supersede_document(
             },
             workspace_id=str(ws_uuid),
         )
+        if alongside:
+            alongside(conn, new_uuid)
 
     # The ceiling, the accepted-range check and the empty-text checks are NOT repeated
     # here. `intake_document` owns them, this calls it, and a second copy of a security

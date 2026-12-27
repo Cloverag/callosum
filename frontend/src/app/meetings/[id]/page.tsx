@@ -39,6 +39,7 @@ import { meetingState, isPast, isScheduled, meetingsApi, type Meeting } from "@/
 import { MINUTES_STATUS_LABEL, MINUTES_STATUS_TONE, minutesApi } from "@/lib/minutes";
 import { packsApi, resolveItems } from "@/lib/packs";
 import { MaterialList } from "../material-list";
+import { Attendance, wasHeld } from "./attendance";
 import { cn, formatDay } from "@/lib/utils";
 import { NotesPanel } from "../../notes/notes-panel";
 
@@ -159,6 +160,8 @@ function MeetingView({ id }: { id: string }) {
           {!past && <Card className="mt-6"><Recorded key={recorded} meeting={meeting} /></Card>}
         </>
       )}
+
+      {wasHeld(meeting) && <Attendance meetingId={id} />}
 
       <div className="mt-10">
         <NotesPanel

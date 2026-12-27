@@ -34,6 +34,7 @@ from callosum import graph, llm
 from callosum.identity import PrincipalNotFound
 from meridian import (
     agenda,
+    attendance,
     audit,
     board_members,
     commitments,
@@ -188,6 +189,7 @@ _BY_NAME: tuple[tuple[tuple[str, ...], int, str], ...] = (
 #: test walks these, so adding a module without adding it here fails loudly.
 COVERED_MODULES = (
     agenda,
+    attendance,
     audit,
     board_members,
     commitments,
@@ -303,6 +305,7 @@ def install_exception_handlers(app) -> None:
 
     bases: list[type[BaseException]] = [
         agenda.AgendaItemError,
+        attendance.AttendanceError,
         audit.AuditValidationError,
         board_members.BoardMemberError,
         commitments.CommitmentError,

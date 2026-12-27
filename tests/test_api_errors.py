@@ -315,3 +315,24 @@ class TestWireShape:
     def test_status_for_agrees_with_classify(self):
         exc = packs.StaleBoardPackError("x")
         assert status_for(exc) == classify(exc).status
+
+
+def test_every_domain_error_reaches_the_reader_as_an_answer():
+    """One that is not on the list in `install_exception_handlers` is a 500 with no reason in it."""
+    import importlib
+    import pathlib
+
+    from meridian.api import errors
+
+    app = FastAPI()
+    errors.install_exception_handlers(app)
+    handled = tuple(c for c in app.exception_handlers if isinstance(c, type))
+    missing = []
+    for path in sorted(pathlib.Path(errors.__file__).parents[1].glob("*.py")):
+        module = importlib.import_module(f"meridian.{path.stem}")
+        missing += [
+            f"{path.stem}.{name}" for name, c in vars(module).items()
+            if isinstance(c, type) and issubclass(c, Exception) and c.__module__ == module.__name__
+            and not issubclass(c, handled)
+        ]
+    assert missing == []

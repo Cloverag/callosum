@@ -1,6 +1,6 @@
-"""What a decision or commitment said before somebody changed it, and why (P6-C, FR-LIVE-04).
+"""What a record said before somebody changed it, and why (P6-C, FR-LIVE-04).
 
-`decisions.update_decision` and `commitments.update_commitment` call `record` in the
+`decisions.update_decision`, `commitments.update_commitment` and `attendance.correct_attendee` call `record` in the
 transaction that makes the change, so neither can happen without the other. Their
 `*_history` functions check who is reading before they call `history`.
 """
@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Any, Literal
 
-Kind = Literal["decision", "commitment"]
+Kind = Literal["decision", "commitment", "attendee"]
 
 
 @dataclass(frozen=True)

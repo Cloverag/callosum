@@ -75,6 +75,53 @@ test("a board meeting, from the calendar to work in progress", async ({ page }) 
   await expect(page.getByRole("button", { name: "Make it an action" })).toBeHidden();
 });
 
+test("a meeting being held: who is there, its notes, and what becomes the record", async ({ page }) => {
+  test.setTimeout(120_000); // the notes page asks every five seconds whether they have been read
+  await page.goto("/meetings/00000000-0000-4000-8000-000000000001");
+  await page.getByRole("group", { name: "Was Ana Ito there?" }).getByRole("button", { name: "In the room" }).click();
+  await page.getByRole("button", { name: "Correct: Ana Ito" }).click();
+  await fill(page, { "Why are you changing it?": "She dialled in" }, { "Were they there?": "Online" });
+  await page.getByRole("button", { name: "History: Ana Ito" }).click();
+  await expect(page.getByText("changed from “In the room” to “Online”")).toBeVisible();
+
+  await page.getByRole("button", { name: "Add notes" }).click();
+  const form = page.getByRole("dialog");
+  await form.getByLabel("Title").fill("Harbor notes");
+  await form.getByLabel("Who may read them").selectOption({ index: 1 });
+  await form.getByLabel("Notes or transcript").fill(
+    "The board agreed to launch in March, because the port is closed in winter.\n\nAna Ito will call the port on Monday.",
+  );
+  await form.getByRole("checkbox").check();
+  await form.getByLabel("How did they agree?").fill("Asked at the start");
+  await form.getByRole("button", { name: "Add notes" }).click();
+  await expect(form).toBeHidden();
+
+  // Suggested, and on no record until somebody approves it.
+  const decision = page.getByRole("listitem").filter({ hasText: "Decision, suggested by AI" });
+  await expect(decision).toContainText("Not recorded", { timeout: 20_000 });
+  await decision.getByRole("button", { name: "Review" }).click();
+  await decision.getByLabel("Text to record").fill("Launch in March");
+  await decision.getByRole("button", { name: "Approve" }).click();
+  await expect(decision).toContainText("Recorded as a proposed decision");
+  await expect(page.getByRole("region", { name: "Decisions and minutes" }).getByRole("link", { name: "Launch in March" })).toBeVisible();
+
+  // Put right, the notes ask again only about what nobody has decided on.
+  await page.getByRole("button", { name: "Correct: Harbor notes" }).click();
+  const text = page.getByRole("dialog").getByLabel("Notes or transcript");
+  await expect(text).toHaveValue(/Monday/);
+  await fill(page, { "Notes or transcript": (await text.inputValue()).replace("Monday", "Tuesday"), "Why are you changing it?": "It was Tuesday" });
+  await expect(page.getByText(/Corrected by .+: It was Tuesday/)).toBeVisible();
+  await expect(page.getByText(/call the port on Tuesday/).first()).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole("listitem").filter({ hasText: "Decision, suggested by AI" })).toHaveCount(1);
+  await expect(page.getByText("Newer notes replaced these.")).toBeVisible();
+
+  await page.getByRole("button", { name: "Ask Meridian" }).click();
+  await page.getByLabel("Ask Meridian anything").fill("For which reason did the launch move?");
+  await page.keyboard.press("Enter");
+  await expect(page.getByText(/the port is closed in winter \[1\]/)).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole("log").or(page.locator("aside")).getByText("Harbor notes").first()).toBeVisible();
+});
+
 test("a founder adds a board member and sees who can sign in", async ({ page }) => {
   await page.goto("/people");
   await expect(page.getByRole("heading", { name: "Who can sign in" })).toBeVisible();

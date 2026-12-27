@@ -65,6 +65,8 @@ AGGREGATE_TYPES = frozenset(
         # (P6-A, migration 0033).
         "meeting_note",
         "note_suggestion",
+        # Who was at a meeting (P6, migration 0037).
+        "meeting_attendee",
     }
 )
 
