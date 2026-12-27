@@ -35,7 +35,6 @@ from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import datetime
-from threading import BoundedSemaphore
 from typing import Any
 
 import psycopg
@@ -654,7 +653,9 @@ def intake_document(
 #: How many parts the model reads at once, over all documents and notes together. Ollama's smaller plans
 #: take three requests at a time: two leave one for a person who asks a question meanwhile.
 READ_AT_ONCE = max(1, int(os.environ.get("MERIDIAN_READ_AT_ONCE") or 2))
-_reading = BoundedSemaphore(READ_AT_ONCE)
+#: One queue for all, first come first served. A semaphore is not: on Linux whoever gives a place back can take
+#: it again at once, and a short note waited until a long document had ended.
+_readers = ThreadPoolExecutor(READ_AT_ONCE, thread_name_prefix="read-part")
 
 
 def read_parts(parts: list, read: Callable[[Any], Any]) -> list[tuple[Any, Any, Exception | None]]:
@@ -663,15 +664,14 @@ def read_parts(parts: list, read: Callable[[Any], Any]) -> list[tuple[Any, Any, 
     `read` runs on several threads: it calls the model, and touches no database and nothing shared.
     """
     def one(part: Any) -> tuple[Any, Any, Exception | None]:
-        # Taken per part, not per document, or a short note would wait for a long document to end.
-        with _reading:
-            try:
-                return part, read(part), None
-            except Exception as exc:  # noqa: BLE001 - handed to the caller, not swallowed
-                return part, None, exc
+        try:
+            return part, _readers.submit(read, part).result(), None
+        except Exception as exc:  # noqa: BLE001 - handed to the caller, not swallowed
+            return part, None, exc
 
-    with ThreadPoolExecutor(READ_AT_ONCE, thread_name_prefix="read-part") as readers:
-        return list(readers.map(one, parts))
+    # Queues only as many parts as can be read, not the whole document, or a short note would wait behind it.
+    with ThreadPoolExecutor(READ_AT_ONCE) as queued:
+        return list(queued.map(one, parts))
 
 
 def _extract_and_record(doc_uuid: uuid.UUID, chunk_ids: list[uuid.UUID], chunks: list, ws_uuid: uuid.UUID) -> None:

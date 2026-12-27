@@ -47,11 +47,11 @@ def test_two_long_documents_share_the_limit_and_a_short_one_need_not_wait_for_th
         t.start()
     time.sleep(0.03)
     documents.read_parts([("short", 0)], read)
-    before = len(ended)
     for t in long:
         t.join()
     assert most == documents.READ_AT_ONCE
-    assert before < 40 and len(ended) == 41
+    # At most two parts of each long one stand before it in the queue; the rest is room for a slow machine.
+    assert ended.index("short") < 25 and len(ended) == 41
 
 
 def _chunks(text, *spans):
