@@ -7,9 +7,9 @@
 | **Assembled by** | Claude session (`docs-frontend-simplify-90cf90`) on 2026-12-24, at Devguru's request; brought up to date 2026-12-27 |
 | **Signed by** | _blank until signed — see §5_ |
 
-**Before this can be signed:** merge the pull request that completes P6 (attendance, corrected
-notes, the browser test), fill the quality table in §2 (three runs, one is done), and fill the rest
-of §2 and §3 from the CI run on `master`.
+**Before this can be signed:** decide what to do about the quality bar in §2, which was **not met** (two of
+three complete runs failed on the same item), and fill the rest of §2 and §3 from the CI run on `master`.
+The pull request that completes P6 is merged (#345, `5392f9a`).
 
 ## 1. Criteria and evidence
 
@@ -53,8 +53,22 @@ should not be, no wrong person, no reversed stance, and at least 80% of the know
 | Model | Commit | Run | Found | Should not be there | Reversed stance | Wrong person | Result |
 |---|---|---|---|---|---|---|---|
 | gpt-oss-120b (Groq) | `c792d58` | 1, [file](../../eval/notes/runs/2026-12-26T220659-c792d58.json) | 19 / 20 | 0 | 0 | 0 | pass (1 extra suggestion) |
-| — | — | 2 | — | — | — | — | not run yet |
-| — | — | 3 | — | — | — | — | not run yet |
+| gpt-oss-120b (Groq) | `604c540` | 2, [file](../../eval/notes/runs/2026-12-27T145435-604c540.json) | 19 / 20 | **1** | 0 | 0 | **fail** (2 extra suggestions) |
+| gpt-oss-120b (Groq) | `604c540` | 3, [file](../../eval/notes/runs/2026-12-27T154501-604c540.json) | 19 / 20 | **1** | 0 | 0 | **fail** (3 extra suggestions) |
+
+**The bar is not met.** Runs 2 and 3 both suggested "insurance renewal?? nobody had the papers, skip" as a
+decision; the board had skipped it. Both also missed the 2 percent top-up in the same rough notes. A person
+would still have had to approve the suggestion. The instructions to the model (`notes-1`) do not say that an
+item put off is not a decision. Changing them makes a new version, and that needs three runs of its own.
+
+**The change is made (`notes-2`, `ff88f45`) and not measured yet.** A seventh made-up meeting was written before
+any run with it: three items put off, and one proposal whose vote comes later (23 known answers in all). The old
+instructions, tried once on that meeting, suggested an item put off and missed the proposal. The first three
+runs of `notes-2` do not count: the free plan's limit for a day stopped them with 5, 7 and 8 parts unread
+(`eval/notes/runs/2026-12-27T1620*`, `T1621*` and `T1622*`).
+
+A fourth run ([file](../../eval/notes/runs/2026-12-27T144948-604c540.json)) does not count: the free plan's limit
+for each minute stopped it, and two parts were never read (12 / 20). The test's connector now waits.
 
 The model is the one the product uses by default, `gpt-oss:120b`, hosted by Groq instead of Ollama. Its
 free plan allows 200,000 tokens a day, so the runs are made on their own and not one after the other.
@@ -68,7 +82,7 @@ up again; it passed on `2978b99` (run above). At the pin: —
 
 - **The model's own wording.** An answer lists its real sources, but the product does not check that each
   sentence the model writes is supported by the source it names. `scripts/eval_support.py` measures it.
-- **Suggestion quality**, until the table in §2 is filled. Six invented meetings in English are a
+- **Suggestion quality**: the bar in §2 is not met. Six invented meetings in English are a
   smoke test, not proof for real transcripts.
 - **Browsers other than Chrome.** The browser test follows notes from intake to the board's record, and
   attendance and note corrections, in Chrome. A program with fixed rules answers there instead of a model.

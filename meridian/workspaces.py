@@ -276,6 +276,8 @@ class Person:
     principal_id: str
     name: str
     role: str
+    job_title: str | None = None
+    time_zone: str | None = None
 
 
 def _row_to_membership(row: dict) -> Membership:
@@ -1041,20 +1043,20 @@ def reject_membership_request(
 def list_people(*, workspace_id: str, actor_principal_id: str) -> list[Person]:
     """Everybody with access to this workspace. Founders and admins only, like the queue below."""
     with store.pg(workspace_id) as conn:
-        _assert_approver(conn, actor_principal_id, workspace_id, "read who has access")
+        assert_approver(conn, actor_principal_id, workspace_id, "read who has access")
         rows = conn.execute(
             """
-            SELECT p.id, p.name, m.role
+            SELECT p.id AS principal_id, p.name, m.role, p.job_title, p.time_zone
               FROM membership m JOIN principal p ON p.id = m.principal_id
              WHERE m.workspace_id = %s AND m.active
              ORDER BY p.name, p.id
             """,
             (workspace_id,),
         ).fetchall()
-    return [Person(principal_id=str(r["id"]), name=r["name"], role=r["role"]) for r in rows]
+    return [Person(**r | {"principal_id": str(r["principal_id"])}) for r in rows]
 
 
-def _assert_approver(conn, actor_principal_id: str, workspace_id: str, what: str) -> None:
+def assert_approver(conn, actor_principal_id: str, workspace_id: str, what: str) -> None:
     actor = identity.resolve_principal_by_id(conn, actor_principal_id, workspace_id=workspace_id)
     if actor.role not in _APPROVER_ROLES:
         raise ApprovalNotAuthorizedError(f"only a founder or an admin may {what}")
@@ -1087,7 +1089,7 @@ def list_pending_requests(
     being a queue.
     """
     with store.pg(workspace_id) as conn:
-        _assert_approver(conn, actor_principal_id, workspace_id, "read the membership approval queue")
+        assert_approver(conn, actor_principal_id, workspace_id, "read the membership approval queue")
         rows = conn.execute(
             """
             SELECT * FROM membership_request

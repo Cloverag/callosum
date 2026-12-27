@@ -25,6 +25,8 @@ The operator of this demo is the repository owner of
   record of a **fake board**. Intended retention: until the demo volume is
   reset, or **90 days**, whichever comes first. There is **no automated TTL**
   in v1.
+- The public demo is read-only, so it takes no files. On any other installation, a file you upload is
+  read for its text and then dropped: only the text you save is stored.
 - Membership and approval actions may write append-only `audit_event` rows
   under the same retention intent.
 

@@ -48,7 +48,7 @@ _ALREADY = "These notes were already corrected. Correct the newer ones."
 _USE_CORRECTED = "These notes were corrected. Review the corrected ones."
 
 #: Stamped on every suggestion and every refusal. Bump it when the prompt changes.
-PROMPT_VERSION = "notes-1"
+PROMPT_VERSION = "notes-2"
 
 SYSTEM_PROMPT = f"""\
 You read notes or a transcript of a board meeting and list what a person should review for \
@@ -72,8 +72,9 @@ its own to show the item is true. Never join two pieces, shorten or reword.
 for a position.
 
 Do not infer. Silence is not agreement. A question, a joke or an idea nobody took up is not \
-a decision. If nobody took an action on, leave "person" null. If the notes contain nothing \
-to review, return an empty list.
+a decision. An item that was skipped, put off or left open is not one either, but a proposal \
+somebody put to the board is, even when the vote comes later. If nobody took an action on, \
+leave "person" null. If the notes contain nothing to review, return an empty list.
 """
 
 

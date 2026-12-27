@@ -126,7 +126,7 @@ trap cleanup INT TERM EXIT
 # SERVER's pid. Behind a pipe it would be sed's, and the cleanup above would
 # have been killing the log formatter while the server carried on.
 say "→ api    ${DIM}:$API_PORT${OFF}"
-.venv/bin/uvicorn meridian.api.main:app --reload --port "$API_PORT" \
+.venv/bin/uvicorn meridian.api.main:app --reload --timeout-keep-alive 600 --port "$API_PORT" \
   > >(sed -u "s/^/${BLU}api${OFF} /") 2>&1 &
 API_PID=$!
 

@@ -1,5 +1,6 @@
 /** A stand-in for the API: one record of everything, in the wire shapes, with switches for how it fails. */
 
+import type { AuthContext } from "../src/lib/auth";
 import { forgetReads } from "../src/lib/http";
 
 const T = "2026-07-01T09:00:00Z";
@@ -127,13 +128,19 @@ const RECORDS: Record<string, unknown> = {
     ],
     total_entities: 2, total_relationships: 1, withheld_entities: 1, withheld_relationships: 1, truncated: false,
   },
-  "/auth/context": { principal_id: "p", name: "Pat Lee", role: "founder", clearance: 4, workspace_id: W, can_edit: true },
+  "/auth/context": { principal_id: "p", name: "Pat Lee", role: "founder", clearance: 4, workspace_id: W, can_edit: true,
+    can_edit_self: true, job_title: "CEO", time_zone: null,
+    company: { name: "Aster", stage: "seed", industry: null, time_zone: null, board_meets: null, default_sensitivity: null, version: 4 },
+  },
 };
 
 const EMPTY_GRAPH = {
   documents: [], entities: [], relationships: [],
   total_entities: 0, total_relationships: 0, withheld_entities: 0, withheld_relationships: 0, truncated: false,
 };
+
+/** The session `serve` answers with, to start a page as somebody else. */
+export const SESSION = RECORDS["/auth/context"] as AuthContext;
 
 /** Every read the pages make, for "nothing loads". The session still does, or there is no page. */
 export const EVERYTHING = Object.keys(RECORDS).filter((path) => path !== "/auth/context");

@@ -14,12 +14,14 @@ per ADR-013 and the maintainer's ruling on #166 step 5.
 """
 
 import uuid
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Response, status
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
+from meridian import profiles
 from meridian import workspaces as domain
-from meridian.api.deps import CurrentMember, CurrentSession
+from meridian.api.deps import CurrentMember, CurrentPrincipal, CurrentSession
 
 router = APIRouter(tags=["workspaces"])
 
@@ -161,6 +163,55 @@ def revoke_membership(principal_id: uuid.UUID, principal: CurrentMember) -> doma
     """Revokes a membership (`active = false`) in the caller's workspace."""
     return domain.revoke_membership(
         str(principal_id),
+        workspace_id=principal.workspace_id,
+        actor_principal_id=str(principal.id),
+    )
+
+
+#: One line of a profile: never blank, and short enough to show in a list.
+Line = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120, pattern=r"^[^\r\n]*$")]
+
+
+class CompanyPatch(BaseModel):
+    """Omit a field to leave it alone, send `null` to clear it. The name cannot be cleared."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    expected_version: int
+    name: Line = ""
+    stage: Literal["pre_seed", "seed", "series_a", "series_b", "later"] | None = None
+    industry: Line | None = None
+    time_zone: Line | None = None
+    board_meets: Literal["monthly", "every_two_months", "quarterly", "twice_a_year", "as_needed"] | None = None
+    default_sensitivity: Annotated[int, Field(ge=0, le=3)] | None = None
+
+
+class ProfilePatch(BaseModel):
+    """The caller's own details: there is no field for whose."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: Line = ""
+    job_title: Line | None = None
+    time_zone: Line | None = None
+
+
+@router.patch("/api/company")
+def update_company(payload: CompanyPatch, principal: CurrentPrincipal) -> profiles.Company:
+    """What the company says about itself. Founders and admins only; every member reads it in `/auth/context`."""
+    return profiles.update_company(
+        payload.model_dump(exclude_unset=True, exclude={"expected_version"}),
+        expected_version=payload.expected_version,
+        workspace_id=principal.workspace_id,
+        actor_principal_id=str(principal.id),
+    )
+
+
+@router.patch("/api/profile")
+def update_profile(payload: ProfilePatch, principal: CurrentMember) -> profiles.PersonProfile:
+    """The caller's own name, job title and time zone, whatever their role."""
+    return profiles.update_person(
+        payload.model_dump(exclude_unset=True),
         workspace_id=principal.workspace_id,
         actor_principal_id=str(principal.id),
     )

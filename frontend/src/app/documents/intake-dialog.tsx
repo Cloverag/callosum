@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { LevelField, useLevel } from "@/components/level-field";
 import { Dialog, DialogCancel } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -12,14 +13,12 @@ import {
   documentsApi,
   DOC_TYPE_LABEL,
   INTAKE_SENSITIVITIES,
-  SENSITIVITY_HINT,
   SENSITIVITY_LABEL,
   type DocType,
   type Document,
-  type Sensitivity,
 } from "@/lib/documents";
 import { control, field, label } from "../notes/notes-dialog";
-import { WHO_SEES } from "./who-sees";
+import { FileField } from "./file-field";
 
 // Meeting notes need a consent record, so they are added on /notes.
 const DOC_TYPES = (Object.keys(DOC_TYPE_LABEL) as DocType[]).filter((t) => t !== "meeting_notes");
@@ -27,9 +26,8 @@ const DOC_TYPES = (Object.keys(DOC_TYPE_LABEL) as DocType[]).filter((t) => t !==
 /**
  * Adds a document, or a new version of one: a revision is the same form and a link.
  *
- * Who may see it starts unchosen and has to be chosen (#143). A default would publish what nobody
- * classified. The levels are not cut to the reader's own: the server refuses with the level they
- * may use, and its words are shown. The numbers stay because that refusal names them.
+ * The levels are not cut to the reader's own: the server refuses with the level they may use, and its
+ * words are shown. Where the choice starts is `useLevel`'s business.
  */
 export function IntakeDialog({
   open,
@@ -47,29 +45,36 @@ export function IntakeDialog({
   const [docType, setDocType] = useState<DocType>("memo");
   const [rawText, setRawText] = useState("");
   const [sourceUri, setSourceUri] = useState("");
-  // `null` is "not chosen", which is not level 0.
-  const [sensitivity, setSensitivity] = useState<Sensitivity | null>(null);
+  /** What the last file gave. Another file replaces it; what somebody typed is kept, and added to. */
+  const [fromFile, setFromFile] = useState("");
+  const [reading, setReading] = useState(false);
+  // The server refuses a version less private than the one before it.
+  const who = useLevel(supersedes ? INTAKE_SENSITIVITIES.filter((level) => level >= supersedes.sensitivity) : undefined);
+  const sensitivity = who.level;
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<ApiError | null>(null);
   // A flag, not the server's message: that could name the document it matched (#147).
   const [isDuplicate, setIsDuplicate] = useState(false);
 
-  const ready = title.trim() !== "" && rawText.trim() !== "" && sensitivity !== null;
-
-  // The server refuses a version less private than the one before it.
-  const offered = supersedes
-    ? INTAKE_SENSITIVITIES.filter((level) => level >= supersedes.sensitivity)
-    : INTAKE_SENSITIVITIES;
+  const ready = title.trim() !== "" && rawText.trim() !== "" && sensitivity !== null && !reading;
 
   function reset() {
     setTitle("");
     setDocType("memo");
     setRawText("");
     setSourceUri("");
-    setSensitivity(null);
+    setFromFile("");
+    setReading(false);
+    who.reset();
     setError(null);
     setIsDuplicate(false);
+  }
+
+  function takeFile(text: string, fileName: string) {
+    setRawText((was) => (was.trim() === "" || was === fromFile ? text : `${was}\n\n${text}`));
+    setFromFile(text);
+    setTitle((was) => was.trim() === "" ? fileName.replace(/\.\w+$/, "").replaceAll("_", " ") : was);
   }
 
   async function submit() {
@@ -112,7 +117,7 @@ export function IntakeDialog({
       description={
         supersedes
           ? `Add a corrected version of “${supersedes.title}”. The original stays on record, marked as superseded.`
-          : "Paste its text. The AI reads it and lists what it finds, and nothing goes on record until somebody approves it."
+          : "Choose a file or paste its text. The AI reads it and lists what it finds, and nothing goes on record until somebody approves it."
       }
       failed={error && <SaveFailed error={error} />}
       footer={
@@ -123,6 +128,8 @@ export function IntakeDialog({
       }
     >
       <div className="flex flex-col gap-4">
+        <FileField onRead={takeFile} onBusy={setReading} />
+
         <div className={field}>
           <label className={label} htmlFor="doc-title">Title</label>
           <Input id="doc-title" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Q3 board meeting, transcript" />
@@ -138,29 +145,12 @@ export function IntakeDialog({
             </select>
           </div>
 
-          <div className={field}>
-            <label className={label} htmlFor="doc-sensitivity">Who may read it</label>
-            <select
-              id="doc-sensitivity"
-              required
-              aria-describedby="doc-sensitivity-note"
-              className={cn(control, sensitivity === null && "text-muted-foreground")}
-              value={sensitivity === null ? "" : String(sensitivity)}
-              onChange={(e) => setSensitivity(e.target.value === "" ? null : (Number(e.target.value) as Sensitivity))}
-            >
-              <option value="">Choose who may read it…</option>
-              {offered.map((level) => (
-                <option key={level} value={level}>
-                  {SENSITIVITY_LABEL[level]}: {SENSITIVITY_HINT[level]}
-                </option>
-              ))}
-            </select>
-            <p id="doc-sensitivity-note" aria-live="polite" className="text-xs text-muted-foreground">
-              {sensitivity !== null
-                ? `${WHO_SEES[sensitivity]}.`
-                : supersedes && `The original is ${SENSITIVITY_LABEL[supersedes.sensitivity]}. A new version can be more private, never less.`}
-            </p>
-          </div>
+          <LevelField
+            id="doc-sensitivity"
+            name="Who may read it"
+            state={who}
+            unchosen={supersedes && `The original is ${SENSITIVITY_LABEL[supersedes.sensitivity]}. A new version can be more private, never less.`}
+          />
         </div>
 
         <div className={field}>
@@ -173,7 +163,6 @@ export function IntakeDialog({
             placeholder="Paste the transcript, memo or email body…"
             className={cn(control, "h-auto resize-y py-2.5 font-record text-base leading-relaxed")}
           />
-          <p className="text-xs text-muted-foreground">Text only. PDF and Word files cannot be added here yet.</p>
         </div>
 
         <div className={field}>

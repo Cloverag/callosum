@@ -7,7 +7,6 @@ co-maintainer on 2026-12-22.
 
 from __future__ import annotations
 
-import asyncio
 import os
 import uuid
 
@@ -17,6 +16,7 @@ from starlette.requests import Request
 
 from callosum.identity import ROLE_TO_CLEARANCE
 from callosum.retrieve import Principal
+from meridian import profiles
 from meridian.api import auth, deps, limits
 from meridian.api import session as sess
 
@@ -34,6 +34,7 @@ EXEMPT = {
     ("POST", "/api/membership/requests/{request_id}/approve"): "founders and admins only, in the domain",
     ("POST", "/api/membership/requests/{request_id}/reject"): "founders and admins only, in the domain",
     ("POST", "/api/membership/{principal_id}/revoke"): "founders and admins, or yourself, in the domain",
+    ("PATCH", "/api/profile"): "own profile",
     ("POST", "/api/resolutions/{resolution_id}/vote"): "current_voter",
     ("POST", "/api/decisions/{decision_id}/stance"): "current_voter",
 }
@@ -119,10 +120,13 @@ def _session(provider: str) -> dict:
 
 @pytest.mark.parametrize("role", sorted(ROLE_TO_CLEARANCE))
 @pytest.mark.parametrize("provider", ["https://idp.example", deps.DEMO_PROVIDER])
-def test_the_session_tells_the_ui_who_may_edit(role, provider):
+def test_the_session_tells_the_ui_who_may_edit(role, provider, monkeypatch):
+    person = profiles.PersonProfile(name=role, job_title=None, time_zone=None)
+    monkeypatch.setattr(auth.profiles, "read", lambda **_: (None, person))
     current = sess.read(_session(provider))
-    told = asyncio.run(auth.context(_principal(role), current))["can_edit"]
-    assert told is (role in EDITORS and provider != deps.DEMO_PROVIDER)
+    told = auth.context(_principal(role), current)
+    assert told["can_edit"] is (role in EDITORS and provider != deps.DEMO_PROVIDER)
+    assert told["can_edit_self"] is (provider != deps.DEMO_PROVIDER)
 
 
 @pytest.mark.parametrize("path", ["/api/meetings", "/workspaces", "/api/membership"])

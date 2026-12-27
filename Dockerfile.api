@@ -85,4 +85,7 @@ EXPOSE 8000
 ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
 # One worker on purpose. Two cores are already shared with a JVM; a second uvicorn
 # worker buys concurrency the CPU cannot deliver and costs another ~200MB.
-CMD ["uvicorn", "meridian.api.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1"]
+#
+# The site keeps connections to the API and uses them again. uvicorn drops an idle one after 5 seconds by
+# default, and a save sent at that moment was lost (178 of 800 tries, and none with 600; 2026-12-27).
+CMD ["uvicorn", "meridian.api.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1", "--timeout-keep-alive", "600"]
