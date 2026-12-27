@@ -18,6 +18,19 @@ same script. A part that does not help is taken out, and `docs/findings.md` says
 Order: B and G stand alone. A comes before any measurement. C, then D, then F, each measured alone.
 E last, because the others may leave it nothing to do.
 
+## What came of it
+
+| Part | Result, 2026-12-27 |
+|---|---|
+| A, B | Built. No person has checked the questions yet |
+| C | **Kept.** In the first 3: 57% to 69% |
+| D | Kept. No gain on the open set, a small one when the question names the document |
+| E | Not started: the download has not been agreed. The right passage is a candidate for 88 of 96 questions and in the first 3 for 66, so there is room |
+| F | **Taken out.** It won 3 questions and lost 7 |
+| G | Built. The half without AI misses reversed meaning; the half with AI has not been run |
+
+The figures and how they were made are in `docs/findings.md`.
+
 ## The hidden set
 
 - It is written by an agent that knows the made-up company and not the engine. Whoever changes the engine

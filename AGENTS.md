@@ -159,7 +159,7 @@ readable chunk; a vector result can follow `Chunk -[:MENTIONS]-> Entity` into th
 | `extract.py` | Holds the extraction prompt/version, invokes structured extraction, verifies every relation, stamps provenance, and offers Anthropic batch submit/collect. It proposes; it never writes to Neo4j. |
 | `store.py` | Database integration. Owns Postgres transactions, document/chunk/proposal/failure queries, Neo4j constraints and bridge nodes, approved entity/edge writes, and idempotent approval sequencing. |
 | `retrieve.py` | Planner, canonical entity grounding, permission-filtered vector and graph search, graph-chunk resolution, context rendering, LLM answer synthesis, and query audit logging. It includes the graph-vs-vector ablation hook used only by evaluation. |
-| `rank.py` | Orders what retrieval found: nearness, shared words and the approved facts a passage proves, joined by place. No model, and nothing is dropped. |
+| `rank.py` | Orders what retrieval found: nearness, shared words and the approved facts a passage proves, joined by place. No model, and nothing is dropped. `retrieve.gather` then keeps the best ten and every passage behind a graph fact. |
 | `evaluate.py` | Deterministic gold graph seed, JSONL gold-set loader, hybrid/vector-only evaluation, grounding/traversal metrics, append-only CSV recording, and Markdown results rendering. |
 | `cli.py` | Typer interface for health checking, initialization, ingest, approval review/commit, query, Anthropic batch collection, gold seeding, evaluation, and failure reporting. |
 | `graph.py` | Neo4j query gateway: the single place that opens Neo4j sessions. One method per query shape, every one scoped by `workspace_id`. New Neo4j operations go here, not in `store.py`. |
@@ -216,6 +216,8 @@ Key tables:
 | `data/demo/compensation_review_CONFIDENTIAL.txt` | Sensitivity-3 corpus used to prove both vector and graph RBAC behavior. |
 | `eval/notes/` | Made-up meetings and `gold.json`, the known answers for `scripts/eval_notes.py`, which scores what the model suggests from meeting notes (P6-D). Each run is its own file in `runs/`; never edit one. |
 | `eval/gold.jsonl` | Versioned JSONL questions with expected/forbidden answer fragments, graph facts, canonical entity targets, and negative-grounding cases. Strata: lookup, relational, multi-hop, temporal, grounding adversarial/negative, and RBAC. |
+| `eval/golden/` | A second made-up company (51 documents, 293 facts) with 120 open and 80 hidden questions, each with the sentence that proves its answer. `scripts/eval_golden.py` checks it and measures search without a model. **Whoever changes search never opens `hidden.jsonl`.** |
+| `eval/support/` | Sentences marked by hand, to test `scripts/eval_support.py`: is each sentence of an answer backed by the source it cites? |
 | `eval/results.csv` | Append-only historical per-question run log. Do not overwrite it; each evaluation appends rows. |
 
 ### Automation and tests
@@ -259,6 +261,7 @@ callosum failures
 callosum approve <id>          # preferred review path
 # `callosum approve --all` is a demo shortcut, not a production review workflow
 callosum query "Why did we reject Pricing Model B?" --as "Raj Malhotra"
+callosum reembed               # once after migration 0036: old documents get their title and heading in the index
 ```
 
 Supported inputs are PDF, DOCX, TXT, Markdown, and VTT. Ingestion is idempotent by

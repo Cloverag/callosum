@@ -828,3 +828,53 @@ of a citation now becomes its number; any other label still discards the reply.
 **Found on the way, not changed.** `evaluate.py` looks for the expected words letter by letter. The model
 writes "Raj Malhotra" with a narrow no-break space, and that right answer is marked wrong. Older
 exact-match figures may be too low for this reason; how much is not known.
+
+## 2026-12-27 (golden set) — keyword search helps, a graph walk does not, and the old set was too easy.
+
+A second made-up company was written to measure search on (`eval/golden/`): 51 documents, 112 passages,
+120 open and 80 hidden questions. The writers of the questions did not see how search works. **No person
+has checked the set yet.** The results below are for the 96 open questions that have an answer the asker
+may read. A passage counts as right only when it holds the sentence that proves the answer, which is
+stricter than the older table above (the right document). No model was asked for a reply. Search ran as it
+is in `9616498`; each older version was rebuilt beside it.
+
+| Search | First | In first 3 | In first 8 | MRR | In first 3, against the original |
+|---|---:|---:|---:|---:|---|
+| Original: nearness in meaning | 45% | 57% | 73% | 0.53 | |
+| + the re-ranker of this morning | 46% | 62% | 73% | 0.55 | |
+| + keyword search over every passage | 47% | **69%** | 79% | 0.58 | won 17, lost 6 (p = 0.035, sign test) |
+| + title and heading in the index | 46% | 68% | **82%** | 0.58 | won 17, lost 7 (p = 0.064) |
+| + a walk of the graph (PageRank) | 46% | 64% | 80% | 0.56 | |
+
+By kind, in the first 3, original against keyword search: exact numbers and codes 46% to 92%, several steps
+50% to 78%, and the wrong way for questions in other words than the text, 77% to 46%. Questions about what
+holds *now* stay poor whatever is done, 29% to 36%: search does not know that one document is newer.
+
+**Kept: keyword search.** It is the one change that clearly helps.
+
+**Kept, not proven: title and heading.** The questions were written not to give a document's title away, so
+the set cannot show what a title is for. Asked again with the document named ("It is in the finance report
+february 2025"), the first 3 held the passage for 88 of 96 questions, against 83 without it (won 6,
+lost 1, p = 0.125).
+
+**Taken out: the walk of the graph**, after HippoRAG 2. With the entities named in the question it won no
+question and lost 3 in the first 3; with a more generous match of names, which stands in for the planner, it
+won 3 and lost 7. The graph had 293 facts. The names an AI would pick were not tried.
+
+**This morning's result does not carry over.** On the old set, approved facts lifted the right document
+to first place for 30 of 38 questions, not 25. Here they won 2 and lost 5 in the first 3, which is
+no difference. That set has 21 passages and was entered at the right name.
+
+**Tried and not built: smaller pieces.** Pieces of about 500 letters lift nearness alone from 57% to 71% in
+the first 3. With keyword search added the gain is gone: 71% against 69% (won 6, lost 4).
+
+**What is left to win.** The right passage is among the candidates for 88 of 96 questions and in the first 3
+for 66. Only something that reads the question and the passage together could close that gap.
+
+## 2026-12-27 (reading facts) — the main decision was lost to a speaker's name.
+
+`extract.py` was run on six demo documents with gpt-oss-120b on Groq, once. It proposed 84 relationships and
+22 were refused as `quote_not_found`, among them the rejection of Pricing Model B. The model had written
+"RAJ: We're not doing Model B." where Raj's name is not beside that sentence. `verify()` now takes the name
+off when that person is the one speaking there, and keeps the document's own words. Replayed on the same
+output, 17 of the 22 are kept. The rest are refused still: most join words from two places.

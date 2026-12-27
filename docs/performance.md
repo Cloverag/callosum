@@ -14,7 +14,7 @@ Another machine gives other numbers; the order of the steps is what to act on. `
 | Turn text into a vector, **twice** | 2 × 535 ms, **now 2 × 35 ms** | `bge-m3` on the laptop's graphics card. Fixed 2026-12-27, see below |
 | Open Postgres | 38 ms | once per `store.pg()` |
 | Open Neo4j | 20 ms | a new driver for every question |
-| Find passages | 16 ms | |
+| Find passages | 16 ms | now by words too: 67 ms with the vector and the order, for 112 passages |
 | Find the names on offer | 30 ms | |
 | Walk the graph | 24 ms | |
 | Put the passages in order (`rank.py`) | 3 ms | slowest of 76: 30 ms |
@@ -55,5 +55,7 @@ One part at a time, each measured before and after with the same script.
 | 5 | Send fewer passages and facts to the model | Less to read, so sooner to start | Small now that passages are in order. Too few loses questions with several sources: measure |
 | 6 | Load the heavy parts of a page only when they are opened | A smaller first load | Small. Matters on a phone, hardly on a laptop |
 
-Not worth doing now: speeding up the vector search, the graph or the ranker. Together they take under
-100 ms of several seconds.
+Not worth doing now: speeding up the search, the graph or the ranker. Together they take under
+100 ms of several seconds. Keyword search has no index, because Postgres does not use one under row-level
+security, so it grows with a workspace: about 580 ms in a made-up one of 5,000 passages. Look again before a
+workspace gets that large.
