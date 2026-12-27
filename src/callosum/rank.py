@@ -2,7 +2,8 @@
 
 This joins three orders: nearness in meaning and words shared with the question, both as the database
 found them over every readable passage, and the approved facts a passage proves. A question about what
-is true now adds a fourth: the newest document first. They are joined by place and not by score (reciprocal rank fusion), because their scores cannot be compared.
+is true now adds a fourth: the newest document first. They are joined by place and not by score (reciprocal
+rank fusion), because their scores cannot be compared.
 
 It only orders. Every passage that came in goes out, already permission-filtered, and no model is asked.
 """

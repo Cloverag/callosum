@@ -927,7 +927,8 @@ passages, one run each:
 | Final wording, first 3 questions only (the same 3 before: 4 of 11) | 0 of 6 |
 
 The first wording made the model copy the arrows of a graph fact, so the final one asks for plain sentences.
-The free limit stopped the final wording after three answers: **it has not been tested on all eight**. The
+The free limit stopped the final wording after three answers: **it has not been tested on all eight**. One
+sentence was added after that: to say that the documents do not answer needs no number. The
 answers are also shorter, by about half in claims, and nobody has judged whether something useful is gone.
 
 **A correction.** An earlier count said 7 of 15 claims in five answers had no source. The checker missed a

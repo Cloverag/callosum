@@ -43,10 +43,10 @@ def cite_passages(text: str, facts: list[str], passages: list[str]) -> str:
     """
 
     def proofs(fact: str) -> list[int]:
-        if fact.startswith("path: "):
-            return list(dict.fromkeys(n for link in facts if _in_chain(link, fact) for n in proofs(link)))
         quote = _QUOTE.search(fact)
-        return [i for i, p in enumerate(passages, 1) if quote and locate(quote[1], p)][:1]
+        if quote:
+            return [i for i, p in enumerate(passages, 1) if locate(quote[1], p)][:1]
+        return list(dict.fromkeys(n for link in facts if _QUOTE.search(link) and _in_chain(link, fact) for n in proofs(link)))
 
     def passage(cited: re.Match[str]) -> str:
         fact = int(cited[0]) - len(passages) - 1

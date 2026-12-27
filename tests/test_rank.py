@@ -57,6 +57,8 @@ def test_a_question_about_now_puts_the_newest_document_first_and_no_other_questi
     ("Note", "On 3 May 2019 we opened the first office.", None),  # a sentence about another day
     ("Note", "Date: 03/04/2026", None),  # March or April
     ("Note", "Date: 31 June 2025", None),
+    ("Note", "5 Decisions 2025", None),
+    ("Note", "Date: 4 Sept 2025", "2025-09-04"),
     ("Plan", "Date: 1 January 2999", None),
     ("Note", "", None),
 ])

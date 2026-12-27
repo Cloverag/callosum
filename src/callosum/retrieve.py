@@ -662,7 +662,8 @@ Rules:
 - Cite sources inline as [1] or [2]: the number of the passage or fact a statement comes
   from. Every sentence, bullet point and table row that states something ends with its own
   number, even when the one before it has the same source. One or two numbers are enough.
-  If you have no number for a statement, leave the statement out.
+  If you have no number for a statement, leave the statement out. Only saying that the
+  context does not answer, or that the answer may be incomplete, needs no number.
 - Write plain sentences. Never copy the arrows of a graph fact. Do not announce the answer
   first, and do not repeat it at the end.
 - A passage says when its document was written, if that is known. When a newer document
