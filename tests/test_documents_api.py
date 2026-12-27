@@ -422,6 +422,7 @@ class TestIntakeLifecycle:
             err = dup.json()
             assert err["error"]["code"] == "duplicate_document"
             assert "already exists in this workspace" in err["error"]["detail"]
+            assert "hash" not in err["error"]["detail"]
         finally:
             _cleanup([pid], [ws])
 
@@ -461,6 +462,16 @@ class TestIntakeLifecycle:
             res = client.post("/api/documents/intake", json=payload)
             assert res.status_code == 422
             assert res.json()["error"]["code"] == "invalid"
+        finally:
+            _cleanup([pid], [ws])
+
+    def test_meeting_notes_cannot_be_filed_here_without_consent(self, restore_client):
+        """Nothing would hold the consent, and nobody could correct them: there are no notes to open."""
+        client, pid, ws = _signed_in("user", "founder")
+        try:
+            res = client.post("/api/documents/intake", json={
+                "title": "Call", "doc_type": " Meeting_Notes", "raw_text": "We met.", "sensitivity": 1})
+            assert res.status_code == 422 and "Notes page" in res.text
         finally:
             _cleanup([pid], [ws])
 
@@ -520,6 +531,7 @@ class TestIntakeLifecycle:
                 res = client.post("/api/documents/intake", json=payload)
                 assert res.status_code == 503
                 assert res.json()["error"]["code"] == "service_unavailable"
+                assert "offline" not in res.text  # the provider's own words name the server
 
                 # Assert no document or chunk exists
                 with psycopg.connect(settings().postgres_dsn) as conn:
@@ -544,6 +556,7 @@ class TestIntakeLifecycle:
                 }
                 res = client.post("/api/documents/intake", json=payload)
                 assert res.status_code == 503
+                assert "Neo4j" not in res.text
                 assert res.json()["error"]["code"] == "service_unavailable"
         finally:
             _cleanup([pid], [ws])

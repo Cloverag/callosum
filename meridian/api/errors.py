@@ -25,6 +25,7 @@ string. Domain errors keep their detail, because "title must not be empty" and
 "expected version 3, current 4" are exactly what the caller needs.
 """
 
+import logging
 from dataclasses import dataclass
 from http import HTTPStatus
 
@@ -34,6 +35,7 @@ from callosum import graph, llm
 from callosum.identity import PrincipalNotFound
 from meridian import (
     agenda,
+    attendance,
     audit,
     board_members,
     commitments,
@@ -108,7 +110,8 @@ _EXPLICIT: tuple[tuple[type[BaseException], int, str, str | None], ...] = (
     # clearance, and it has to look identical in both cases. A distinguishable 403 would
     # make the endpoint an existence oracle — see `meetings.assign_material`.
     (meetings.MaterialNotAssignedError, HTTPStatus.NOT_FOUND, NOT_FOUND, None),
-    (documents.DuplicateDocumentError, HTTPStatus.CONFLICT, DUPLICATE, None),
+    (documents.DuplicateDocumentError, HTTPStatus.CONFLICT, DUPLICATE,
+     "A document with exactly this text already exists in this workspace."),
     (documents.InvalidSensitivityError, HTTPStatus.UNPROCESSABLE_ENTITY, INVALID, None),
     # 403, not 422: the request is well-formed and the value is in range — the caller
     # simply may not create at that level (#143). The detail is NOT suppressed to
@@ -167,7 +170,12 @@ _EXPLICIT: tuple[tuple[type[BaseException], int, str, str | None], ...] = (
     # asserts no *domain* exception falls through to a 500. These two are exempt by
     # meaning rather than by module: they are defined outside `meridian.*` precisely so
     # the completeness walk does not claim them as domain errors.
-    (llm.EmbeddingProviderError, HTTPStatus.SERVICE_UNAVAILABLE, SERVICE_UNAVAILABLE, None),
+    # Fixed words: a provider's or driver's own name the server and its address. The log has them.
+    (llm.EmbeddingProviderError, HTTPStatus.SERVICE_UNAVAILABLE, SERVICE_UNAVAILABLE,
+     "The AI that reads documents is not available right now. Nothing was saved. Try again later."),
+    # The database is away, full, or gave up on a deadlock.
+    (psycopg.OperationalError, HTTPStatus.SERVICE_UNAVAILABLE, SERVICE_UNAVAILABLE,
+     "The records cannot be reached right now. Try again in a minute."),
     (graph.GraphStoreError, HTTPStatus.SERVICE_UNAVAILABLE, SERVICE_UNAVAILABLE, None),
 )
 
@@ -188,6 +196,7 @@ _BY_NAME: tuple[tuple[tuple[str, ...], int, str], ...] = (
 #: test walks these, so adding a module without adding it here fails loudly.
 COVERED_MODULES = (
     agenda,
+    attendance,
     audit,
     board_members,
     commitments,
@@ -284,6 +293,8 @@ def install_exception_handlers(app) -> None:
 
     async def handle(request, exc: BaseException):
         mapped = classify(exc)
+        if mapped.status >= 500:
+            logging.getLogger(__name__).error("answered %s", mapped.status, exc_info=exc)
         return respond(request, exc, mapped.status, mapped.as_response()["error"])
 
     async def handle_http_exception(request, exc: HTTPException):
@@ -303,6 +314,7 @@ def install_exception_handlers(app) -> None:
 
     bases: list[type[BaseException]] = [
         agenda.AgendaItemError,
+        attendance.AttendanceError,
         audit.AuditValidationError,
         board_members.BoardMemberError,
         commitments.CommitmentError,
@@ -320,6 +332,7 @@ def install_exception_handlers(app) -> None:
         llm.EmbeddingProviderError,
         graph.GraphStoreError,
         psycopg.DataError,
+        psycopg.OperationalError,
     ]
     for base in bases:
         app.add_exception_handler(base, handle)

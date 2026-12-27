@@ -405,3 +405,107 @@ def test_notes_that_break_the_reader_can_be_retried_and_do_not_block_the_next(b,
     notes.resume_notes()
     status = {n.title: n.status for n in notes.list_notes(clearance=4, workspace_id=b.ws).notes}
     assert status == {"first": "failed", "second": "done"}
+
+
+def _notes(b) -> dict[str, dict]:
+    return {n["id"]: n for n in b.api.get("/api/notes").json()["notes"]}
+
+
+@pytest.mark.integration
+def test_corrected_notes_replace_the_old_ones_and_ask_nothing_twice(b):
+    first = _file(b)
+    old = first["decision"]["note_id"]
+    b.api.post(f"/api/notes/suggestions/{first['decision']['id']}/approve", json={"text": "Move it"})
+    b.api.post(f"/api/notes/suggestions/{first['action']['id']}/reject", json={"reason": "Not agreed"})
+    better = TEXT.replace("because of cash", "because of hiring")
+    url = f"/api/notes/{old}/correct"
+
+    assert b.api.post(url, json={"raw_text": better, "reason": "  "}).status_code == 422
+    assert b.api.post(url, json={"raw_text": f"{TEXT}\n", "reason": "Typo"}).status_code == 422  # nothing changed
+    made = b.api.post(url, json={"raw_text": better, "reason": "Marcus meant hiring"})
+    assert made.status_code == 201, made.text
+
+    new, before = _notes(b)[made.json()["id"]], _notes(b)[old]
+    assert (new["corrects_id"], new["corrected_by"], new["correction_reason"]) == (old, "Raj", "Marcus meant hiring")
+    assert (new["consent_note"], new["sensitivity"], new["title"]) == (
+        before["consent_note"], before["sensitivity"], before["title"])
+    # The changed sentence is not the one that was suggested before, so the model's old quote finds nothing;
+    # and the two sentences somebody already decided on are not asked about again.
+    assert new["suggestions"] == []
+    # What was decided stays with the notes it came from. What was left undecided can no longer be.
+    assert before["corrected_in"] == new["id"]
+    assert {(s["kind"], s["status"]) for s in before["suggestions"]} == {("decision", "approved"), ("action", "rejected")}
+    left = b.api.post(f"/api/notes/suggestions/{first['position']['id']}/reject", json={})
+    assert left.status_code == 409 and "corrected" in left.json()["error"]["detail"]
+    assert b.api.post(url, json={"raw_text": "Something else", "reason": "Again"}).status_code == 409
+    back = b.api.post(f"/api/notes/{new['id']}/correct", json={"raw_text": TEXT, "reason": "It was right"})
+    assert back.status_code == 409 and "add a line" in back.json()["error"]["detail"]
+    # Nothing is lost: both texts are on file, and the old one says that it was replaced.
+    chain = documents.version_chain(before["document_id"], workspace_id=b.ws, clearance=4)
+    assert [d.id for d in chain.revisions] == [before["document_id"], new["document_id"]]
+    assert _admin("SELECT raw_text FROM document WHERE id = %s", (before["document_id"],))[0][0] == TEXT
+
+
+@pytest.mark.integration
+def test_of_two_corrections_at_once_one_holds_and_the_other_is_told(b):
+    old = _file(b)["decision"]["note_id"]
+
+    def correct(n):
+        return b.api.post(f"/api/notes/{old}/correct", json={"raw_text": f"{TEXT} v{n}", "reason": "r"})
+
+    with ThreadPoolExecutor(3) as pool:
+        first, *rest = sorted(pool.map(correct, range(3)), key=lambda r: r.status_code)
+    assert first.status_code == 201 and len(_notes(b)) == 2
+    assert {(r.status_code, r.json()["error"]["detail"]) for r in rest} == {(409, notes._ALREADY)}
+
+
+@pytest.mark.integration
+def test_what_nobody_decided_on_is_suggested_again_from_the_corrected_notes(b):
+    old = _file(b)["decision"]["note_id"]
+    made = b.api.post(f"/api/notes/{old}/correct", json={"raw_text": TEXT + "\n\nEnd.", "reason": "Cut short"}).json()
+    notes_now = _notes(b)
+    assert {s["kind"] for s in notes_now[made["id"]]["suggestions"]} == {"decision", "action", "position"}
+    assert notes_now[old]["suggestions"] == []
+
+
+@pytest.mark.integration
+def test_notes_can_be_corrected_after_the_meeting_but_not_by_someone_who_may_not_read_them(b):
+    old = _file(b, sensitivity=3)["decision"]["note_id"]
+    _admin("UPDATE meeting SET status = 'completed' WHERE id = %s", (b.meeting,))
+    low = {**b.who, "clearance": 1}
+    with pytest.raises(notes.NoteNotFound):
+        notes.correct_notes(old, "Other", reason="x", **low)
+    notes.correct_notes(old, "Other words", reason="Wrong file", **b.who)
+    _admin("UPDATE meeting SET status = 'cancelled' WHERE id = %s", (b.meeting,))
+    newest = next(n["id"] for n in _notes(b).values() if n["corrects_id"])
+    with pytest.raises(notes.NoteLockedError):
+        notes.correct_notes(newest, "More", reason="x", **b.who)
+
+
+@pytest.mark.integration
+def test_notes_cannot_be_replaced_behind_their_consent_record(b):
+    """The Documents route would file a new text with no consent and leave the suggestions behind."""
+    _file(b)
+    [note] = _notes(b).values()
+    with pytest.raises(documents.DocumentLockedError):
+        documents.supersede_document(
+            note["document_id"], title="t", doc_type="memo", raw_text="x", sensitivity=1, author_clearance=4, workspace_id=b.ws)
+
+
+@pytest.mark.integration
+def test_a_correction_made_while_the_ai_reads_leaves_no_suggestions_on_the_old_notes(b, monkeypatch):
+    real = notes.suggest
+    jobs: list = []
+    old = notes.add_notes(
+        b.meeting, "Q4", TEXT, sensitivity=1, consent_note="Asked", author_clearance=4, workspace_id=b.ws,
+        actor_principal_id=b.actor, schedule=lambda *job: jobs.append(job))
+
+    def slow(*args):
+        monkeypatch.setattr(notes, "suggest", real)
+        notes.correct_notes(old, TEXT + "\n\nEnd.", reason="Cut short", **b.who)
+        return real(*args)
+
+    monkeypatch.setattr(notes, "suggest", slow)
+    notes.read_notes(old, b.ws)
+    assert _admin("SELECT count(*) FROM note_suggestion WHERE note_id = %s", (old,))[0][0] == 0
+    assert _notes(b)[old]["status"] == "done"

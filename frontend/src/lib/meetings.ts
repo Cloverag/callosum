@@ -1,5 +1,6 @@
 import type { BadgeTone } from "@/components/ui/badge";
 import { apiDeleteReturning, apiGet, apiGetOrNull, apiPatch, apiPost } from "@/lib/http";
+import type { RecordHistory } from "@/lib/corrections";
 import type { Document } from "@/lib/documents";
 
 /**
@@ -116,6 +117,24 @@ export type MeetingMaterial = {
   withheld: number;
 };
 
+/** Mirrors `meridian/attendance.py`. */
+export type Attendance = "in_person" | "remote" | "absent";
+
+export const ATTENDANCE_LABEL: Record<Attendance, string> = { in_person: "In the room", remote: "Online", absent: "Absent" };
+
+export type Attendee = {
+  id: string;
+  meeting_id: string;
+  /** `null` for a guest. */
+  board_member_id: string | null;
+  name: string;
+  attendance: Attendance;
+  /** Above 1, it has been corrected. */
+  version: number;
+  recorded_by: string | null;
+  recorded_at: string; // ISO
+};
+
 export type ScheduledMeeting = Meeting & {
   scheduled_start: string;
   scheduled_end: string;
@@ -212,6 +231,18 @@ export const meetingsApi = {
       `/meetings/${encodeURIComponent(id)}/material/${encodeURIComponent(documentId)}`,
     );
   },
+
+  /** Who was there, as somebody recorded it. A missing name means nobody has said. */
+  attendees: (id: string) => apiGet<Attendee[]>(`/meetings/${encodeURIComponent(id)}/attendees`),
+
+  recordAttendee: (id: string, body: { attendance: Attendance } & ({ board_member_id: string } | { guest_name: string })) =>
+    apiPost<Attendee>(`/meetings/${encodeURIComponent(id)}/attendees`, body),
+
+  correctAttendee: (id: string, was: Attendee, changes: { reason: string; attendance?: string | null; guest_name?: string | null }) =>
+    apiPatch<Attendee>(`/meetings/${encodeURIComponent(id)}/attendees/${encodeURIComponent(was.id)}`, { expected_version: was.version, ...changes }),
+
+  attendeeHistory: (id: string, attendeeId: string) =>
+    apiGet<RecordHistory>(`/meetings/${encodeURIComponent(id)}/attendees/${encodeURIComponent(attendeeId)}/history`),
 
   /** Moves a meeting through its lifecycle. An illegal move is a 409, not a 422. */
   async transition(id: string, newStatus: MeetingStatus, expectedVersion: number): Promise<Meeting> {

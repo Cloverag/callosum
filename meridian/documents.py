@@ -183,6 +183,10 @@ class DocumentNotFound(DocumentError):
     """No such document, or one above the caller's clearance."""
 
 
+#: For the reader. What went wrong is the cause, and the log has it.
+_NO_GRAPH = "Institutional memory is not available right now. Nothing was saved. Try again later."
+
+
 class DuplicateDocumentError(DocumentError):
     """Document with identical content hash already exists in this tenant workspace."""
 
@@ -538,7 +542,7 @@ def intake_document(
             try:
                 neo_driver = store.neo(wait=2.0)
             except Exception as exc:
-                raise graph.GraphStoreError(f"Neo4j is not reachable: {exc}") from exc
+                raise graph.GraphStoreError(_NO_GRAPH) from exc
 
         try:
             with store.pg(str(ws_uuid)) as conn:
@@ -610,9 +614,7 @@ def intake_document(
                         # Before the rollback, which releases the hash lock: after it, these
                         # nodes may belong to the next intake of the same text.
                         _try_unbridge(neo_driver, chunk_ids, ws_uuid)
-                        raise graph.GraphStoreError(
-                            f"Failed to bridge chunk nodes to Neo4j: {exc}"
-                        ) from exc
+                        raise graph.GraphStoreError(_NO_GRAPH) from exc
         except psycopg.errors.UniqueViolation as exc:
             # No unbridge here (#249 finding 8): the nodes belong to the winning intake, and
             # this one was refused before it reached the graph.
@@ -665,7 +667,12 @@ def read_parts(parts: list, read: Callable[[Any], Any]) -> list[tuple[Any, Any, 
     """
     def one(part: Any) -> tuple[Any, Any, Exception | None]:
         try:
-            return part, _readers.submit(read, part).result(), None
+            reading = _readers.submit(read, part)
+        except RuntimeError as exc:
+            # Not an `Exception`, or this part would be saved as failed. Still waiting, it is read at the next start.
+            raise SystemExit("the server is stopping") from exc
+        try:
+            return part, reading.result(), None
         except Exception as exc:  # noqa: BLE001 - handed to the caller, not swallowed
             return part, None, exc
 
@@ -764,9 +771,12 @@ def resume_extractions() -> int:
             (_PENDING,),
         ).fetchall()
     for doc_uuid, ws_uuid in waiting:
-        with store.pg(str(ws_uuid)) as conn:
-            unread = _unread_chunks(conn, doc_uuid)
-        _extract_and_record(doc_uuid, *unread, ws_uuid)
+        try:
+            with store.pg(str(ws_uuid)) as conn:
+                unread = _unread_chunks(conn, doc_uuid)
+            _extract_and_record(doc_uuid, *unread, ws_uuid)
+        except Exception:  # noqa: BLE001 - it still waits, for the next start; those behind it need not
+            log.exception("could not resume document %s", doc_uuid)
     return len(waiting)
 
 
@@ -1117,6 +1127,7 @@ def supersede_document(
     author_principal_id: str | None = None,
     source_uri: str | None = None,
     schedule: Callable[..., Any] | None = None,
+    alongside: Callable[[psycopg.Connection, uuid.UUID], None] | None = None,
 ) -> tuple[Document, Document]:
     """File a corrected revision of an existing document. Returns `(new, old)`.
 
@@ -1145,7 +1156,7 @@ def supersede_document(
     with store.pg(str(ws_uuid)) as conn:
         old_row = conn.execute(
             """
-            SELECT id, sensitivity, revision, superseded_by_id, title
+            SELECT id, sensitivity, revision, superseded_by_id, title, doc_type
               FROM document
              WHERE id = %s AND sensitivity <= %s
             """,
@@ -1168,6 +1179,10 @@ def supersede_document(
             f"Document {old_document_id} has already been superseded. "
             "Read its version chain and supersede the current revision instead."
         )
+
+    # Notes carry a consent record and suggestions, which only `notes.correct_notes` takes along.
+    if old_row["doc_type"] == "meeting_notes" and alongside is None:
+        raise DocumentLockedError("These are meeting notes. Correct them where the notes are listed.")
 
     if sensitivity < old_row["sensitivity"]:
         raise SensitivityDowngradeError(
@@ -1225,6 +1240,8 @@ def supersede_document(
             },
             workspace_id=str(ws_uuid),
         )
+        if alongside:
+            alongside(conn, new_uuid)
 
     # The ceiling, the accepted-range check and the empty-text checks are NOT repeated
     # here. `intake_document` owns them, this calls it, and a second copy of a security

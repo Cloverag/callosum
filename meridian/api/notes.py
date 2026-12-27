@@ -33,6 +33,13 @@ class NotesCreate(BaseModel):
     consent_note: str = Field(min_length=1, max_length=1000)
 
 
+class NotesCorrect(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    raw_text: str = Field(min_length=1, max_length=MAX_RAW_TEXT_CHARS)
+    reason: str = Field(min_length=1, max_length=1000)
+
+
 class NotesCreated(BaseModel):
     id: str
 
@@ -75,6 +82,22 @@ def add_notes(body: NotesCreate, principal: CurrentPrincipal, background: Backgr
         sensitivity=body.sensitivity,
         consent_note=body.consent_note,
         author_clearance=principal.clearance,
+        workspace_id=principal.workspace_id,
+        actor_principal_id=str(principal.id),
+        schedule=background.add_task,
+    ))
+
+
+@router.post("/{note_id}/correct", status_code=status.HTTP_201_CREATED)
+def correct_notes(
+    note_id: uuid.UUID, body: NotesCorrect, principal: CurrentPrincipal, background: BackgroundTasks
+) -> NotesCreated:
+    """Put notes right. The old ones stay on file; the answer is the id of the corrected ones."""
+    return NotesCreated(id=domain.correct_notes(
+        str(note_id),
+        body.raw_text,
+        reason=body.reason,
+        clearance=principal.clearance,
         workspace_id=principal.workspace_id,
         actor_principal_id=str(principal.id),
         schedule=background.add_task,

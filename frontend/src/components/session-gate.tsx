@@ -351,9 +351,11 @@ function ChooseWorkspace({ onSelected, stale }: { onSelected: () => void; stale?
   }, []);
 
   useEffect(() => {
-    const remembered = window.localStorage.getItem(WORKSPACE_STORAGE_KEY);
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- pre-existing, left as-is: reads localStorage after hydration; the server render has none.
-    if (remembered) setValue(remembered);
+    try {
+      const remembered = window.localStorage.getItem(WORKSPACE_STORAGE_KEY);
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- pre-existing, left as-is: reads localStorage after hydration; the server render has none.
+      if (remembered) setValue(remembered);
+    } catch { /* storage is blocked: they type it */ }
   }, []);
 
   async function submit(event: React.FormEvent) {
@@ -371,7 +373,9 @@ function ChooseWorkspace({ onSelected, stale }: { onSelected: () => void; stale?
         setCreating(false);
       }
       await authApi.selectWorkspace(workspaceId);
-      window.localStorage.setItem(WORKSPACE_STORAGE_KEY, workspaceId);
+      try {
+        window.localStorage.setItem(WORKSPACE_STORAGE_KEY, workspaceId);
+      } catch { /* storage is blocked: they type it again next time */ }
       onSelected();
     } catch (e) {
       // The server's own message is shown rather than a friendlier invention. It

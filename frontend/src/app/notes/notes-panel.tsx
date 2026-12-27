@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
+import { RecordDialog } from "@/components/record-dialog";
 import { useCanEdit } from "@/components/session-gate";
 import { Badge } from "@/components/ui/badge";
 import { Said, useSaid } from "@/components/ui/said";
@@ -14,7 +15,8 @@ import { LoadFailed, asApiError } from "@/components/ui/load-failed";
 import { useSaved } from "@/lib/saved";
 import { boardMembersApi, type BoardMember } from "@/lib/board-members";
 import { decisionsApi, type Decision } from "@/lib/decisions";
-import { SENSITIVITY_LABEL } from "@/lib/documents";
+import { DocumentLink } from "@/components/ui/document-link";
+import { SENSITIVITY_LABEL, documentsApi } from "@/lib/documents";
 import { serverMessage } from "@/lib/error-text";
 import type { ApiError } from "@/lib/http";
 import { meetingsApi, type Meeting } from "@/lib/meetings";
@@ -48,6 +50,7 @@ export function NotesPanel({
   const [error, setError] = useState<ApiError | null>(null);
   const [writeError, setWriteError] = useState<ApiError | null>(null);
   const [adding, setAdding] = useState<boolean | Meeting>(false);
+  const [correcting, setCorrecting] = useState<{ note: MeetingNote; text: string } | null>(null);
   const [announcement, setAnnouncement] = useSaid();
 
   const load = useCallback(
@@ -100,6 +103,16 @@ export function NotesPanel({
     }
   }
 
+  async function openCorrection(note: MeetingNote) {
+    setWriteError(null);
+    try {
+      setCorrecting({ note, text: await documentsApi.text(note.document_id) });
+    } catch (e) {
+      setWriteError(asApiError(e));
+    }
+  }
+
+  const cancelled = new Set(meetings.filter((m) => m.status === "cancelled").map((m) => m.id));
   const closed = meeting !== undefined && NOTES_CLOSED_MEETING_STATUSES.has(meeting.status);
 
   // Held, not closed, and nothing written down yet.
@@ -147,8 +160,10 @@ export function NotesPanel({
                 meetingTitle={meeting ? undefined : meetings.find((m) => m.id === note.meeting_id)?.title}
                 decisions={decisions.filter((d) => d.meeting_id === note.meeting_id)}
                 members={members}
+                closed={NOTES_CLOSED_MEETING_STATUSES.has((meeting ?? meetings.find((m) => m.id === note.meeting_id))?.status ?? "")}
                 onDecided={decided}
                 onRetry={canEdit ? () => retry(note.id) : undefined}
+                onCorrect={canEdit && !cancelled.has(note.meeting_id) ? () => openCorrection(note) : undefined}
               />
             ))}
           </>
@@ -172,6 +187,24 @@ export function NotesPanel({
         </Card>
       )}
 
+      {correcting && (
+        <RecordDialog
+          title="Correct these notes"
+          about={correcting.note.title}
+          description="The old notes stay on file, with what you approved from them. The AI reads the corrected ones again."
+          record={correcting.note.id}
+          correcting
+          fields={[{ name: "raw_text", label: "Notes or transcript", kind: "long", rows: 12, required: true, value: correcting.text.trim() }]}
+          onSave={async (values, reason) => {
+            await notesApi.correct(correcting.note.id, { raw_text: values.raw_text!, reason });
+            await load();
+            setCorrecting(null);
+            setAnnouncement("Notes corrected. The AI is reading them again.");
+          }}
+          onClose={() => setCorrecting(null)}
+        />
+      )}
+
       {adding && (
         <NotesDialog
           meetings={meetings}
@@ -193,16 +226,36 @@ function NoteCard({
   meetingTitle,
   decisions,
   members,
+  closed,
   onDecided,
   onRetry,
+  onCorrect,
 }: {
   note: MeetingNote;
   meetingTitle?: string;
   decisions: Decision[];
   members: BoardMember[];
   onDecided: (s: Suggestion) => void;
+  closed: boolean;
   onRetry?: () => void;
+  onCorrect?: () => void;
 }) {
+  // Put right in newer notes. Only what somebody decided from these is still of use.
+  if (note.corrected_in) {
+    return (
+      <Card>
+        <Entry margin={<><span>{formatDate(note.created_at)}</span><Badge>Corrected</Badge>{meetingTitle && <span className="max-w-full break-words">{meetingTitle}</span>}</>}>
+          <h2 className="text-lg leading-snug font-semibold break-words text-muted-foreground"><DocumentLink id={note.document_id}>{note.title}</DocumentLink></h2>
+          <p className="mt-1 text-sm text-muted-foreground">Newer notes replaced these. {note.suggestions.length > 0 && "What was decided from them stays:"}</p>
+        </Entry>
+        {note.suggestions.length > 0 && (
+          <ul className="divide-y divide-border border-t border-border">
+            {note.suggestions.map((s) => <SuggestionItem key={s.id} suggestion={s} sensitivity={note.sensitivity} decisions={decisions} members={members} onDecided={onDecided} />)}
+          </ul>
+        )}
+      </Card>
+    );
+  }
   const waiting = note.suggestions.filter((s) => s.status === "pending").length;
   return (
     <Card>
@@ -215,12 +268,16 @@ function NoteCard({
             {meetingTitle && <span className="max-w-full break-words">{meetingTitle}</span>}
           </>
         }
+        actions={onCorrect && <Button size="sm" variant="ghost" onClick={onCorrect} aria-label={`Correct: ${note.title}`}>Correct</Button>}
       >
         <h2 className="text-lg leading-snug font-semibold break-words text-foreground">{note.title}</h2>
         <p className="mt-1 max-w-prose text-sm break-words text-muted-foreground">
           Consent: {note.consent_note}
           {note.consent_recorded_by && ` (recorded by ${note.consent_recorded_by})`}
         </p>
+        {note.corrects_id && (
+          <p className="mt-1 max-w-prose text-sm break-words text-muted-foreground">Corrected by {note.corrected_by ?? "someone"}: {note.correction_reason}</p>
+        )}
         {note.status === "pending" && (
           <p role="status" className="mt-3 text-sm text-foreground">The AI is reading these notes. This can take a few minutes.</p>
         )}
@@ -233,13 +290,13 @@ function NoteCard({
           </div>
         )}
         {note.status === "done" && note.suggestions.length === 0 && (
-          <p className="mt-3 text-sm text-muted-foreground">The AI found nothing to suggest.</p>
+          <p className="mt-3 text-sm text-muted-foreground">{note.corrects_id ? "The AI found nothing new to suggest." : "The AI found nothing to suggest."}</p>
         )}
       </Entry>
       {note.suggestions.length > 0 && (
         <ul className="divide-y divide-border border-t border-border">
           {note.suggestions.map((s) => (
-            <SuggestionItem key={s.id} suggestion={s} sensitivity={note.sensitivity} decisions={decisions} members={members} onDecided={onDecided} />
+            <SuggestionItem key={s.id} suggestion={s} sensitivity={note.sensitivity} decisions={decisions} members={members} closed={closed} onDecided={onDecided} />
           ))}
         </ul>
       )}

@@ -129,3 +129,60 @@ it("offers a read-only member no way to add, review or retry", async () => {
   await screen.findByText("Launch in March");
   expect(screen.queryAllByRole("button")).toHaveLength(0);
 });
+
+it("corrects notes from their own words, with a reason", async () => {
+  const path = "/api/notes/k1/correct";
+  const server = open([{ ...NOTE }], { [`POST ${path}`]: { id: "k2" } });
+  fireEvent.click(await screen.findByRole("button", { name: "Correct: Q3 notes" }));
+  const text = await screen.findByLabelText("Notes or transcript");
+  expect(text).toHaveValue("The board met.");
+  fireEvent.change(text, { target: { value: "The board met twice." } });
+  expect(button("Save")).toBeDisabled();
+  pick("Why are you changing it?", "There were two sittings");
+  fireEvent.click(button("Save"));
+  await waitFor(() => expect(sent(server, path)).toEqual([{ raw_text: "The board met twice.", reason: "There were two sittings" }]));
+});
+
+it("keeps replaced notes with what was decided from them, and offers nothing more to do on them", async () => {
+  const decided = { id: "g9", note_id: "k1", kind: "decision", suggested_text: "Launch", final_text: "Launch", quote: "We launch.", status: "approved", decided_by: "Pat Lee", person: null, stance: null };
+  open([
+    { ...NOTE, id: "k2", corrects_id: "k1", corrected_by: "Sam Roy", correction_reason: "Two sittings" },
+    { ...NOTE, corrected_in: "k2", suggestions: [decided] },
+  ]);
+  expect(await screen.findByText("Corrected by Sam Roy: Two sittings")).toBeInTheDocument();
+  expect(screen.getByText("The AI found nothing new to suggest.")).toBeInTheDocument();
+  expect(screen.getByText(/Newer notes replaced these/)).toHaveTextContent("What was decided from them stays:");
+  expect(screen.getAllByRole("button", { name: "Correct: Q3 notes" })).toHaveLength(1);
+  expect(screen.getByText("Recorded as a proposed decision", { exact: false })).toBeInTheDocument();
+});
+
+const NOTE = {
+  id: "k1", meeting_id: "m1", document_id: "d3", title: "Q3 notes", sensitivity: 1, consent_note: "Asked.", consent_recorded_by: "Pat Lee",
+  created_at: "2026-07-01T09:00:00Z", status: "done", unread_parts: 0, suggestions: [] as object[],
+  corrects_id: null as string | null, corrected_by: null as string | null, correction_reason: null as string | null, corrected_in: null as string | null,
+};
+
+/** The notes page with these notes, whose text is "The board met." */
+function open(notes: object[], writes = {}, status?: string) {
+  const server = serve({ writes });
+  const ordinary = server.getMockImplementation()!;
+  server.mockImplementation(async (input, init) => {
+    const at = String(input).split("?")[0];
+    const body = at === "/api/notes" && !init?.method?.match(/POST/) ? { notes, withheld: 0 } : at === "/api/documents/d3/text" ? { text: "The board met.\n" } : null;
+    if (status && at === "/api/meetings") {
+      const all = (await (await ordinary(input, init)).json()) as object[];
+      return { ok: true, status: 200, json: async () => all.map((m) => ({ ...m, status })) } as Response;
+    }
+    return body ? ({ ok: true, status: 200, statusText: "", json: async () => body } as Response) : ordinary(input, init);
+  });
+  render(<NotesPage />);
+  return server as jest.Mock;
+}
+
+it("offers no decision to approve once the meeting is closed, but still the work to give out", async () => {
+  const waiting = (id: string, kind: string) => ({ id, note_id: "k1", kind, suggested_text: `The ${kind}`, final_text: null, quote: "We launch.", status: "pending", decided_by: null, person: null, stance: null });
+  open([{ ...NOTE, suggestions: [waiting("g1", "decision"), waiting("g2", "action")] }], {}, "completed");
+  expect(await screen.findByText(/This meeting is closed, so its decisions can no longer change/)).toBeInTheDocument();
+  expect(screen.getAllByRole("button", { name: "Review" })).toHaveLength(1);
+  expect(screen.getAllByRole("button", { name: "Reject" })).toHaveLength(2);
+});

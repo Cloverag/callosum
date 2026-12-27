@@ -30,6 +30,13 @@ const RECORDS: Record<string, unknown> = {
     { ...base, id: "m2", title: "Undated draft", status: "draft", scheduled_start: null, scheduled_end: null, location: null, created_by: null },
   ],
   "/api/meetings/m1/material": { documents: [deck, memo], withheld: 1 },
+  "/api/meetings/m1/attendees": [
+    { id: "t1", meeting_id: "m1", board_member_id: null, name: "Ana Ito", attendance: "remote", version: 2, recorded_by: "Pat Lee", recorded_at: T },
+  ],
+  "/api/meetings/m1/attendees/t1/history": {
+    source: null,
+    corrections: [{ id: "o3", changes: { attendance: { from: "in_person", to: "remote" } }, reason: "She dialled in", corrected_by: "Pat Lee", corrected_at: T }],
+  },
   "/api/meetings/m1/pack-review": {
     meeting_id: "m1", pack_id: "p1", pack_version_no: 1, pack_status: "draft", stale: [], stale_withheld: 0,
     assigned_not_in_pack: [{ document_id: "d2", title: "CFO memo" }], assigned_withheld: 0, agenda_without_document: [], open_commitments: [], open_commitments_withheld: 0,
@@ -85,7 +92,7 @@ const RECORDS: Record<string, unknown> = {
     notes: [
       {
         id: "k1", meeting_id: "m1", document_id: "d3", title: "Q3 notes", sensitivity: 1, consent_note: "Asked at the start.", consent_recorded_by: "Pat Lee",
-        created_at: T, status: "failed", unread_parts: 1,
+        created_at: T, status: "failed", unread_parts: 1, corrects_id: null, corrected_by: null, correction_reason: null, corrected_in: null,
         suggestions: [
           suggestion("g1", "decision", { suggested_text: "Launch in March", quote: "We agreed on March." }),
           suggestion("g2", "action", { suggested_text: "Send the budget", quote: "Priya will send the budget.", person: "Priya" }),

@@ -48,4 +48,9 @@ it("reloads a page that is older than the release, once, and no other failure", 
   reloadIfStale(old, reload);
   reloadIfStale(old, reload);
   expect(reload).toHaveBeenCalledTimes(1);
+  const blocked = () => { throw new DOMException("denied", "SecurityError"); };
+  Object.defineProperty(globalThis, "sessionStorage", { configurable: true, get: blocked });
+  reloadIfStale(old, reload); // must not crash, nor reload with no way to know when to stop
+  Reflect.deleteProperty(globalThis, "sessionStorage");
+  expect(reload).toHaveBeenCalledTimes(1);
 });

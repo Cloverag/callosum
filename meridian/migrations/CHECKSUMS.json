@@ -178,5 +178,10 @@
     "downgrade": "2cf1dce6fef67542c3371f3e5bb6c606df502c6f8707a61de88e5bb96fd75135",
     "header": "e582cfc1a076c3f12785d4378e87f14bf730e29c8f7ec6d7e30aa8cb425e54e4",
     "upgrade": "e2f541c692e7ce1bd5ea481819093c847d22cdf54a369211ae5d17504724644b"
+  },
+  "0037_attendance": {
+    "downgrade": "caf67041ec5b2a24218bc4c8c9f9cdc79cc683ff0083ef6fa7b7192920a884b8",
+    "header": "692ef8fd7fcd8938e9a12149b936345892faa4c708bacd77faa26ec8d0879e9f",
+    "upgrade": "d4ae6b523bc173a305fc22b9fe9a6578d3d20d62a5c99c22e31efef6a7eb2d4f"
   }
 }

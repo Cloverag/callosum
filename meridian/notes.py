@@ -42,6 +42,10 @@ KINDS = frozenset({DECISION, ACTION, POSITION})
 STANCES = frozenset({"SUPPORTED", "OPPOSED"})
 _CLOSED_MEETINGS = frozenset({"completed", "cancelled"})
 _UNSET: Any = object()
+#: True for notes that somebody has put right in newer ones.
+_CORRECTED = "EXISTS (SELECT 1 FROM meeting_note newer WHERE newer.corrects_id = n.id)"
+_ALREADY = "These notes were already corrected. Correct the newer ones."
+_USE_CORRECTED = "These notes were corrected. Review the corrected ones."
 
 #: Stamped on every suggestion and every refusal. Bump it when the prompt changes.
 PROMPT_VERSION = "notes-1"
@@ -122,6 +126,12 @@ class MeetingNote:
     #: Parts of the notes no model has read. Above zero, the suggestions are incomplete.
     unread_parts: int
     suggestions: list[Suggestion]
+    #: The notes these put right, by whom and why. All None for notes that correct nothing.
+    corrects_id: str | None = None
+    corrected_by: str | None = None
+    correction_reason: str | None = None
+    #: The notes that put these right. What was decided from these stays; nothing more can be.
+    corrected_in: str | None = None
 
 
 @dataclass(frozen=True)
@@ -219,6 +229,96 @@ def add_notes(
     return str(note_id)
 
 
+def correct_notes(
+    note_id: str,
+    raw_text: str,
+    *,
+    reason: str,
+    clearance: int,
+    workspace_id: str,
+    actor_principal_id: str,
+    schedule: Callable[..., Any] | None = None,
+) -> str:
+    """Put wrong notes right. Returns the id of the corrected notes.
+
+    The old notes stay readable, with what was approved from them. The corrected ones are read
+    again, and nobody is asked twice about words already decided on. Unlike new notes, a
+    correction may come after the meeting is closed: that is when most mistakes are found.
+    """
+    if not reason or not reason.strip():
+        raise NoteValidationError("Say why you are changing these notes.")
+    note_uuid = uuid.UUID(str(note_id))
+    with store.pg(workspace_id) as conn:
+        old = conn.execute(
+            f"""
+            SELECT n.meeting_id, n.document_id, n.consent_note, n.consent_recorded_by, m.status AS meeting,
+                   d.title, d.raw_text, d.sensitivity, {_CORRECTED} AS corrected
+              FROM meeting_note n
+              JOIN document d ON d.id = n.document_id AND d.workspace_id = n.workspace_id
+              JOIN meeting m ON m.id = n.meeting_id
+             WHERE n.id = %s AND d.sensitivity <= %s
+            """,
+            (note_uuid, clearance),
+        ).fetchone()
+    if old is None:
+        raise NoteNotFound(str(note_id))
+    if old["corrected"]:
+        raise NoteLockedError(_ALREADY)
+    if old["meeting"] == "cancelled":
+        raise NoteLockedError("This meeting was cancelled, so its record can no longer change.")
+    if raw_text.strip() == old["raw_text"].strip():
+        raise NoteValidationError("Nothing was changed.")
+    new_id = uuid.uuid4()
+
+    def record(conn: psycopg.Connection, document_id: uuid.UUID) -> None:
+        # Whoever is reading the old notes now finds them no longer waiting, and keeps nothing.
+        conn.execute("UPDATE meeting_note SET status = 'done' WHERE id = %s AND status = 'pending'", (note_uuid,))
+        conn.execute(
+            """
+            INSERT INTO meeting_note
+                (id, workspace_id, meeting_id, document_id, consent_note, consent_recorded_by,
+                 corrects_id, correction_reason, corrected_by, unread_chunk_ids)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s,
+                    ARRAY(SELECT id FROM chunk WHERE document_id = %s ORDER BY ordinal))
+            """,
+            (new_id, workspace_id, old["meeting_id"], document_id, old["consent_note"], old["consent_recorded_by"],
+             note_uuid, reason.strip(), actor_principal_id, document_id),
+        )
+        audit.record_audit_event(
+            conn,
+            aggregate_type="meeting_note",
+            aggregate_id=note_uuid,
+            action="superseded",
+            actor_principal_id=actor_principal_id,
+            payload={"meeting_id": str(old["meeting_id"]), "corrected_in": str(new_id)},
+            workspace_id=workspace_id,
+        )
+
+    after: list[tuple] = []  # as in `add_notes`: somebody waits for the suggestions
+    try:
+        documents.supersede_document(
+            str(old["document_id"]),
+            title=old["title"],
+            doc_type=DOC_TYPE,
+            raw_text=raw_text,
+            sensitivity=old["sensitivity"],
+            author_clearance=clearance,
+            workspace_id=workspace_id,
+            author_principal_id=actor_principal_id,
+            schedule=lambda *job: after.append(job),
+            alongside=record,
+        )
+    except documents.DocumentAlreadySupersededError as exc:  # somebody else was faster
+        raise NoteLockedError(_ALREADY) from exc
+    except documents.DuplicateDocumentError as exc:
+        raise NoteLockedError("Exactly this text is already on file. To go back to it, add a line that says so.") from exc
+    run = schedule or (lambda fn, *args: fn(*args))
+    run(read_notes, str(new_id), workspace_id)
+    for job in after:
+        run(*job)
+    return str(new_id)
+
+
 def retry_notes(
     note_id: str,
     *,
@@ -231,8 +331,8 @@ def retry_notes(
     note_uuid = uuid.UUID(str(note_id))
     with store.pg(workspace_id) as conn:
         row = conn.execute(
-            """
-            SELECT n.status FROM meeting_note n
+            f"""
+            SELECT n.status, {_CORRECTED} AS corrected FROM meeting_note n
               JOIN document d ON d.id = n.document_id AND d.workspace_id = n.workspace_id
              WHERE n.id = %s AND d.sensitivity <= %s
                FOR UPDATE OF n
@@ -241,6 +341,8 @@ def retry_notes(
         ).fetchone()
         if row is None:
             raise NoteNotFound(str(note_id))
+        if row["corrected"]:
+            raise NoteLockedError(_USE_CORRECTED)
         if row["status"] != FAILED:
             raise NoteLockedError("There is nothing left to read in these notes, or they are being read now.")
         conn.execute("UPDATE meeting_note SET status = 'pending' WHERE id = %s", (note_uuid,))
@@ -312,7 +414,10 @@ def _read_notes(note_id: str, workspace_id: str) -> None:
             (FAILED if unread else DONE, [c["id"] for c, _ in unread], note_uuid),
         ).fetchone() is None:
             return
+        decided = _decided_before(conn, note_uuid)
         for f in found:
+            if (f["kind"], f["quote"]) in decided:
+                continue
             conn.execute(
                 """
                 INSERT INTO note_suggestion
@@ -344,6 +449,23 @@ def _read_notes(note_id: str, workspace_id: str) -> None:
                 chunk_text=chunk["text"], exc=exc, stamp=stamp,
                 workspace_id=uuid.UUID(workspace_id),
             )
+
+
+def _decided_before(conn: psycopg.Connection, note_id: uuid.UUID) -> set[tuple[str, str]]:
+    """What a person already approved or rejected in the notes that these correct."""
+    rows = conn.execute(
+        """
+        WITH RECURSIVE earlier AS (
+            SELECT corrects_id AS id FROM meeting_note WHERE id = %s
+            UNION ALL
+            SELECT n.corrects_id FROM meeting_note n JOIN earlier e ON n.id = e.id
+        )
+        SELECT s.kind, s.quote FROM note_suggestion s JOIN earlier e ON s.note_id = e.id
+         WHERE s.status <> 'pending'
+        """,
+        (note_id,),
+    ).fetchall()
+    return {(r["kind"], r["quote"]) for r in rows}
 
 
 def suggest(
@@ -453,12 +575,16 @@ def list_notes(
             WITH visible AS (
                 SELECT n.id, n.meeting_id, n.document_id, d.title, d.sensitivity, n.consent_note,
                        p.name AS consent_recorded_by, n.created_at, n.status,
+                       n.corrects_id, n.correction_reason, c.name AS corrected_by, newer.id AS corrected_in,
                        cardinality(n.unread_chunk_ids) AS unread_parts,
                        COALESCE((SELECT json_agg({_SUGGESTION_JSON} ORDER BY s.start_char, s.id)
-                                   FROM note_suggestion s WHERE s.note_id = n.id), '[]') AS suggestions
+                                   FROM note_suggestion s
+                                  WHERE s.note_id = n.id AND (newer.id IS NULL OR s.status <> 'pending')), '[]') AS suggestions
                   FROM meeting_note n
                   JOIN document d ON d.id = n.document_id AND d.workspace_id = n.workspace_id
                   LEFT JOIN principal p ON p.id = n.consent_recorded_by
+                  LEFT JOIN principal c ON c.id = n.corrected_by
+                  LEFT JOIN meeting_note newer ON newer.corrects_id = n.id
                  WHERE d.sensitivity <= %(clearance)s
                    AND (%(meeting)s::uuid IS NULL OR n.meeting_id = %(meeting)s)
             ), withheld AS (
@@ -478,6 +604,8 @@ def list_notes(
             MeetingNote(**{k: v for k, v in r.items() if k != "withheld"} | {
                 "id": str(r["id"]), "meeting_id": str(r["meeting_id"]),
                 "document_id": str(r["document_id"]),
+                "corrects_id": str(r["corrects_id"]) if r["corrects_id"] else None,
+                "corrected_in": str(r["corrected_in"]) if r["corrected_in"] else None,
                 "suggestions": [_suggestion(s) for s in r["suggestions"]],
             })
             for r in rows if r["id"] is not None
@@ -576,8 +704,8 @@ def _assert_meeting_open(conn: psycopg.Connection, meeting_id: uuid.UUID) -> Non
 
 def _lock_pending(conn: psycopg.Connection, suggestion_id: str, clearance: int) -> dict[str, Any]:
     row = conn.execute(
-        """
-        SELECT s.id, s.kind, s.status, s.suggested_text, n.meeting_id, d.sensitivity
+        f"""
+        SELECT s.id, s.kind, s.status, s.suggested_text, n.meeting_id, d.sensitivity, {_CORRECTED} AS corrected
           FROM note_suggestion s
           JOIN meeting_note n ON n.id = s.note_id AND n.workspace_id = s.workspace_id
           JOIN document d ON d.id = n.document_id AND d.workspace_id = n.workspace_id
@@ -590,6 +718,8 @@ def _lock_pending(conn: psycopg.Connection, suggestion_id: str, clearance: int) 
         raise NoteNotFound(str(suggestion_id))
     if row["status"] != PENDING:
         raise NoteLockedError(f"This suggestion was already {row['status']}.")
+    if row["corrected"]:
+        raise NoteLockedError(_USE_CORRECTED)
     return row
 
 

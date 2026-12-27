@@ -31,10 +31,12 @@ means "no change" — would make it impossible to clear a location once set.
 """
 
 import uuid
+from typing import Literal
 
 from fastapi import APIRouter, status
-from pydantic import AwareDatetime, BaseModel, ConfigDict
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
+from meridian import attendance, corrections
 from meridian import meetings as domain
 from meridian.api.deps import CurrentPrincipal
 
@@ -261,4 +263,64 @@ def unassign_meeting_material(
         str(meeting_id),
         workspace_id=principal.workspace_id,
         clearance=principal.clearance,
+    )
+
+
+# --- Attendance (FR-LIVE-04) ---
+
+
+class AttendeeCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    #: One of the two.
+    board_member_id: uuid.UUID | None = None
+    guest_name: str | None = Field(default=None, max_length=200)
+    attendance: Literal["in_person", "remote", "absent"]
+
+
+class AttendeePatch(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    expected_version: int
+    reason: str = Field(min_length=1, max_length=1000)
+    attendance: Literal["in_person", "remote", "absent"] | None = None
+    guest_name: str | None = Field(default=None, max_length=200)
+
+
+@router.get("/{meeting_id}/attendees")
+def list_attendees(meeting_id: uuid.UUID, principal: CurrentPrincipal) -> list[attendance.Attendee]:
+    """Who was there, as somebody recorded it. A missing name means nobody has said."""
+    return attendance.list_attendees(str(meeting_id), workspace_id=principal.workspace_id)
+
+
+@router.post("/{meeting_id}/attendees", status_code=status.HTTP_201_CREATED)
+def record_attendee(meeting_id: uuid.UUID, body: AttendeeCreate, principal: CurrentPrincipal) -> attendance.Attendee:
+    return attendance.record_attendee(
+        str(meeting_id),
+        body.attendance,
+        board_member_id=str(body.board_member_id) if body.board_member_id else None,
+        guest_name=body.guest_name,
+        workspace_id=principal.workspace_id,
+        actor_principal_id=str(principal.id),
+    )
+
+
+@router.patch("/{meeting_id}/attendees/{attendee_id}")
+def correct_attendee(
+    meeting_id: uuid.UUID, attendee_id: uuid.UUID, body: AttendeePatch, principal: CurrentPrincipal
+) -> attendance.Attendee:
+    """Put a wrong entry right. What it said before is kept, with the reason."""
+    return attendance.correct_attendee(
+        str(meeting_id),
+        str(attendee_id),
+        workspace_id=principal.workspace_id,
+        actor_principal_id=str(principal.id),
+        **body.model_dump(),
+    )
+
+
+@router.get("/{meeting_id}/attendees/{attendee_id}/history")
+def attendee_history(meeting_id: uuid.UUID, attendee_id: uuid.UUID, principal: CurrentPrincipal) -> corrections.History:
+    return attendance.attendee_history(
+        str(meeting_id), str(attendee_id), workspace_id=principal.workspace_id, clearance=principal.clearance
     )

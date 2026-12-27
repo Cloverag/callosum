@@ -9,10 +9,14 @@ stale taxonomy is a 500 where a 409 belonged.
 """
 
 import inspect
+import socket
 
 import pytest
 from fastapi import FastAPI
+from starlette.testclient import TestClient
 
+from callosum import store
+from callosum.config import settings
 from callosum.identity import IdentityNotProvisioned, PrincipalNotFound
 from meridian import (
     agenda,
@@ -315,3 +319,43 @@ class TestWireShape:
     def test_status_for_agrees_with_classify(self):
         exc = packs.StaleBoardPackError("x")
         assert status_for(exc) == classify(exc).status
+
+
+def test_every_domain_error_reaches_the_reader_as_an_answer():
+    """One that is not on the list in `install_exception_handlers` is a 500 with no reason in it."""
+    import importlib
+    import pathlib
+
+    from meridian.api import errors
+
+    app = FastAPI()
+    errors.install_exception_handlers(app)
+    handled = tuple(c for c in app.exception_handlers if isinstance(c, type))
+    missing = []
+    for path in sorted(pathlib.Path(errors.__file__).parents[1].glob("*.py")):
+        module = importlib.import_module(f"meridian.{path.stem}")
+        missing += [
+            f"{path.stem}.{name}" for name, c in vars(module).items()
+            if isinstance(c, type) and issubclass(c, Exception) and c.__module__ == module.__name__
+            and not issubclass(c, handled)
+        ]
+    assert missing == []
+
+
+def test_a_database_that_is_away_is_a_plain_answer_and_not_a_crash(monkeypatch):
+    """The address carries the time limit (`test_connection_defaults.py`); this is what the reader gets when it ends."""
+    app = FastAPI()
+    install_exception_handlers(app)
+
+    @app.get("/records")
+    def records():
+        with store.pg():
+            return "never"
+
+    with socket.create_server(("127.0.0.1", 0)) as silent:  # listens, and never speaks
+        dsn = f"postgresql://x:x@127.0.0.1:{silent.getsockname()[1]}/x?connect_timeout=2"
+        monkeypatch.setattr(settings(), "postgres_app_dsn", dsn)
+        answer = TestClient(app).get("/records")
+    assert answer.status_code == 503, answer.text
+    assert answer.json()["error"]["code"] == "service_unavailable"
+    assert "127.0.0.1" not in answer.text  # the driver's own words name the server

@@ -43,6 +43,12 @@ export type MeetingNote = {
   /** Parts no model has read. Above zero, the suggestions are incomplete. */
   unread_parts: number;
   suggestions: Suggestion[];
+  /** The notes these put right, by whom and why. All `null` for notes that correct nothing. */
+  corrects_id: string | null;
+  corrected_by: string | null;
+  correction_reason: string | null;
+  /** The notes that put these right. What was decided from these stays; nothing more can be. */
+  corrected_in: string | null;
 };
 
 export type NoteList = { notes: MeetingNote[]; withheld: number };
@@ -72,6 +78,9 @@ export const notesApi = {
   /** Every meeting's notes, or one meeting's. `withheld` counts the same scope. */
   list: (meetingId?: string) => apiGet<NoteList>("/notes", { meeting_id: meetingId }),
   create: (body: NotesCreate) => apiPost<{ id: string }>("/notes", body),
+  /** Files corrected notes in place of these. The answer is the id of the new ones. */
+  correct: (id: string, body: { raw_text: string; reason: string }) =>
+    apiPost<{ id: string }>(`/notes/${encodeURIComponent(id)}/correct`, body),
   retry: (id: string) => apiPost<void>(`/notes/${encodeURIComponent(id)}/retry`),
   approve: (id: string, body: SuggestionApprove) =>
     apiPost<Suggestion>(`/notes/suggestions/${encodeURIComponent(id)}/approve`, body),

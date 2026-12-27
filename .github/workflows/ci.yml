@@ -194,7 +194,7 @@ jobs:
           CI: true
 
   # The app as people use it: a real browser, the built site, the API and both databases.
-  # No AI model is involved. The sign-in is the development one, which `deps.py` allows only
+  # No AI model is involved: `e2e/model.py` answers in its place, by fixed rules. The sign-in is the development one, which `deps.py` allows only
   # when ENVIRONMENT says this is a test.
   browser:
     name: Browser test (the whole app)
@@ -267,6 +267,7 @@ jobs:
 
       - name: Start the API
         run: |
+          python frontend/e2e/model.py &
           uvicorn meridian.api.main:app --port 8000 > api.log 2>&1 &
           curl --retry 30 --retry-delay 1 --retry-connrefused --silent --show-error --fail http://localhost:8000/health
 
