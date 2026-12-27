@@ -160,6 +160,7 @@ export function NotesPanel({
                 meetingTitle={meeting ? undefined : meetings.find((m) => m.id === note.meeting_id)?.title}
                 decisions={decisions.filter((d) => d.meeting_id === note.meeting_id)}
                 members={members}
+                closed={NOTES_CLOSED_MEETING_STATUSES.has((meeting ?? meetings.find((m) => m.id === note.meeting_id))?.status ?? "")}
                 onDecided={decided}
                 onRetry={canEdit ? () => retry(note.id) : undefined}
                 onCorrect={canEdit && !cancelled.has(note.meeting_id) ? () => openCorrection(note) : undefined}
@@ -225,6 +226,7 @@ function NoteCard({
   meetingTitle,
   decisions,
   members,
+  closed,
   onDecided,
   onRetry,
   onCorrect,
@@ -234,6 +236,7 @@ function NoteCard({
   decisions: Decision[];
   members: BoardMember[];
   onDecided: (s: Suggestion) => void;
+  closed: boolean;
   onRetry?: () => void;
   onCorrect?: () => void;
 }) {
@@ -293,7 +296,7 @@ function NoteCard({
       {note.suggestions.length > 0 && (
         <ul className="divide-y divide-border border-t border-border">
           {note.suggestions.map((s) => (
-            <SuggestionItem key={s.id} suggestion={s} sensitivity={note.sensitivity} decisions={decisions} members={members} onDecided={onDecided} />
+            <SuggestionItem key={s.id} suggestion={s} sensitivity={note.sensitivity} decisions={decisions} members={members} closed={closed} onDecided={onDecided} />
           ))}
         </ul>
       )}

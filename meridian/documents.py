@@ -665,7 +665,12 @@ def read_parts(parts: list, read: Callable[[Any], Any]) -> list[tuple[Any, Any, 
     """
     def one(part: Any) -> tuple[Any, Any, Exception | None]:
         try:
-            return part, _readers.submit(read, part).result(), None
+            reading = _readers.submit(read, part)
+        except RuntimeError as exc:
+            # Not an `Exception`, or this part would be saved as failed. Still waiting, it is read at the next start.
+            raise SystemExit("the server is stopping") from exc
+        try:
+            return part, reading.result(), None
         except Exception as exc:  # noqa: BLE001 - handed to the caller, not swallowed
             return part, None, exc
 

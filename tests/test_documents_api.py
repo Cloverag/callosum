@@ -464,6 +464,16 @@ class TestIntakeLifecycle:
         finally:
             _cleanup([pid], [ws])
 
+    def test_meeting_notes_cannot_be_filed_here_without_consent(self, restore_client):
+        """Nothing would hold the consent, and nobody could correct them: there are no notes to open."""
+        client, pid, ws = _signed_in("user", "founder")
+        try:
+            res = client.post("/api/documents/intake", json={
+                "title": "Call", "doc_type": " Meeting_Notes", "raw_text": "We met.", "sensitivity": 1})
+            assert res.status_code == 422 and "Notes page" in res.text
+        finally:
+            _cleanup([pid], [ws])
+
     def test_intake_empty_title_or_text_rejected(self, restore_client):
         client, pid, ws = _signed_in("user", "director")
         try:

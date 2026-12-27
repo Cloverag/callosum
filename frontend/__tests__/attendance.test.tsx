@@ -35,6 +35,23 @@ it("adds a guest by name", async () => {
   await waitFor(() => expect(sent(server, "POST")).toEqual([[URL, { guest_name: "Lena Fox", attendance: "in_person" }]]));
 });
 
+it("adds someone who has left the board since, without asking about them", async () => {
+  const server = serve({ writes: { [`POST ${URL}`]: {} } }) as jest.Mock;
+  const ordinary = server.getMockImplementation()!;
+  const [pat] = (await (await fetch("/api/board-members?active=all")).json()) as object[];
+  server.mockImplementation(async (input, init) =>
+    String(input) === "/api/board-members?active=all"
+      ? { ok: true, status: 200, json: async () => [pat, { ...pat, id: "b7", full_name: "Lou Gray", active: false }] }
+      : ordinary(input, init));
+  render(<Attendance meetingId="m1" />);
+  fireEvent.click(await screen.findByRole("button", { name: "Add a former member" }));
+  expect(screen.queryByRole("group", { name: "Was Lou Gray there?" })).toBeNull();
+  fireEvent.change(screen.getByLabelText("Former member"), { target: { value: "b7" } });
+  fireEvent.change(screen.getByLabelText("Were they there?"), { target: { value: "in_person" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(sent(server, "POST")).toEqual([[URL, { board_member_id: "b7", attendance: "in_person" }]]));
+});
+
 it("corrects an entry with a reason, sends only what moved, and shows what it said before", async () => {
   const server = serve({ writes: { [`PATCH ${URL}/t1`]: {} } }) as jest.Mock;
   render(<Attendance meetingId="m1" />);

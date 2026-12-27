@@ -29,12 +29,12 @@ export function Attendance({ meetingId }: { meetingId: string }) {
   const [error, setError] = useState<ApiError | null>(null);
   const [writeError, setWriteError] = useState<ApiError | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
-  const [open, setOpen] = useState<Attendee | "guest" | null>(null);
+  const [open, setOpen] = useState<Attendee | "guest" | "former" | null>(null);
   const [said, say] = useSaid();
 
   const load = useCallback(
     () =>
-      Promise.all([meetingsApi.attendees(meetingId), boardMembersApi.list()]).then(
+      Promise.all([meetingsApi.attendees(meetingId), boardMembersApi.list({ active: "all" })]).then(
         ([here, members]) => {
           setData({ here, members });
           setError(null);
@@ -61,14 +61,22 @@ export function Attendance({ meetingId }: { meetingId: string }) {
   }
 
   const known = new Set(data?.here.map((a) => a.board_member_id));
-  const unsaid = data?.members.filter((m) => !known.has(m.id)) ?? [];
+  const missing = data?.members.filter((m) => !known.has(m.id)) ?? [];
+  const unsaid = missing.filter((m) => m.active);
+  // They may have been at an old meeting. Nobody is asked about them, because most were not.
+  const former = missing.filter((m) => !m.active);
 
   return (
     <Card className="mt-6">
       <section aria-labelledby="attendance-heading" className="px-5 pt-5 pb-5 sm:px-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 id="attendance-heading" className="text-lg font-semibold text-foreground">Who was there</h2>
-          {canEdit && data && <Button size="sm" variant="secondary" onClick={() => setOpen("guest")}>Add a guest</Button>}
+          {canEdit && data && (
+            <div className="flex flex-wrap gap-2">
+              {former.length > 0 && <Button size="sm" variant="ghost" onClick={() => setOpen("former")}>Add a former member</Button>}
+              <Button size="sm" variant="secondary" onClick={() => setOpen("guest")}>Add a guest</Button>
+            </div>
+          )}
         </div>
         <Said>{said}</Said>
         {writeError && <p role="alert" className="mt-3 text-sm text-danger-emphasis">{serverMessage(writeError)}</p>}
@@ -143,7 +151,22 @@ export function Attendance({ meetingId }: { meetingId: string }) {
           onClose={() => setOpen(null)}
         />
       )}
-      {open !== null && open !== "guest" && (
+      {open === "former" && (
+        <RecordDialog
+          title="Add a former member"
+          description="Someone who was on the board then and has left since."
+          record={meetingId}
+          fields={[{ name: "member", label: "Former member", kind: "select", required: true, options: former.map((m) => ({ id: m.id, label: m.full_name })) }, how]}
+          onSave={async (v) => {
+            await meetingsApi.recordAttendee(meetingId, { board_member_id: v.member!, attendance: v.attendance as Came });
+            await load();
+            setOpen(null);
+            say("Former member added.");
+          }}
+          onClose={() => setOpen(null)}
+        />
+      )}
+      {open !== null && open !== "guest" && open !== "former" && (
         <RecordDialog
           title="Correct attendance"
           description="What it said before is kept."

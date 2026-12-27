@@ -71,3 +71,12 @@ def test_a_sentence_read_twice_is_kept_from_the_earlier_part_whichever_ends_firs
     monkeypatch.setattr(llm, "structured", structured)
     found, refused, unread = notes.suggest(text, chunks)
     assert [f["text"] for f in found] == ["from 0"] and not refused and not unread
+
+
+def test_a_server_that_stops_leaves_the_unread_parts_waiting_and_not_failed(monkeypatch):
+    """Saved as failed, they would wait for a person. Left alone, the next start reads them."""
+    stopped = documents.ThreadPoolExecutor(1)
+    stopped.shutdown()
+    monkeypatch.setattr(documents, "_readers", stopped)
+    with pytest.raises(SystemExit):
+        documents.read_parts([1, 2], lambda part: part)

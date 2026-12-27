@@ -8,9 +8,10 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
+from typing import Annotated
 
 from fastapi import APIRouter, BackgroundTasks, Response, status
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field
 
 from meridian import documents as domain
 from meridian.api.deps import CurrentPrincipal
@@ -61,11 +62,17 @@ class QuarantineResponse(BaseModel):
 MAX_RAW_TEXT_CHARS = 1_000_000
 
 
+def _not_notes(doc_type: str) -> str:
+    if doc_type.strip().lower() == "meeting_notes":
+        raise ValueError("Meeting notes are added on the Notes page, with the consent of those present.")
+    return doc_type
+
+
 class IntakeDocumentRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     title: str = Field(max_length=500)
-    doc_type: str = Field(max_length=100)
+    doc_type: Annotated[str, Field(max_length=100), AfterValidator(_not_notes)]
     raw_text: str = Field(min_length=1, max_length=MAX_RAW_TEXT_CHARS)
     #: Required, with no default (#143). It used to default to `0` — *public*, the
     #: widest visibility the system has — so a caller who simply omitted the field

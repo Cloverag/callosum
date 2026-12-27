@@ -163,14 +163,26 @@ const NOTE = {
 };
 
 /** The notes page with these notes, whose text is "The board met." */
-function open(notes: object[], writes = {}) {
+function open(notes: object[], writes = {}, status?: string) {
   const server = serve({ writes });
   const ordinary = server.getMockImplementation()!;
   server.mockImplementation(async (input, init) => {
     const at = String(input).split("?")[0];
     const body = at === "/api/notes" && !init?.method?.match(/POST/) ? { notes, withheld: 0 } : at === "/api/documents/d3/text" ? { text: "The board met.\n" } : null;
+    if (status && at === "/api/meetings") {
+      const all = (await (await ordinary(input, init)).json()) as object[];
+      return { ok: true, status: 200, json: async () => all.map((m) => ({ ...m, status })) } as Response;
+    }
     return body ? ({ ok: true, status: 200, statusText: "", json: async () => body } as Response) : ordinary(input, init);
   });
   render(<NotesPage />);
   return server as jest.Mock;
 }
+
+it("offers no decision to approve once the meeting is closed, but still the work to give out", async () => {
+  const waiting = (id: string, kind: string) => ({ id, note_id: "k1", kind, suggested_text: `The ${kind}`, final_text: null, quote: "We launch.", status: "pending", decided_by: null, person: null, stance: null });
+  open([{ ...NOTE, suggestions: [waiting("g1", "decision"), waiting("g2", "action")] }], {}, "completed");
+  expect(await screen.findByText(/This meeting is closed, so its decisions can no longer change/)).toBeInTheDocument();
+  expect(screen.getAllByRole("button", { name: "Review" })).toHaveLength(1);
+  expect(screen.getAllByRole("button", { name: "Reject" })).toHaveLength(2);
+});

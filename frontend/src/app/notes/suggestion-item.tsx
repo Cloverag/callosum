@@ -34,6 +34,7 @@ export function SuggestionItem({
   sensitivity,
   decisions,
   members,
+  closed = false,
   onDecided,
 }: {
   suggestion: Suggestion;
@@ -42,6 +43,8 @@ export function SuggestionItem({
   /** Decisions of the same meeting. */
   decisions: Decision[];
   members: BoardMember[];
+  /** The meeting is over: what the board decided there no longer changes, but there is still work to give out. */
+  closed?: boolean;
   onDecided: (decided: Suggestion) => void;
 }) {
   const canEdit = useCanEdit();
@@ -82,6 +85,8 @@ export function SuggestionItem({
     }
   }
 
+  const late = closed && s.kind !== "action";
+
   const id = (name: string) => `${name}-${s.id}`;
 
   return (
@@ -106,11 +111,16 @@ export function SuggestionItem({
         <Passage verified quote={s.quote} className="mt-2 max-w-[34rem]" />
         {s.status === "approved" && <p className="mt-2 text-sm text-muted-foreground">{RECORDED[s.kind]}.</p>}
 
+        {late && s.status === "pending" && (
+          <p className="mt-2 max-w-prose text-sm text-muted-foreground">This meeting is closed, so its decisions can no longer change. If it matters, put it on the next agenda.</p>
+        )}
         {canEdit && s.status === "pending" && !open && (
           <div className="mt-3 flex gap-2">
-            <Button size="sm" variant="secondary" onClick={() => setOpen(true)} disabled={busy !== null}>
-              Review
-            </Button>
+            {!late && (
+              <Button size="sm" variant="secondary" onClick={() => setOpen(true)} disabled={busy !== null}>
+                Review
+              </Button>
+            )}
             <Button size="sm" variant="ghost" onClick={() => send("reject")} loading={busy === "reject"}>
               Reject
             </Button>
