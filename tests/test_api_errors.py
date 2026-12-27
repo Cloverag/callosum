@@ -342,18 +342,20 @@ def test_every_domain_error_reaches_the_reader_as_an_answer():
     assert missing == []
 
 
-@pytest.mark.parametrize("path", ["/auth/context", "/api/meetings", "/api/graph"])
-def test_a_database_that_is_away_is_a_plain_answer_and_not_a_crash(monkeypatch, path):
-    """And it comes back soon: a database that takes the call and says nothing must not hold a worker."""
-    from meridian.api.main import app
+def test_a_database_that_is_away_is_a_plain_answer_and_not_a_crash(monkeypatch):
+    """The address carries the time limit (`test_connection_defaults.py`); this is what the reader gets when it ends."""
+    app = FastAPI()
+    install_exception_handlers(app)
 
-    silent = socket.create_server(("127.0.0.1", 0))  # listens, and never speaks
-    monkeypatch.setattr(settings(), "postgres_app_dsn", f"postgresql://x:x@127.0.0.1:{silent.getsockname()[1]}/x")
-    monkeypatch.setattr(store, "CONNECT_SECONDS", 2)
-    monkeypatch.setenv("MERIDIAN_DEV_AUTO_AUTH", "true")
-    monkeypatch.setenv("ENVIRONMENT", "test")
-    with silent:
-        answer = TestClient(app).get(path)
+    @app.get("/records")
+    def records():
+        with store.pg():
+            return "never"
+
+    with socket.create_server(("127.0.0.1", 0)) as silent:  # listens, and never speaks
+        dsn = f"postgresql://x:x@127.0.0.1:{silent.getsockname()[1]}/x?connect_timeout=2"
+        monkeypatch.setattr(settings(), "postgres_app_dsn", dsn)
+        answer = TestClient(app).get("/records")
     assert answer.status_code == 503, answer.text
     assert answer.json()["error"]["code"] == "service_unavailable"
     assert "127.0.0.1" not in answer.text  # the driver's own words name the server

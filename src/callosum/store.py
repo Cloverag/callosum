@@ -41,7 +41,6 @@ _idle: dict[str, list[tuple[float, psycopg.Connection]]] = {}
 KEEP_IDLE = 10
 #: Not for ever: a firewall drops a quiet connection without a word, and the next query would hang on it.
 IDLE_SECONDS = 120.0
-CONNECT_SECONDS = 10
 
 
 @contextmanager
@@ -75,10 +74,8 @@ def _connection_for(workspace_id: str, idle: list[tuple[float, psycopg.Connectio
             used = True
         except IndexError:
             # No remembered plans: a migration that adds a column breaks every `SELECT *` that has one.
-            # A limit, or a database that takes the call and says nothing holds a worker for ever.
             conn, used = psycopg.connect(
-                settings().postgres_app_dsn, row_factory=dict_row, autocommit=True, prepare_threshold=None,
-                connect_timeout=CONNECT_SECONDS), False
+                settings().postgres_app_dsn, row_factory=dict_row, autocommit=True, prepare_threshold=None), False
         try:
             if used and time.monotonic() - put_back > IDLE_SECONDS:
                 conn.close()
