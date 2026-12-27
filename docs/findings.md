@@ -996,3 +996,10 @@ question. The right document was among the AI's three picks for 56 questions; pl
 codebase, everywhere, to reduce latency"), under the same exception. It changes no query and no result: only
 where a connection comes from. The figures, the least possible, and what keeps two companies apart on one
 connection are in `docs/performance.md`.
+
+## 2026-12-27 (live answers) — the answer is shown while it is written, and a repeated question is remembered.
+
+Decided by Devguru. Changes to the frozen core under the same exception: `llm.py` (`text(on_text=)`,
+`remembering`) and `retrieve.py` (`ask(on_found=, on_text=)`, `_AsWritten`). Prompts, search and ranking are
+unchanged, and so is what `ask` returns. Neither is used by an evaluation. What it costs in safety, and the
+times, are in `docs/performance.md`.

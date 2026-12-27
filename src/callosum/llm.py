@@ -10,9 +10,19 @@ almost for free: same prompt, same schema, same corpus, same graph, different mo
 That comparison is a Phase 7 result.
 """
 
+import copy
+import functools
+import hashlib
 import json
 import math
 import sys
+import time
+from collections import OrderedDict
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
+from itertools import chain
+from threading import Lock
 from typing import Any, TypeVar
 
 import httpx
@@ -38,6 +48,71 @@ class EmbeddingProviderError(RuntimeError):
     provider is down". Subclasses `RuntimeError` so the CLI and eval paths, which
     already handle `RuntimeError` from this module, are unaffected.
     """
+
+
+# ---------------------------------------------------------------------------
+# Replies kept for the next time the same thing is asked
+# ---------------------------------------------------------------------------
+#
+# The key is everything that was sent, so nothing can go stale: a new document, a new fact or a changed
+# clearance changes what is sent, and the model is asked again. In this process's memory only.
+
+KEEP_REPLIES = 500
+KEEP_SECONDS = 3600.0
+_kept: OrderedDict[str, tuple[float, Any]] = OrderedDict()
+_kept_lock = Lock()
+_kept_for: ContextVar[str | None] = ContextVar("kept_for", default=None)
+
+
+@contextmanager
+def remembering(whose: str) -> Iterator[None]:
+    """Within this block a model that is sent the same again answers from memory.
+
+    Off unless asked for: an evaluation repeats a question to see what changes. `whose` keeps people
+    apart, or how fast an answer came would tell one that another had asked the same.
+    """
+    token = _kept_for.set(whose)
+    try:
+        yield
+    finally:
+        _kept_for.reset(token)
+
+
+def _key(name: str, args: tuple, kwargs: dict[str, Any]) -> str:
+    cfg = settings()
+    sent = (_kept_for.get(), name, cfg.provider, cfg.ollama_model, cfg.anthropic_synthesis_model, args,
+            sorted((k, v) for k, v in kwargs.items() if k != "on_text"))
+    return hashlib.sha256(repr(sent).encode()).hexdigest()
+
+
+def forget(call: Callable, *args: Any, **kwargs: Any) -> None:
+    """Drops the kept reply to this call, for one that turned out to be of no use."""
+    with _kept_lock:
+        _kept.pop(_key(getattr(call, "__name__", ""), args, kwargs), None)
+
+
+def _remembered(call: Callable) -> Callable:
+    @functools.wraps(call)
+    def ask(*args: Any, **kwargs: Any) -> Any:
+        if _kept_for.get() is None:
+            return call(*args, **kwargs)
+        key = _key(call.__name__, args, kwargs)
+        with _kept_lock:
+            since, reply = _kept.get(key, (0.0, None))
+        if reply and time.monotonic() - since < KEEP_SECONDS:
+            if on_text := kwargs.get("on_text"):
+                on_text(reply)
+            return copy.deepcopy(reply)
+        reply = call(*args, **kwargs)
+        with _kept_lock:
+            _kept[key] = (time.monotonic(), copy.deepcopy(reply))
+            _kept.move_to_end(key)
+            # The oldest are at the front. Those past their time go, so that no text stays for ever.
+            while _kept and (len(_kept) > KEEP_REPLIES or time.monotonic() - next(iter(_kept.values()))[0] > KEEP_SECONDS):
+                _kept.popitem(last=False)
+        return reply
+
+    return ask
 
 
 # ---------------------------------------------------------------------------
@@ -76,6 +151,7 @@ def _inline_refs(schema: dict[str, Any]) -> dict[str, Any]:
 # ---------------------------------------------------------------------------
 
 
+@_remembered
 def structured(
     system: str, user: str, output: type[T], temperature: float | None = None
 ) -> T:
@@ -215,11 +291,14 @@ def _parse_structured(content: str, output: type[T]) -> T:
     )
 
 
+@_remembered
 def text(
     system: str, user: str, effort: str = "high", max_tokens: int = 4000,
-    temperature: float | None = None,
+    temperature: float | None = None, on_text: Callable[[str], None] | None = None,
 ) -> str:
     """Free-form generation — the answer-synthesis path.
+
+    `on_text` is handed each piece as the model writes it. The whole is returned either way.
 
     `temperature=0` makes synthesis as deterministic as the model allows — used by the
     eval so the answer text stops flickering run to run and the comparison measures the
@@ -230,35 +309,62 @@ def text(
     if cfg.provider == Provider.ANTHROPIC:
         import anthropic
 
-        response = anthropic.Anthropic(api_key=cfg.anthropic_api_key or None).messages.create(
-            model=cfg.anthropic_synthesis_model,
-            max_tokens=max_tokens,
-            thinking={"type": "adaptive"},
-            output_config={"effort": effort},
-            system=system,
-            messages=[{"role": "user", "content": user}],
-        )
+        messages = anthropic.Anthropic(api_key=cfg.anthropic_api_key or None).messages
+        ask: dict[str, Any] = {
+            "model": cfg.anthropic_synthesis_model,
+            "max_tokens": max_tokens,
+            "thinking": {"type": "adaptive"},
+            "output_config": {"effort": effort},
+            "system": system,
+            "messages": [{"role": "user", "content": user}],
+        }
+        if on_text:
+            with messages.stream(**ask) as stream:
+                for piece in stream.text_stream:
+                    on_text(piece)
+                response = stream.get_final_message()
+        else:
+            response = messages.create(**ask)
         return next((b.text for b in response.content if b.type == "text"), "")
 
     options: dict[str, Any] = {"num_ctx": 16384, "num_predict": max_tokens}
     if temperature is not None:
         options["temperature"] = temperature
+    body = {
+        "model": cfg.ollama_model,
+        "messages": [
+            {"role": "system", "content": system},
+            {"role": "user", "content": user},
+        ],
+        "stream": on_text is not None,
+        "options": options,
+    }
+    url = f"{cfg.ollama_host}/api/chat"
+    if on_text is None:
+        response = httpx.post(url, timeout=OLLAMA_TIMEOUT, verify=_TLS, json=body)
+        _raise_for_ollama(response)
+        return response.json()["message"]["content"]
 
-    response = httpx.post(
-        f"{cfg.ollama_host}/api/chat",
-        timeout=OLLAMA_TIMEOUT, verify=_TLS,
-        json={
-            "model": cfg.ollama_model,
-            "messages": [
-                {"role": "system", "content": system},
-                {"role": "user", "content": user},
-            ],
-            "stream": False,
-            "options": options,
-        },
-    )
-    _raise_for_ollama(response)
-    return response.json()["message"]["content"]
+    said: list[str] = []
+    rest = ""
+    with httpx.stream("POST", url, timeout=OLLAMA_TIMEOUT, verify=_TLS, json=body) as response:
+        if response.status_code != 200:
+            response.read()
+        _raise_for_ollama(response)
+        for arrived in chain(response.iter_text(), ["\n"]):
+            # Not `iter_lines`: it also ends a line at characters that may stand inside the JSON.
+            *lines, rest = (rest + arrived).split("\n")
+            for line in filter(str.strip, lines):
+                part = json.loads(line)
+                if "error" in part:
+                    raise RuntimeError(f"Ollama error: {str(part['error'])[:500]}")
+                if piece := part.get("message", {}).get("content"):
+                    said.append(piece)
+                    on_text(piece)
+                if part.get("done"):
+                    return "".join(said)
+    # Half an answer can say the opposite of the whole one.
+    raise RuntimeError("Ollama stopped in the middle of a reply.")
 
 
 # ---------------------------------------------------------------------------
@@ -303,6 +409,7 @@ def _embed_batch_ollama(cfg, batch: list[str]) -> list[list[float]] | None:
     return vecs
 
 
+@_remembered
 def embed(texts: list[str], input_type: str = "document") -> list[list[float]]:
     """Embed texts. Both backends produce 1024-dim vectors, so the `chunk.embedding`
     column does not change when you switch providers — a corpus embedded with one

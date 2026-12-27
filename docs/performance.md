@@ -19,9 +19,44 @@ Another machine gives other numbers; the order of the steps is what to act on. `
 | Walk the graph | 24 ms | |
 | Put the passages in order (`rank.py`) | 3 ms | slowest of 76: 30 ms |
 
-Nothing is shown until the last word is written: `llm.py` asks for the whole reply at once
-(`"stream": False`). Without the two model calls, a question took about 1,240 ms before the
-fix below, and most of that was the two vectors.
+Without the two model calls, a question took about 1,240 ms before the fixes below, and most of that was
+the two vectors.
+
+### Done: the answer appears while it is written
+
+Decided by Devguru, 2026-12-27. `POST /api/ask` with `Accept: application/x-ndjson` sends a line for each
+step as it begins, a line for each piece of the answer, and last the whole answer with its sources. The panel
+and `callosum query` both show it. Without that header the route answers in one piece, as before.
+
+**The step it is on, in one line:** "Working out what to look for", "Looking up Pricing Model B", "Reading 9
+passages about Pricing Model B", "Writing the answer". This makes no answer faster; it shows the wait moving.
+Each line is a step the server has really begun, and names only what that reader may see.
+
+The first thing sent is 2 KB of blanks. Without it, Chrome on Devguru's laptop got the steps only together
+with the first words, 3 s late: something between the site and the page kept small pieces back.
+
+**What it costs.** The check for an answer that repeats its instructions or its source labels reads the whole
+reply. Now a sentence can be on the screen before the check refuses the reply; it is then taken away. No part
+of a label or an instruction is ever shown: text that could be the start of one is held back until it is not.
+What a reader may see does not change, because the model is only ever given what that reader may read. An
+answer that breaks off is taken away too, since half of one can say the opposite of the whole.
+
+### Done: the same question again is answered from memory
+
+A reply of the model is kept for an hour, under everything that was sent to get it. So nothing goes stale: the
+search still runs each time, at the reader's clearance as it is now, and a new document, a new fact or a lower
+clearance changes what is sent, and the model is asked again. Kept in the API's own memory, at most 500, never
+on disk, and per person: a fast answer must not tell one member that another asked the same. A refused reply
+is not kept. An evaluation never uses it.
+
+| "Why did we reject Pricing Model B?" | Sources found | First words | Whole answer |
+|---|---:|---:|---:|
+| First time | 3.1 s | 3.6 s | 4.1 s |
+| Again | 0.12 s | 0.12 s | 0.13 s |
+
+One run each, through the site, with `gpt-oss-120b` on Groq's free plan, which writes very fast: the last
+column is only 0.5 s behind the first words there. **With the normal model it was not measured** (its free use
+was spent), and there the gain should be larger, because it writes more slowly.
 
 ### Done: 0.3 s off every call to a model
 
@@ -122,12 +157,13 @@ things at a time, and a meeting needs 14. A host with HTTP/2 has no such limit; 
 
 ## What is left, in this order
 
-The two model calls are now nearly all of a question. Nothing below them is worth work before they are.
+The blank wait is now the planner, and what the model thinks before its first word. Nothing else in a
+question is worth work before those.
 
 | # | Change | Expected | Why it is not done |
 |---|---|---|---|
-| 1 | Show the answer as it is written | The wait for the first words, not for the last. The total stays | **Needs a decision.** The safety check reads the whole answer. Shown as it is written, a sentence could be on the screen before the check refuses the answer. The check's own markers can be held back; that sentence cannot |
-| 2 | Let the planner think less, or give it a smaller model | Most of its 4.6 s | It chooses the names a search starts from, so it could make answers worse. Needs a run on the gold questions |
+| 1 | Let the planner think less, or give it a faster model or host | Most of its 4.6 s. The same model on Groq, told to think little, planned in 0.5 to 0.7 s (three calls) | It chooses the names a search starts from, so it could make answers worse. Needs a run on the gold questions |
+| 2 | Let the model think less before it answers | — | Same: measure the answers, not only the time |
 | 3 | Read the parts of a long note, or a long document, side by side | Minutes on long ones | The model provider may refuse several calls at once, and a refused part counts as unread |
 | 4 | Send fewer passages and facts to the model | Sooner to start | Too few loses questions with several sources: measure |
 | 5 | Show the last known list at once on a return, then refresh it | One trip per return | Somebody whose access was just lowered would see the old text for that moment |

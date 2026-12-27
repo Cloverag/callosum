@@ -14,6 +14,7 @@ import datetime as dt
 import re
 import time
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -23,7 +24,7 @@ from pydantic import BaseModel, Field
 
 from callosum import store
 from callosum.ingest import HEAD, written_on
-from callosum.llm import embed, structured, text as generate
+from callosum.llm import embed, forget, structured, text as generate
 from callosum.rank import rerank
 
 #: How many passages each search offers, and how many of them the model and the reader get.
@@ -130,6 +131,49 @@ def sanitize_answer(text: str) -> str:
     if any(marker in text for marker in _PROMPT_FINGERPRINTS):
         return ABSTENTION_TEXT
     return text
+
+
+#: What ends a reply, whole or begun: it is held back until it is certain not to be one of these.
+_REFUSED = (SOURCE_BEGIN, SOURCE_END, *_PROMPT_FINGERPRINTS)
+#: Longer than any citation. A bracket still open after this is only a bracket.
+_LONGEST_CITATION = 200
+
+
+class _AsWritten:
+    """Passes a reply on while it is written, checked as `sanitize_answer` checks the whole.
+
+    Held back: the beginning of a marker, because it may become one, and an open citation, because its
+    label is still to be replaced. So no part of a marker is ever passed on. What cannot be undone is an
+    ordinary sentence that came before the marker: the whole reply, which follows, replaces it.
+    """
+
+    def __init__(self, on_text: Callable[[str], None]) -> None:
+        self._on_text = on_text
+        self._held = ""
+        self._refused = False
+
+    def __call__(self, piece: str) -> None:
+        if self._refused:
+            return
+        self._held += piece
+        ready = self._held[:self._settled()]
+        self._held = self._held[len(ready):]
+        text = sanitize_answer(ready)
+        self._refused = text == ABSTENTION_TEXT
+        if text and not self._refused:
+            self._on_text(text)
+
+    def _settled(self) -> int:
+        """How much of what is held can no longer change."""
+        held = self._held
+        opened = max(held.rfind("["), held.rfind("【"))
+        closed = max(held.rfind("]"), held.rfind("】"))
+        end = opened if opened > closed and len(held) - opened <= _LONGEST_CITATION else len(held)
+        # From the longest: the shorter beginnings lie inside it.
+        for n in range(min(end, max(map(len, _REFUSED)) - 1), 0, -1):
+            if any(marker.startswith(held[end - n:end]) for marker in _REFUSED):
+                return end - n
+        return end
 
 
 def _require_question(question: str) -> str:
@@ -736,8 +780,15 @@ def ask(
     conn: psycopg.Connection, driver: Driver, question: str, principal: Principal,
     *, use_graph: bool = True, plan_override: Plan | None = None,
     synthesis_temperature: float | None = None,
+    on_plan: Callable[[Plan], None] | None = None,
+    on_found: Callable[[list[str], list[Evidence]], None] | None = None,
+    on_text: Callable[[str], None] | None = None,
 ) -> Answer:
     """Answer a question for a principal.
+
+    `on_plan` hears what will be looked up, `on_found` the facts and passages before the model writes, and
+    `on_text` the answer while it is written (`_AsWritten`). The `Answer` returned is the one that counts,
+    and may differ: it was checked whole.
 
     `use_graph=False` ablates the knowledge graph entirely — retrieval falls back to
     pure vector search. This is not a runtime feature; it exists so the Phase 7 eval
@@ -762,15 +813,18 @@ def ask(
         # This is both scalable and prevents private graph names entering the prompt.
         p = grounded_plan(conn, driver, question, principal) if use_graph else plan(question)
 
+    if on_plan:
+        on_plan(p)
     graph_facts, evidence, withheld = gather(conn, driver, question, p, principal, use_graph=use_graph)
 
-    context = _render(graph_facts, evidence, withheld)
-    answer_text = sanitize_answer(
-        generate(
-            ANSWER_PROMPT, f"{context}\n\nQuestion: {question}",
-            temperature=synthesis_temperature,
-        )
-    )
+    if on_found:
+        on_found(graph_facts, evidence)
+
+    prompt = f"{_render(graph_facts, evidence, withheld)}\n\nQuestion: {question}"
+    live = {"on_text": _AsWritten(on_text)} if on_text else {}
+    answer_text = sanitize_answer(generate(ANSWER_PROMPT, prompt, temperature=synthesis_temperature, **live))
+    if answer_text == ABSTENTION_TEXT:
+        forget(generate, ANSWER_PROMPT, prompt, temperature=synthesis_temperature)  # asked again, it may do better
 
     answer = Answer(
         text=answer_text,

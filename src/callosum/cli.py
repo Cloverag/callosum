@@ -5,8 +5,11 @@ from pathlib import Path
 
 import typer
 from rich.console import Console
+from rich.live import Live
 from rich.panel import Panel
+from rich.spinner import Spinner
 from rich.table import Table
+from rich.text import Text
 
 import psycopg
 from psycopg.rows import dict_row
@@ -437,9 +440,24 @@ def query(
             f"({principal.role}, clearance {principal.clearance})[/]\n"
         )
 
-        with console.status("Planning → searching graph + vectors → filtering → answering..."):
+        said: list[str] = []
+
+        def show(piece: str) -> None:
+            said.append(piece)
+            live.update(Panel(Text("".join(said)), title=question, border_style="cyan"))
+
+        def doing(what: str) -> None:
+            live.update(Spinner("dots", what))
+
+        # Gone once the checked answer is printed in its place.
+        with Live(Spinner("dots", "Working out what to look for…"),
+                  console=console, transient=True) as live:
             try:
-                answer = ask(conn, driver, question, principal)
+                answer = ask(
+                    conn, driver, question, principal, on_text=show,
+                    on_plan=lambda p: doing(f"Looking up {', '.join(p.entities) or 'the documents'}…"),
+                    on_found=lambda facts, passages: doing(f"Reading {len(passages)} passages and {len(facts)} facts…"),
+                )
             except ValueError as exc:
                 console.print(f"[red]{exc}[/]")
                 raise typer.Exit(1)

@@ -1,18 +1,20 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { AssistantRail } from "../src/components/AssistantRail";
-import { ApiError, apiPost } from "../src/lib/http";
+import { ApiError } from "../src/lib/http";
 import { stubBrowser } from "../test-support/server";
 
+const mockPost = jest.fn();
 jest.mock("../src/lib/http", () => ({
   ...jest.requireActual("../src/lib/http"),
   apiGet: jest.fn().mockResolvedValue([]),
-  apiPost: jest.fn(),
+  // A server that answers in one piece: one line, the answer.
+  apiPostLines: async function* (path: string, body: unknown) { yield await mockPost(path, body); },
 }));
 let context = { principal_id: "p1", workspace_id: "w1", name: "Ana Ito" };
 jest.mock("../src/components/session-gate", () => ({ useSession: () => ({ context }), useCanEdit: () => true }));
 jest.mock("next/navigation", () => ({ useRouter: () => ({ push: jest.fn() }) }));
 
-const post = apiPost as jest.Mock;
+const post = mockPost;
 const answer = (over: object = {}) => ({
   text: "Ana approved it [1].",
   abstained: false,
@@ -43,7 +45,7 @@ describe("the assistant rail asks the live engine", () => {
     render(<AssistantRail open />);
     await ask();
     expect(post).toHaveBeenCalledWith("/ask", { question: "Who approved the lease?" });
-    expect(screen.getByText(/Searching your board’s record/)).toBeInTheDocument();
+    expect(screen.getByText(/Working out what to look for/)).toBeInTheDocument();
     await ask("Another?");
     expect(post).toHaveBeenCalledTimes(1);
     expect(screen.queryByText(/Sample data/)).not.toBeInTheDocument();

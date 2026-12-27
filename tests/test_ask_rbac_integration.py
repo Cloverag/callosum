@@ -7,6 +7,7 @@ the model never receives it cannot repeat, so this holds whatever model is confi
 `test_graph_rbac_integration.py` covers the graph page, which walks the graph with other code.
 """
 
+import json
 import os
 import uuid
 from types import SimpleNamespace
@@ -83,24 +84,29 @@ def scene(monkeypatch):
         shown.append(system)
         return retrieve.Plan(entities=["Priya"], needs_graph=True, needs_vector=True, search_query=question)
 
-    def repeat(system, prompt, temperature=None):
+    def repeat(system, prompt, temperature=None, on_text=None):
         shown.append(prompt)
-        return prompt
+        said = prompt.replace("_SOURCE_", " ")  # with the fences in it, the reply would be refused
+        for i in range(0, len(said) if on_text else 0, 7):
+            on_text(said[i:i + 7])
+        return said
 
     monkeypatch.setattr(retrieve, "embed", lambda *_a, **_k: [VECTOR])
     monkeypatch.setattr(retrieve, "structured", planner)
     monkeypatch.setattr(retrieve, "generate", repeat)
 
-    def ask(clearance: int) -> SimpleNamespace:
+    def ask(clearance: int, live: bool = False) -> SimpleNamespace:
         app = FastAPI()
         app.include_router(ask_api.router)
         errors.install_exception_handlers(app)
         app.dependency_overrides[deps.current_member] = lambda: retrieve.Principal(
             id=None, name="reader", role="reader", clearance=clearance, workspace_id=ws)
         shown.clear()
-        response = TestClient(app).post("/api/ask", json={"question": "What does Priya own?"})
+        response = TestClient(app).post(
+            "/api/ask", json={"question": "What does Priya own?"}, headers={"Accept": ask_api.LINES if live else "*/*"})
         assert response.status_code == 200, response.text
-        return SimpleNamespace(raw=response.text, body=response.json(), shown="\n".join(shown))
+        body = json.loads(response.text.splitlines()[-1]) if live else response.json()
+        return SimpleNamespace(raw=response.text, body=body, shown="\n".join(shown))
 
     try:
         yield ask
@@ -113,9 +119,11 @@ def scene(monkeypatch):
         _admin("DELETE FROM workspace WHERE id = %s", (ws,))
 
 
-def test_a_confidential_link_reaches_neither_the_reader_nor_the_model(scene):
-    low = scene(1)
-    assert SECRET not in low.raw and SECRET not in low.shown
+@pytest.mark.parametrize("live", [False, True])
+def test_a_confidential_link_reaches_neither_the_reader_nor_the_model(scene, live):
+    low = scene(1, live)
+    assert "Priya owns the budget" in low.body["text"], "the reply was refused, so this would prove nothing"
+    assert SECRET not in low.raw and SECRET not in low.shown  # `raw` holds every step told on the way
     # The open first link is still answered; nothing past a confidential one is, in either order.
     assert low.body["graph_facts"] == ['Priya —OWNS→ Budget  (evidence: "Priya owns the budget")']
     assert [e["document_title"] for e in low.body["evidence"]] == ["Open minutes"]
@@ -129,6 +137,14 @@ def test_a_cleared_reader_gets_both_chains(scene):
     assert any("Budget" in c and f"{SECRET} deal" in c for c in chains)
     assert any("Hiring" in c and "Carol" in c for c in chains)
     assert any("freezes hiring" in f for f in facts)
+
+
+def test_an_answer_read_live_is_written_to_the_query_log(scene):
+    text = scene(1, live=True).body["text"]
+    with psycopg.connect(settings().postgres_dsn) as conn:
+        kept = conn.execute("SELECT answer FROM query_log WHERE question = 'What does Priya own?'"
+                            " ORDER BY created_at DESC LIMIT 1").fetchone()
+    assert kept and "Priya owns the budget" in kept[0] and "Priya owns the budget" in text
 
 
 def test_a_source_that_was_replaced_is_marked(scene):
