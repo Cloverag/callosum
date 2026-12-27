@@ -909,3 +909,53 @@ exception as above:
 
 Not done: whether a model obeys an instruction hidden in a document was not tested, and no model has
 answered with the title inside the fence.
+
+## 2026-12-27 (sources and dates) — every claim names its source, and search knows which document is newer.
+
+Asked for by Devguru, after #340. Changes to the frozen core, under the same exception: `retrieve.py`
+(prompt, dates), `rank.py` (newest first for some questions), `ingest.py` (`written_on`).
+
+**A source for every claim.** The prompt asked for "a citation for every substantive claim", and the model
+left them off opening lines, closing lines and bullet points. It is now told that every sentence ends with
+its number, and to leave a statement out if it has none. gpt-oss-120b on Groq, temperature 0, the same
+passages, one run each:
+
+| Eight saved questions | Claims without a source |
+|---|---:|
+| Before | 11 of 26 |
+| Stricter rule, first wording | 0 of 12 |
+| Final wording, first 3 questions only (the same 3 before: 4 of 11) | 0 of 6 |
+
+The first wording made the model copy the arrows of a graph fact, so the final one asks for plain sentences.
+The free limit stopped the final wording after three answers: **it has not been tested on all eight**. One
+sentence was added after that: to say that the documents do not answer needs no number. The
+answers are also shorter, by about half in claims, and nobody has judged whether something useful is gone.
+
+**A correction.** An earlier count said 7 of 15 claims in five answers had no source. The checker missed a
+number that stood after a special narrow space. The right count for those five was 5 of 15.
+
+**A source that got lost on the way.** The model may cite a chain of facts ("A supersedes B, made in C").
+A chain has no quote, so the app dropped its number and the reader saw no source. `cite_passages` now leads
+it to the passages of its links. In the eight saved answers, 414 of 422 facts lead to a passage.
+
+**What is true now.** Search now reads the date at the head of a document ("Date: 8 September 2025") and,
+for questions that ask about now, puts newer documents forward and gives a replaced one no such help. The
+model is told each document's date and whether it was replaced, and that the newer one holds. All 51 dates
+of the golden corpus are read right; it is a tidy corpus, and a document that states no date gets none.
+
+| Open set, 96 questions | First | In first 3 | In first 8 |
+|---|---:|---:|---:|
+| All, before | 46% | 68% | 82% |
+| All, now | 48% | 69% | 82% |
+| "What holds now" (14), before | 21% | 36% | 43% |
+| "What holds now" (14), now | 36% | 43% | 43% |
+
+No other kind of question changed in the first 3. Two more questions in first place and one more in the
+first 3 prove nothing by themselves. About thirty other settings were tried on the same set; none was clearly better. Whether the model
+answers better with the dates was **not measured**: the free limit was used up. The hidden set was not run.
+
+**Why the rest is still missed.** The right passage is not among the candidates: meeting passages are long
+and mix many subjects. Passages half as long bring it into the first 8 more often (88% against 82%; for
+"now" 64% against 43%) but into the first 3 less often (65% against 69%). A quarter as long is worse
+throughout. Not changed. Half-length passages with a model that re-orders them (part E) is the next thing
+worth measuring.

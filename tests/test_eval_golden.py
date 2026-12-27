@@ -178,3 +178,21 @@ def test_a_check_that_breaks_names_no_question(monkeypatch):
     monkeypatch.setattr(sys, "argv", ["eval_golden.py", "check", "open"])
     with pytest.raises(SystemExit, match="^check failed: AttributeError$"):
         golden.main()
+
+
+def test_a_review_is_saved_at_once_and_goes_on_where_it_stopped(monkeypatch, tmp_path, capsys):
+    monkeypatch.setattr(golden, "GOLDEN", tmp_path)
+    monkeypatch.setattr(golden, "read_corpus", lambda: [d | {"date": "2025-01-01"} for d in CORPUS])
+    asked = [question(str(i), kind) | {"answer": "May.", "checked_by": ""} for i, kind in enumerate(["lookup", "lookup", "exact"])]
+    path = tmp_path / "open.jsonl"
+    path.write_text("".join(golden.json.dumps(q) + "\n" for q in asked), encoding="utf-8")
+
+    replies = iter(["huh", "y", "n", "It is June", "q"])
+    monkeypatch.setattr("builtins.input", lambda _prompt: next(replies))
+    golden.review("open", "Asha")
+    first, second, third = golden.read_questions("open")
+    assert first == asked[0] | {"checked_by": "Asha"} and second == asked[1]  # an exact one came before it
+    assert third == asked[2] | {"problem": "It is June (Asha)"}
+    assert ">>>The launch moved to May.<<<" in capsys.readouterr().out
+    assert golden.to_review([first, second, third]) == [second]
+    assert "open 2: a person found it wrong: It is June (Asha)" in found(first, second | {"question": "b?"}, third | {"question": "c?"})

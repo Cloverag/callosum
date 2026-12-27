@@ -3,9 +3,11 @@
     python scripts/eval_golden.py check [open|hidden]     # the set itself; no database
     python scripts/eval_golden.py load                    # the corpus into an empty database
     python scripts/eval_golden.py search [open|hidden] [--save FILE]
+    python scripts/eval_golden.py review [open|hidden] --by NAME     # a person checks the questions
 
 No model is asked for a reply: `load` and `search` need embeddings only. The hidden set is
-reported as totals, and no question, answer or quote of it is ever printed.
+reported as totals, and no question, answer or quote of it is ever printed. Only `review hidden`
+shows it, to a person who does not work on search.
 """
 
 from __future__ import annotations
@@ -112,6 +114,8 @@ def problems(sets: dict[str, list[dict[str, Any]]], corpus: list[dict[str, Any]]
                             bad.append(f"evidence {i}: the asker may read this document")
                         elif kind != "access" and hidden_from_asker:
                             bad.append(f"evidence {i}: the asker may not read this document")
+            if q.get("problem"):
+                bad.append("a person found it wrong" + (f": {q['problem']}" if name == "open" else ""))
             if name in report:
                 found += [f"{label}: {what}" for what in bad]
         if name in report:
@@ -313,6 +317,56 @@ def search(name: str, save: pathlib.Path | None) -> int:
     return 1 if above else 0
 
 
+def to_review(questions: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """What no person has judged yet, one of each kind in turn: the first few already cover every kind."""
+    seen: Counter[str] = Counter()
+    turns = []
+    for q in questions:
+        if not q.get("checked_by") and not q.get("problem"):
+            turns.append((seen[q["kind"]], q))
+            seen[q["kind"]] += 1
+    return [q for _, q in sorted(turns, key=lambda turn: turn[0])]
+
+
+def review(name: str, by: str) -> int:
+    path = GOLDEN / f"{name}.jsonl"
+    questions = read_questions(name)
+    documents = {d["title"]: d for d in read_corpus()}
+    waiting = to_review(questions)
+    print(f"{len(waiting)} questions wait. Is the answer right, and does the text prove it?")
+    print("y = yes, n = no, s = skip, q = stop. Every reply is saved at once.")
+    done = 0
+    for q in waiting:
+        print(f"\n{'-' * 70}\n{q['id']}  Question: {q['question']}\n      Answer:   {q['answer']}")
+        if q["kind"] == "access":
+            print("      (The person asking may NOT read the text below. The search must not show it.)")
+        if q["kind"] == "no_answer":
+            print("      (No document should answer this. Say n if you know one that does.)")
+        for item in q["evidence"]:
+            d = documents[item["doc"]]
+            start, end = ingest.locate(item["quote"], d["text"])
+            before, after = d["text"].rfind("\n\n", 0, start) + 1, d["text"].find("\n\n", end)
+            text = d["text"]
+            shown = f"{text[before:start]}>>>{text[start:end]}<<<{text[end:after if after > 0 else None]}".strip()
+            print(f"\n  {d['title']}, {d['date']}\n    " + shown.replace("\n", "\n    "))
+        reply = ""
+        while reply not in ("y", "n", "s", "q"):
+            reply = input("\ny / n / s / q: ").strip().lower()
+        if reply == "q":
+            break
+        if reply == "s":
+            continue
+        if reply == "y":
+            q["checked_by"] = by
+        else:
+            q["problem"] = f"{input('What is wrong? ').strip() or 'wrong'} ({by})"
+        path.write_text("".join(json.dumps(x, ensure_ascii=False) + "\n" for x in questions), encoding="utf-8", newline="\n")
+        done += 1
+    print(f"\n{done} done now. {name}: {sum(bool(q.get('checked_by')) for q in questions)} right, "
+          f"{sum(bool(q.get('problem')) for q in questions)} wrong, {len(to_review(questions))} still wait.")
+    return 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -321,7 +375,12 @@ def main() -> int:
     searching = commands.add_parser("search")
     searching.add_argument("set", nargs="?", choices=SETS, default="open")
     searching.add_argument("--save", type=pathlib.Path)
+    reviewing = commands.add_parser("review")
+    reviewing.add_argument("set", nargs="?", choices=SETS, default="open")
+    reviewing.add_argument("--by", required=True, help="your name, saved with every question you find right")
     args = parser.parse_args()
+    if args.command == "review":
+        return review(args.set, args.by)
     if args.command == "check":
         try:
             return check(args.set)

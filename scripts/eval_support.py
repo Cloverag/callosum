@@ -37,7 +37,7 @@ MISSING = "number or name not in the source"
 
 _CITED = re.compile(r"[\[【]\s*(?:sources?\s*)?\d+[^\[\]【】]*[\]】]", re.IGNORECASE)
 _NUMBER_IN_CITATION = re.compile(r"(?<![\w†-])\d+")
-_END = re.compile(rf"[.!?][\"”')*_]*(?:[ \t]*(?i:{_CITED.pattern}))*(?=\s+[^a-z\s]|\s*$)")
+_END = re.compile(rf"[.!?][\"”')*_]*(?:[^\S\n]*(?i:{_CITED.pattern}))*(?=\s+[^a-z\s]|\s*$)")
 _ABBREVIATION = re.compile(r"\b(?:Dr|Mr|Mrs|Ms|Prof|Inc|Ltd|Co|Corp|St|No|Jr|Sr|vs|etc|e\.g|i\.e|approx)\.$")
 _BULLET = re.compile(r"^(?:[-*+•]|\d+[.)])\s+")
 _HONEST = re.compile(
@@ -62,8 +62,9 @@ def citations(sentence: str) -> list[int]:
 def _sentences(line: str) -> list[str]:
     out, start = [], 0
     for end in _END.finditer(line):
-        if _ABBREVIATION.search(line[start:end.start() + 1]):
-            continue
+        so_far = line[start:end.end()]
+        if _ABBREVIATION.search(line[start:end.start() + 1]) or so_far.count("“") > so_far.count("”"):
+            continue  # an abbreviation, or still inside a quotation
         out.append(line[start:end.end()])
         start = end.end()
     return [s.strip() for s in [*out, line[start:]] if s.strip()]

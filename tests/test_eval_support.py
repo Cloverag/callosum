@@ -106,6 +106,12 @@ def test_figures_and_agreement():
     assert tool.figures([])["faithfulness"] is None
 
 
+def test_a_citation_after_an_odd_space_belongs_to_its_sentence():
+    # gpt-oss puts U+202F there. The sentence was counted as having no source.
+    assert [tool.citations(c) for c in tool.split("Raj said no.\u202f[2][61] Priya agreed.\u00a0[3]")] == [[2, 61], [3]]
+    assert tool.split("He said “It is our model. That's my call.” [2]") == ["He said “It is our model. That's my call.” [2]"]
+
+
 def test_the_marked_set_matches_what_the_splitter_reads():
     items = tool.load(tool.MARKED)
     marks = [m for item in items for m in item["marks"]]
