@@ -780,14 +780,15 @@ def ask(
     conn: psycopg.Connection, driver: Driver, question: str, principal: Principal,
     *, use_graph: bool = True, plan_override: Plan | None = None,
     synthesis_temperature: float | None = None,
+    on_plan: Callable[[Plan], None] | None = None,
     on_found: Callable[[list[str], list[Evidence]], None] | None = None,
     on_text: Callable[[str], None] | None = None,
 ) -> Answer:
     """Answer a question for a principal.
 
-    `on_found` hears the facts and passages before the model writes, and `on_text` hears the answer while
-    it is written (`_AsWritten`). The `Answer` returned is the one that counts, and may differ: it was
-    checked whole.
+    `on_plan` hears what will be looked up, `on_found` the facts and passages before the model writes, and
+    `on_text` the answer while it is written (`_AsWritten`). The `Answer` returned is the one that counts,
+    and may differ: it was checked whole.
 
     `use_graph=False` ablates the knowledge graph entirely — retrieval falls back to
     pure vector search. This is not a runtime feature; it exists so the Phase 7 eval
@@ -812,6 +813,8 @@ def ask(
         # This is both scalable and prevents private graph names entering the prompt.
         p = grounded_plan(conn, driver, question, principal) if use_graph else plan(question)
 
+    if on_plan:
+        on_plan(p)
     graph_facts, evidence, withheld = gather(conn, driver, question, p, principal, use_graph=use_graph)
 
     if on_found:

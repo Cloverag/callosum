@@ -1,6 +1,7 @@
 import { TextDecoder, TextEncoder } from "node:util";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { AssistantRail } from "../src/components/AssistantRail";
+import { doing } from "../src/lib/assistant";
 import { stubBrowser } from "../test-support/server";
 
 /** The answer appears while the model writes it, and the checked one takes its place. */
@@ -45,22 +46,46 @@ async function ask() {
 }
 const log = () => screen.getByText("Did anyone approve the lease?").closest("[aria-live]")!;
 
+it.each([
+  [{}, "Working out what to look for"],
+  [{ names: [] }, "Searching your documents"],
+  [{ names: ["Lease"] }, "Looking up Lease"],
+  [{ names: ["Lease", "Ana"] }, "Looking up Lease and Ana"],
+  [{ names: ["Lease", "Ana", "Raj", "Rent"] }, "Looking up Lease, Ana and 2 more"],
+  [{ names: ["Lease"], passages: 1 }, "Reading 1 passage about Lease"],
+  [{ names: [], passages: 9 }, "Reading 9 passages"],
+  [{ names: ["Lease"], passages: 0 }, "Checking what was found"],
+  [{ names: ["Lease"], passages: 9, text: "No" }, "Writing the answer"],
+])("tells the step it is on: %j", (so, line) => expect(doing({ text: "", ...so })).toBe(line));
+
+it("says so when one step takes long, and starts afresh with the next", async () => {
+  jest.useFakeTimers();
+  await ask();
+  expect(screen.queryByText(/can take a minute/)).toBeNull();
+  act(() => jest.advanceTimersByTime(8000));
+  expect(screen.getByText(/Working out what to look for… This can take a minute/)).toBeInTheDocument();
+  await send(line({ type: "searching", names: ["Lease"] }));
+  expect(screen.getByText("Looking up Lease…")).toBeInTheDocument();
+  jest.useRealTimers();
+});
+
 it("says what it is doing, grows, and ends as the checked answer with its sources", async () => {
   await ask();
-  expect(screen.getByText(/Searching your board’s record/)).toBeInTheDocument();
-  await send(line({ type: "reading", passages: 1, facts: 0 }));
-  expect(screen.getByText(/Reading it now/)).toBeInTheDocument();
+  expect(screen.getByText(/Working out what to look for/)).toBeInTheDocument();
+  await send(line({ type: "searching", names: ["Lease"] }), line({ type: "reading", passages: 1, facts: 0 }));
+  expect(screen.getByText(/Reading 1 passage about Lease/)).toBeInTheDocument();
+  expect(log()).toHaveAttribute("aria-busy", "false"); // a step is said aloud, the growing text is not
 
   await send(line({ type: "text", text: "No, **An" }));
   expect(screen.getByText("An").tagName).toBe("STRONG"); // no stray marks while the word is still coming
-  expect(screen.getByText(/Still writing/)).toBeInTheDocument();
+  expect(screen.getByText(/Writing the answer/)).toBeInTheDocument();
   expect(log()).toHaveAttribute("aria-busy", "true");
   expect(screen.queryByText("Sources")).toBeNull();
 
   await send(line({ type: "text", text: "a** refu" }), line(ANSWER), null);
   expect(screen.getByText("Ana")).toBeInTheDocument();
   expect(screen.getByText("Sources")).toBeInTheDocument();
-  expect(screen.queryByText(/Still writing/)).toBeNull();
+  expect(screen.queryByText(/Writing the answer/)).toBeNull();
   expect(log()).toHaveAttribute("aria-busy", "false");
 });
 

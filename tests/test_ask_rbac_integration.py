@@ -123,7 +123,7 @@ def scene(monkeypatch):
 def test_a_confidential_link_reaches_neither_the_reader_nor_the_model(scene, live):
     low = scene(1, live)
     assert "Priya owns the budget" in low.body["text"], "the reply was refused, so this would prove nothing"
-    assert SECRET not in low.raw and SECRET not in low.shown
+    assert SECRET not in low.raw and SECRET not in low.shown  # `raw` holds every step told on the way
     # The open first link is still answered; nothing past a confidential one is, in either order.
     assert low.body["graph_facts"] == ['Priya —OWNS→ Budget  (evidence: "Priya owns the budget")']
     assert [e["document_title"] for e in low.body["evidence"]] == ["Open minutes"]

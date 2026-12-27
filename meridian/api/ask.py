@@ -110,6 +110,9 @@ class AskResponse(BaseModel):
 
 #: Asked for with `Accept`, the answer comes as it is written: one JSON object on each line.
 LINES = "application/x-ndjson"
+#: Sent first. A browser, a proxy or a virus scanner may keep the first small pieces to itself until it has
+#: this much, and the reader would miss every step before the words.
+_PADDING = " " * 2048 + "\n"
 
 
 @router.post("/ask", response_model=AskResponse)
@@ -123,9 +126,10 @@ def ask_question(
     enough for a client, and the leak-sweep must not have to special-case chunk
     bodies that the caller already could not have retrieved as a document.
 
-    With `Accept: application/x-ndjson` the answer comes in lines, each with a `type`: `reading` once the
-    sources are found, `text` for each piece as it is written, then `answer`, which is this same response
-    and replaces the pieces: only it was checked whole. Or `error`, with the `status` it would have had.
+    With `Accept: application/x-ndjson` the answer comes in lines, each with a `type`: `searching` with the
+    names that will be looked up, `reading` once the sources are found, `text` for each piece as it is
+    written, then `answer`, which is this same response and replaces the pieces: only it was checked whole.
+    Or `error`, with the `status` it would have had.
     """
     if LINES in accept:
         return StreamingResponse(
@@ -154,6 +158,7 @@ def _lines(question: str, principal: Principal) -> Iterator[str]:
 
     # Apart from the reader: one who leaves does not stop it, and the question still reaches the query log.
     Thread(target=work, daemon=True).start()
+    yield _PADDING
     while (line := out.get()) is not None:
         yield json.dumps(line, ensure_ascii=False) + "\n"
 
@@ -161,6 +166,10 @@ def _lines(question: str, principal: Principal) -> Iterator[str]:
 def _answer(question: str, principal: Principal, say: Callable[[dict], None] | None = None) -> AskResponse:
     facts: list[str] = []
     passages: list[str] = []
+
+    def planned(plan: retrieve.Plan) -> None:
+        # Names on record that this reader may see. Not the search text: that is the model's own wording.
+        say({"type": "searching", "names": plan.entities})
 
     def found(graph_facts: list[str], evidence: list[retrieve.Evidence]) -> None:
         facts.extend(graph_facts)
@@ -177,7 +186,7 @@ def _answer(question: str, principal: Principal, say: Callable[[dict], None] | N
         driver = shared_driver()
         with llm.remembering(f"{principal.workspace_id}:{principal.id}"), store.pg(principal.workspace_id) as conn:
             answer = retrieve.ask(conn, driver, question, principal,
-                                  on_found=say and found, on_text=say and write)
+                                  on_plan=say and planned, on_found=say and found, on_text=say and write)
     except _outages() as exc:
         logging.getLogger(__name__).exception("could not answer a question")
         raise HTTPException(

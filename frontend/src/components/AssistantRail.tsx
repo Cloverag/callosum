@@ -15,7 +15,7 @@ import { Button } from "@/components/ui/button";
 import { asApiError } from "@/components/ui/load-failed";
 import { Passage } from "@/components/ui/passage";
 import { serverMessage } from "@/lib/error-text";
-import { assistantApi, citationsOf, sourcesOf, type AssistantAnswer, type Writing } from "@/lib/assistant";
+import { assistantApi, citationsOf, doing, sourcesOf, type AssistantAnswer, type Writing } from "@/lib/assistant";
 import { leansOnLast, readCommand, type Command, type FormId } from "@/lib/commands";
 import { announceSaved } from "@/lib/saved";
 import { useCanEdit, useSession } from "@/components/session-gate";
@@ -45,7 +45,7 @@ const THEN: Record<string, string> = {
 };
 
 type Reply =
-  | { kind: "waiting"; so?: Writing }
+  | { kind: "waiting"; so: Writing }
   | { kind: "answer"; answer: AssistantAnswer }
   /** `down`: the model or the server is out, so the reader is shown what their own lists hold. */
   | { kind: "error"; text: string; down: boolean }
@@ -150,7 +150,7 @@ function Rail({ open = false, onOpenChange, sayRef }: Props) {
     if (command?.kind === "cannot") return add({ kind: "note", text: command.why, href: command.href, see: command.see });
     if (command) return add(command);
 
-    add({ kind: "waiting" });
+    add({ kind: "waiting", so: { text: "" } });
     asking.current = new AbortController();
     try {
       const answer = await assistantApi.ask(after ? `${after} ${said}` : said, (so) => settleWaiting(id, { kind: "waiting", so }), asking.current.signal);
@@ -191,7 +191,7 @@ function Rail({ open = false, onOpenChange, sayRef }: Props) {
         say={say}
         stop={() => {
           if (waiting?.reply.kind !== "waiting") return;
-          const so = waiting.reply.so?.text ? waiting.reply.so : undefined;
+          const so = waiting.reply.so.text ? waiting.reply.so : undefined;
           settle(waiting.id, { kind: "note", so, text: so ? "Stopped before the end, so this is not the whole answer." : "Stopped. Ask again whenever you like." });
           asking.current?.abort();
         }}
@@ -333,8 +333,8 @@ function Panel({ turns, input, setInput, waiting, canEdit, say, stop, reopen, re
         </button>
       </div>
 
-      {/* Busy while an answer is written, or a screen reader would say every piece of it. */}
-      <div ref={scrollRef} aria-live={turns.length > 0 ? "polite" : "off"} aria-busy={waiting} className="min-h-0 flex-1 space-y-8 overflow-y-auto px-5 pt-5 pb-8">
+      {/* Busy while an answer is written, or a screen reader would say every piece of it. The steps before it are said. */}
+      <div ref={scrollRef} aria-live={turns.length > 0 ? "polite" : "off"} aria-busy={reply?.kind === "waiting" && reply.so.text !== ""} className="min-h-0 flex-1 space-y-8 overflow-y-auto px-5 pt-5 pb-8">
         {turns.length === 0 ? <Welcome canEdit={canEdit} say={say} /> : turns.map((t) => <Turn key={t.id} turn={t} say={say} reopen={() => reopen(t)} next={settled && t.id === newest && <NextQuestions asked={turns.map((x) => x.said)} say={say} />} />)}
       </div>
 
@@ -471,13 +471,10 @@ function ReplyBody({ turn: { said, after, reply }, say, reopen }: { turn: Assist
   const again = <Button size="sm" variant="secondary" onClick={() => say(said)}>Ask again</Button>;
   switch (reply.kind) {
     case "waiting":
-      if (reply.so?.text) return <Unfinished so={reply.so}><MemoFlat className="h-5 w-auto shrink-0 animate-pulse" />Still writing. The sources come with the last word.</Unfinished>;
+      if (reply.so.text) return <Unfinished so={reply.so}><Doing what={doing(reply.so)} /></Unfinished>;
       return (
         <div className="space-y-6">
-          <p className="flex items-center gap-3 text-sm text-muted-foreground">
-            <MemoFlat className="h-7 w-auto shrink-0 animate-pulse" />
-            {reply.so ? "Found something. Reading it now." : "Searching your board’s record. This can take a minute."}
-          </p>
+          <Doing what={doing(reply.so)} />
           <Matches question={said} after={after} title="While you wait, this is on record:" />
         </div>
       );
@@ -493,7 +490,7 @@ function ReplyBody({ turn: { said, after, reply }, say, reopen }: { turn: Assist
         </div>
       );
     case "note":
-      if (reply.so) return <Unfinished so={reply.so}>{reply.text}</Unfinished>;
+      if (reply.so) return <Unfinished so={reply.so}><p className="text-sm text-muted-foreground">{reply.text}</p></Unfinished>;
       return (
         <p className="text-sm text-foreground">
           {reply.text}{" "}
@@ -512,6 +509,24 @@ function ReplyBody({ turn: { said, after, reply }, say, reopen }: { turn: Assist
   }
 }
 
+/** A step this long is worth a word, or it looks stuck. */
+const LONG_MS = 8000;
+
+/** What is being done right now. A new step slides in, so the wait is seen to move. */
+function Doing({ what }: { what: string }) {
+  const [long, setLong] = useState<string | null>(null);
+  useEffect(() => {
+    const t = setTimeout(() => setLong(what), LONG_MS);
+    return () => clearTimeout(t);
+  }, [what]);
+  return (
+    <p className="flex items-center gap-3 text-sm text-muted-foreground">
+      <MemoFlat className="h-6 w-auto shrink-0 animate-pulse" />
+      <span key={what} className="rise-in min-w-0 break-words">{what}…{long === what && " This can take a minute."}</span>
+    </p>
+  );
+}
+
 /** What there is of an answer, and what it still lacks. */
 function Unfinished({ so, children }: { so: Writing; children: ReactNode }) {
   // A bold word whose end has not arrived yet is bold already.
@@ -519,7 +534,7 @@ function Unfinished({ so, children }: { so: Writing; children: ReactNode }) {
   return (
     <div className="space-y-4">
       <div className="text-sm leading-relaxed break-words text-foreground"><AnswerText text={text} sources={so.passages ?? 0} /></div>
-      <p className="flex items-center gap-2 text-xs text-muted-foreground">{children}</p>
+      {children}
     </div>
   );
 }

@@ -24,9 +24,16 @@ the two vectors.
 
 ### Done: the answer appears while it is written
 
-Decided by Devguru, 2026-12-27. `POST /api/ask` with `Accept: application/x-ndjson` sends a line when the
-sources are found, a line for each piece of the answer, and last the whole answer with its sources. The panel
+Decided by Devguru, 2026-12-27. `POST /api/ask` with `Accept: application/x-ndjson` sends a line for each
+step as it begins, a line for each piece of the answer, and last the whole answer with its sources. The panel
 and `callosum query` both show it. Without that header the route answers in one piece, as before.
+
+**The step it is on, in one line:** "Working out what to look for", "Looking up Pricing Model B", "Reading 9
+passages about Pricing Model B", "Writing the answer". This makes no answer faster; it shows the wait moving.
+Each line is a step the server has really begun, and names only what that reader may see.
+
+The first thing sent is 2 KB of blanks. Without it, Chrome on Devguru's laptop got the steps only together
+with the first words, 3 s late: something between the site and the page kept small pieces back.
 
 **What it costs.** The check for an answer that repeats its instructions or its source labels reads the whole
 reply. Now a sentence can be on the screen before the check refuses the reply; it is then taken away. No part

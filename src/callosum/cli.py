@@ -446,11 +446,18 @@ def query(
             said.append(piece)
             live.update(Panel(Text("".join(said)), title=question, border_style="cyan"))
 
+        def doing(what: str) -> None:
+            live.update(Spinner("dots", what))
+
         # Gone once the checked answer is printed in its place.
-        with Live(Spinner("dots", "Planning → searching graph + vectors → filtering → answering..."),
+        with Live(Spinner("dots", "Working out what to look for…"),
                   console=console, transient=True) as live:
             try:
-                answer = ask(conn, driver, question, principal, on_text=show)
+                answer = ask(
+                    conn, driver, question, principal, on_text=show,
+                    on_plan=lambda p: doing(f"Looking up {', '.join(p.entities) or 'the documents'}…"),
+                    on_found=lambda facts, passages: doing(f"Reading {len(passages)} passages and {len(facts)} facts…"),
+                )
             except ValueError as exc:
                 console.print(f"[red]{exc}[/]")
                 raise typer.Exit(1)

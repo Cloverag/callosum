@@ -64,11 +64,29 @@ export function sourcesOf(answer: AssistantAnswer): Source[] {
   return sources;
 }
 
-/** What there is of an answer that is still being written. */
-export type Writing = { /** How many passages it may cite. None until they are found. */ passages?: number; text: string };
+/** How far an answer is, and what there is of it. Each step is told by the server when it begins. */
+export type Writing = {
+  /** What is being looked up. None until that is worked out. */
+  names?: string[];
+  /** How many passages it may cite. None until they are found. */
+  passages?: number;
+  text: string;
+};
+
+/** What is being done right now, in one line. Only what the server said: a made-up step would be a lie about the wait. */
+export function doing({ names, passages, text }: Writing): string {
+  if (text) return "Writing the answer";
+  if (!names) return "Working out what to look for";
+  const [first, second, ...more] = names;
+  const about = second ? `${first}${more.length ? "," : " and"} ${second}${more.length ? ` and ${more.length} more` : ""}` : first;
+  if (passages === undefined) return about ? `Looking up ${about}` : "Searching your documents";
+  if (passages === 0) return "Checking what was found";
+  return `Reading ${passages} passage${passages === 1 ? "" : "s"}${about ? ` about ${about}` : ""}`;
+}
 
 /** Mirrors `_lines` in `meridian/api/ask.py`. */
 type Line =
+  | { type: "searching"; names: string[] }
   | { type: "reading"; passages: number; facts: number }
   | { type: "text"; text: string }
   | ({ type?: "answer" } & AssistantAnswer)
@@ -83,7 +101,8 @@ export const assistantApi = {
     const so: Writing = { text: "" };
     for await (const line of apiPostLines<Line>("/ask", { question }, signal)) {
       if (line.type === "error") throw new ApiError(line.status, line.code, line.detail);
-      if (line.type === "reading") so.passages = line.passages;
+      if (line.type === "searching") so.names = line.names;
+      else if (line.type === "reading") so.passages = line.passages;
       else if (line.type === "text") so.text += line.text;
       else return line;
       onWriting({ ...so });

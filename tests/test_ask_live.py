@@ -183,7 +183,7 @@ def asking(monkeypatch):
     logged: list[str] = []
     monkeypatch.setattr(store, "pg", Pg)
     monkeypatch.setattr(ask, "shared_driver", lambda: None)
-    monkeypatch.setattr(retrieve, "grounded_plan", lambda *_a, **_k: Plan(entities=[], needs_graph=False, needs_vector=True, search_query="q"))
+    monkeypatch.setattr(retrieve, "grounded_plan", lambda *_a, **_k: Plan(entities=["A"], needs_graph=False, needs_vector=True, search_query="its own words"))
     monkeypatch.setattr(retrieve, "_log", lambda _c, _q, _p, answer: logged.append(answer.text))
     app = FastAPI()
     app.include_router(ask.router)
@@ -202,18 +202,18 @@ def asking(monkeypatch):
         monkeypatch.setattr(retrieve, "generate", generate)
         response = TestClient(app).post("/api/ask", json={"question": "Why?"}, headers={"Accept": ask.LINES})
         assert response.status_code == 200 and "no-transform" in response.headers["cache-control"]
-        return [json.loads(line) for line in response.text.split("\n") if line]
+        return [json.loads(line) for line in response.text.split("\n") if line.strip()]
 
     go.logged = logged
     return go
 
 
-def test_sources_come_first_then_the_words_then_the_checked_answer(asking):
+def test_each_step_is_told_then_the_words_then_the_checked_answer(asking):
     lines = asking(["He was ", "against it [", "2]."])
-    assert [x["type"] for x in lines] == ["reading", "text", "text", "text", "answer"]
-    assert lines[0] == {"type": "reading", "passages": 1, "facts": 1}
+    assert [x["type"] for x in lines] == ["searching", "reading", "text", "text", "text", "answer"]
+    assert lines[:2] == [{"type": "searching", "names": ["A"]}, {"type": "reading", "passages": 1, "facts": 1}]
     # Source 2 is the fact; the reader is led to the passage that proves it, live as in the answer.
-    assert "".join(x.get("text", "") for x in lines[1:-1]) == lines[-1]["text"] == "He was against it [1]."
+    assert "".join(x.get("text", "") for x in lines[2:-1]) == lines[-1]["text"] == "He was against it [1]."
     assert asking.logged == ["He was against it [2]."]
 
 
@@ -225,7 +225,7 @@ def test_a_refused_reply_is_replaced(asking):
 
 def test_with_no_source_nothing_the_model_says_is_shown(asking):
     lines = asking(["I made this up."], found=([], [], 0))
-    assert [x["type"] for x in lines] == ["reading", "answer"] and lines[-1]["text"] == ask.NO_SOURCES_TEXT
+    assert [x["type"] for x in lines] == ["searching", "reading", "answer"] and lines[-1]["text"] == ask.NO_SOURCES_TEXT
 
 
 @pytest.mark.parametrize("error,status,code", [(RuntimeError("secret host"), 503, "service_unavailable"), (KeyError("secret host"), 500, "internal")])

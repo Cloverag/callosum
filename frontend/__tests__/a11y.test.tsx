@@ -211,7 +211,7 @@ it.each(["nothing yet", "what needs me", "show commitments", "show decisions", "
   if (said !== "nothing yet") {
     fireEvent.change(await screen.findByLabelText("Ask Meridian anything"), { target: { value: said } });
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
-    await waitFor(() => expect(screen.queryByText(/Reading your record|Searching your board/)).toBeNull());
+    await waitFor(() => expect(screen.queryByText(/Working out what to look for/)).toBeNull());
   }
   expect(await violations()).toEqual([]);
 });

@@ -45,7 +45,7 @@ describe("the assistant rail asks the live engine", () => {
     render(<AssistantRail open />);
     await ask();
     expect(post).toHaveBeenCalledWith("/ask", { question: "Who approved the lease?" });
-    expect(screen.getByText(/Searching your board’s record/)).toBeInTheDocument();
+    expect(screen.getByText(/Working out what to look for/)).toBeInTheDocument();
     await ask("Another?");
     expect(post).toHaveBeenCalledTimes(1);
     expect(screen.queryByText(/Sample data/)).not.toBeInTheDocument();
