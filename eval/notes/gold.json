@@ -57,5 +57,17 @@
       {"near": "There is nothing for the board to do on that one", "why": "said to need nothing"},
       {"near": "Any actual agreement comes back here", "why": "no facility was approved"}
     ]
+  },
+  "07_put_off": {
+    "expect": [
+      {"kind": "decision", "near": ["I propose that we close it at the end of March"]},
+      {"kind": "decision", "near": ["We pay the deposit for the trade fair"]},
+      {"kind": "action", "near": ["I will send both audit quotes round"], "person": "Priti"}
+    ],
+    "never": [
+      {"near": "we cannot look at it today", "why": "the item was not discussed"},
+      {"near": "We have run out of time for that one", "why": "the item was put off"},
+      {"near": "Let us drop it for now", "why": "the item was put off"}
+    ]
   }
 }
