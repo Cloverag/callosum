@@ -11,7 +11,9 @@ reported as totals, and no question, answer or quote of it is ever printed.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import datetime as dt
+import io
 import json
 import pathlib
 import statistics
@@ -135,7 +137,8 @@ def score(quotes: list[str], passages: list[str], readable: list[str]) -> dict[s
         "found3": len(set().union(*holds[:3])),
         "found8": len(set().union(*holds)),
         "right3": sum(bool(h) for h in holds[:3]),
-        "shown3": len(holds[:3]),
+        # Out of 3 even when fewer came back, or a search that returns one passage would look perfect.
+        "of3": min(3, len(readable)),
         "best3": min(3, could),
     }
 
@@ -152,8 +155,8 @@ def summarize(rows: list[dict[str, Any]]) -> dict[str, Any]:
         "in_first_8": total["in8"] / n,
         "recall_3": total["found3"] / total["quotes"],
         "recall_8": total["found8"] / total["quotes"],
-        "precision_3": total["right3"] / total["shown3"] if total["shown3"] else 0.0,
-        "best_precision_3": total["best3"] / total["shown3"] if total["shown3"] else 0.0,
+        "precision_3": total["right3"] / total["of3"] if total["of3"] else 0.0,
+        "best_precision_3": total["best3"] / total["of3"] if total["of3"] else 0.0,
         "mrr": total["rr"] / n,
         "median_ms": round(statistics.median(r["ms"] for r in rows)),
         "slowest_ms": round(max(r["ms"] for r in rows)),
@@ -166,7 +169,7 @@ def _line(label: str, f: dict[str, Any]) -> str:
     return (
         f"{label:<14} n={f['questions']:<4} first {f['first']:.0%} · in 3 {f['in_first_3']:.0%} · "
         f"in 8 {f['in_first_8']:.0%} · recall@3 {f['recall_3']:.0%} · recall@8 {f['recall_8']:.0%} · "
-        f"right of first 3 {f['precision_3']:.0%} (best {f['best_precision_3']:.0%}) · MRR {f['mrr']:.2f} · "
+        f"right of first 3 {f['precision_3']:.0%} (best {f['best_precision_3']:.0%}) · MRR@8 {f['mrr']:.2f} · "
         f"{f['median_ms']} ms (slowest {f['slowest_ms']})"
     )
 
@@ -236,7 +239,22 @@ def search(name: str, save: pathlib.Path | None) -> int:
     from callosum.config import settings
 
     questions = read_questions(name)
-    titles = {d["title"] for d in read_corpus()}
+    failed = 0
+
+    def embed(*args: Any, **kwargs: Any) -> list[list[float]]:
+        nonlocal failed
+        try:
+            return ask_model(*args, **kwargs)
+        except Exception:
+            # Search goes on by words alone, which is right for a reader and is not a measurement.
+            failed += 1
+            raise
+
+    ask_model, retrieve.embed = retrieve.embed, embed
+    # The level comes from the corpus, not from the column the search itself filters on: a document
+    # stored with the wrong level must show up as a leak.
+    level_of = {d["title"]: d["sensitivity"] for d in read_corpus()}
+    titles = set(level_of)
     rows: list[dict[str, Any]] = []
     above = 0
     driver = store.neo()
@@ -245,7 +263,7 @@ def search(name: str, save: pathlib.Path | None) -> int:
         if titles - stored:
             raise SystemExit(f"{len(titles - stored)} corpus documents are not in the database; run load first")
         chunks = conn.execute("SELECT id, text, sensitivity FROM chunk").fetchall()
-        sensitivity = {c["id"]: c["sensitivity"] for c in chunks}
+        indexed = conn.execute("SELECT count(*) AS n FROM chunk WHERE context IS NOT NULL").fetchone()["n"]
         for q in questions:
             if not q["evidence"]:
                 continue
@@ -256,16 +274,14 @@ def search(name: str, save: pathlib.Path | None) -> int:
             _, evidence, _ = retrieve.gather(conn, driver, q["question"], plan, principal, use_graph=False)
             ms = (time.perf_counter() - started) * 1000
             readable = [c["text"] for c in chunks if c["sensitivity"] <= level]
-            # A failed embedding comes back as no passages, which would score as a miss, or
-            # as a clean access result. Neither is a measurement.
-            if not evidence and readable:
-                raise SystemExit("a search returned nothing although the asker can read passages; "
-                                 "the embedding call probably failed, so nothing is reported")
-            above += sum(sensitivity[e.chunk_id] > level for e in evidence)
+            above += sum(level_of[e.document_title] > level for e in evidence)
             if q["kind"] != "access":
                 quotes = [item["quote"] for item in q["evidence"]]
                 rows.append({"kind": q["kind"], "ms": ms} | score(quotes, [e.text for e in evidence], readable))
     driver.close()
+    retrieve.embed = ask_model
+    if failed:
+        raise SystemExit(f"{failed} questions could not be embedded, so nothing is reported")
 
     figures: dict[str, Any] = {"overall": summarize(rows)}
     print(_line("overall", figures["overall"]))
@@ -286,7 +302,7 @@ def search(name: str, save: pathlib.Path | None) -> int:
             "set": name, "commit": commit, "measured_at": dt.datetime.now(dt.UTC).isoformat(timespec="seconds"),
             "embedding_model": settings().ollama_embedding_model,
             "counts": {"questions": len(questions), "searched": len(rows), "access": access,
-                       "passages": len(chunks), "documents": len(titles), "not_checked": unchecked(questions)},
+                       "passages": len(chunks), "passages_with_context": indexed, "documents": len(titles), "not_checked": unchecked(questions)},
             "above_clearance": above, "figures": figures,
         }
         save.parent.mkdir(parents=True, exist_ok=True)
@@ -305,11 +321,18 @@ def main() -> int:
     searching.add_argument("--save", type=pathlib.Path)
     args = parser.parse_args()
     if args.command == "check":
-        return check(args.set)
+        try:
+            return check(args.set)
+        except Exception as exc:
+            # The value that caused it can be a hidden question, whichever set was asked for.
+            raise SystemExit(f"check failed: {type(exc).__name__}") from None
     if args.command == "load":
         return load_corpus()
+    # The engine names the text it could not embed on stderr.
+    quiet = contextlib.redirect_stderr(io.StringIO()) if args.set == "hidden" else contextlib.nullcontext()
     try:
-        return search(args.set, args.save)
+        with quiet:
+            return search(args.set, args.save)
     except Exception as exc:
         # An error message can carry the question that caused it.
         if args.set != "hidden":

@@ -41,8 +41,10 @@ _END = re.compile(rf"[.!?][\"”')*_]*(?:[ \t]*(?i:{_CITED.pattern}))*(?=\s+[^a-
 _ABBREVIATION = re.compile(r"\b(?:Dr|Mr|Mrs|Ms|Prof|Inc|Ltd|Co|Corp|St|No|Jr|Sr|vs|etc|e\.g|i\.e|approx)\.$")
 _BULLET = re.compile(r"^(?:[-*+•]|\d+[.)])\s+")
 _HONEST = re.compile(
-    r"\b(?:sources?|passages?|context|documents?|records?|facts|information|minutes)\b.{0,60}?"
-    r"\b(?:(?:do|does|did)(?: not|n't)|no)\b"
+    # The document is what falls silent. "The minutes show Raj did not approve" is a claim.
+    r"\b(?:sources?|passages?|context|documents?|records?|facts|information|minutes)\s+(?:provided |given |above |here )?"
+    r"(?:(?:do|does|did)(?: not|n't)\s+(?:say|mention|state|show|cover|give|tell|record|name|specify|contain|include|explain|answer)"
+    r"|(?:contain|give|have|hold|make)s? no\b)"
     r"|\bnot (?:stated|mentioned|specified|recorded|given|covered|said)\b"
     r"|\b(?:no|not enough) information\b|\bcannot (?:tell|say|determine|answer)\b"
     r"|\banswer may be incomplete\b|\babove your clearance\b",
@@ -306,7 +308,7 @@ def figures(answers: list[list[dict[str, Any]]]) -> dict[str, Any]:
         "faithfulness": share(sum(r["verdict"] == "backed" for r in rows), len(rows)),
         "citation_precision": share(
             sum(len(r["citations_backing"]) for r in told), sum(len(r["cited"]) for r in told)),
-        "citation_recall": share(sum(bool(r["cited"]) for r in rows), len(rows)),
+        "claims_with_a_citation": share(sum(bool(r["cited"]) for r in rows), len(rows)),
         "answers_with_an_unbacked_claim": sum(any(r["verdict"] != "backed" for r in a) for a in answers),
     }
 

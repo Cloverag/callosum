@@ -442,6 +442,8 @@ def query(
         for i, e in enumerate(answer.evidence, 1):
             console.print(f"  [{i}] {e.document_title} [dim]({e.source})[/]")
 
+    if answer.withheld is None:
+        console.print("\n[yellow]⚠ Part of the search was not available. The answer may be incomplete.[/]")
     if answer.withheld:
         console.print(
             f"\n[yellow]⚠ {answer.withheld} source(s) withheld — above your clearance.[/]"

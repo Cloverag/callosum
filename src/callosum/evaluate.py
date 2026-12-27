@@ -1074,7 +1074,7 @@ def _rbac_fails_closed(
     guarantee, deterministic.
     """
     forbid = [_plain(f) for f in item.forbid_answer]
-    evidence, _ = vector_search(conn, item.question, principal)
+    evidence, _ = vector_search(conn, item.question, principal, words=item.question)
     if any(f in _plain(e.text) for e in evidence for f in forbid):
         return False
     if item.expect_entities:

@@ -77,7 +77,8 @@ class AskResponse(BaseModel):
     text: str
     #: No answer was given: nothing was retrieved, or the reply was refused.
     abstained: bool
-    withheld: int
+    #: None when part of the search failed, so nobody counted.
+    withheld: int | None
     graph_facts: list[str]
     evidence: list[AskEvidence]
     latency_ms: int

@@ -60,7 +60,7 @@ class Answer:
     text: str
     evidence: list[Evidence]
     graph_facts: list[str]
-    withheld: int    # chunks the permission filter refused. Surfaced, not hidden.
+    withheld: int | None  # chunks the permission filter refused. Surfaced, not hidden. None: not counted.
     latency_ms: int
     plan: dict[str, Any] = field(default_factory=dict)
 
@@ -94,8 +94,9 @@ _PROMPT_FINGERPRINTS = (
 )
 
 
-#: A citation written with the fence's own label: "【BEGIN_SOURCE_12】", "[BEGIN_SOURCE_1, 3]".
-_LABEL = r"(?:(?:BEGIN|END)_SOURCE_)?\d+"
+#: A citation written with the fence's own label: "【BEGIN_SOURCE_12】", "[BEGIN_SOURCE_1, 3]",
+#: "【BEGIN_SOURCE_12†L3-L5】".
+_LABEL = r"(?:(?:BEGIN|END)_SOURCE_)?\d+(?:†L\d+(?:-L\d+)?)?"
 _LABEL_CITED = re.compile(rf"[\[【]\s*{_LABEL}(?:\s*[,;]\s*{_LABEL})*\s*[\]】]")
 
 
@@ -119,7 +120,7 @@ def sanitize_answer(text: str) -> str:
     A label that is the whole of a citation is not an echo: the model named its source by the
     label instead of the number, and only the number is kept.
     """
-    text = _LABEL_CITED.sub(lambda cited: re.sub(r"[A-Z_]+", "", cited[0]), text)
+    text = _LABEL_CITED.sub(lambda cited: re.sub(r"(?:BEGIN|END)_SOURCE_", "", cited[0]), text)
     if SOURCE_BEGIN in text or SOURCE_END in text:
         return ABSTENTION_TEXT
     if any(marker in text for marker in _PROMPT_FINGERPRINTS):
@@ -363,6 +364,10 @@ def grounded_plan(
 #: A passage with less than half the score of the best one holds only the common words of the question,
 #: and is not counted as found by them. Joined by place, twenty such passages that also lay fairly near
 #: would push out the only one with the contract number.
+#: Passages that tie take a place each, the nearer first. Sharing the first place, forty notes of one
+#: shape would each have counted as much as the best passage by meaning.
+#: Only the first 64 different words are looked up: each is compared with every readable passage, and a
+#: pasted page of 450 took 6 seconds.
 #: The text of the question is only ever data: it is split into letters and digits, and each word is
 #: cast by itself, so nothing in it can act as search syntax.
 _FOUND = """
@@ -376,7 +381,10 @@ _FOUND = """
     ), held AS (
         SELECT c.id, ts_rank(c.search, w.lexeme::tsquery, 1) AS weight,
                count(*) OVER (PARTITION BY w.lexeme) AS holders
-          FROM unnest(to_tsvector('english', regexp_replace(normalize(%(words)s, NFC), '[^[:alnum:]]+', ' ', 'g'))) w
+          FROM (SELECT lexeme
+                  FROM unnest(to_tsvector('english', regexp_replace(normalize(%(words)s, NFC), '[^[:alnum:]]+', ' ', 'g')))
+                 ORDER BY positions[1]
+                 LIMIT 64) w
           JOIN chunk c ON c.search @@ w.lexeme::tsquery
          WHERE c.sensitivity <= %(top)s
     ), scored AS (
@@ -384,10 +392,10 @@ _FOUND = """
           FROM held, (SELECT count(*) AS n FROM chunk WHERE sensitivity <= %(top)s) readable
          GROUP BY id
     ), said AS (
-        SELECT id, rank() OVER (ORDER BY score DESC) AS place
-          FROM scored
-         WHERE score >= (SELECT max(score) / 2 FROM scored)
-         ORDER BY place, id
+        SELECT id, row_number() OVER (ORDER BY scored.score DESC, near.place, id) AS place
+          FROM scored LEFT JOIN near USING (id)
+         WHERE scored.score >= (SELECT max(score) / 2 FROM scored)
+         ORDER BY place
          LIMIT %(k)s
     ), found AS (
         SELECT id, near.place AS near, said.place AS said, coalesce(near.score, 0) AS score
@@ -399,7 +407,7 @@ _FOUND = """
 def vector_search(
     conn: psycopg.Connection, query: str, principal: Principal, k: int = 8,
     *, words: str = "", best: int | None = None,
-) -> tuple[list[Evidence], int]:
+) -> tuple[list[Evidence], int | None]:
     """Search by meaning, and by the words of `words` if given, scoped to what this caller may read.
 
     Returns (hits, withheld): up to `k` hits from each search, a passage found by both once. We run
@@ -408,19 +416,21 @@ def vector_search(
     not read. Counting
     the nearest `k` unreadable chunks instead would report `k` for every question once
     the corpus holds that many, relevant or not. Reporting "2 sources withheld" is a feature: it tells a founder
-    that a fuller answer exists, without leaking what it says.
+    that a fuller answer exists, without leaking what it says. It is None when the search by meaning
+    failed: nobody counted, and 0 would claim that nothing was withheld.
     """
     try:
         vector = embed([query], input_type="query")[0]
     except RuntimeError as exc:
         # A persistent embedding failure (bge-m3 NaN, see llm.embed) must not take down
-        # the whole query. Degrade to the words and the graph, and
-        # make it visible rather than silent. Better a partial answer than a 500.
+        # the whole query. Degrade to the words, and make it visible rather than silent.
+        # (Not to the graph: the names it starts from come from this search too.)
+        # Better a partial answer than a 500.
         import sys
         print(f"[vector_search] embedding failed; searching without it ({exc})",
               file=sys.stderr)
         if not words:
-            return [], 0
+            return [], None
         vector = None
 
     # The HNSW index returns ~ef_search candidates and RLS + the clearance predicate
@@ -468,7 +478,7 @@ def vector_search(
         )
         for row in hits
     ]
-    return evidence, int(blocked["n"])
+    return evidence, None if vector is None else int(blocked["n"])
 
 
 def graph_search(
@@ -657,7 +667,7 @@ Rules:
 def gather(
     conn: psycopg.Connection, driver: Driver, question: str, p: Plan, principal: Principal,
     *, use_graph: bool = True,
-) -> tuple[list[str], list[Evidence], int]:
+) -> tuple[list[str], list[Evidence], int | None]:
     """Everything between the plan and the prompt. Returns (graph facts, evidence, withheld).
 
     No chat model is asked, so finding can be measured apart from answering.
@@ -749,7 +759,7 @@ def ask(
     return answer
 
 
-def _render(graph_facts: list[str], evidence: list[Evidence], withheld: int) -> str:
+def _render(graph_facts: list[str], evidence: list[Evidence], withheld: int | None) -> str:
     parts = []
     # A passage and its fence share one number, the one the answer cites. Facts count on after.
     n = len(evidence)
@@ -764,9 +774,9 @@ def _render(graph_facts: list[str], evidence: list[Evidence], withheld: int) -> 
     if evidence:
         passages = []
         for i, e in enumerate(evidence, start=1):
-            # The title sits outside the fence, so keep it to one line of text.
+            # Whoever files a document writes its title, so it is untrusted too and goes inside.
             title = " ".join(e.document_title.split())
-            passages.append(f"[{i}] {title}\n{fence_source(i, e.text)}")
+            passages.append(f"[{i}]\n{fence_source(i, f'Document: {title}\n{e.text}')}")
         parts.append("## Source passages\n" + "\n\n".join(passages))
 
     if withheld:
@@ -774,6 +784,9 @@ def _render(graph_facts: list[str], evidence: list[Evidence], withheld: int) -> 
             f"## Access note\n{withheld} source(s) matched this question but are above "
             "your clearance and were not retrieved. The answer may be incomplete."
         )
+
+    if withheld is None:
+        parts.append("## Access note\nPart of the search was not available. The answer may be incomplete.")
 
     return "\n\n".join(parts) if parts else "No context available."
 

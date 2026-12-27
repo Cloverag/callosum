@@ -16,8 +16,8 @@ export type AssistantAnswer = {
   text: string;
   /** True when no answer was given: nothing was found, or the reply was refused. */
   abstained: boolean;
-  /** Matching sources above this caller's clearance. A count is all there is. */
-  withheld: number;
+  /** Matching sources above this caller's clearance. A count is all there is. Null when part of the search failed. */
+  withheld: number | null;
   graph_facts: string[];
   /** Retrieved passages, in the order the answer's [1], [2] refer to. */
   evidence: { document_title: string; replaced: boolean }[];

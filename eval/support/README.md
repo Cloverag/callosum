@@ -26,7 +26,7 @@ A sentence is "backed" only if it has a citation and passes both checks.
 - **faithfulness**: share of claims that are backed.
 - **citation precision**: share of citations that back their sentence. Without AI this only means
   the source holds one of the sentence's numbers or names.
-- **citation recall**: share of claims that have a citation.
+- **claims with a citation**: share of claims that name a source at all, right or wrong.
 - **answers with an unbacked claim**: how many answers have at least one.
 
 A claim with no citation counts as not backed, even if it is true.

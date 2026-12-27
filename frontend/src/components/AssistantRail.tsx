@@ -527,7 +527,10 @@ function Answer({ answer, asked }: { answer: AssistantAnswer; asked: string }) {
     <div className="space-y-4">
       <div className={cn("text-sm leading-relaxed break-words", answer.abstained ? "text-muted-foreground" : "text-foreground")}><AnswerText text={answer.text} sources={answer.evidence.length} /></div>
 
-      {answer.withheld > 0 && (
+      {answer.withheld === null && (
+        <p className="text-sm text-warning-emphasis">Part of the search did not work just now. This answer may be incomplete.</p>
+      )}
+      {answer.withheld !== null && answer.withheld > 0 && (
         <p className="text-sm text-warning-emphasis">
           {answer.withheld} source{answer.withheld === 1 ? "" : "s"} withheld. This answer may be incomplete.
         </p>

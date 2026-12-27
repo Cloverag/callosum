@@ -2,6 +2,7 @@
 
 import importlib.util
 import pathlib
+import sys
 
 import pytest
 
@@ -69,7 +70,7 @@ def test_score_ranks_recall_and_best_share():
     readable = [quotes[0], quotes[1], "Nothing here."]
     row = golden.score(quotes, ["Nothing here.", quotes[0], "other", quotes[1]], readable)
     assert (row["first"], row["in3"], row["in8"], row["rr"]) == (False, True, True, 0.5)
-    assert (row["found3"], row["found8"], row["right3"], row["shown3"], row["best3"]) == (1, 2, 1, 3, 2)
+    assert (row["found3"], row["found8"], row["right3"], row["of3"], row["best3"]) == (1, 2, 1, 3, 2)
 
 
 def test_summarize_totals_over_questions():
@@ -79,10 +80,85 @@ def test_summarize_totals_over_questions():
     assert (f["first"], f["recall_8"], f["mrr"], f["precision_3"], f["best_precision_3"]) == (0.5, 0.5, 0.5, 0.5, 1.0)
     assert (f["median_ms"], f["slowest_ms"]) == (20, 30)
     assert golden.summarize([]) == {"questions": 0}
+    fourth = golden.score(["May"], ["a", "b", "c", "May"], ["May", "a", "b", "c"]) | {"kind": "lookup", "ms": 1}
+    f = golden.summarize([fourth])
+    assert (f["first"], f["in_first_3"], f["in_first_8"], f["recall_3"], f["recall_8"]) == (0, 0, 1, 0, 1)
+    # One right passage and nothing else is a third of what could be shown, not all of it.
+    assert golden.summarize([golden.score(["May"], ["May"], ["May", "a", "b"]) | {"kind": "lookup", "ms": 1}])["precision_3"] == 1 / 3
 
 
 def test_the_real_set_passes_check():
     files = [golden.GOLDEN / name for name in ("corpus.json", "open.jsonl", "hidden.jsonl")]
     if not all(f.exists() for f in files):
         pytest.skip("eval/golden is not written yet")
-    assert golden.check(None) == 0
+    try:
+        result = golden.check(None)
+    except Exception as exc:
+        pytest.fail(type(exc).__name__, pytrace=False)  # a traceback would show the hidden question
+    assert result == 0
+
+
+@pytest.fixture
+def searched(monkeypatch):
+    """`search` on two questions with a made-up store. Call it with what each search finds."""
+    from contextlib import contextmanager
+
+    from callosum import retrieve, store
+
+    asked = [question("1"), question("2", "access", "What is the pay?", doc="Pay", quote="The salary band is secret.")]
+    chunks = [{"id": i, "text": d["text"], "sensitivity": d["sensitivity"]} for i, d in enumerate(CORPUS)]
+
+    class Conn:
+        def execute(self, sql):
+            rows = [{"n": 0}] if "count" in sql else [{"title": d["title"]} for d in CORPUS] if "title" in sql else chunks
+            return type("R", (), {"fetchall": lambda _s: rows, "fetchone": lambda _s: rows[0]})()
+
+    @contextmanager
+    def pg():
+        yield Conn()
+
+    monkeypatch.setattr(golden, "read_questions", lambda _name: asked)
+    monkeypatch.setattr(golden, "read_corpus", lambda: CORPUS)
+    monkeypatch.setattr(store, "pg", pg)
+    monkeypatch.setattr(store, "neo", lambda: type("D", (), {"close": lambda _s: None})())
+
+    def run(found, embed=lambda *_a, **_k: [[0.0]], name="open"):
+        monkeypatch.setattr(retrieve, "embed", embed)
+
+        def gather(_conn, _driver, words, *_a, **_k):
+            try:
+                retrieve.embed([words])
+            except RuntimeError as exc:
+                print(exc, file=sys.stderr)  # as vector_search does, which then goes on by words
+            return [], [retrieve.Evidence(0, d["title"], d["text"], "vector") for d in CORPUS if d["title"] in found], 0
+
+        monkeypatch.setattr(retrieve, "gather", gather)
+        monkeypatch.setattr(sys, "argv", ["eval_golden.py", "search", name])
+        return golden.main()
+
+    return run
+
+
+def test_search_reports_and_a_leak_fails_the_run(searched, capsys):
+    assert searched(["Notes"]) == 0
+    assert "first 100%" in capsys.readouterr().out
+    # The store may call the document public; the corpus says who may read it.
+    assert searched(["Notes", "Pay"]) == 1
+
+
+def test_a_failed_embedding_is_not_a_result(searched):
+    def down(*_a, **_k):
+        raise RuntimeError("no model")
+
+    with pytest.raises(SystemExit, match="2 questions could not be embedded"):
+        searched(["Notes"], down)
+
+
+def test_nothing_of_a_hidden_question_is_printed(searched, capsys):
+    def names_it(texts, **_k):
+        raise RuntimeError(f"cannot embed {texts}")
+
+    with pytest.raises(SystemExit):
+        searched(["Notes"], names_it, "hidden")
+    out = capsys.readouterr()
+    assert "launch" not in (out.out + out.err).lower()

@@ -79,6 +79,14 @@ describe("the assistant rail asks the live engine", () => {
     expect(container.querySelector("img, b")).toBeNull();
   });
 
+  it("does not claim that nothing was withheld when nobody could count", async () => {
+    post.mockResolvedValue(answer({ withheld: null }));
+    render(<AssistantRail open />);
+    await ask("Who opposed Model B?");
+    expect(await screen.findByText(/Part of the search did not work/)).toBeInTheDocument();
+    expect(screen.queryByText(/withheld/)).not.toBeInTheDocument();
+  });
+
   it("shows an abstention as one, with its withheld count", async () => {
     post.mockResolvedValue(answer({ text: "Nothing you can read answers that.", abstained: true, withheld: 3 }));
     render(<AssistantRail open />);

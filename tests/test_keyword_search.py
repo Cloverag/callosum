@@ -120,13 +120,46 @@ def test_a_hidden_passage_that_is_near_is_still_counted(workspace):
 def test_the_order_of_what_is_readable_does_not_depend_on_what_is_hidden(workspace):
     """How rare a word is must be counted among readable passages, or the order would tell."""
     ws = workspace()
-    ws.add("Alpha was named.")
-    ws.add("Beta was named, and more was said of it.")
-    ws.add("Nothing.")
-    before = [(e.chunk_id, e.near, e.said) for e in ws.ask("alpha beta")[0]]
+    # Shaped so that counting the hidden ones, among the holders or among all, changes the order.
+    ws.add("Alpha stands here now.")
+    for _ in range(4):
+        ws.add("Beta gamma stands now.")
+    for _ in range(3):
+        ws.add("Nothing.")
+    before = [(e.chunk_id, e.near, e.said) for e in ws.ask("alpha beta gamma")[0]]
+    for hidden in (["Unrelated."] * 60, ["Alpha."] * 40):
+        for text in hidden:
+            ws.add(text, sensitivity=3)
+        assert [(e.chunk_id, e.near, e.said) for e in ws.ask("alpha beta gamma")[0]] == before
+
+
+def test_many_passages_that_tie_on_words_leave_room_for_the_nearest(workspace):
+    ws = workspace()
+    near = [ws.add(f"Cash, part {i}.", vector=[1.0, 0.01 * i] + [0.0] * 1022) for i in range(20)]
     for i in range(40):
-        ws.add(f"Alpha {i}.", sensitivity=3)
-    assert [(e.chunk_id, e.near, e.said) for e in ws.ask("alpha beta")[0]] == before
+        ws.add("Weekly update: nothing special happened.")
+    evidence, _ = ws.ask("Which weekly update said we were short?")
+    assert len([e for e in evidence if e.chunk_id in near[:5]]) == 5
+    reader = Principal(id=None, name="r", role="r", clearance=1, workspace_id=ws.id)
+    with store.pg(ws.id) as conn:
+        hits, _ = retrieve.vector_search(conn, "q", reader, k=20, words="weekly update")
+    assert len([e for e in hits if e.said]) == 20
+
+
+def test_the_nearer_of_two_passages_with_the_same_words_comes_first(workspace):
+    ws = workspace()
+    for _ in range(5):
+        ws.add("Weekly update.")
+    near = ws.add("Weekly update.", vector=NEAR)
+    assert next(e for e in ws.ask("weekly update")[0] if e.said == 1).chunk_id == near
+
+
+def test_only_the_first_words_of_a_very_long_question_are_looked_up(workspace):
+    ws = workspace()
+    first, late = ws.add("Northwind signed."), ws.add("Harbor signed.")
+    filler = " ".join(f"zz{i}" for i in range(100))
+    said = {e.chunk_id: e.said for e in ws.ask(f"Northwind {filler} Harbor")[0]}
+    assert said[first] == 1 and said[late] is None
 
 
 def test_another_workspace_is_never_searched_or_counted(workspace):
@@ -157,7 +190,9 @@ def test_words_still_find_a_passage_when_the_embedding_fails(workspace, monkeypa
     ws.add("Open minutes.")
     ws.add("Signed under MSA-2041.")
     monkeypatch.setattr(retrieve, "embed", down)
-    assert [e.text for e in ws.ask("MSA-2041")[0]] == ["Signed under MSA-2041."]
+    evidence, withheld = ws.ask("MSA-2041")
+    # Nobody counted what is above the reader's clearance, and 0 would say that nothing is.
+    assert [e.text for e in evidence] == ["Signed under MSA-2041."] and withheld is None
     assert "embedding failed" in capsys.readouterr().err
 
 

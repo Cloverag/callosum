@@ -31,6 +31,14 @@ def test_split_keeps_abbreviations_amounts_lists_and_tables():
     ]
 
 
+def test_only_a_silent_source_is_an_honest_no():
+    """"The minutes show Raj did not approve" says something, and it can be wrong."""
+    for claim in ("The minutes show Raj did not approve the plan.", "The records show there was no breach."):
+        assert tool.split(claim) == [claim]
+    for honest in ("The sources do not say why.", "The provided context does not mention a date.", "The documents contain no figure for that."):
+        assert tool.split(honest) == []
+
+
 def test_every_citation_form():
     assert tool.citations("a [1] b [2, 14] c 【3】 d 【14†L3】") == [1, 2, 14, 3]
 
@@ -81,7 +89,7 @@ def test_figures_and_agreement():
                        "passages": ["Raj paid 5.", "Nothing."]}, ai=False)
     assert tool.figures([rows]) == {
         "answers": 1, "claims": 3, "faithfulness": 0.333, "citation_precision": 0.667,
-        "citation_recall": 0.667, "answers_with_an_unbacked_claim": 1,
+        "claims_with_a_citation": 0.667, "answers_with_an_unbacked_claim": 1,
     }
     marks = [{"sentence": "a", "label": "backed"}, {"sentence": "b", "label": "partly"}]
     result = tool.agreement(marks, {"b": True})

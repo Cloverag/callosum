@@ -18,7 +18,9 @@ Postgres will not use an index for `@@` there: the operator is not marked leakpr
 after the tenant policy. An index would cost every write and serve no reader.
 
 `context` is NULL for passages stored before this migration, until `callosum reembed` fills it.
-Adding a stored generated column rewrites the table, so passages are locked while this runs.
+Adding a stored generated column rewrites the table and rebuilds its indexes, the vector index
+included, so nobody can ask or file anything while this runs. It took 18 seconds for 15,000 passages
+on a laptop and grows with the whole database. Run it in a quiet hour.
 
 Revision ID: 0036_keyword_search
 Revises: 0035_record_correction
