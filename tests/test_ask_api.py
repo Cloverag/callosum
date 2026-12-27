@@ -33,5 +33,18 @@ def test_a_cited_fact_leads_to_the_passage_that_holds_its_quote():
     said = lambda text: cite_passages(text, facts, passages)  # noqa: E731
     assert said("Marcus was against it [3].") == "Marcus was against it [2]."
     assert said("Both【1†L2-L3】【3†L1】, and [Source 1, 3]") == "Both【1†L2-L3】【2†L1】, and [Source 1, 2]"
-    # Nothing to lead to: a path has no words of its own, and 9 is nobody's number.
+    # Nothing to lead to: no link of the path is listed with its words, and 9 is nobody's number.
     assert said("[4] [5] [9] in 2026 [sic]") == "[4] [5] [9] in 2026 [sic]"
+
+
+def test_a_chain_of_facts_leads_to_the_passages_of_its_links():
+    from meridian.api.ask import cite_passages
+
+    passages = ["Lunch.", "Raj: that replaces the March one.", "Ana: agreed in May."]
+    facts = [
+        'New —SUPERSEDES→ Old  (evidence: "that replaces the March one")', 'New —MADE_IN→ May  (evidence: "agreed in May")',
+        'w —MADE_IN→ May  (evidence: "Lunch.")', "path: Old ←SUPERSEDES— New —MADE_IN→ May", "path: Old ←ABOUT— New",
+    ]
+    said = lambda text: cite_passages(text, facts, passages)  # noqa: E731
+    assert said("It replaced the old one [7].") == "It replaced the old one [2, 3]."  # not Lunch: "w" is not "New"
+    assert said("It is about the old one [8].") == "It is about the old one [8]."

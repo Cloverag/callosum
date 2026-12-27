@@ -994,22 +994,6 @@ def _audit_race_refusal(
     )
 
 
-def replaced_chunks(conn: psycopg.Connection, chunk_ids: list[uuid.UUID]) -> set[uuid.UUID]:
-    """Which of these passages come from a document a newer version has replaced.
-
-    Not clearance-filtered: the caller already holds the passages, and that a newer version
-    exists is what `version_chain`'s withheld count tells them too. Its id is never returned.
-    """
-    return {
-        r["id"]
-        for r in conn.execute(
-            "SELECT c.id FROM chunk c JOIN document d ON d.id = c.document_id"
-            " WHERE c.id = ANY(%s) AND d.superseded_by_id IS NOT NULL",
-            (chunk_ids,),
-        ).fetchall()
-    }
-
-
 def list_quarantine(
     *,
     workspace_id: str = DEFAULT_WORKSPACE_ID,

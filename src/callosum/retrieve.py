@@ -10,6 +10,7 @@ Filtering after retrieval would be one bug away from leaking. This is the only
 placement that actually satisfies the PRD's RBAC requirement.
 """
 
+import datetime as dt
 import re
 import time
 import uuid
@@ -21,6 +22,7 @@ from neo4j import Driver
 from pydantic import BaseModel, Field
 
 from callosum import store
+from callosum.ingest import HEAD, written_on
 from callosum.llm import embed, structured, text as generate
 from callosum.rank import rerank
 
@@ -53,6 +55,8 @@ class Evidence:
     score: float = 0.0
     near: int | None = None  # its place in the search by meaning, 1 for the best
     said: int | None = None  # its place in the search by words
+    written: dt.date | None = None  # when the document says it was written
+    replaced: bool = False  # a newer version exists. Its id is never told: the reader may not be cleared for it
 
 
 @dataclass
@@ -446,10 +450,10 @@ def vector_search(
     # exact (#249 finding 17; pgvector >= 0.8, pinned in docker-compose and CI).
     conn.execute("SET LOCAL hnsw.iterative_scan = strict_order")
 
-    asked = {"vector": vector, "words": words.replace("\0", " "), "k": k, "top": principal.clearance}
+    asked = {"vector": vector, "words": words.replace("\0", " "), "k": k, "top": principal.clearance, "head": HEAD}
     hits = conn.execute(
         _FOUND + """
-        SELECT found.*, c.text, d.title
+        SELECT found.*, c.text, d.title, left(d.raw_text, %(head)s) AS head, d.superseded_by_id IS NOT NULL AS replaced
         FROM found
         JOIN chunk c ON c.id = found.id
         JOIN document d ON d.id = c.document_id
@@ -481,6 +485,8 @@ def vector_search(
             score=float(row["score"]),
             near=row["near"],
             said=row["said"],
+            written=written_on(row["title"], row["head"]),
+            replaced=row["replaced"],
         )
         for row in hits
     ]
@@ -617,16 +623,19 @@ def fetch_chunks(
 
     rows = conn.execute(
         """
-        SELECT c.id, c.text, d.title
+        SELECT c.id, c.text, d.title, left(d.raw_text, %s) AS head, d.superseded_by_id IS NOT NULL AS replaced
         FROM chunk c
         JOIN document d ON d.id = c.document_id
         WHERE c.id = ANY(%s) AND c.sensitivity <= %s
         """,
-        (list(set(chunk_ids)), principal.clearance),
+        (HEAD, list(set(chunk_ids)), principal.clearance),
     ).fetchall()
 
     return [
-        Evidence(chunk_id=r["id"], document_title=r["title"], text=r["text"], source="graph")
+        Evidence(
+            chunk_id=r["id"], document_title=r["title"], text=r["text"], source="graph",
+            written=written_on(r["title"], r["head"]), replaced=r["replaced"],
+        )
         for r in rows
     ]
 
@@ -650,8 +659,17 @@ exists: they let you say "Raj approved it" without guessing.
 nuance, and quotation. Every claim you make should be traceable to one of them.
 
 Rules:
-- Cite sources inline as [1], [2] matching the numbered passages. Every substantive
-  claim needs a citation.
+- Cite sources inline as [1] or [2]: the number of the passage or fact a statement comes
+  from. Every sentence, bullet point and table row that states something ends with its own
+  number, even when the one before it has the same source. One or two numbers are enough.
+  If you have no number for a statement, leave the statement out.
+- Write plain sentences. Never copy the arrows of a graph fact. Do not announce the answer
+  first, and do not repeat it at the end.
+- A passage says when its document was written, if that is known. When a newer document
+  changed what an older one says, the newer one holds: answer from it, and say what changed
+  and when. A document marked as replaced is out of date. If two documents disagree and
+  neither changed the other, give both. If only an old document answers a question about
+  today, say how old it is.
 - If the context does not answer the question, say so plainly. Do not fill the gap
   from general knowledge — a fabricated board decision is worse than no answer,
   because the founder will act on it.
@@ -782,6 +800,10 @@ def _render(graph_facts: list[str], evidence: list[Evidence], withheld: int | No
         for i, e in enumerate(evidence, start=1):
             # Whoever files a document writes its title, so it is untrusted too and goes inside.
             title = " ".join(e.document_title.split())
+            if e.written:
+                title += f", written on {e.written.day} {e.written:%B %Y}"
+            if e.replaced:
+                title += ", replaced by a newer version"
             passages.append(f"[{i}]\n{fence_source(i, f'Document: {title}\n{e.text}')}")
         parts.append("## Source passages\n" + "\n\n".join(passages))
 

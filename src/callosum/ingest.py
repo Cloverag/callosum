@@ -5,6 +5,7 @@ evidence quote resolve to `document.raw_text[start:end]` — an exact highlight,
 "somewhere in this paragraph." Provenance is only as precise as the offsets you kept.
 """
 
+import datetime as dt
 import hashlib
 import re
 from bisect import bisect_right
@@ -177,6 +178,37 @@ def add_context(chunks: list[Chunk], *, title: str, doc_type: str, text: str) ->
         heading = headings[i][1] if i >= 0 and starts[i] < opens else ""
         c.context = f"{_one_line(title)} ({_one_line(doc_type)})" + (f": {heading}" if heading else "")
     return chunks
+
+
+#: How much of a document `written_on` needs to see.
+HEAD = 600
+_MONTHS = "jan feb mar apr may jun jul aug sep oct nov dec".split()
+_MONTH = rf"((?:{'|'.join(_MONTHS)})[a-z]*)\.?"
+_DATE = re.compile(
+    rf"\b(\d{{4}})-(\d\d)-(\d\d)\b|\b(\d{{1,2}})(?:st|nd|rd|th)? {_MONTH},? (\d{{4}})\b"
+    rf"|\b{_MONTH} (\d{{1,2}})(?:st|nd|rd|th)?,? (\d{{4}})\b", re.IGNORECASE)
+_DATED = re.compile(r"\W*(?:date|dated|sent|issued|written)\b", re.IGNORECASE)
+
+
+def written_on(title: str, head: str) -> dt.date | None:
+    """The day a document says it was written: on its "Date:" line, in its title, or on a short line at
+    its head. None when it does not say. A date inside a sentence is about something else, and "03/04/2026"
+    is two different days, so neither counts. `head` is the first `HEAD` letters of the text.
+    """
+    lines = [line.strip() for line in head.splitlines()]
+    if len(head) >= HEAD:
+        lines = lines[:-1]  # cut off, so a sentence could pass for a short line
+    short = [line for line in lines if line and len(line) <= 100 and line[-1] not in ".!?"]
+    for line in [*filter(_DATED.match, lines), title.replace("_", " "), *short]:
+        for iso_year, iso_month, iso_day, d1, m1, y1, m2, d2, y2 in _DATE.findall(line):
+            month = int(iso_month) if iso_month else _MONTHS.index((m1 or m2)[:3].lower()) + 1
+            try:
+                day = dt.date(int(iso_year or y1 or y2), month, int(iso_day or d1 or d2))
+            except ValueError:  # 31 June
+                continue
+            if day <= dt.date.today():  # a day to come is a plan, not when this was written
+                return day
+    return None
 
 
 # Glyph equivalence classes: the same character in different encodings. Models
