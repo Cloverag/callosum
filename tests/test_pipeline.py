@@ -424,7 +424,7 @@ def test_verifier_still_refuses_a_wrong_speaker_or_other_words(evidence):
     "label",
     [
         "MARCUS (Sequoia): ", "MARCUS LEE, CFO: ", "**MARCUS:** ", "[00:12] MARCUS: ", "- MARCUS: ", "PRIYA/MARCUS: ",
-        "SINEAD O\u2019BRIEN: ", "JOSE\u0301: ", "\u092e\u0940\u0930\u093e: ", "MARCUS:\u00a0", "MARCUS:\n",
+        "SINEAD O\u2019BRIEN: ", "JOSE\u0301: ", "\u092e\u0940\u0930\u093e: ", "MARCUS:\u00a0", "MARCUS:\n", "MARCUS:", "MARCUS\uff1a",
         "The representative of the Sequoia growth fund, second of two: ", "## Later\n",
     ],
 )
@@ -440,9 +440,13 @@ def test_a_turn_with_an_unusual_label_still_ends_the_one_before(label):
 
 
 def test_the_speaker_of_a_place_is_the_label_above_it():
-    for position, speaker in ((_TURNS.index("margin"), "PRIYA"), (_TURNS.index("Yes. "[:4]), "RAJ"), (0, None)):
+    for position, speaker in ((_TURNS.index("margin"), "PRIYA"), (_TURNS.index("Yes. "[:4]), "RAJ"), (0, "PRIYA")):
         assert speaker_at(_TURNS, position) == speaker
+    # The model's quotes often start with the label itself.
+    assert speaker_at(_TURNS, _TURNS.index("RAJ: I read")) == "RAJ"
     assert speaker_at("**Marcus Lee:** I like it.", 18) == "Marcus Lee"
+    assert speaker_at("RAJ: We meet\n10:30 at https://example.com today.", 30) == "RAJ"
+    assert speaker_at("No label here.", 5) is None
 
 
 def test_verifier_quarantines_edge_to_unextracted_entity():

@@ -62,7 +62,7 @@ class Fact:
     attributes: dict[str, Any]
     #: The exact words that support a relationship. A name has none.
     quote: str | None
-    #: Who is speaking where the quote stands. Only for a transcript, and None when it cannot be told.
+    #: The label of the turn the quote stands in. Only for a transcript, and None when it cannot be told.
     speaker: str | None
     #: False for a name its passage never uses: the model's own wording, or its invention.
     in_text: bool
@@ -90,6 +90,7 @@ def list_facts(*, clearance: int, workspace_id: str) -> FactQueue:
             f"""
             WITH waiting AS (
                 SELECT p.id, p.kind, p.payload, p.quote, p.created_at, c.text,
+                       p.quote_start - c.start_char AS quote_at,
                        d.id AS document_id, d.title, d.doc_type, d.ingested_at, c.ordinal,
                        greatest(d.sensitivity, c.sensitivity) <= %(c)s AS readable
                 {_SOURCE}
@@ -126,7 +127,8 @@ def _fact(row: dict) -> Fact:
     payload = row["payload"]
     name = row["kind"] == "add_entity"
     span = ingest.locate(payload.get("name") or "", row["text"]) if name else None
-    said = ingest.locate(row["quote"], row["text"]) if row["quote"] and row["doc_type"] == "transcript" else None
+    # Where the verifier found it, not where the same words first occur: two people may have said them.
+    said = row["quote_at"] if row["doc_type"] == "transcript" else None
     return Fact(
         id=str(row["id"]),
         kind=row["kind"],
@@ -135,7 +137,7 @@ def _fact(row: dict) -> Fact:
         target=payload.get("target"),
         attributes=payload.get("attributes") or {},
         quote=row["quote"],
-        speaker=extract.speaker_at(row["text"], said[0]) if said else None,
+        speaker=None if said is None else extract.speaker_at(row["text"], said),
         in_text=not name or span is not None,
         line=_sentence(row["text"], *span) if span else None,
         document_id=str(row["document_id"]),

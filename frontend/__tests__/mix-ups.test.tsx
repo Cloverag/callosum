@@ -116,7 +116,7 @@ it("says who is speaking where a quote stands, so a wrong name is seen before it
   const fact = { id: "a", kind: "add_relationship", source: "Marcus", type: "APPROVED", target: "Reject Model B", attributes: {}, quote: "We're not doing Model B.", speaker: "RAJ", in_text: true, line: null, document_id: "d", document_title: "Doc", created_at: "2026-01-01T00:00:00Z" } as unknown as Fact;
   jest.spyOn(factsApi, "list").mockResolvedValue({ facts: [fact, { ...fact, id: "b", quote: "Costs rise.", speaker: null }], total: 2, withheld: 0 });
   render(<SessionGate><FactsPage /></SessionGate>);
-  expect((await screen.findAllByText(/^Said by/)).map((e) => e.textContent)).toEqual(["Said by RAJ"]);
+  expect((await screen.findAllByText(/^Under/)).map((e) => e.textContent)).toEqual(["Under “RAJ:” in the transcript"]);
 });
 
 it("still counts a fact that waits after somebody else decided one", async () => {

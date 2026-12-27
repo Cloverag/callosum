@@ -176,7 +176,7 @@
   },
   "0036_keyword_search": {
     "downgrade": "c07ebc5f9ae92a12b1c2565d66c3d1257911edb276f95784fe3e836367d60986",
-    "header": "48af192065708368eff44ba040caceab72eebccaf277a1743daea335b618c405",
-    "upgrade": "aa70a0af1257e609b4643ce580ffa634fbd0d161b1cc91f780daee0e88ef1519"
+    "header": "6d267a6c9da508423abe78b12da1a6779b4602a80d44bf16f6d2493be0e40fa3",
+    "upgrade": "6896a062c34ee8f1126e222fad165de2c291ed39070d7509145fbcf7378d90d9"
   }
 }

@@ -140,6 +140,8 @@ def test_a_fence_label_used_as_a_citation_becomes_its_number():
     text = f"Raj did 【{SOURCE_BEGIN}12】, and so did Priya [{SOURCE_BEGIN}1, {SOURCE_END}3]."
     assert sanitize_answer(text) == "Raj did 【12】, and so did Priya [1, 3]."
     assert sanitize_answer("Raj approved it 【BEGIN_SOURCE_12†L3-L5】.") == "Raj approved it 【12†L3-L5】."
+    for range_ in ("L3–L5", "L3‑L5", "L3-5", "source"):
+        assert sanitize_answer(f"Yes 【BEGIN_SOURCE_2†{range_}】.") == f"Yes 【2†{range_}】."
 
 
 def test_a_fence_label_with_anything_beside_it_is_still_an_echo():

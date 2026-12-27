@@ -10,7 +10,7 @@ digit becomes a space first: the parser reads the "-2041" of "MSA-2041" as a neg
 "MSA 2041" would not find it. `retrieve._FOUND` treats the question the same way.
 
 An accent stored apart from its letter is joined to it first, or "Müller" would become two words. Only
-the first 300,000 letters of a passage are indexed: Postgres refuses a tsvector over 1 MB, and one old
+the first 150,000 letters of a passage are indexed: Postgres refuses a tsvector over 1 MB, and one old
 unsplit passage would stop the migration. A passage is normally 3,000 letters.
 
 There is deliberately NO GIN index on `search`. The app role is under row-level security, and
@@ -41,7 +41,7 @@ def upgrade() -> None:
             ADD COLUMN context TEXT,
             ADD COLUMN search TSVECTOR GENERATED ALWAYS AS (
                 to_tsvector('english', regexp_replace(
-                    normalize(coalesce(context, '') || ' ' || left(text, 300000), NFC), '[^[:alnum:]]+', ' ', 'g'))
+                    normalize(coalesce(context, '') || ' ' || left(text, 150000), NFC), '[^[:alnum:]]+', ' ', 'g'))
             ) STORED
         """
     )

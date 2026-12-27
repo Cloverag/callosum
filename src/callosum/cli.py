@@ -258,19 +258,24 @@ def reembed(
     """Index stored documents again, so that search also sees each passage's title and heading.
 
     Only passages whose line of context is missing or out of date are done, unless --all. Each document
-    is saved by itself, so it can be stopped and run again. No text, offset or graph fact changes.
+    is saved by itself, so it can be stopped and run again; with --all it then starts from the beginning.
+    No text, offset or graph fact changes.
     """
     with psycopg.connect(settings().postgres_dsn) as admin:
         workspaces = [str(row[0]) for row in admin.execute("SELECT id FROM workspace ORDER BY created_at, id")]
-    done, failed = _reembed_workspaces(workspaces, every)
+    done, failed, stopped = _reembed_workspaces(workspaces, every)
     console.print(f"{done} passage(s) indexed again in {len(workspaces)} workspace(s)")
     if failed:
         console.print(f"[red]{len(failed)} document(s) could not be embedded:[/] {', '.join(failed)}")
+        if stopped:
+            console.print("[red]Stopped: the embedding model is not answering. The rest was not tried.[/]")
+        if every:
+            console.print("Run it again with --all: without it, these keep the vectors of the old model.")
         raise typer.Exit(1)
 
 
-def _reembed_workspaces(workspaces: list[str], every: bool = False) -> tuple[int, list[str]]:
-    """Returns how many passages were done and the ids of the documents that failed."""
+def _reembed_workspaces(workspaces: list[str], every: bool = False) -> tuple[int, list[str], bool]:
+    """Returns how many passages were done, the documents that failed, and if the model stopped answering."""
     done, failed, in_a_row = 0, [], 0
     for workspace_id in workspaces:
         # The app role under this workspace's row-level security, as for every other write.
@@ -281,12 +286,18 @@ def _reembed_workspaces(workspaces: list[str], every: bool = False) -> tuple[int
                     in_a_row = 0
                 except llm.EmbeddingProviderError:
                     # One document the model cannot take must not hold up every company after it.
-                    # Three in a row mean the model is down.
                     failed.append(str(doc["id"]))
                     in_a_row += 1
-                    if in_a_row == 3:
-                        return done, failed
-    return done, failed
+                    if in_a_row % 3 == 0 and not _model_answers():
+                        return done, failed, True
+    return done, failed, False
+
+
+def _model_answers() -> bool:
+    try:
+        return bool(ingest.embed(["board"]))
+    except llm.EmbeddingProviderError:
+        return False
 
 
 def _reembed_document(conn: psycopg.Connection, document_id: uuid.UUID, every: bool = False) -> int:

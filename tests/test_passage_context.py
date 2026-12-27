@@ -154,11 +154,11 @@ def test_reembed_places_stored_passages_and_can_be_stopped_and_run_again(stored,
     embedded.clear()
     monkeypatch.setattr(ingest, "embed", embed)
     # Never `cli.reembed()` here: it would give every passage in the database a made-up vector.
-    assert cli._reembed_workspaces([ws, other_ws]) == (2, [])
+    assert cli._reembed_workspaces([ws, other_ws]) == (2, [], False)
     assert [t for t in embedded if "Zephyr" in t] == [] and len([t for t in embedded if "Other tenant" in t]) == 2
     embedded.clear()
-    assert cli._reembed_workspaces([ws, other_ws]) == (0, []) and embedded == []
-    assert cli._reembed_workspaces([ws, other_ws], every=True) == (4, []) and len(embedded) == 4
+    assert cli._reembed_workspaces([ws, other_ws]) == (0, [], False) and embedded == []
+    assert cli._reembed_workspaces([ws, other_ws], every=True) == (4, [], False) and len(embedded) == 4
 
     assert _found(ws, "Zephyr interest rate")[0] == "It was agreed at 4%."
     assert _found(ws, "other tenant") == []
@@ -223,9 +223,24 @@ def test_a_document_that_cannot_be_embedded_does_not_hold_up_the_next_company(st
     (ws, doc), (other_ws, _) = stored
 
     def embed(texts, input_type="document"):
-        if any("Zephyr" in t for t in texts):
+        if down or any("Zephyr" in t for t in texts):
             raise llm.EmbeddingProviderError("this text cannot be embedded")
         return [[1.0] + [0.0] * 1023 for _ in texts]
 
     monkeypatch.setattr(ingest, "embed", embed)
-    assert cli._reembed_workspaces([ws, other_ws]) == (2, [str(doc)])
+    # Three bad documents in a row, and a model that still answers: go on.
+    down = False
+    assert cli._reembed_workspaces([ws, ws, ws, other_ws]) == (2, [str(doc)] * 3, False)
+    down = True
+    assert cli._reembed_workspaces([ws, ws, ws, other_ws], every=True) == (0, [str(doc)] * 3, True)
+
+
+@pytest.mark.integration
+def test_the_index_takes_an_accent_stored_apart_and_a_passage_of_any_size(stored):
+    (ws, doc), _ = stored
+    codes = "\n".join(f"{i:010d}" for i in range(90_000))  # too much for one tsvector, uncut
+    for ordinal, text in ((90, "Mu\u0308ller signed."), (91, codes), (92, "".join(chr(0x4E00 + i % 20_000) + chr(0x4E00 + i // 20_000) + "\u4e00 " for i in range(250_000)))):
+        _admin("INSERT INTO chunk (id, workspace_id, document_id, ordinal, text, start_char, end_char, sensitivity)"
+               " VALUES (%s, %s, %s, %s, %s, 0, 1, 1)", (str(uuid.uuid4()), ws, doc, ordinal, text))
+    found = lambda word: _admin("SELECT ordinal FROM chunk WHERE workspace_id = %s AND ordinal >= 90 AND search @@ %s::tsquery", (ws, word))  # noqa: E731
+    assert found("'m\u00fcller'") == [(90,)] and found("'0000000007'") == [(91,)]

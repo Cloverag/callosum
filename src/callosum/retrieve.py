@@ -96,7 +96,7 @@ _PROMPT_FINGERPRINTS = (
 
 #: A citation written with the fence's own label: "【BEGIN_SOURCE_12】", "[BEGIN_SOURCE_1, 3]",
 #: "【BEGIN_SOURCE_12†L3-L5】".
-_LABEL = r"(?:(?:BEGIN|END)_SOURCE_)?\d+(?:†L\d+(?:-L\d+)?)?"
+_LABEL = r"(?:(?:BEGIN|END)_SOURCE_)?\d+(?:†[\w–‑-]+)?"
 _LABEL_CITED = re.compile(rf"[\[【]\s*{_LABEL}(?:\s*[,;]\s*{_LABEL})*\s*[\]】]")
 
 
@@ -366,8 +366,8 @@ def grounded_plan(
 #: would push out the only one with the contract number.
 #: Passages that tie take a place each, the nearer first. Sharing the first place, forty notes of one
 #: shape would each have counted as much as the best passage by meaning.
-#: Only the first 64 different words are looked up: each is compared with every readable passage, and a
-#: pasted page of 450 took 6 seconds.
+#: Only the first and the last 32 different words are looked up: each is compared with every readable
+#: passage, and a pasted page of 450 took 6 seconds. The question stands before or after what was pasted.
 #: The text of the question is only ever data: it is split into letters and digits, and each word is
 #: cast by itself, so nothing in it can act as search syntax.
 _FOUND = """
@@ -381,12 +381,11 @@ _FOUND = """
     ), held AS (
         SELECT c.id, ts_rank(c.search, w.lexeme::tsquery, 1) AS weight,
                count(*) OVER (PARTITION BY w.lexeme) AS holders
-          FROM (SELECT lexeme
-                  FROM unnest(to_tsvector('english', regexp_replace(normalize(%(words)s, NFC), '[^[:alnum:]]+', ' ', 'g')))
-                 ORDER BY positions[1]
-                 LIMIT 64) w
+          FROM (SELECT lexeme, row_number() OVER (ORDER BY positions[1]) AS from_start,
+                       row_number() OVER (ORDER BY positions[cardinality(positions)] DESC) AS from_end
+                  FROM unnest(to_tsvector('english', regexp_replace(normalize(%(words)s, NFC), '[^[:alnum:]]+', ' ', 'g')))) w
           JOIN chunk c ON c.search @@ w.lexeme::tsquery
-         WHERE c.sensitivity <= %(top)s
+         WHERE c.sensitivity <= %(top)s AND (from_start <= 32 OR from_end <= 32)
     ), scored AS (
         SELECT id, sum(weight * ln(1 + (n - holders + 0.5)::float8 / (holders + 0.5)::float8)) AS score
           FROM held, (SELECT count(*) AS n FROM chunk WHERE sensitivity <= %(top)s) readable

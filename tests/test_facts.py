@@ -125,11 +125,16 @@ def test_a_name_comes_with_the_sentence_it_stands_in(text, words, line):
     assert facts._sentence(text, start, start + len(words)) == line
 
 
-@pytest.mark.parametrize(("doc_type", "speaker"), [("transcript", "RAJ"), ("memo", None)])
-def test_a_quote_from_a_transcript_comes_with_who_said_it(doc_type, speaker):
+@pytest.mark.parametrize(("doc_type", "quote", "speaker"), [
+    ("transcript", "We're not doing Model B.", "RAJ"),
+    ("transcript", "RAJ: Hm. We're not doing Model B.", "RAJ"),
+    ("memo", "We're not doing Model B.", None),
+])
+def test_a_quote_from_a_transcript_comes_with_the_label_it_stands_under(doc_type, quote, speaker):
+    text = "PRIYA: We're not doing Model B.\n\nRAJ: Hm. We're not doing Model B."
     row = {
-        "id": "f", "kind": "add_relationship", "quote": "We're not doing Model B.", "title": "T", "doc_type": doc_type,
-        "document_id": "d", "created_at": None, "text": "PRIYA: No.\n\nRAJ: I read it. We're not doing Model B.",
+        "id": "f", "kind": "add_relationship", "quote": quote, "title": "T", "doc_type": doc_type,
+        "document_id": "d", "created_at": None, "text": text, "quote_at": text.rindex(quote),
         "payload": {"source": "Marcus", "type": "APPROVED", "target": "Reject Model B"},
     }
     assert facts._fact(row).speaker == speaker

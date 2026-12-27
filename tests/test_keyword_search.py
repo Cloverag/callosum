@@ -154,12 +154,12 @@ def test_the_nearer_of_two_passages_with_the_same_words_comes_first(workspace):
     assert next(e for e in ws.ask("weekly update")[0] if e.said == 1).chunk_id == near
 
 
-def test_only_the_first_words_of_a_very_long_question_are_looked_up(workspace):
+def test_only_the_first_and_last_words_of_a_very_long_question_are_looked_up(workspace):
     ws = workspace()
-    first, late = ws.add("Northwind signed."), ws.add("Harbor signed.")
+    first, middle, last = (ws.add(f"{name} signed.") for name in ("Northwind", "Harbor", "Zephyr"))
     filler = " ".join(f"zz{i}" for i in range(100))
-    said = {e.chunk_id: e.said for e in ws.ask(f"Northwind {filler} Harbor")[0]}
-    assert said[first] == 1 and said[late] is None
+    said = {e.chunk_id: e.said for e in ws.ask(f"Northwind {filler} Harbor {filler.replace('zz', 'yy')} Zephyr")[0]}
+    assert said[first] and said[last] and said[middle] is None
 
 
 def test_another_workspace_is_never_searched_or_counted(workspace):
