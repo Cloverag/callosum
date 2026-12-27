@@ -3,12 +3,13 @@
 | | |
 |---|---|
 | **Phase** | P6 — Live meeting context and controlled capture |
-| **Pinned master SHA** | — (set once P6-B, P6-C and P6-D are merged) |
-| **Assembled by** | Claude session (`docs-frontend-simplify-90cf90`) on 2026-12-24, at Devguru's request |
+| **Pinned master SHA** | — (set once the pull request that completes P6 is merged) |
+| **Assembled by** | Claude session (`docs-frontend-simplify-90cf90`) on 2026-12-24, at Devguru's request; brought up to date 2026-12-27 |
 | **Signed by** | _blank until signed — see §5_ |
 
-**Before this can be signed:** merge P6-B and P6-C (PR #334) and P6-D, run
-`scripts/eval_notes.py` against the normal model, fill §2 and §3 from the CI run on `master`.
+**Before this can be signed:** merge the pull request that completes P6 (attendance, corrected
+notes, the browser test), fill the quality table in §2 (three runs, one is done), and fill the rest
+of §2 and §3 from the CI run on `master`.
 
 ## 1. Criteria and evidence
 
@@ -22,10 +23,10 @@ The verdict column is the assembler's reading, for the signer to check.
 | # | Criterion (verbatim) | Kind | Evidence | Verdict |
 |---|---|---|---|---|
 | 1a | "answers are cited" | positive | `assistant-rail.test.tsx` "cites the returned facts, and numbers each source as the answer does"; `test_prompt_boundary.py::test_render_keeps_citation_numbers_on_passages`; with nothing retrieved the route returns a fixed "no answer" (`meridian/api/ask.py`) | met, see §4 on the model's own wording |
-| 1b | "… and permission-filtered" | negative | `test_ask_rbac_integration.py::test_a_confidential_link_reaches_neither_the_reader_nor_the_model` checks the raw reply and every prompt; `test_engine_evidence.py::test_only_hidden_sources_among_the_best_matches_are_counted`; `test_graph_tenant_isolation.py` | pending the first CI run of the new test |
-| 2 | "every candidate is editable/reviewable" | positive | `test_notes.py::test_each_kind_needs_a_person_to_settle_what_the_notes_only_hint_at`, `::test_a_rejected_suggestion_is_kept_with_who_and_why`; `notes-page.test.tsx` "records a decision in the reviewer's words", "does not preselect the side a person took…" | met |
-| 3 | "confidential multi-hop graph content has regression coverage" | negative | Answers: `test_ask_rbac_integration.py`, two chains, one confidential at its second link and one at its first, with a cleared reader as the control. Graph page: `test_graph_rbac_integration.py::test_a_low_clearance_caller_never_receives_restricted_content` and its control | pending the first CI run of the new test |
-| 4 | "no candidate auto-commits" | negative | `test_notes.py::test_only_approval_can_reach_the_board_record` (reads the source), `::test_notes_are_filed_with_consent_and_change_nothing_on_the_record`, `::test_the_database_refuses_an_approval_with_nobody_behind_it`, `::test_a_refused_approval_leaves_no_half_written_record` | met |
+| 1b | "… and permission-filtered" | negative | `test_ask_rbac_integration.py::test_a_confidential_link_reaches_neither_the_reader_nor_the_model` checks the raw reply and every prompt; `test_engine_evidence.py::test_only_hidden_sources_among_the_best_matches_are_counted`; `test_graph_tenant_isolation.py`; `test_ask_live.py` for the answer while it is written | met |
+| 2 | "every candidate is editable/reviewable" | positive | `test_notes.py::test_each_kind_needs_a_person_to_settle_what_the_notes_only_hint_at`, `::test_a_rejected_suggestion_is_kept_with_who_and_why`; `notes-page.test.tsx` "records a decision in the reviewer's words", "does not preselect the side a person took…"; in a real browser, `frontend/e2e/board-cycle.e2e.ts` "a meeting being held…" | met |
+| 3 | "confidential multi-hop graph content has regression coverage" | negative | Answers: `test_ask_rbac_integration.py`, two chains, one confidential at its second link and one at its first, with a cleared reader as the control. Graph page: `test_graph_rbac_integration.py::test_a_low_clearance_caller_never_receives_restricted_content` and its control | met |
+| 4 | "no candidate auto-commits" | negative | `test_notes.py::test_only_approval_can_reach_the_board_record` (reads the source), `::test_notes_are_filed_with_consent_and_change_nothing_on_the_record`, `::test_the_database_refuses_an_approval_with_nobody_behind_it`, `::test_a_refused_approval_leaves_no_half_written_record`; attendance: `test_attendance.py::test_no_model_can_say_who_came` | met |
 
 Before P6-D, criterion 3 was covered for the graph page only. The page and the answers walk the
 graph with different code, and `test_p4_leak_sweep.py` skips `/api/ask` because it needs a model.
@@ -51,28 +52,31 @@ should not be, no wrong person, no reversed stance, and at least 80% of the know
 
 | Model | Commit | Run | Found | Should not be there | Reversed stance | Wrong person | Result |
 |---|---|---|---|---|---|---|---|
-| — | — | — | — | — | — | — | not measured |
+| gpt-oss-120b (Groq) | `c792d58` | 1, [file](../../eval/notes/runs/2026-12-26T220659-c792d58.json) | 19 / 20 | 0 | 0 | 0 | pass (1 extra suggestion) |
+| — | — | 2 | — | — | — | — | not run yet |
+| — | — | 3 | — | — | — | — | not run yet |
+
+The model is the one the product uses by default, `gpt-oss:120b`, hosted by Groq instead of Ollama. Its
+free plan allows 200,000 tokens a day, so the runs are made on their own and not one after the other.
 
 ## 3. Migration drill (clean volume)
 
-P6 adds `0033`, `0034` and `0035`. The `Migration chain reverses` job runs up, down to base and
+P6 adds `0033`, `0034`, `0035` and `0037` (`0036`, the word index, came between). The `Migration chain reverses` job runs up, down to base and
 up again; it passed on `2978b99` (run above). At the pin: —
 
 ## 4. Not covered by this evidence
 
-- **The model's own wording.** An answer lists its real sources, but nothing checks that each
-  sentence the model writes is supported by the source it names.
+- **The model's own wording.** An answer lists its real sources, but the product does not check that each
+  sentence the model writes is supported by the source it names. `scripts/eval_support.py` measures it.
 - **Suggestion quality**, until the table in §2 is filled. Six invented meetings in English are a
   smoke test, not proof for real transcripts.
-- **Any browser.** The notes, meeting and correction screens are covered by Jest in jsdom only.
-- **Independent review.** #333 and #334 were reviewed only by the session that wrote them.
-- **Reading pack documents in the meeting page (FR-LIVE-01).** It lists titles. Opening the text
-  needs the maintainers to relax the rule in `meridian/documents.py`; see ROADMAP § P6.
-- **Correcting attendee records and the notes themselves (FR-LIVE-04).** Not built.
+- **Browsers other than Chrome.** The browser test follows notes from intake to the board's record, and
+  attendance and note corrections, in Chrome. A program with fixed rules answers there instead of a model.
+- **Independent review.** The P6 work was reviewed only by the sessions that wrote it.
 - **Everyone's own consent.** One person records it (decided 2026-12-23). Transcripts filed
   through Documents carry no consent record.
 - **Live capture.** Notes are pasted or uploaded; there is no recording or live transcription.
-- **Mechanism gate** (`callosum eval-mechanism`): not run. P6 did not change `src/callosum/`.
+- **Mechanism gate** (`callosum eval-mechanism`): not in CI. Run it at the pin; the engine changed since P6 opened.
 
 ## 5. Decision
 

@@ -199,7 +199,7 @@ method and the experiments that failed.
 
 P3 (sign-in, tenancy and accessibility) and P5 (meetings, agendas and packs) were accepted on
 2026-12-23. **P6** (meeting notes, suggestions and corrections) is built and not yet accepted: the
-quality of its suggestions has to be measured first. Accessibility is checked by automated tests, not yet by a person. Live meeting capture, email, e-signature and task tools are later phases; see the
+quality of its suggestions is still being measured (one of three runs is in). Accessibility is checked by automated tests, not yet by a person. Live meeting capture, email, e-signature and task tools are later phases; see the
 [roadmap](ROADMAP.md).
 
 <details open>

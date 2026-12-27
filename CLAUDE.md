@@ -11,8 +11,8 @@ one of them, they win. Fix this file.
 
 - Research track: closed, frozen at `eval-baseline-v3`. `src/callosum/` is frozen (`rules.md` §1).
 - Product track: **6 / 13** phases accepted (P0 to P5). P3 and P5 were accepted on 2026-12-23
-  (packets in `docs/reviews/`). P6 is built (#333 to #337) and **not accepted**: suggestion quality
-  has to be measured (`scripts/eval_notes.py`), and a maintainer who did not build it signs.
+  (packets in `docs/reviews/`). P6 is built (#333 to #337, attendance and note corrections in `0037`) and **not accepted**: one of three
+  quality runs is in (`scripts/eval_notes.py`, `eval/notes/runs/`), and a maintainer who did not build it signs.
 - The frontend was redesigned in #339 ("the pen and the highlighter", `frontend/DESIGN.md`). README
   clips and screenshots, and the public demo, still show the old look.
 - Decided by Devguru, 2026-12-26: a commitment always belongs to a decision; a document's text

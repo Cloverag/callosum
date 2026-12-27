@@ -529,7 +529,8 @@ Started 2026-12-23. Cited, permission-filtered Q&A (`POST /api/ask`) and the liv
 | **P6-A** | Full | Notes intake with a consent record; suggested decisions, actions and positions; review; approved records keep the notes' sensitivity | Every suggestion shows its exact source words, can be edited, and reaches the record only through a named person's approval | ✅ merged 2026-12-23 (PR #333, `ac99c65`) |
 | **P6-B** | Fast | One meeting view: agenda, pack, open actions and notes together (FR-LIVE-01) | A presenter runs a meeting without leaving the page | ✅ merged (PR #334, `95ab10d`); document text became readable in #339 (below) |
 | **P6-C** | Full | Corrections: who, when and why on an edited decision or action, and adding one by hand (FR-LIVE-04) | Each correction keeps its author, time, reason and source | ✅ merged (PR #334, `95ab10d`) |
-| **P6-D** | Full | Evidence: suggestion quality measured with the normal model on made-up transcripts, and a check that the exit's multi-hop clause is covered | Results recorded from a run at a named SHA | 🔨 merged (PR #335, `5986ebf`): `tests/test_ask_rbac_integration.py` (the existing test covered the graph page, not answers) and `scripts/eval_notes.py`; the model has **not been measured** yet |
+| **P6-D** | Full | Evidence: suggestion quality measured with the normal model on made-up transcripts, and a check that the exit's multi-hop clause is covered | Results recorded from a run at a named SHA | 🔨 merged (PR #335, `5986ebf`): `tests/test_ask_rbac_integration.py` (the existing test covered the graph page, not answers) and `scripts/eval_notes.py`. **1 of 3 quality runs** is in, 19 of 20 found and nothing wrong ([run](./eval/notes/runs/2026-12-26T220659-c792d58.json)) |
+| **P6-E** | Full | The rest of FR-LIVE-04: who was at a meeting, and corrections to the notes themselves; a browser test of the whole notes flow | Each correction keeps its author, time and reason, and the old version | 🔨 built 2026-12-27, waits for merge |
 | Gate | — | P6 packet per `docs/reviews/GATE_TEMPLATE.md` | A maintainer who did not build it signs | [draft](./docs/reviews/2026-12-24-p6-gate-packet.md), not ready to sign |
 
 **Decided by Devguru, 2026-12-23** (PRD §17 item 4):
@@ -549,8 +550,15 @@ Records typed in by hand still start readable by the whole workspace, as before.
 **What P6-C keeps.** Each edit to a proposed decision or an open commitment needs a reason, and
 `record_correction` (migration `0035`) keeps it with the author, the time and the old and new
 values. The product can add to that table but not change or delete from it. Edits made before
-`0035` have no such entry. An approved decision is still replaced, never edited. Attendee records
-and the notes themselves, which FR-LIVE-04 also names, cannot be corrected yet.
+`0035` have no such entry. An approved decision is still replaced, never edited.
+
+**What P6-E adds.** Attendance (`meridian/attendance.py`, migration `0037`): a person says for each
+board member or guest whether they were in the room, online or absent; nobody is taken to have come
+because they were invited, and a missing name means nobody has said. A change needs a reason and keeps
+the old value. Corrected notes are a new document that keeps the consent record and says what it
+corrects; the old notes stay readable, with what was approved from them, and what somebody already
+decided on is not asked about again. Notes can be corrected after a meeting is closed. A suggested
+decision can then no longer be approved, but an action still can.
 
 **Closing the loop in the app (2026-12-25 audit).** Minutes and resolutions can now be written,
 finalised, voted on and replaced from their pages, not only through the API. A People page holds

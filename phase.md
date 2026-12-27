@@ -13,7 +13,7 @@ CI run 51089683945. The previous snapshot was `7306cd5` (2026-12-11): 1145 backe
 
 | | |
 |---|---|
-| Product track | **6 / 13** accepted (P0 to P5). P3 and P5 accepted 2026-12-23: [P3 packet](./docs/reviews/2026-12-23-p3-gate-packet.md), [P5 packet](./docs/reviews/2026-12-22-p5-gate-packet.md). P6 is built and not accepted: its suggestions have not been measured with the normal model. |
+| Product track | **6 / 13** accepted (P0 to P5). P3 and P5 accepted 2026-12-23: [P3 packet](./docs/reviews/2026-12-23-p3-gate-packet.md), [P5 packet](./docs/reviews/2026-12-22-p5-gate-packet.md). P6 is built and not accepted: one of three quality runs is in, and a maintainer who did not build it signs. |
 | Public demo | [callosum-demo.vercel.app/demo](https://callosum-demo.vercel.app/demo) |
 | Backend | gated **1218 passed** / 5 llm-deselected / 0 failed (CI run 51089683945); ungated collection not re-measured at this pin |
 | Frontend | **371** tests, 30 suites, Next **16.5.1**; ESLint runs in CI since #290 |
