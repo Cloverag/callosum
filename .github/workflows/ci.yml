@@ -268,7 +268,7 @@ jobs:
       - name: Start the API
         run: |
           python frontend/e2e/model.py &
-          uvicorn meridian.api.main:app --port 8000 > api.log 2>&1 &
+          uvicorn meridian.api.main:app --port 8000 --timeout-keep-alive 600 > api.log 2>&1 &
           curl --retry 30 --retry-delay 1 --retry-connrefused --silent --show-error --fail http://localhost:8000/health
 
       # Chrome is already on GitHub's machines.
