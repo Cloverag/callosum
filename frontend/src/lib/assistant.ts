@@ -1,4 +1,4 @@
-import { apiPost } from "@/lib/http";
+import { ApiError, apiPostLines } from "@/lib/http";
 import { sentence } from "@/lib/graph";
 import { matching } from "@/lib/commands";
 import { readableTitle } from "@/lib/utils";
@@ -64,6 +64,30 @@ export function sourcesOf(answer: AssistantAnswer): Source[] {
   return sources;
 }
 
+/** What there is of an answer that is still being written. */
+export type Writing = { /** How many passages it may cite. None until they are found. */ passages?: number; text: string };
+
+/** Mirrors `_lines` in `meridian/api/ask.py`. */
+type Line =
+  | { type: "reading"; passages: number; facts: number }
+  | { type: "text"; text: string }
+  | ({ type?: "answer" } & AssistantAnswer)
+  | { type: "error"; status: number; code: string; detail: string };
+
 export const assistantApi = {
-  ask: (question: string): Promise<AssistantAnswer> => apiPost<AssistantAnswer>("/ask", { question }),
+  /**
+   * `onWriting` hears the answer grow. What is returned replaces it, and may differ: the server checks the
+   * whole reply only once it is whole.
+   */
+  async ask(question: string, onWriting: (so: Writing) => void, signal?: AbortSignal): Promise<AssistantAnswer> {
+    const so: Writing = { text: "" };
+    for await (const line of apiPostLines<Line>("/ask", { question }, signal)) {
+      if (line.type === "error") throw new ApiError(line.status, line.code, line.detail);
+      if (line.type === "reading") so.passages = line.passages;
+      else if (line.type === "text") so.text += line.text;
+      else return line;
+      onWriting({ ...so });
+    }
+    throw new ApiError(502, "http_error", "The answer broke off.");
+  },
 };

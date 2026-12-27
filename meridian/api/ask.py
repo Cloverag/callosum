@@ -7,17 +7,24 @@ Graph writes are unchanged — extraction still cannot reach Neo4j from here.
 
 from __future__ import annotations
 
+import json
 import logging
 import re
+from collections.abc import Callable, Iterator
+from queue import SimpleQueue
+from threading import Thread
 from typing import Annotated
 
 import httpx
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, Header, HTTPException, status
+from fastapi.responses import StreamingResponse
 from neo4j.exceptions import DriverError, Neo4jError
 from pydantic import BaseModel, ConfigDict, StringConstraints
 
-from callosum import retrieve, store
+from callosum import llm, retrieve, store
 from callosum.ingest import locate
+from callosum.retrieve import Principal
+from meridian.api import errors
 from meridian.api.deps import CurrentMember
 from meridian.graph import shared_driver
 
@@ -101,18 +108,76 @@ class AskResponse(BaseModel):
     latency_ms: int
 
 
+#: Asked for with `Accept`, the answer comes as it is written: one JSON object on each line.
+LINES = "application/x-ndjson"
+
+
 @router.post("/ask", response_model=AskResponse)
-def ask_question(req: AskRequest, principal: CurrentMember) -> AskResponse:
+def ask_question(
+    req: AskRequest, principal: CurrentMember,
+    accept: Annotated[str, Header(include_in_schema=False)] = "",
+) -> AskResponse | StreamingResponse:
     """Answer a question for the session principal.
 
     Evidence *text* is omitted on purpose: titles and the synthesised answer are
     enough for a client, and the leak-sweep must not have to special-case chunk
     bodies that the caller already could not have retrieved as a document.
+
+    With `Accept: application/x-ndjson` the answer comes in lines, each with a `type`: `reading` once the
+    sources are found, `text` for each piece as it is written, then `answer`, which is this same response
+    and replaces the pieces: only it was checked whole. Or `error`, with the `status` it would have had.
     """
+    if LINES in accept:
+        return StreamingResponse(
+            _lines(req.question, principal), media_type=LINES,
+            # `no-transform`, or the site's proxy compresses it, and keeps it back to do so.
+            headers={"Cache-Control": "no-store, no-transform", "X-Accel-Buffering": "no"},
+        )
+    return _answer(req.question, principal)
+
+
+def _lines(question: str, principal: Principal) -> Iterator[str]:
+    out: SimpleQueue[dict | None] = SimpleQueue()
+
+    def work() -> None:
+        try:
+            answer = _answer(question, principal, out.put)
+            out.put({"type": "answer", **answer.model_dump()})
+        except HTTPException as exc:
+            out.put({"type": "error", "status": exc.status_code, **exc.detail})
+        except Exception as exc:  # noqa: BLE001 - the status line has gone out, so no handler can answer
+            logging.getLogger(__name__).exception("an answer broke off")
+            failed = errors.classify(exc)
+            out.put({"type": "error", "status": failed.status, "code": failed.code, "detail": failed.detail})
+        finally:
+            out.put(None)
+
+    # Apart from the reader: one who leaves does not stop it, and the question still reaches the query log.
+    Thread(target=work, daemon=True).start()
+    while (line := out.get()) is not None:
+        yield json.dumps(line, ensure_ascii=False) + "\n"
+
+
+def _answer(question: str, principal: Principal, say: Callable[[dict], None] | None = None) -> AskResponse:
+    facts: list[str] = []
+    passages: list[str] = []
+
+    def found(graph_facts: list[str], evidence: list[retrieve.Evidence]) -> None:
+        facts.extend(graph_facts)
+        passages.extend(e.text for e in evidence)
+        say({"type": "reading", "passages": len(passages), "facts": len(facts)})
+
+    def write(piece: str) -> None:
+        # With no source at all, what the model says is never shown.
+        if facts or passages:
+            # The engine passes on whole citations only.
+            say({"type": "text", "text": cite_passages(piece, facts, passages)})
+
     try:
         driver = shared_driver()
-        with store.pg(principal.workspace_id) as conn:
-            answer = retrieve.ask(conn, driver, req.question, principal)
+        with llm.remembering(f"{principal.workspace_id}:{principal.id}"), store.pg(principal.workspace_id) as conn:
+            answer = retrieve.ask(conn, driver, question, principal,
+                                  on_found=say and found, on_text=say and write)
     except _outages() as exc:
         logging.getLogger(__name__).exception("could not answer a question")
         raise HTTPException(

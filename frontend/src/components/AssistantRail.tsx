@@ -15,7 +15,7 @@ import { Button } from "@/components/ui/button";
 import { asApiError } from "@/components/ui/load-failed";
 import { Passage } from "@/components/ui/passage";
 import { serverMessage } from "@/lib/error-text";
-import { assistantApi, citationsOf, sourcesOf, type AssistantAnswer } from "@/lib/assistant";
+import { assistantApi, citationsOf, sourcesOf, type AssistantAnswer, type Writing } from "@/lib/assistant";
 import { leansOnLast, readCommand, type Command, type FormId } from "@/lib/commands";
 import { announceSaved } from "@/lib/saved";
 import { useCanEdit, useSession } from "@/components/session-gate";
@@ -45,11 +45,11 @@ const THEN: Record<string, string> = {
 };
 
 type Reply =
-  | { kind: "waiting" }
+  | { kind: "waiting"; so?: Writing }
   | { kind: "answer"; answer: AssistantAnswer }
   /** `down`: the model or the server is out, so the reader is shown what their own lists hold. */
   | { kind: "error"; text: string; down: boolean }
-  | { kind: "note"; text: string; href?: string; see?: string }
+  | { kind: "note"; text: string; href?: string; see?: string; /** What was written before "Stop". */ so?: Writing }
   | Exclude<Command, { kind: "go" | "cannot" | "form" }>
   | (Extract<Command, { kind: "form" }> & { closed?: boolean });
 type AssistantTurn = { id: string; said: string; /** The question it leans on, for "who was against it?". */ after?: string; reply: Reply };
@@ -100,6 +100,7 @@ function Rail({ open = false, onOpenChange, sayRef }: Props) {
   const [turns, setTurns] = useState<AssistantTurn[]>([]);
   const [input, setInput] = useState("");
   const [form, setForm] = useState<{ turn: string; form: FormId; title: string; rest?: string } | null>(null);
+  const asking = useRef<AbortController | null>(null);
   // One question at a time. Each answer is stored on its own turn, never on "the latest".
   const waiting = turns.find((t) => t.reply.kind === "waiting");
 
@@ -150,8 +151,10 @@ function Rail({ open = false, onOpenChange, sayRef }: Props) {
     if (command) return add(command);
 
     add({ kind: "waiting" });
+    asking.current = new AbortController();
     try {
-      settleWaiting(id, { kind: "answer", answer: await assistantApi.ask(after ? `${after} ${said}` : said) });
+      const answer = await assistantApi.ask(after ? `${after} ${said}` : said, (so) => settleWaiting(id, { kind: "waiting", so }), asking.current.signal);
+      settleWaiting(id, { kind: "answer", answer });
     } catch (e) {
       const error = asApiError(e);
       settleWaiting(id, {
@@ -186,7 +189,12 @@ function Rail({ open = false, onOpenChange, sayRef }: Props) {
         waiting={waiting !== undefined}
         canEdit={canEdit}
         say={say}
-        stop={() => waiting && settle(waiting.id, { kind: "note", text: "Stopped. Ask again whenever you like." })}
+        stop={() => {
+          if (waiting?.reply.kind !== "waiting") return;
+          const so = waiting.reply.so?.text ? waiting.reply.so : undefined;
+          settle(waiting.id, { kind: "note", so, text: so ? "Stopped before the end, so this is not the whole answer." : "Stopped. Ask again whenever you like." });
+          asking.current?.abort();
+        }}
         reopen={(t) => {
           if (t.reply.kind !== "form") return;
           settle(t.id, { ...t.reply, closed: false });
@@ -325,7 +333,8 @@ function Panel({ turns, input, setInput, waiting, canEdit, say, stop, reopen, re
         </button>
       </div>
 
-      <div ref={scrollRef} aria-live={turns.length > 0 ? "polite" : "off"} className="min-h-0 flex-1 space-y-8 overflow-y-auto px-5 pt-5 pb-8">
+      {/* Busy while an answer is written, or a screen reader would say every piece of it. */}
+      <div ref={scrollRef} aria-live={turns.length > 0 ? "polite" : "off"} aria-busy={waiting} className="min-h-0 flex-1 space-y-8 overflow-y-auto px-5 pt-5 pb-8">
         {turns.length === 0 ? <Welcome canEdit={canEdit} say={say} /> : turns.map((t) => <Turn key={t.id} turn={t} say={say} reopen={() => reopen(t)} next={settled && t.id === newest && <NextQuestions asked={turns.map((x) => x.said)} say={say} />} />)}
       </div>
 
@@ -462,11 +471,12 @@ function ReplyBody({ turn: { said, after, reply }, say, reopen }: { turn: Assist
   const again = <Button size="sm" variant="secondary" onClick={() => say(said)}>Ask again</Button>;
   switch (reply.kind) {
     case "waiting":
+      if (reply.so?.text) return <Unfinished so={reply.so}><MemoFlat className="h-5 w-auto shrink-0 animate-pulse" />Still writing. The sources come with the last word.</Unfinished>;
       return (
         <div className="space-y-6">
           <p className="flex items-center gap-3 text-sm text-muted-foreground">
             <MemoFlat className="h-7 w-auto shrink-0 animate-pulse" />
-            Searching your board’s record. This can take a minute.
+            {reply.so ? "Found something. Reading it now." : "Searching your board’s record. This can take a minute."}
           </p>
           <Matches question={said} after={after} title="While you wait, this is on record:" />
         </div>
@@ -483,6 +493,7 @@ function ReplyBody({ turn: { said, after, reply }, say, reopen }: { turn: Assist
         </div>
       );
     case "note":
+      if (reply.so) return <Unfinished so={reply.so}>{reply.text}</Unfinished>;
       return (
         <p className="text-sm text-foreground">
           {reply.text}{" "}
@@ -499,6 +510,18 @@ function ReplyBody({ turn: { said, after, reply }, say, reopen }: { turn: Assist
     case "view":
       return <AssistantView view={reply.view} about={reply.about} say={say} />;
   }
+}
+
+/** What there is of an answer, and what it still lacks. */
+function Unfinished({ so, children }: { so: Writing; children: ReactNode }) {
+  // A bold word whose end has not arrived yet is bold already.
+  const text = so.text.split("**").length % 2 ? so.text : `${so.text}**`;
+  return (
+    <div className="space-y-4">
+      <div className="text-sm leading-relaxed break-words text-foreground"><AnswerText text={text} sources={so.passages ?? 0} /></div>
+      <p className="flex items-center gap-2 text-xs text-muted-foreground">{children}</p>
+    </div>
+  );
 }
 
 function CopyAnswer({ text }: { text: string }) {

@@ -289,3 +289,34 @@ export async function apiDelete(path: string, expectedVersion: number): Promise<
 export async function apiDeleteReturning<T>(path: string): Promise<T> {
   return send<T>("DELETE", path);
 }
+
+/** What a server sends while it works: one JSON object on each line. */
+export const LINES = "application/x-ndjson";
+
+/**
+ * Send a JSON body and read the answer line by line, while the server still writes it. A server that
+ * answers in one piece gives one line.
+ */
+export async function* apiPostLines<T>(path: string, body: unknown, signal?: AbortSignal): AsyncGenerator<T> {
+  const response = await fetch(`${API_BASE}${path}`, {
+    method: "POST",
+    credentials: "same-origin",
+    headers: { Accept: LINES, "Content-Type": "application/json", "X-Requested-With": "fetch" },
+    body: JSON.stringify(body),
+    signal,
+  });
+  if (!response.ok) throw await toApiError(response);
+  if (!response.body) return yield (await response.json()) as T;
+
+  const reader = response.body.getReader();
+  const letters = new TextDecoder();
+  let rest = "";
+  for (;;) {
+    const { done, value } = await reader.read();
+    rest += done ? "\n" : letters.decode(value, { stream: true });
+    const lines = rest.split("\n");
+    rest = lines.pop()!;
+    for (const line of lines) if (line.trim()) yield JSON.parse(line) as T;
+    if (done) return;
+  }
+}
