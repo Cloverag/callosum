@@ -29,10 +29,12 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import os
 import uuid
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import datetime
-from collections.abc import Callable
 from typing import Any
 
 import psycopg
@@ -648,6 +650,30 @@ def intake_document(
     return _row_to_document(row)
 
 
+#: How many parts the model reads at once, over all documents and notes together. Ollama's smaller plans
+#: take three requests at a time: two leave one for a person who asks a question meanwhile.
+READ_AT_ONCE = max(1, int(os.environ.get("MERIDIAN_READ_AT_ONCE") or 2))
+#: One queue for all, first come first served. A semaphore is not: on Linux whoever gives a place back can take
+#: it again at once, and a short note waited until a long document had ended.
+_readers = ThreadPoolExecutor(READ_AT_ONCE, thread_name_prefix="read-part")
+
+
+def read_parts(parts: list, read: Callable[[Any], Any]) -> list[tuple[Any, Any, Exception | None]]:
+    """Each part with what `read` made of it, or why it could not. In the order given, whichever ends first.
+
+    `read` runs on several threads: it calls the model, and touches no database and nothing shared.
+    """
+    def one(part: Any) -> tuple[Any, Any, Exception | None]:
+        try:
+            return part, _readers.submit(read, part).result(), None
+        except Exception as exc:  # noqa: BLE001 - handed to the caller, not swallowed
+            return part, None, exc
+
+    # Queues only as many parts as can be read, not the whole document, or a short note would wait behind it.
+    with ThreadPoolExecutor(READ_AT_ONCE) as queued:
+        return list(queued.map(one, parts))
+
+
 def _extract_and_record(doc_uuid: uuid.UUID, chunk_ids: list[uuid.UUID], chunks: list, ws_uuid: uuid.UUID) -> None:
     """Verified extraction for a committed document, holding no connection while it runs."""
     # Extract first, with no connection open, then write in one short transaction.
@@ -667,13 +693,12 @@ def _extract_and_record(doc_uuid: uuid.UUID, chunk_ids: list[uuid.UUID], chunks:
     extracted: list[tuple[uuid.UUID, Any, Any]] = []
     failed: list[tuple[uuid.UUID, Any, Exception]] = []
 
-    for cid, c in zip(chunk_ids, chunks, strict=True):
-        try:
-            extracted.append((cid, c, extract.extract(c.text)))
-        except Exception as exc:  # noqa: BLE001 — recorded, not swallowed
-            log.exception(
-                "extraction failed for chunk %s of document %s", cid, doc_uuid
-            )
+    parts = list(zip(chunk_ids, chunks, strict=True))
+    for (cid, c), verified, exc in read_parts(parts, lambda part: extract.extract(part[1].text)):
+        if exc is None:
+            extracted.append((cid, c, verified))
+        else:  # recorded, not swallowed
+            log.error("extraction failed for chunk %s of document %s", cid, doc_uuid, exc_info=exc)
             failed.append((cid, c, exc))
 
     try:

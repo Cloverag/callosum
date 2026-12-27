@@ -360,15 +360,19 @@ def suggest(
     found: list[dict[str, Any]] = []
     refused: list[tuple[dict[str, Any], _Candidate, str]] = []
     unread: list[tuple[dict[str, Any], Exception]] = []
-    for chunk in chunks:
-        try:
-            reply = llm.structured(
-                SYSTEM_PROMPT, extract.fence_document(chunk["text"]), _Reply, temperature=0
-            )
-            if reply is None:  # what the Anthropic client returns for a refusal
-                raise RuntimeError("the model gave no answer")
-        except Exception as exc:  # noqa: BLE001 - handed to the caller, not swallowed
-            log.exception("could not read part %s of meeting notes", chunk["id"])
+
+    def read(chunk: dict[str, Any]) -> _Reply:
+        reply = llm.structured(
+            SYSTEM_PROMPT, extract.fence_document(chunk["text"]), _Reply, temperature=0
+        )
+        if reply is None:  # what the Anthropic client returns for a refusal
+            raise RuntimeError("the model gave no answer")
+        return reply
+
+    # Read side by side, then judged in order: which of two overlapping finds is kept must not hang on speed.
+    for chunk, reply, exc in documents.read_parts(chunks, read):
+        if exc is not None:
+            log.error("could not read part %s of meeting notes", chunk["id"], exc_info=exc)
             unread.append((chunk, exc))
             continue
         for candidate in reply.suggestions:

@@ -155,6 +155,21 @@ things at a time, and a meeting needs 14. A host with HTTP/2 has no such limit; 
 |---|---|
 | Scripts a page loads | 285 to 297 KB zipped, measured on `12272f1`, much the same for all four pages |
 
+## Done: a long document is read by two readers at once
+
+A long note or document is cut into parts, and the model used to read them one after another. Now two are
+read at a time (`documents.read_parts`), and plain code puts the results together in the order of the text. So
+what is suggested, refused or marked unread does not depend on which reader ends first. No second model joins
+the results: it could change a quote, and every quote must be in the source word for word.
+
+**Why two.** Ollama's [pricing page](https://ollama.com/pricing) (read 2026-12-27) allows three requests at a
+time on its smaller plans and ten on Max; the rest wait in a queue, and a full queue refuses. Two leave one for
+a person who asks something meanwhile. The two are shared by everything being read, part by part, so a short
+note need not wait for a long document to end. `MERIDIAN_READ_AT_ONCE`, set where the API runs, changes it.
+
+**Expected: half the time** for a document of many parts. The time with a real model is not measured: —. A part
+the provider refuses is still marked unread, with its retry.
+
 ## What is left, in this order
 
 The blank wait is now the planner, and what the model thinks before its first word. Nothing else in a
@@ -164,10 +179,9 @@ question is worth work before those.
 |---|---|---|---|
 | 1 | Let the planner think less, or give it a faster model or host | Most of its 4.6 s. The same model on Groq, told to think little, planned in 0.5 to 0.7 s (three calls) | It chooses the names a search starts from, so it could make answers worse. Needs a run on the gold questions |
 | 2 | Let the model think less before it answers | — | Same: measure the answers, not only the time |
-| 3 | Read the parts of a long note, or a long document, side by side | Minutes on long ones | The model provider may refuse several calls at once, and a refused part counts as unread |
-| 4 | Send fewer passages and facts to the model | Sooner to start | Too few loses questions with several sources: measure |
-| 5 | Show the last known list at once on a return, then refresh it | One trip per return | Somebody whose access was just lowered would see the old text for that moment |
-| 6 | Put the site, the API and the databases in one region | — | A setting of the host. The repository names no region; look at the live demo |
+| 3 | Send fewer passages and facts to the model | Sooner to start | Too few loses questions with several sources: measure |
+| 4 | Show the last known list at once on a return, then refresh it | One trip per return | Somebody whose access was just lowered would see the old text for that moment |
+| 5 | Put the site, the API and the databases in one region | — | A setting of the host. The repository names no region; look at the live demo |
 
 Not worth doing now: speeding up the search, the graph or the ranker. Together they take under
 100 ms of several seconds. Keyword search has no index, because Postgres does not use one under row-level
