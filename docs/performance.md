@@ -12,8 +12,8 @@ Another machine gives other numbers; the order of the steps is what to act on. `
 | The model picks names and a search text (the planner) | **4,641 ms** | middle of 353 calls with `gpt-oss:120b-cloud`, `eval/results-v2.csv`; one in ten took over 7,244 ms |
 | The model writes the answer | — | needs the normal model; about 18,000 letters are sent for "Who opposed Pricing Model B, and why?" |
 | Turn text into a vector, **twice** | 2 × 535 ms, **now 2 × 35 ms** | `bge-m3` on the laptop's graphics card. Fixed 2026-12-27, see below |
-| Open Postgres | 38 ms | once per `store.pg()` |
-| Open Neo4j | 20 ms | a new driver for every question |
+| Open Postgres | 38 ms, **now 0** | was once per `store.pg()`; kept open since |
+| Open Neo4j | 20 ms, **now 0** | was a new driver for every question; one is shared since |
 | Find passages | 16 ms | now by words too: 67 ms with the vector and the order, for 112 passages |
 | Find the names on offer | 30 ms | |
 | Walk the graph | 24 ms | |
@@ -44,30 +44,94 @@ laptop, and more with every document. It now adds two empty columns, 11 ms for t
 are found by meaning only. If someone is waiting for an answer at that moment, the migration gives up after
 5 s with nothing changed, and is run again.
 
+### Done: open connections are kept
+
+See the next part. Without the two model calls a question took 216 ms before and 148 ms after, and 79 ms
+of that is the two vectors (middle of 10, the demo corpus, a model that answers at once in place of the real one).
+
 ## Pages and the API
 
-| What | Time | Note |
-|---|---:|---|
-| `/health` (no database) | 5 ms | |
-| `/auth/context` (who is asking) | 101 ms | |
-| The app's lists (`/api/decisions`, `/api/packs`, …) | 115 to 204 ms | slowest: `/api/graph` |
-| Scripts a page loads | 285 to 297 KB zipped | much the same for all four pages measured |
+Four reviewers (AI agents, reading the code) looked for slow spots in the API, the pages, the AI path and
+the deployment. What follows was then measured on `68f8301` (before) and on the branch `perf/latency`
+(after), on the same laptop in the same hour, 27 December 2026.
 
-A list spends about 100 of its 115 to 204 ms finding out who is asking. That matches opening new Postgres
-connections at 38 ms each: `store.pg()` opens one every time it is called, and there is no pool (#249).
+### The API
 
-## What to do, in this order
+| Read | Before | After |
+|---|---:|---:|
+| `/health` (no database) | 1.9 ms | 3.6 ms, noise: nothing in it changed |
+| `/auth/context` (who is asking) | 32 ms | 9 ms |
+| `/api/meetings`, `/api/decisions`, `/api/commitments`, `/api/documents`, `/api/facts` | 63 to 74 ms | 15 to 17 ms |
+| `/api/graph` | 106 ms | 38 ms |
+| The 8 reads of the dashboard, asked at once | 209 ms | 60 ms |
 
-One part at a time, each measured before and after with the same script.
+Over HTTP on one machine, middle of 30 (15 for the dashboard). `scripts/latency.py` measures it again.
 
-| # | Change | Expected | Cost and risk |
+**What it was.** Every request opened two Postgres connections, and each asked the database four questions
+about its types before the first real one. Now `store.pg()` keeps up to ten open and uses them again, and one
+Neo4j driver serves every read. No package was added.
+
+**How near it is to the least possible.** A list cannot be faster than the web framework plus its bare
+queries on one open connection: 8 ms here. It takes 15. The other 7 ms are:
+
+- the person is checked in a transaction of its own, before the page's queries, on every request. That is a
+  decision (ADR-012): a removed member is out at once. It stays;
+- the workspace is set each time a connection is taken, twice per request. That is what keeps companies
+  apart on a shared connection. It stays;
+- turning rows into checked JSON.
+
+`/api/graph` is about 15 ms of graph queries and grows with the number of mentions. Measure it again when a
+workspace has thousands of names.
+
+**What keeps companies apart.** A connection is used again only if its last request ended well. It is told
+its workspace before anyone can use it, outside a transaction, so that no rollback brings the old one back.
+`tests/test_connection_reuse.py` tries it: two companies in turn on one connection, a rollback, a workspace
+chosen halfway, an error, a killed connection, 14 at once, a column added in between. Do not put PgBouncer in
+transaction mode in front of this: it would mix the workspaces of two callers.
+
+### From a click to the finished page
+
+In Chrome, on the built site, with 100 ms of internet delay added to every request, until no placeholder is
+left. Middle of three (five for "a meeting" before). The pointer rests on the link for 0.3 s first, as a
+hand does; the old version loaded nothing in that time, so it was measured without.
+
+| Click | Before | After | At least, with 100 ms of delay |
+|---|---:|---:|---|
+| A meeting | 1,058 ms | 422 ms | about 200: one trip for the data |
+| A document | 791 ms | 398 ms | about 200 |
+| Prepare meeting, from the dashboard | 676 ms | 288 ms | about 250: two trips, the second needs the meeting |
+| Memory | 504 ms | 210 ms | about 200 |
+| Dashboard | 371 ms | 260 ms | about 200 |
+| Meetings | 252 ms | 169 ms | about 160 |
+
+"At least" is an estimate: trips × 100 ms, plus the API above, plus drawing.
+
+- **Steps became one step.** A meeting's parts asked for their data only after the meeting had arrived. Now
+  everything is asked for at once, and an answer that arrived less than 0.3 s ago is shared, not asked again.
+- **Links into a record load ahead** when the pointer, a finger or the keyboard reaches them.
+- **A hidden 300 ms.** React keeps a placeholder up for 0.3 s even if the part arrives 10 ms later. The
+  memory map no longer goes through it.
+- **Nobody signed in?** The server no longer asks the API who it is before the browser asks the same.
+
+A meeting and a document stay above the least because this test speaks HTTP/1.1, where a browser asks six
+things at a time, and a meeting needs 14. A host with HTTP/2 has no such limit; that was not measured.
+
+| Also | |
+|---|---|
+| Scripts a page loads | 285 to 297 KB zipped, measured on `12272f1`, much the same for all four pages |
+
+## What is left, in this order
+
+The two model calls are now nearly all of a question. Nothing below them is worth work before they are.
+
+| # | Change | Expected | Why it is not done |
 |---|---|---|---|
-| 1 | Show the answer as it is written | The wait for the first words, not for the last. The total stays | Medium. The safety check reads the whole reply, so it has to hold back text that could be a label |
-| 2 | Keep Postgres connections open (a pool) and one Neo4j driver | Up to about 100 ms off every request, about 60 ms off a question | Small, but it touches tenant isolation: a connection must forget its workspace before it is used again. Needs the `psycopg_pool` package and a change to the frozen `store.py` |
-| 3 | A smaller, faster model for the planner only | Most of the 4.6 s | Small in code. Choosing names could get worse, so it must be measured on the gold questions |
-| 4 | Search with the question itself, once, while the planner works | About 35 ms now, so hardly worth it | Small. The planner's search text would no longer be used for passages: measure |
-| 5 | Send fewer passages and facts to the model | Less to read, so sooner to start | Small now that passages are in order. Too few loses questions with several sources: measure |
-| 6 | Load the heavy parts of a page only when they are opened | A smaller first load | Small. Matters on a phone, hardly on a laptop |
+| 1 | Show the answer as it is written | The wait for the first words, not for the last. The total stays | **Needs a decision.** The safety check reads the whole answer. Shown as it is written, a sentence could be on the screen before the check refuses the answer. The check's own markers can be held back; that sentence cannot |
+| 2 | Let the planner think less, or give it a smaller model | Most of its 4.6 s | It chooses the names a search starts from, so it could make answers worse. Needs a run on the gold questions |
+| 3 | Read the parts of a long note, or a long document, side by side | Minutes on long ones | The model provider may refuse several calls at once, and a refused part counts as unread |
+| 4 | Send fewer passages and facts to the model | Sooner to start | Too few loses questions with several sources: measure |
+| 5 | Show the last known list at once on a return, then refresh it | One trip per return | Somebody whose access was just lowered would see the old text for that moment |
+| 6 | Put the site, the API and the databases in one region | — | A setting of the host. The repository names no region; look at the live demo |
 
 Not worth doing now: speeding up the search, the graph or the ranker. Together they take under
 100 ms of several seconds. Keyword search has no index, because Postgres does not use one under row-level

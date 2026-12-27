@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { RecordLink } from "@/components/ui/record-link";
 import { AlarmClock, CalendarCheck, CalendarDays, Combine, Gavel, Highlighter, UserPlus, type LucideIcon } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/vendor/skeleton";
@@ -48,7 +48,7 @@ export function NeedsYou({ counts, first = {} }: { counts: ActionCounts | null; 
         <ul className="flex flex-1 flex-col divide-y divide-border border-t border-border">
           {waiting.map(({ key, label, href, icon: Icon }) => (
             <li key={key} className="flex flex-1">
-              <Link
+              <RecordLink
                 href={first[key]?.href ?? href}
                 className="flex flex-1 items-center gap-4 px-5 py-3.5 text-base font-medium text-foreground transition-colors duration-(--duration-hover) hover:bg-surface-alt focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus sm:px-6"
               >
@@ -62,7 +62,7 @@ export function NeedsYou({ counts, first = {} }: { counts: ActionCounts | null; 
                 ) : (
                   <span className={cn("text-xl font-bold tabular-nums", key === "overdue" && "text-danger-emphasis")}>{counts![key]}</span>
                 )}
-              </Link>
+              </RecordLink>
             </li>
           ))}
         </ul>

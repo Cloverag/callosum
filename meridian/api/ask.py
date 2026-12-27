@@ -19,6 +19,7 @@ from pydantic import BaseModel, ConfigDict, StringConstraints
 from callosum import retrieve, store
 from callosum.ingest import locate
 from meridian.api.deps import CurrentMember
+from meridian.graph import shared_driver
 
 router = APIRouter(prefix="/api", tags=["ask"])
 
@@ -109,9 +110,8 @@ def ask_question(req: AskRequest, principal: CurrentMember) -> AskResponse:
     bodies that the caller already could not have retrieved as a document.
     """
     try:
-        # Not the 60 s default, which suits a CLI run after `docker compose up`: here a
-        # graph outage would hold a worker for a minute per question.
-        with store.neo(wait=2.0) as driver, store.pg(principal.workspace_id) as conn:
+        driver = shared_driver()
+        with store.pg(principal.workspace_id) as conn:
             answer = retrieve.ask(conn, driver, req.question, principal)
     except _outages() as exc:
         logging.getLogger(__name__).exception("could not answer a question")

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import { RecordLink } from "@/components/ui/record-link";
 import { Tabs } from "@base-ui/react/tabs";
 import { Passage } from "@/components/ui/passage";
 import { PageHeader } from "@/components/ui/page-header";
@@ -203,7 +204,7 @@ function DocumentList({ documents, onAdd, onRevise, onRetry, expanded, onToggle 
   return (
     <Card>
       <ul className="divide-y divide-border">
-        {documents.map((doc) => {
+        {documents.map((doc, i) => {
           const isOpen = expanded === doc.id;
           const [tone, reading] = READING[doc.extraction];
           const proofs = memory?.edges.filter((e) => e.documentId === doc.id && e.quote && e.relation !== "ALIAS_OF") ?? [];
@@ -225,7 +226,7 @@ function DocumentList({ documents, onAdd, onRevise, onRetry, expanded, onToggle 
                   {canEdit && doc.extraction === "failed" && (
                     <Button size="sm" variant="secondary" onClick={() => onRetry(doc)}>Read again</Button>
                   )}
-                  <Link href={`/documents/${doc.id}`} aria-label={`Open: ${doc.title}`} className={buttonVariants({ size: "sm", variant: "secondary" })}>Open</Link>
+                  <RecordLink href={`/documents/${doc.id}`} aria-label={`Open: ${doc.title}`} className={buttonVariants({ size: "sm", variant: "secondary" })}>Open</RecordLink>
                   <Button size="sm" variant="ghost" onClick={() => onToggle(doc.id)} aria-label={`History: ${doc.title}`} aria-expanded={isOpen} aria-controls={isOpen ? `chain-${doc.id}` : undefined}>
                     History
                   </Button>
@@ -241,7 +242,7 @@ function DocumentList({ documents, onAdd, onRevise, onRetry, expanded, onToggle 
               >
                 {/* A superseded one is quieter, not struck out: it is still the record. */}
                 <h2 className={cn("text-lg leading-snug font-semibold break-words", doc.superseded_by_id === null ? "text-foreground" : "text-muted-foreground")}>
-                  <Link href={`/documents/${doc.id}`} className="max-sm:inline-block max-sm:py-1 underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">{doc.title}</Link>
+                  <RecordLink prefetch={i === 0 || undefined} href={`/documents/${doc.id}`} className="max-sm:inline-block max-sm:py-1 underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">{doc.title}</RecordLink>
                 </h2>
                 <p className="mt-0.5 text-sm text-muted-foreground">{DOC_TYPE_LABEL[doc.doc_type] ?? doc.doc_type}. {WHO_SEES[doc.sensitivity]}.</p>
                 {/* Read is what every document should be. Only what is not needs a word. */}

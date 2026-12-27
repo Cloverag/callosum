@@ -152,14 +152,18 @@ export async function toApiError(response: Response): Promise<ApiError> {
   return new ApiError(response.status, "http_error", response.statusText || `HTTP ${response.status}`);
 }
 
-/** Reads on their way. A page and the panel beside it often ask for the same thing at the same moment. */
+/**
+ * Reads on their way, and those that arrived a moment ago. A page and the panel beside it often ask for
+ * the same thing at once, and a part that appears when the page has loaded asks just after.
+ */
 const underway = new Map<string, Promise<unknown>>();
+const A_MOMENT_MS = 300;
 
 /** After a write, or in another workspace, an answer that is still on its way is the old one: nobody new may wait for it. */
 export const forgetReads = () => underway.clear();
 
 /**
- * `GET` a JSON resource. Who asks for one that is on its way shares its answer.
+ * `GET` a JSON resource. Who asks for one that is on its way, or has just arrived, shares its answer.
  *
  * `credentials: "same-origin"` is explicit rather than relied upon: the session is an
  * httpOnly cookie, and a request that silently omitted it would read as logged-out
@@ -169,9 +173,19 @@ export function apiGet<T>(path: string, params?: Params): Promise<T> {
   const url = `${API_BASE}${path}${query(params)}`;
   const shared = underway.get(url);
   if (shared) return shared as Promise<T>;
-  const asked: Promise<T> = readJson<T>(url).finally(() => {
+  const forget = () => {
     if (underway.get(url) === asked) underway.delete(url);
-  });
+  };
+  const asked: Promise<T> = readJson<T>(url).then(
+    (answer) => {
+      setTimeout(forget, A_MOMENT_MS);
+      return answer;
+    },
+    (error) => {
+      forget(); // "Try again" must ask again
+      throw error;
+    },
+  );
   underway.set(url, asked);
   return asked;
 }

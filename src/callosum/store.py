@@ -12,6 +12,7 @@ Neither store can do that alone, and it is the whole argument of the project.
 """
 
 import json
+import time
 import uuid
 from contextlib import contextmanager
 from typing import Any, Iterator
@@ -34,29 +35,71 @@ from callosum.config import settings
 DEFAULT_WORKSPACE_ID = "00000000-0000-0000-0000-000000000001"
 
 
+#: Open connections nobody is using, by DSN, each with the time it was put back. Opening one costs a
+#: handshake and pgvector's look-ups, over ten times what a page's own queries take.
+_idle: dict[str, list[tuple[float, psycopg.Connection]]] = {}
+KEEP_IDLE = 10
+#: Not for ever: a firewall drops a quiet connection without a word, and the next query would hang on it.
+IDLE_SECONDS = 120.0
+
+
 @contextmanager
 def pg(workspace_id: str | None = None) -> Iterator[psycopg.Connection]:
     # Runtime connections use the non-superuser app role so Row-Level Security is
     # actually enforced (a superuser would bypass it). Migrations/admin use the
     # superuser DSN directly, not this helper.
-    conn = psycopg.connect(settings().postgres_app_dsn, row_factory=dict_row)
+    idle = _idle.setdefault(settings().postgres_app_dsn, [])
+    conn = _connection_for(workspace_id or DEFAULT_WORKSPACE_ID, idle)
+    clean = False
     try:
-        register_vector(conn)
-        # Tenant context for Row-Level Security (Meridian P1, brick 2b). Defaults to
-        # the Default Workspace so the frozen single-tenant ingest/eval path is
-        # unchanged — every existing row already carries this id. Product code passes
-        # its own workspace_id. Nothing reads this until RLS policies are enabled.
-        conn.execute(
-            "SELECT set_config('app.workspace_id', %s, false)",
-            (workspace_id or DEFAULT_WORKSPACE_ID,),
-        )
         yield conn
         conn.commit()
+        clean = True
     except Exception:
         conn.rollback()
         raise
     finally:
-        conn.close()
+        # Only a connection that ended well is used again; after an error nobody has to wonder.
+        if clean and len(idle) < KEEP_IDLE:
+            idle.append((time.monotonic(), conn))
+        else:
+            conn.close()
+
+
+def _connection_for(workspace_id: str, idle: list[tuple[float, psycopg.Connection]]) -> psycopg.Connection:
+    """A connection that sees this workspace and no other, an idle one if there is one that still works."""
+    while True:
+        try:
+            put_back, conn = idle.pop()
+            used = True
+        except IndexError:
+            # No remembered plans: a migration that adds a column breaks every `SELECT *` that has one.
+            conn, used = psycopg.connect(
+                settings().postgres_app_dsn, row_factory=dict_row, autocommit=True, prepare_threshold=None), False
+        try:
+            if used and time.monotonic() - put_back > IDLE_SECONDS:
+                conn.close()
+                continue
+            if not used:
+                register_vector(conn)
+            # Tenant context for Row-Level Security (Meridian P1, brick 2b). Defaults to
+            # the Default Workspace so the frozen single-tenant ingest/eval path is
+            # unchanged — every existing row already carries this id. Product code passes
+            # its own workspace_id.
+            #
+            # In autocommit, so outside any transaction: set inside one, a rollback would bring back
+            # the workspace of whoever used this connection before.
+            conn.autocommit = True
+            conn.execute("SELECT set_config('app.workspace_id', %s, false)", (workspace_id,))
+            conn.autocommit = False
+            return conn
+        except psycopg.OperationalError:
+            conn.close()
+            if not used:
+                raise  # an idle one can have died with a restart of the database: try the next
+        except BaseException:
+            conn.close()
+            raise
 
 
 def upsert_document(
@@ -322,12 +365,12 @@ def neo(wait: float = 60.0) -> Driver:
     does not retry the initial handshake. Without this, any command run right after
     `docker compose up` dies with a ConnectionReset mid-handshake.
     """
-    import time
-
     from neo4j.exceptions import ServiceUnavailable
 
     cfg = settings()
-    driver = GraphDatabase.driver(cfg.neo4j_uri, auth=(cfg.neo4j_user, cfg.neo4j_password))
+    # A connection that lay idle is tried before it is used, or the first query after a restart would fail.
+    driver = GraphDatabase.driver(
+        cfg.neo4j_uri, auth=(cfg.neo4j_user, cfg.neo4j_password), liveness_check_timeout=5)
 
     deadline = time.monotonic() + wait
     while True:

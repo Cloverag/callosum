@@ -119,7 +119,7 @@ describe("a pack discloses the count and nothing more", () => {
     stub(serverPack([], 3));
     const withheldPack = (await packsApi.get("pack-q3"))!;
     stub(serverPack([], 0));
-    const emptyPack = (await packsApi.get("pack-q3"))!;
+    const emptyPack = (await packsApi.get("pack-q4"))!;
 
     expect(withheldPack.items).toEqual([]);
     expect(emptyPack.items).toEqual([]);

@@ -11,6 +11,8 @@ const API_ORIGIN = process.env.MERIDIAN_API_ORIGIN ?? "http://localhost:8000";
  */
 export async function readSession(): Promise<AuthContext | null> {
   const incoming = await headers();
+  // Nobody is signed in, and the browser asks once more anyway.
+  if (!incoming.get("cookie")) return null;
   const forward = new Headers({ Accept: "application/json" });
   for (const name of ["cookie", "x-forwarded-for"]) {
     const value = incoming.get(name);

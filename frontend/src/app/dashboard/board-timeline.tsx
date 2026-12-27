@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { RecordLink } from "@/components/ui/record-link";
 import { useCanEdit } from "@/components/session-gate";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
@@ -66,7 +67,7 @@ export function BoardTimeline({ meetings, decisions, inMemory = {}, replaced = [
               <li key={m.id} className={cn(stop, "before:bg-accent @3xl:flex-1")}>
                 <span className="absolute top-0 left-0 size-4 rounded-full border-4 border-surface-raised bg-accent ring-2 ring-accent" aria-hidden />
                 <p className="text-xs text-muted-foreground">{formatDate(m.scheduled_start)}</p>
-                <Link href={`/meetings/${m.id}`} className={cn(link, "font-semibold text-foreground")}>{m.title}</Link>
+                <RecordLink href={`/meetings/${m.id}`} className={cn(link, "font-semibold text-foreground")}>{m.title}</RecordLink>
                 {made.length > 0 ? (
                   <ul className="mt-3 space-y-3">
                     {made.slice(0, 3).map((d) => (
@@ -98,10 +99,10 @@ export function BoardTimeline({ meetings, decisions, inMemory = {}, replaced = [
             <li key={m.id} className={cn(stop, "before:bg-border-strong @3xl:flex-1")}>
               <span className="absolute top-0 left-0 size-4 rounded-full border-2 border-accent bg-surface-raised" aria-hidden />
               <p className="text-xs text-muted-foreground">{formatDate(m.scheduled_start)}, {formatTime(m.scheduled_start)}</p>
-              <Link href={`/meetings/${m.id}`} className={cn(link, "font-semibold text-foreground")}>{m.title}</Link>
+              <RecordLink href={`/meetings/${m.id}`} className={cn(link, "font-semibold text-foreground")}>{m.title}</RecordLink>
               <p className="mt-3 text-sm text-muted-foreground">{relativeDay(new Date(m.scheduled_start))}</p>
               {i === 0 && canEdit && (
-                <div className="mt-3"><Link href="/prepare" className={buttonVariants({ size: "sm" })}>Prepare meeting</Link></div>
+                <div className="mt-3"><Link prefetch href="/prepare" className={buttonVariants({ size: "sm" })}>Prepare meeting</Link></div>
               )}
             </li>
           ))}
