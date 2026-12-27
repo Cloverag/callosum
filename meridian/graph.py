@@ -17,8 +17,11 @@ from __future__ import annotations
 
 import logging
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass
+from functools import lru_cache
 
+from neo4j import Driver
 from neo4j.exceptions import DriverError, Neo4jError
 
 from callosum import graph, store
@@ -90,6 +93,21 @@ def _age(source: dict) -> tuple:
     return source["ingested_at"], str(source["document_id"]), source["ordinal"]
 
 
+@lru_cache(maxsize=1)
+def _opened(opener: Callable[..., Driver]) -> Driver:
+    # Not the 60 s default, which suits a CLI run: an outage must not hold a worker.
+    return opener(wait=2.0)
+
+
+def shared_driver() -> Driver:
+    """One Neo4j driver for the whole process, for reads. Opening one costs more than the queries.
+
+    It holds no tenant state: every query names its workspace. A failure to open is not remembered.
+    Do not close it.
+    """
+    return _opened(store.neo)
+
+
 def read_graph(*, workspace_id: str, clearance: int) -> MemoryGraph:
     """The approved graph, filtered to what `clearance` may read in this workspace.
 
@@ -97,14 +115,12 @@ def read_graph(*, workspace_id: str, clearance: int) -> MemoryGraph:
     """
     ws = require_workspace(workspace_id)
     try:
-        # Not the 60 s default, which suits a CLI run: an outage must not hold a worker.
-        with store.neo(wait=2.0) as driver:
-            found_entities, found_relationships = graph.GraphGateway(driver).readable_graph(
-                graph.GraphContext(workspace_id=ws),
-                clearance,
-                max_entities=MAX_ENTITIES,
-                max_relationships=MAX_RELATIONSHIPS,
-            )
+        found_entities, found_relationships = graph.GraphGateway(shared_driver()).readable_graph(
+            graph.GraphContext(workspace_id=ws),
+            clearance,
+            max_entities=MAX_ENTITIES,
+            max_relationships=MAX_RELATIONSHIPS,
+        )
     except (DriverError, Neo4jError, OSError) as exc:
         logging.getLogger(__name__).exception("could not read the graph")
         raise graph.GraphStoreError(

@@ -959,3 +959,40 @@ and mix many subjects. Passages half as long bring it into the first 8 more ofte
 "now" 64% against 43%) but into the first 3 less often (65% against 69%). A quarter as long is worse
 throughout. Not changed. Half-length passages with a model that re-orders them (part E) is the next thing
 worth measuring.
+
+## 2026-12-27 (re-ranking model, catalogue, speed) — two ideas that did not help, and one that did.
+
+**A re-ranking model does not earn its time.** ms-marco-MiniLM-L-12-v2 (as ONNX, 34 MB), two threads on
+Devguru's laptop, re-ordering what search found at `68f8301`. Open set, 96 questions, how many have the
+right passage:
+
+| | First | In first 3 | In first 8 | Time added |
+|---|---:|---:|---:|---:|
+| **Today** (normal passages, no model) | 46 | **66** | 79 | none |
+| Normal passages, the model alone (top 12) | 45 | 61 | 74 | 2.6 s |
+| Normal passages, today's order and the model, best mix | 50 | 63 | 81 | 2.6 s |
+| Half-length passages, no model | 45 | 62 | 84 | none |
+| Half-length passages, the model alone (top 20) | 50 | 66 | 80 | 3.1 s |
+| Half-length passages, best mix | 51 | 66 | 81 | 3.1 s |
+
+On half-length passages the model wins back what the shorter passages lost, and no more. A larger model, or a
+graphics card, might do better: not tested. Nothing was added to the product.
+
+**A catalogue of documents does not help search either.** The idea: a few lines on each document, saying what
+is in it, to choose the document first. Right passage in the first 3, same 96 questions, 66 today:
+
+| The document is chosen by | In first 3 |
+|---|---:|
+| Its title and first lines | 60 |
+| Cards written by an AI, compared by meaning | 61 to 65 |
+| An AI (gpt-oss-20b) reading all 51 cards, best setting | 69 (won 7, lost 4) |
+| The same, other settings | 49 to 61 |
+
+The best one is three questions, picked after the fact among several settings, for one more AI call per
+question. The right document was among the AI's three picks for 56 questions; plain search already has it for
+72. A catalogue for people to browse is another matter, and was not judged here.
+
+**Open connections are kept.** A change to the frozen `store.py`, asked for by Devguru ("optimize the
+codebase, everywhere, to reduce latency"), under the same exception. It changes no query and no result: only
+where a connection comes from. The figures, the least possible, and what keeps two companies apart on one
+connection are in `docs/performance.md`.

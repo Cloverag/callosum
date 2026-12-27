@@ -2,6 +2,7 @@
 
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { RecordLink } from "@/components/ui/record-link";
 import { MeetingForm } from "@/app/calendar/meeting-form";
 import { useCanEdit } from "@/components/session-gate";
 import { Button } from "@/components/ui/button";
@@ -33,7 +34,7 @@ const link = "underline-offset-4 hover:underline focus-visible:outline-none focu
 /** What each meeting left behind. A list that could not be read is left out, never shown as none. */
 type Outcome = { decisions?: Decision[]; minutes?: Minutes[]; packs?: BoardPack[]; memory?: GraphView };
 
-function MeetingEntry({ m, outcome }: { m: Meeting; outcome: Outcome }) {
+function MeetingEntry({ m, outcome, first }: { m: Meeting; outcome: Outcome; first: boolean }) {
   const memory = outcome.memory;
   const state = meetingState(m);
   const ahead = m.status === "draft" || (m.status === "scheduled" && state.label !== "Not closed");
@@ -69,9 +70,9 @@ function MeetingEntry({ m, outcome }: { m: Meeting; outcome: Outcome }) {
         </dl>
       )}
     >
-      <Link href={`/meetings/${m.id}`} className={cn(link, "inline-block max-w-full py-0.5 text-lg leading-snug font-semibold break-words text-foreground")}>
+      <RecordLink prefetch={first || undefined} href={`/meetings/${m.id}`} className={cn(link, "inline-block max-w-full py-0.5 text-lg leading-snug font-semibold break-words text-foreground")}>
         {m.title}
-      </Link>
+      </RecordLink>
       {m.location && <p className="text-sm break-words text-muted-foreground">{m.location}</p>}
       {decided && decided.length > 0 && (
         <ul className="mt-3 space-y-1.5">
@@ -98,8 +99,8 @@ function Section({ title, meetings, outcome, children }: { title: string; meetin
         children
       ) : (
         <ul className="divide-y divide-border">
-          {meetings.map((m) => (
-            <li key={m.id}><MeetingEntry m={m} outcome={outcome} /></li>
+          {meetings.map((m, i) => (
+            <li key={m.id}><MeetingEntry m={m} outcome={outcome} first={i === 0} /></li>
           ))}
         </ul>
       )}

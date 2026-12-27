@@ -43,3 +43,10 @@ it("sends the source, not the reason, and suppresses only the commitment that wa
   expect(agenda.getByText("Open commitment, not yet complete.")).toBeInTheDocument();
   expect(agenda.getByRole("link", { name: "Review Budget" })).toHaveAttribute("href", "/commitments#c-1");
 });
+
+it("asks for what needs no meeting before the meetings are there", () => {
+  jest.spyOn(meetingsApi, "list").mockReturnValue(new Promise(() => {}));
+  const reads = [jest.spyOn(commitmentsApi, "list"), jest.spyOn(decisionsApi, "list")].map((r) => r.mockReset().mockResolvedValue([]));
+  render(<PreparePage />);
+  for (const read of reads) expect(read).toHaveBeenCalledTimes(1);
+});

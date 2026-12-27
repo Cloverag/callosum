@@ -75,6 +75,26 @@ it("puts the agenda, the pack, open actions and this meeting's notes on one page
   expect(server.mock.calls.map(([url]) => String(url))).toContain("/api/notes?meeting_id=m1");
 });
 
+it("asks for every part at once, and for none of them twice", async () => {
+  let arrive!: () => void;
+  const late = new Promise<void>((done) => { arrive = done; });
+  const server = serve({});
+  const ordinary = server.getMockImplementation()!;
+  server.mockImplementation(async (input, init) => {
+    if (String(input) === "/api/meetings/m1") await late;
+    return ordinary(input, init);
+  });
+  render(<MeetingViewPage />);
+  const asked = () => server.mock.calls.map(([url]) => String(url));
+  for (const part of ["/api/agenda?meeting_id=m1", "/api/graph", "/api/notes?meeting_id=m1", "/api/meetings/m1/material"]) {
+    expect(asked()).toContain(part); // the meeting itself is still on its way
+  }
+  arrive();
+  await panel("Agenda and board pack");
+  await screen.findByRole("heading", { name: "Notes" });
+  expect(asked()).toEqual([...new Set(asked())]);
+});
+
 it("starts the meeting only after saying what that locks", async () => {
   const server = open({ "POST /api/meetings/m1/transition": [200, { ...MEETING, status: "in_progress", version: 2 }] });
   fireEvent.click(await screen.findByRole("button", { name: "Start meeting" }));

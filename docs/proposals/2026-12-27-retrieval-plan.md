@@ -25,7 +25,7 @@ E last, because the others may leave it nothing to do.
 | A, B | Built. No person has checked the questions yet |
 | C | **Kept.** In the first 3: 62% to 69%. The re-ranker before it had taken 57% to 62% |
 | D | Kept. No gain on the open set, a small one when the question names the document |
-| E | Not started: the download has not been agreed. The right passage is a candidate for 88 of 96 questions and in the first 3 for 65, so there is room |
+| E | **Not built.** Tested with a small model, 2.6 to 3.1 s a question on this laptop: no more questions with the right passage in the first 3 than without it (66 of 96 at best, and 66 today) |
 | F | **Taken out.** It won 3 questions and lost 7 |
 | G | Built. On 60 marked claims the half without AI called 12 of 30 false ones backed; with the AI judge, none. The marked set is small and nobody has checked it |
 

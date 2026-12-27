@@ -59,6 +59,14 @@ export default function PreparePage() {
     let stale = false;
 
     (async () => {
+      // These need no meeting, so they do not wait for it. Settled below, in order, with the rest.
+      const rest = Promise.all([
+        commitmentsApi.list(),
+        decisionsApi.list(),
+        // Only for the names of owners: the page stands without them.
+        boardMembersApi.list({ active: "all" }).catch(() => []),
+      ]);
+      rest.catch(() => {}); // it can fail while the meetings are still on their way
       const all = await meetingsApi.list();
       // A meeting's own page names it. Read here, in the browser, so the page can still be built ahead of time.
       const named = new URLSearchParams(window.location.search).get("meeting");
@@ -68,13 +76,10 @@ export default function PreparePage() {
         return;
       }
 
-      const [commitments, decisions, agenda, packs, members] = await Promise.all([
-        commitmentsApi.list(),
-        decisionsApi.list(),
+      const [[commitments, decisions, members], agenda, packs] = await Promise.all([
+        rest,
         agendaApi.list(meeting.id),
         packsApi.list({ meeting_id: meeting.id }),
-        // Only for the names of owners: the page stands without them.
-        boardMembersApi.list({ active: "all" }).catch(() => []),
       ]);
 
       if (!stale) setData({ meeting, commitments, decisions, agenda, packs, members });

@@ -38,3 +38,6 @@ if (typeof globalThis.ResizeObserver !== 'function') {
 
 // Filters live in the address, which jsdom carries from one test into the next.
 afterEach(() => { if (typeof window !== "undefined") window.history.replaceState(null, "", "/"); });
+
+// An answer is shared for a moment after it arrived, which is longer than the next test takes to start.
+afterEach(() => jest.requireActual<typeof import('./src/lib/http')>('./src/lib/http').forgetReads());

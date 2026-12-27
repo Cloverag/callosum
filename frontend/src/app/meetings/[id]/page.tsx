@@ -21,7 +21,7 @@ import { RecordText } from "@/components/ui/record-text";
 import { Stances } from "@/components/stances";
 import { boardMembersApi } from "@/lib/board-members";
 import { commitmentState, commitmentsApi } from "@/lib/commitments";
-import { unrecorded } from "@/lib/graph";
+import { graphApi, unrecorded } from "@/lib/graph";
 import { onSaved } from "@/lib/saved";
 import { useMemory } from "@/lib/use-memory";
 import { Unrecorded, countLeftOut } from "@/components/unrecorded";
@@ -30,6 +30,7 @@ import { formatDayFull, formatTime, startOfDay } from "@/lib/calendar";
 import { documentsApi } from "@/lib/documents";
 import { WHO_SEES } from "@/app/documents/who-sees";
 import { decisionsApi } from "@/lib/decisions";
+import { notesApi } from "@/lib/notes";
 import { SaveFailed } from "@/components/ui/save-failed";
 import { loadFailedText } from "@/lib/error-text";
 import { withheld as withheldState } from "@/lib/field-state";
@@ -81,6 +82,13 @@ export default function MeetingViewPage() {
 
 function MeetingView({ id }: { id: string }) {
   const loaded = useRead(meetingsApi.get, id);
+  // The parts below appear once the meeting is known, and need only its id: their reads start with it.
+  useEffect(() => {
+    void Promise.allSettled([
+      agendaApi.list(id), readPack(id), readRecorded(id), graphApi.get(), packsApi.review(id),
+      notesApi.list(id), meetingsApi.material(id), meetingsApi.list(), decisionsApi.list(), boardMembersApi.list(),
+    ]);
+  }, [id]);
   const [changed, setChanged] = useState<Meeting | null>(null);
   const [recorded, setRecorded] = useState(0);
   const meeting = changed ?? loaded.data;

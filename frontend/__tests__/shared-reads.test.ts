@@ -13,11 +13,17 @@ beforeEach(() => {
       : Promise.resolve({ ok: true, status: 204 })) as never;
 });
 
-it("asks once for what is on its way, and again once it has arrived", async () => {
+afterEach(() => jest.useRealTimers());
+
+it("asks once for what is on its way or has just arrived, and again a moment later", async () => {
+  jest.useFakeTimers();
   const both = Promise.all([apiGet("/graph"), apiGet("/graph")]);
   expect(reads()).toBe(1);
   answer[0]("v1");
   expect(await both).toEqual(["v1", "v1"]);
+  expect(await apiGet("/graph")).toBe("v1");
+  expect(reads()).toBe(1);
+  jest.advanceTimersByTime(300);
   const later = apiGet("/graph");
   expect(reads()).toBe(2);
   answer[1]("v2");
@@ -32,6 +38,23 @@ it("does not hand out what was asked before a save", async () => {
   answer[1]("new");
   answer[0]("old");
   expect([await before, await after]).toEqual(["old", "new"]);
+});
+
+it("does not hand out what arrived just before a save", async () => {
+  const before = apiGet("/meetings");
+  answer[0]("old");
+  await before;
+  await apiPost("/meetings", {});
+  const after = apiGet("/meetings");
+  answer[1]("new");
+  expect(await after).toBe("new");
+});
+
+it("asks again after a failure, however soon", async () => {
+  (fetch as jest.Mock).mockResolvedValueOnce({ ok: false, status: 404, statusText: "no", json: async () => ({}) });
+  await expect(apiGet("/notes")).rejects.toThrow();
+  void apiGet("/notes");
+  expect(reads()).toBe(2);
 });
 
 it("keeps two questions apart", () => {

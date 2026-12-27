@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import dynamic from "next/dynamic";
 import Link from "next/link";
 import { ChevronDown, Search } from "lucide-react";
 import { useCanEdit } from "@/components/session-gate";
@@ -30,10 +29,8 @@ import { MemoryHealth } from "./memory-health";
 import { Proof } from "./proof";
 
 /** The graph library is most of this page's weight. Loaded here, no other page prefetches it. */
-const KnowledgeGraph = dynamic(() => import("./knowledge-graph").then((m) => m.KnowledgeGraph), {
-  ssr: false,
-  loading: () => <Skeleton className="h-full w-full rounded-none" />,
-});
+const loadGraph = () => import("./knowledge-graph").then((m) => m.KnowledgeGraph);
+type Graph = Awaited<ReturnType<typeof loadGraph>>;
 
 const names = (n: number) => `${n} name${n === 1 ? "" : "s"}`;
 const connections = (n: number) => `${n} connection${n === 1 ? "" : "s"}`;
@@ -76,6 +73,15 @@ export default function MemoryPage() {
   const roomy = useSyncExternalStore(watchRoom, () => window.matchMedia?.(ROOM).matches ?? false, () => false);
   const [chosen, setChosen] = useState<View | null>(null);
   const shown = roomy ? (chosen ?? "force") : "list";
+
+  // Fetched beside the facts it draws, not after them. By hand: React keeps the placeholder of a
+  // `dynamic` part up for 300 ms, however soon the part is there.
+  const [KnowledgeGraph, setGraph] = useState<Graph | null>(null);
+  useEffect(() => {
+    if (!roomy) return;
+    // Thrown while drawing, so the error page answers, which reloads after a release.
+    loadGraph().then((g) => setGraph(() => g), (e) => setGraph(() => { throw e; }));
+  }, [roomy]);
 
   useEffect(() => {
     let live = true;
@@ -210,7 +216,7 @@ export default function MemoryPage() {
           style={{ "--tall": shown === "hierarchy" && !selected && view ? `${view.nodes.length * 2.8}rem` : "0rem" } as React.CSSProperties}
           className="mt-4 overflow-hidden @4xl:grid @4xl:h-[max(34rem,calc(100dvh-18rem),var(--tall))] @4xl:grid-cols-[minmax(0,1fr)_21rem] @4xl:grid-rows-[minmax(0,1fr)]">
           <div className="h-[28rem] @4xl:h-full">
-            {view ? (
+            {view && KnowledgeGraph ? (
               <KnowledgeGraph view={view} selected={selected} onSelect={select} focus={focus} home={richest(view)} mode={shown === "hierarchy" ? "hierarchy" : "force"} />
             ) : (
               <Skeleton className="h-full w-full rounded-none" />
