@@ -31,7 +31,6 @@ export function useLevel(offered: readonly Sensitivity[] = INTAKE_SENSITIVITIES)
   };
 }
 
-/** The numbers are not shown: a refusal by the server names the level by its word too. */
 export function LevelField({ id, name, state, unchosen }: {
   id: string;
   name: string;

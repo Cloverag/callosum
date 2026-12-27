@@ -17,7 +17,8 @@ from docx.table import Table
 
 log = logging.getLogger(__name__)
 
-#: One upload. A board pack of a hundred pages is seldom half of it.
+#: One upload. The site passes on no more than this of any request (Next, `proxyClientMaxBodySize`), and one
+#: that is cut short never gets an answer. So the form refuses a larger file, and raising this means raising both.
 MAX_BYTES = 10 * 1024 * 1024
 #: What a Word file, which is a zip, may unpack to: a small file can hold gigabytes of nothing.
 MAX_UNPACKED = 100 * 1024 * 1024

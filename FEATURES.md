@@ -18,7 +18,7 @@ to where knowledge actually happens.
 | Feature | State |
 |---|---|
 | Manual file ingest (txt / transcript), hash-dedupe, chunking with offsets | ✅ |
-| PDF / DOCX / PPTX parsing | ⬜ |
+| PDF / DOCX text, read into the form for a person to check (P6.5-A). No PPTX, no OCR | ✅ |
 | **Slack** connector (channels, threads) | ⬜ |
 | **Gmail / Outlook** connector (decisions live in email) | ⬜ |
 | **Zoom / Google Meet / Teams** transcript ingestion | ⬜ |

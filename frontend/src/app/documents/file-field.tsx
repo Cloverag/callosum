@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { asApiError } from "@/components/ui/load-failed";
 import { FILE_KINDS, MAX_FILE_BYTES, documentsApi, type FileKind } from "@/lib/documents";
 import { serverMessage } from "@/lib/error-text";
@@ -20,6 +20,8 @@ export function FileField({ onRead, onBusy }: {
   const [told, setTold] = useState<Told>(null);
   /** The newest file chosen. An older one that is still being read has nothing to say. */
   const newest = useRef(0);
+  // The form was closed: what is still being read must not turn up in the next one.
+  useEffect(() => () => void newest.current++, []);
 
   async function choose(file: File | undefined) {
     const mine = ++newest.current;
@@ -39,7 +41,7 @@ export function FileField({ onRead, onBusy }: {
       setTold({
         wrong: false,
         text: [
-          `Read ${file.name}. Check the text below. Only the text is saved, not the file.`,
+          `The text of ${file.name} is below. Check it before you add it: only the text is saved, not the file.`,
           bare.length === 1 && `Page ${pages} has little or no text: it may be a picture or a chart. Type in what matters.`,
           bare.length > 1 && `Pages ${pages} have little or no text: they may be pictures or charts. Type in what matters.`,
           has_pictures && "It has pictures or charts, which were not read. Type in what matters.",

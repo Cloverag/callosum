@@ -58,6 +58,20 @@ describe("a file", () => {
     expect(box("Source text").value).toBe("My own words.\n\nThe board met.");
   });
 
+  it("still being read when the form is closed does not turn up in the next one", async () => {
+    const server = await addDocument();
+    let finish: (answer: object) => void = () => {};
+    server.mockImplementationOnce(() => new Promise((r) => { finish = r as typeof finish; }));
+    await choose("slow.pdf");
+    expect(screen.getByRole("button", { name: "Add document" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    fireEvent.click(await screen.findByRole("button", { name: /discard|close without/i }));
+    await act(async () => finish({ ok: true, status: 200, json: async () => ({ text: "Late.", pages_without_text: [], has_pictures: false }) }));
+    fireEvent.click(screen.getAllByRole("button", { name: /add a document/i })[0]);
+    expect(box("Source text").value).toBe("");
+    expect(box("Title").value).toBe("");
+  });
+
   it.each([["old.doc", "x"], ["slides.pptx", "x"], ["no-ending", "x"]])("of another kind (%s) is refused before it is sent", async (name, content) => {
     const server = await addDocument();
     await choose(name, content);

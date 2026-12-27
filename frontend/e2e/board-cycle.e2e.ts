@@ -182,3 +182,31 @@ test("the assistant does the work, once a person has saved the form", async ({ p
   // The page behind it has the new row without a reload.
   await expect(page.getByRole("main").getByText("Print the badges")).toBeVisible();
 });
+
+test("a founder describes the company, and brings in a real file", async ({ page }) => {
+  await page.goto("/settings");
+  await page.getByRole("button", { name: "Edit the company" }).click();
+  await fill(page, { Name: "Aster Logistics" }, { Stage: "Seed", "The board meets": "Every quarter" });
+  await page.getByRole("button", { name: "Edit the company" }).click();
+  const start = page.getByRole("dialog").getByLabel(/start as/);
+  await start.selectOption("2");
+  await page.getByRole("dialog").getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText(/Start as Internal/)).toBeVisible();
+  await page.getByRole("button", { name: "Edit your details" }).click();
+  await fill(page, { "Job title": "Founder" });
+  await page.reload();
+  await expect(page.getByText("Aster Logistics")).toBeVisible();
+  await expect(page.getByText("Founder", { exact: true })).toBeVisible();
+
+  await page.goto("/documents");
+  await page.getByRole("button", { name: "Add a document" }).first().click();
+  const form = page.getByRole("dialog");
+  await form.getByLabel(/^File/).setInputFiles("../data/demo/messy_board_appendix.pdf");
+  await expect(form.getByText(/Check it before you add it/)).toBeVisible();
+  await expect(form.getByLabel("Title")).toHaveValue("messy board appendix");
+  await expect(form.getByLabel("Source text")).not.toHaveValue("");
+  await expect(form.getByLabel("Who may read it")).toHaveValue("2");
+  await form.getByRole("button", { name: "Add document" }).click();
+  await expect(form).toBeHidden();
+  await expect(page.getByRole("main").getByText("messy board appendix").first()).toBeVisible();
+});

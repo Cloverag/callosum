@@ -575,30 +575,37 @@ text opens to whoever is cleared for the document and for every passage of it (A
 ## P6.5 — Ready for a first founder
 
 Added 2026-12-27 at Devguru's direction, after P0 to P6 were compared with the PRD. It sits between
-P6 and P7 and is not one of the 13 counted phases. Not started.
+P6 and P7 and is not one of the 13 counted phases. A, C, D and F are built; B and E wait for both
+maintainers, who answer [the questions here](docs/proposals/2026-12-27-p6-5-invitations-and-usage-numbers.md).
+Built is not accepted: the exit below needs B.
 
 **Goal:** A founder can start alone, with their own files and their own board.
 
-| Checkpoint | Work | Today |
+| Checkpoint | Work | Before P6.5 |
 |---|---|---|
-| **P6.5-A** | Upload a file (PDF, DOCX, TXT, Markdown, VTT) on the Documents page | The page takes pasted text only; the engine already reads these formats from the command line |
+| **P6.5-A** (built) | Upload a file (PDF, DOCX, TXT, Markdown, VTT) on the Documents page | The page takes pasted text only; the engine already reads these formats from the command line |
 | **P6.5-B** | Join by invitation | A new person has to be added to the database by hand, and IDs are copied between people. **Changes ADR-011, so both maintainers must agree first** |
-| **P6.5-C** | Company profile: stage, industry, time zone, how often the board meets | Only a name is stored |
-| **P6.5-D** | User profile a person can edit: name, job title, time zone; the company's name in Settings | Shown, not editable; Settings shows only the workspace ID |
+| **P6.5-C** (built) | Company profile: stage, industry, time zone, how often the board meets | Only a name is stored |
+| **P6.5-D** (built) | User profile a person can edit: name, job title, time zone; the company's name in Settings | Shown, not editable; Settings shows only the workspace ID |
 | **P6.5-E** | Basic usage numbers (PRD §14): who opened a pack, preparation time, whether an answer helped. Never board content | Publishes are recorded, reads are not. **What is recorded about a person, and how they are told, is for both maintainers to decide first** |
-| **P6.5-F** | Default privacy level for new documents and meetings (FR-WS-01) | Not built |
+| **P6.5-F** (built) | Default privacy level for new documents and meetings (FR-WS-01) | Not built |
 
 **How P6.5-A reads a file.** Three steps, each only when the one before it is not enough:
 
 1. **First version: the readers the engine already has, no OCR and no vision model.** They read the text
    inside a DOCX or a PDF made on a computer. A scanned page comes out empty, a chart is skipped, and a
    PDF table can lose its rows and columns. So the page names every page it could hardly read ("Page 4
-   looks like a picture"), and shows the extracted text before it is saved.
+   looks like a picture"), and shows the extracted text before it is saved. **Built 2026-12-27**
+   (`meridian/files.py`). The file itself is not kept, only its text.
 2. **Later: OCR for scanned pages**, on our own server, if founders do upload scans.
 3. **Last: a vision model for charts.** It can misread a figure, and the quote check would still pass,
    because it compares with the model's own text. So a person checks that text against the page before
    it is saved. Unless we run the model ourselves, pages also leave for another company, which is a
    privacy decision for both maintainers.
+
+**What P6.5-F covers.** New documents and meeting notes start on the level the company chose. A meeting
+has no privacy level of its own, so there is nothing for a new meeting to inherit: giving it one would
+change who sees which meeting, and that is a decision of its own.
 
 **Smaller gaps, to place here or in P7:** meeting objectives and a list of who is invited
 (FR-PLAN-01); dismissing a pack review finding with a reason (FR-PLAN-05); printing or downloading

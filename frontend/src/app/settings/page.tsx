@@ -44,7 +44,7 @@ export default function SettingsPage() {
     ["Name", ctx?.name ?? "—"],
     ["Job title", ctx?.job_title ?? "—"],
     ["Time zone", ctx?.time_zone ? zoneLabel(ctx.time_zone) : "—"],
-    ["Role here", ctx?.role ?? "—"],
+    ["Role here", ctx ? ctx.role.charAt(0).toUpperCase() + ctx.role.slice(1) : "—"],
     ["What you may see", ctx ? MAY_SEE[ctx.clearance] ?? "Set by your role" : "—"],
   ];
   const level = company?.default_sensitivity ?? null;
