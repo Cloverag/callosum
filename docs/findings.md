@@ -837,7 +837,7 @@ has checked the set yet.** The results below are for the 96 open questions that 
 may read. A passage counts as right only when it holds the sentence that proves the answer, which is
 stricter than the older table above (the right document). No model was asked for a reply. Search ran as it
 is in `1025819`; each older version was rebuilt beside it, on the index it had. The questions were
-corrected after an audit, and the shipped search was then measured again at `3ec7a19`: 46%, 68%, 82% and
+corrected after an audit, and the shipped search was then measured again at `d965566`: 46%, 68%, 82% and
 0.58, the last line but one; the original and the re-ranker did not move either.
 
 | Search | First | In first 3 | In first 8 | MRR | In first 3, against the original |
@@ -872,6 +872,15 @@ the first 3. With keyword search added the gain is gone: 71% against 69% (won 6,
 
 **What is left to win.** The right passage is among the candidates for 88 of 96 questions and in the first 3
 for 65. Only something that reads the question and the passage together could close that gap.
+
+**The hidden set, run once** at `d965566`, on 64 questions: in the first 3, 59% for the original and
+**70%** as shipped (won 11, lost 4, p = 0.118); in the first 8, 80% and 91%. The gain is about the size
+seen on the open set, so it was not made by fitting to those questions. Alone, 64 questions are too few
+to prove it.
+
+**A slow query found on the way.** For a company that has just filed many documents, Postgres has no
+statistics and counted the readable passages again for every match. Over 5,000 made-up passages a normal
+question took 3.4 s and a question of 4,000 letters 75 s. Counted once, 0.1 s and 1 s.
 
 ## 2026-12-27 (reading facts) — the main decision was lost to a speaker's name.
 

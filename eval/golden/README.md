@@ -51,4 +51,11 @@ python scripts/eval_golden.py search open --save FILE
 
 ## Runs of the hidden set
 
-None yet.
+| Date | Commit | Search | First | In first 3 | In first 8 | MRR@8 | Above clearance |
+|---|---|---|---:|---:|---:|---:|---:|
+| 2026-12-27 | `d965566` | Original: nearness in meaning | 34% | 59% | 80% | 0.50 | 0 |
+| 2026-12-27 | `d965566` | As shipped | 42% | **70%** | 91% | 0.58 | 0 |
+
+64 questions with an answer the asker may read, and 8 about something they may not. Against the original,
+the shipped search won 11 questions in the first 3 and lost 4 (p = 0.118, sign test). The original was
+rebuilt beside the shipped code, on the index it had. The shipped run is saved in `runs/`.
