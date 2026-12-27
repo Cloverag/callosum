@@ -186,7 +186,7 @@ def test_the_gateway_returns_no_entity_attributes():
      ("Boards usually approve this.", [], True)],
 )
 def test_an_answer_with_no_source_is_an_abstention(client, stores, monkeypatch, text, facts, abstained):
-    monkeypatch.setattr(retrieve, "ask", lambda *_: retrieve.Answer(
+    monkeypatch.setattr(retrieve, "ask", lambda *_, **_k: retrieve.Answer(
         text=text, evidence=[], graph_facts=facts, withheld=2, latency_ms=1))
     body = client.post("/api/ask", json={"question": "Who approved X?"}).json()
     assert body["abstained"] is abstained and body["withheld"] == 2
