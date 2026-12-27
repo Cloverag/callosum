@@ -375,7 +375,7 @@ def grounded_plan(
 #: cast by itself, so nothing in it can act as search syntax.
 _FOUND = """
     WITH near AS (
-        SELECT id, 1 - away AS score, row_number() OVER (ORDER BY away) AS place
+        SELECT id, 1 - away AS score, row_number() OVER (ORDER BY away, id) AS place
           FROM (SELECT id, embedding <=> %(vector)s::vector AS away
                   FROM chunk
                  WHERE sensitivity <= %(top)s AND embedding IS NOT NULL AND %(vector)s::vector IS NOT NULL

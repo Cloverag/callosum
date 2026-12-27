@@ -257,6 +257,7 @@ def reembed(
 ) -> None:
     """Index stored documents again, so that search also sees each passage's title and heading.
 
+    Run it once after migration 0036, while people work: no document is locked for more than a moment.
     Only passages whose line of context is missing or out of date are done, unless --all. Each document
     is saved by itself, so it can be stopped and run again; with --all it then starts from the beginning.
     No text, offset or graph fact changes.
@@ -306,6 +307,8 @@ def _reembed_document(conn: psycopg.Connection, document_id: uuid.UUID, every: b
         "SELECT id, ordinal, text, start_char, end_char, context FROM chunk WHERE document_id = %s ORDER BY ordinal",
         (document_id,),
     ).fetchall()
+    # The trigger puts the words in, and that needs no model: a document it cannot embed is still found by them.
+    conn.execute("UPDATE chunk SET search = NULL WHERE document_id = %s AND search IS NULL", (document_id,))
     conn.commit()  # no transaction stays open while the model works
     if not doc:
         return 0

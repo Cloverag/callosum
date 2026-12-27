@@ -36,6 +36,14 @@ When a company has just filed many documents, Postgres has no statistics on them
 counted the readable passages again for every match. Over 5,000 made-up passages a normal question took
 3.4 s and one of 4,000 letters 75 s. Counted once (`d965566`): 0.1 s and 1 s.
 
+### Done: the search update does not stop the app
+
+Migration `0036` first rewrote every stored passage with everyone locked out: 18 s for 15,000 of them on a
+laptop, and more with every document. It now adds two empty columns, 11 ms for the same 15,000, and
+`callosum reembed` fills them one document at a time while people work. Until that has run, old documents
+are found by meaning only. If someone is waiting for an answer at that moment, the migration gives up after
+5 s with nothing changed, and is run again.
+
 ## Pages and the API
 
 | What | Time | Note |

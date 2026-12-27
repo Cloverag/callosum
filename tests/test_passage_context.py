@@ -88,6 +88,8 @@ def stored():
             _admin(
                 "INSERT INTO chunk (workspace_id, document_id, ordinal, text, start_char, end_char, sensitivity)"
                 " VALUES (%s, %s, %s, %s, %s, %s, 1)", (ws, doc, i, part, start, start + len(part)))
+        # Without the trigger, as migration 0036 leaves them.
+        _admin("SET session_replication_role = replica; UPDATE chunk SET search = NULL WHERE document_id = '%s'" % doc)
         made.append((ws, doc))
     try:
         yield made
@@ -231,6 +233,8 @@ def test_a_document_that_cannot_be_embedded_does_not_hold_up_the_next_company(st
     # Three bad documents in a row, and a model that still answers: go on.
     down = False
     assert cli._reembed_workspaces([ws, ws, ws, other_ws]) == (2, [str(doc)] * 3, False)
+    # The one it could not embed is still found by its words.
+    assert _admin("SELECT count(*) FROM chunk WHERE document_id = %s AND search @@ to_tsquery('english', 'agreed')", (doc,)) == [(1,)]
     down = True
     assert cli._reembed_workspaces([ws, ws, ws, other_ws], every=True) == (0, [str(doc)] * 3, True)
 

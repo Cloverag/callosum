@@ -261,7 +261,7 @@ callosum failures
 callosum approve <id>          # preferred review path
 # `callosum approve --all` is a demo shortcut, not a production review workflow
 callosum query "Why did we reject Pricing Model B?" --as "Raj Malhotra"
-callosum reembed               # once after migration 0036: old documents get their title and heading in the index
+callosum reembed               # once after migration 0036, while people work: puts old documents in the word index
 ```
 
 Supported inputs are PDF, DOCX, TXT, Markdown, and VTT. Ingestion is idempotent by
