@@ -376,7 +376,7 @@ _FOUND = """
     ), held AS (
         SELECT c.id, ts_rank(c.search, w.lexeme::tsquery, 1) AS weight,
                count(*) OVER (PARTITION BY w.lexeme) AS holders
-          FROM unnest(to_tsvector('english', regexp_replace(%(words)s, '[^[:alnum:]]+', ' ', 'g'))) w
+          FROM unnest(to_tsvector('english', regexp_replace(normalize(%(words)s, NFC), '[^[:alnum:]]+', ' ', 'g'))) w
           JOIN chunk c ON c.search @@ w.lexeme::tsquery
          WHERE c.sensitivity <= %(top)s
     ), scored AS (

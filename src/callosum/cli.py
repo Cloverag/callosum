@@ -252,25 +252,44 @@ def ingest_doc(
 
 
 @app.command()
-def reembed() -> None:
+def reembed(
+    every: bool = typer.Option(False, "--all", help="Every passage, as after a change of embedding model."),
+) -> None:
     """Index stored documents again, so that search also sees each passage's title and heading.
 
-    Only passages whose line of context is missing or out of date are done, and each document is
-    saved by itself, so it can be stopped and run again. No text, offset or graph fact changes.
+    Only passages whose line of context is missing or out of date are done, unless --all. Each document
+    is saved by itself, so it can be stopped and run again. No text, offset or graph fact changes.
     """
     with psycopg.connect(settings().postgres_dsn) as admin:
         workspaces = [str(row[0]) for row in admin.execute("SELECT id FROM workspace ORDER BY created_at, id")]
+    done, failed = _reembed_workspaces(workspaces, every)
+    console.print(f"{done} passage(s) indexed again in {len(workspaces)} workspace(s)")
+    if failed:
+        console.print(f"[red]{len(failed)} document(s) could not be embedded:[/] {', '.join(failed)}")
+        raise typer.Exit(1)
 
-    done = 0
+
+def _reembed_workspaces(workspaces: list[str], every: bool = False) -> tuple[int, list[str]]:
+    """Returns how many passages were done and the ids of the documents that failed."""
+    done, failed, in_a_row = 0, [], 0
     for workspace_id in workspaces:
         # The app role under this workspace's row-level security, as for every other write.
         with store.pg(workspace_id) as conn:
             for doc in conn.execute("SELECT id FROM document ORDER BY ingested_at, id").fetchall():
-                done += _reembed_document(conn, doc["id"])
-    console.print(f"[green]OK[/] {done} passage(s) indexed again in {len(workspaces)} workspace(s)")
+                try:
+                    done += _reembed_document(conn, doc["id"], every)
+                    in_a_row = 0
+                except llm.EmbeddingProviderError:
+                    # One document the model cannot take must not hold up every company after it.
+                    # Three in a row mean the model is down.
+                    failed.append(str(doc["id"]))
+                    in_a_row += 1
+                    if in_a_row == 3:
+                        return done, failed
+    return done, failed
 
 
-def _reembed_document(conn: psycopg.Connection, document_id: uuid.UUID) -> int:
+def _reembed_document(conn: psycopg.Connection, document_id: uuid.UUID, every: bool = False) -> int:
     doc = conn.execute("SELECT title, doc_type, raw_text FROM document WHERE id = %s", (document_id,)).fetchone()
     rows = conn.execute(
         "SELECT id, ordinal, text, start_char, end_char, context FROM chunk WHERE document_id = %s ORDER BY ordinal",
@@ -283,7 +302,7 @@ def _reembed_document(conn: psycopg.Connection, document_id: uuid.UUID) -> int:
         [ingest.Chunk(r["ordinal"], r["text"], r["start_char"], r["end_char"]) for r in rows],
         title=doc["title"], doc_type=doc["doc_type"], text=doc["raw_text"],
     )
-    stale = [(r["id"], c) for r, c in zip(rows, chunks, strict=True) if r["context"] != c.context]
+    stale = [(r["id"], c) for r, c in zip(rows, chunks, strict=True) if every or r["context"] != c.context]
     for (chunk_id, c), vector in zip(stale, ingest.embed([c.indexed for _, c in stale]), strict=True):
         conn.execute("UPDATE chunk SET embedding = %s, context = %s WHERE id = %s", (vector, c.context, chunk_id))
     conn.commit()

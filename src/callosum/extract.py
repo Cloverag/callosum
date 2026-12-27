@@ -8,6 +8,7 @@ have before requiring founder approval?"): none, for writes.
 
 import json
 import re
+import unicodedata
 from dataclasses import dataclass, field
 
 from callosum.config import Provider, settings
@@ -258,9 +259,21 @@ def extract(chunk_text: str) -> VerifiedExtraction:
     return verify(raw, chunk_text)
 
 
-_SPEAKER = r"[^\W\d_][\w.' -]{0,40}"
-_ADDED_SPEAKER = re.compile(rf"\s*({_SPEAKER}):\s+(.+)", re.DOTALL)
-_TURN = re.compile(rf"^[ \t]*({_SPEAKER}):[ \t]", re.MULTILINE)
+_ADDED_SPEAKER = re.compile(r"\s*([^\W\d_][\w.' -]{0,40}):\s+(.+)", re.DOTALL)
+#: Where one speaker stops: any line that opens with a label, or a Markdown heading. The label is read
+#: loosely on purpose. "MARCUS (Sequoia):" or "[00:12] MARCUS:" that went unseen would leave Raj, before
+#: it, as the one speaking.
+_TURN = re.compile(r"^(?:#{1,6}[ \t]|[ \t]*(\S.{0,199}?):(?=[\s*]))", re.MULTILINE)
+
+
+def speaker_at(chunk_text: str, position: int) -> str | None:
+    """The label of the turn that holds this place, as the document writes it. None when unknown."""
+    turns = _TURN.findall(chunk_text[:position])
+    return turns[-1].strip("*_ \t") or None if turns else None
+
+
+def _same_name(a: str | None, b: str) -> bool:
+    return a is not None and unicodedata.normalize("NFC", a).casefold() == unicodedata.normalize("NFC", b).casefold()
 
 
 def _locate_without_speaker(quote: str, chunk_text: str) -> tuple[int, int] | None:
@@ -277,8 +290,7 @@ def _locate_without_speaker(quote: str, chunk_text: str) -> tuple[int, int] | No
     start = 0
     while found := locate(words, chunk_text[start:]):
         span = (start + found[0], start + found[1])
-        turns = _TURN.findall(chunk_text[: span[0]])
-        if turns and turns[-1].casefold() == named[1].casefold():
+        if _same_name(speaker_at(chunk_text, span[0]), named[1]):
             return span
         start = span[1]
     return None

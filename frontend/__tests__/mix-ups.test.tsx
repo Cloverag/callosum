@@ -112,6 +112,13 @@ it("adds documents to the newest pack, which the server lists first", async () =
   expect(await screen.findByRole("link", { name: "Add documents to the pack" })).toHaveAttribute("href", "/packs#new");
 });
 
+it("says who is speaking where a quote stands, so a wrong name is seen before it is approved", async () => {
+  const fact = { id: "a", kind: "add_relationship", source: "Marcus", type: "APPROVED", target: "Reject Model B", attributes: {}, quote: "We're not doing Model B.", speaker: "RAJ", in_text: true, line: null, document_id: "d", document_title: "Doc", created_at: "2026-01-01T00:00:00Z" } as unknown as Fact;
+  jest.spyOn(factsApi, "list").mockResolvedValue({ facts: [fact, { ...fact, id: "b", quote: "Costs rise.", speaker: null }], total: 2, withheld: 0 });
+  render(<SessionGate><FactsPage /></SessionGate>);
+  expect((await screen.findAllByText(/^Said by/)).map((e) => e.textContent)).toEqual(["Said by RAJ"]);
+});
+
 it("still counts a fact that waits after somebody else decided one", async () => {
   const fact = (id: string) => ({ id, kind: "add_entity", source: `Name ${id}`, type: "Person", target: null, attributes: {}, quote: null, in_text: true, line: null, document_id: "d", document_title: "Doc", created_at: "2026-01-01T00:00:00Z" }) as unknown as Fact;
   jest.spyOn(factsApi, "list")

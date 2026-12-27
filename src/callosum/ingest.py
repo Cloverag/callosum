@@ -166,15 +166,16 @@ def add_context(chunks: list[Chunk], *, title: str, doc_type: str, text: str) ->
             or re.match(r"#{1,6}\s+\S", line)
             or (alone and len(line) <= 80 and line[0].isalnum() and line[-1] not in ".,;?!" and ":" not in line)
         ):
-            headings.append((at, line.lstrip("# ")))
+            headings.append((at, _one_line(line.lstrip("# "))))
         at += len(raw) + 1
 
     starts = [start for start, _ in headings]
     for c in chunks:
-        i = bisect_right(starts, c.start_char) - 1
+        opens = c.start_char + len(c.text) - len(c.text.lstrip())
+        i = bisect_right(starts, opens) - 1
         # A chunk that opens with its heading already has it.
-        heading = headings[i][1] if i >= 0 and starts[i] < c.start_char else ""
-        c.context = f"{_one_line(title)} ({_one_line(doc_type)})" + (f": {_one_line(heading)}" if heading else "")
+        heading = headings[i][1] if i >= 0 and starts[i] < opens else ""
+        c.context = f"{_one_line(title)} ({_one_line(doc_type)})" + (f": {heading}" if heading else "")
     return chunks
 
 

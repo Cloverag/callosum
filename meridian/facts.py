@@ -21,7 +21,7 @@ from typing import Any
 
 from neo4j.exceptions import DriverError, Neo4jError
 
-from callosum import conflicts, graph, ingest, store
+from callosum import conflicts, extract, graph, ingest, store
 from meridian import audit
 
 log = logging.getLogger(__name__)
@@ -62,6 +62,8 @@ class Fact:
     attributes: dict[str, Any]
     #: The exact words that support a relationship. A name has none.
     quote: str | None
+    #: Who is speaking where the quote stands. Only for a transcript, and None when it cannot be told.
+    speaker: str | None
     #: False for a name its passage never uses: the model's own wording, or its invention.
     in_text: bool
     #: The sentence that first uses a name, or a bare name could not be judged.
@@ -88,7 +90,7 @@ def list_facts(*, clearance: int, workspace_id: str) -> FactQueue:
             f"""
             WITH waiting AS (
                 SELECT p.id, p.kind, p.payload, p.quote, p.created_at, c.text,
-                       d.id AS document_id, d.title, d.ingested_at, c.ordinal,
+                       d.id AS document_id, d.title, d.doc_type, d.ingested_at, c.ordinal,
                        greatest(d.sensitivity, c.sensitivity) <= %(c)s AS readable
                 {_SOURCE}
                  WHERE p.status = 'pending'
@@ -124,6 +126,7 @@ def _fact(row: dict) -> Fact:
     payload = row["payload"]
     name = row["kind"] == "add_entity"
     span = ingest.locate(payload.get("name") or "", row["text"]) if name else None
+    said = ingest.locate(row["quote"], row["text"]) if row["quote"] and row["doc_type"] == "transcript" else None
     return Fact(
         id=str(row["id"]),
         kind=row["kind"],
@@ -132,6 +135,7 @@ def _fact(row: dict) -> Fact:
         target=payload.get("target"),
         attributes=payload.get("attributes") or {},
         quote=row["quote"],
+        speaker=extract.speaker_at(row["text"], said[0]) if said else None,
         in_text=not name or span is not None,
         line=_sentence(row["text"], *span) if span else None,
         document_id=str(row["document_id"]),

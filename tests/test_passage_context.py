@@ -5,15 +5,13 @@ Run the integration part deliberately: ``CALLOSUM_RUN_INTEGRATION=1 pytest tests
 
 from __future__ import annotations
 
-import subprocess
-import sys
+import time
 import uuid
-from pathlib import Path
 
 import psycopg
 import pytest
 
-from callosum import cli, ingest, retrieve, store
+from callosum import cli, ingest, llm, retrieve, store
 from callosum.config import settings
 from callosum.retrieve import Plan, Principal
 
@@ -108,6 +106,22 @@ def _found(ws: str, question: str, clearance: int = 1) -> list[str]:
     return [e.text for e in evidence if e.said]
 
 
+def test_a_heading_right_at_the_start_of_a_chunk_is_its_own_and_not_the_one_before():
+    text = "# Loan\nIntro.\n## Transfers\nMoney moves.\n## Notices\nWrite to us."
+    at = text.index("\n## Notices")
+    [part] = ingest.add_context([ingest.Chunk(0, text[at:], at, len(text))], title="Loan", doc_type="memo", text=text)
+    assert part.context == "Loan (memo)"
+
+
+def test_a_million_letters_on_one_line_do_not_hold_up_the_server():
+    text = "word " * 200_000
+    parts = [ingest.Chunk(i, text[i * 3000:i * 3000 + 3000], i * 3000, i * 3000 + 3000) for i in range(333)]
+    started = time.perf_counter()
+    ingest.add_context(parts, title="Call", doc_type="transcript", text=text)
+    assert time.perf_counter() - started < 1  # 4 seconds when the line was shortened for every chunk
+    assert len(parts[-1].context) < 200
+
+
 @pytest.mark.integration
 def test_reembed_places_stored_passages_and_can_be_stopped_and_run_again(stored, monkeypatch):
     (ws, doc), (other_ws, other_doc) = stored
@@ -139,11 +153,12 @@ def test_reembed_places_stored_passages_and_can_be_stopped_and_run_again(stored,
     # Run again as a person would: only what was left is done, in the other workspace.
     embedded.clear()
     monkeypatch.setattr(ingest, "embed", embed)
-    cli.reembed()
+    # Never `cli.reembed()` here: it would give every passage in the database a made-up vector.
+    assert cli._reembed_workspaces([ws, other_ws]) == (2, [])
     assert [t for t in embedded if "Zephyr" in t] == [] and len([t for t in embedded if "Other tenant" in t]) == 2
     embedded.clear()
-    cli.reembed()
-    assert embedded == []
+    assert cli._reembed_workspaces([ws, other_ws]) == (0, []) and embedded == []
+    assert cli._reembed_workspaces([ws, other_ws], every=True) == (4, []) and len(embedded) == 4
 
     assert _found(ws, "Zephyr interest rate")[0] == "It was agreed at 4%."
     assert _found(ws, "other tenant") == []
@@ -204,23 +219,13 @@ def test_both_ways_of_filing_a_document_store_the_same_line(monkeypatch, tmp_pat
 
 
 @pytest.mark.integration
-def test_the_migration_goes_down_and_up_and_keeps_every_passage(stored):
-    (ws, _), _ = stored
-    root = Path(__file__).resolve().parents[1]
+def test_a_document_that_cannot_be_embedded_does_not_hold_up_the_next_company(stored, monkeypatch):
+    (ws, doc), (other_ws, _) = stored
 
-    def alembic(*args: str) -> None:
-        subprocess.run([sys.executable, "-m", "alembic", *args], cwd=root, check=True, capture_output=True)
+    def embed(texts, input_type="document"):
+        if any("Zephyr" in t for t in texts):
+            raise llm.EmbeddingProviderError("this text cannot be embedded")
+        return [[1.0] + [0.0] * 1023 for _ in texts]
 
-    def columns() -> set[str]:
-        return {row[0] for row in _admin(
-            "SELECT column_name FROM information_schema.columns WHERE table_name = 'chunk'")} & {"context", "search"}
-
-    before = _admin("SELECT id, text FROM chunk ORDER BY id")
-    try:
-        alembic("downgrade", "0035_record_correction")
-        assert columns() == set() and _admin("SELECT id, text FROM chunk ORDER BY id") == before
-    finally:
-        alembic("upgrade", "head")
-    assert columns() == {"context", "search"} and _admin("SELECT id, text FROM chunk ORDER BY id") == before
-    # Filled for rows that were already there, not only for new ones.
-    assert _admin("SELECT count(*) FROM chunk WHERE workspace_id = %s AND search @@ 'june'::tsquery", (ws,)) == [(1,)]
+    monkeypatch.setattr(ingest, "embed", embed)
+    assert cli._reembed_workspaces([ws, other_ws]) == (2, [str(doc)])

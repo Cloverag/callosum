@@ -125,6 +125,16 @@ def test_a_name_comes_with_the_sentence_it_stands_in(text, words, line):
     assert facts._sentence(text, start, start + len(words)) == line
 
 
+@pytest.mark.parametrize(("doc_type", "speaker"), [("transcript", "RAJ"), ("memo", None)])
+def test_a_quote_from_a_transcript_comes_with_who_said_it(doc_type, speaker):
+    row = {
+        "id": "f", "kind": "add_relationship", "quote": "We're not doing Model B.", "title": "T", "doc_type": doc_type,
+        "document_id": "d", "created_at": None, "text": "PRIYA: No.\n\nRAJ: I read it. We're not doing Model B.",
+        "payload": {"source": "Marcus", "type": "APPROVED", "target": "Reject Model B"},
+    }
+    assert facts._fact(row).speaker == speaker
+
+
 @pytest.mark.integration
 def test_the_queue_lists_names_first_and_counts_what_it_withholds(b):
     response = b.exec.get("/api/facts")

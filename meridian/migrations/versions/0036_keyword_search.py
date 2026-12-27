@@ -9,6 +9,10 @@ searched and embedded with the passage but is never part of `chunk.text`, which 
 digit becomes a space first: the parser reads the "-2041" of "MSA-2041" as a negative number, and
 "MSA 2041" would not find it. `retrieve._FOUND` treats the question the same way.
 
+An accent stored apart from its letter is joined to it first, or "Müller" would become two words. Only
+the first 300,000 letters of a passage are indexed: Postgres refuses a tsvector over 1 MB, and one old
+unsplit passage would stop the migration. A passage is normally 3,000 letters.
+
 There is deliberately NO GIN index on `search`. The app role is under row-level security, and
 Postgres will not use an index for `@@` there: the operator is not marked leakproof, so it must run
 after the tenant policy. An index would cost every write and serve no reader.
@@ -35,7 +39,7 @@ def upgrade() -> None:
             ADD COLUMN context TEXT,
             ADD COLUMN search TSVECTOR GENERATED ALWAYS AS (
                 to_tsvector('english', regexp_replace(
-                    coalesce(context, '') || ' ' || text, '[^[:alnum:]]+', ' ', 'g'))
+                    normalize(coalesce(context, '') || ' ' || left(text, 300000), NFC), '[^[:alnum:]]+', ' ', 'g'))
             ) STORED
         """
     )
