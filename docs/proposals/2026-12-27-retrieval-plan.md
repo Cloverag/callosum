@@ -23,11 +23,11 @@ E last, because the others may leave it nothing to do.
 | Part | Result, 2026-12-27 |
 |---|---|
 | A, B | Built. No person has checked the questions yet |
-| C | **Kept.** In the first 3: 57% to 69% |
+| C | **Kept.** In the first 3: 62% to 69%. The re-ranker before it had taken 57% to 62% |
 | D | Kept. No gain on the open set, a small one when the question names the document |
-| E | Not started: the download has not been agreed. The right passage is a candidate for 88 of 96 questions and in the first 3 for 66, so there is room |
+| E | Not started: the download has not been agreed. The right passage is a candidate for 88 of 96 questions and in the first 3 for 65, so there is room |
 | F | **Taken out.** It won 3 questions and lost 7 |
-| G | Built. The half without AI misses reversed meaning; the half with AI has not been run |
+| G | Built. On 60 marked claims the half without AI called 12 of 30 false ones backed; with the AI judge, none. The marked set is small and nobody has checked it |
 
 The figures and how they were made are in `docs/findings.md`.
 

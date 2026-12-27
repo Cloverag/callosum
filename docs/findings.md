@@ -836,7 +836,9 @@ A second made-up company was written to measure search on (`eval/golden/`): 51 d
 has checked the set yet.** The results below are for the 96 open questions that have an answer the asker
 may read. A passage counts as right only when it holds the sentence that proves the answer, which is
 stricter than the older table above (the right document). No model was asked for a reply. Search ran as it
-is in `9616498`; each older version was rebuilt beside it.
+is in `1025819`; each older version was rebuilt beside it, on the index it had. The questions were
+corrected after an audit, and the shipped search was then measured again at `3ec7a19`: 46%, 68%, 82% and
+0.58, the last line but one; the original and the re-ranker did not move either.
 
 | Search | First | In first 3 | In first 8 | MRR | In first 3, against the original |
 |---|---:|---:|---:|---:|---|
@@ -869,7 +871,7 @@ no difference. That set has 21 passages and was entered at the right name.
 the first 3. With keyword search added the gain is gone: 71% against 69% (won 6, lost 4).
 
 **What is left to win.** The right passage is among the candidates for 88 of 96 questions and in the first 3
-for 66. Only something that reads the question and the passage together could close that gap.
+for 65. Only something that reads the question and the passage together could close that gap.
 
 ## 2026-12-27 (reading facts) — the main decision was lost to a speaker's name.
 

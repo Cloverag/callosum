@@ -45,7 +45,17 @@ Without AI (27 December 2026):
 - sentences that claim nothing and were left out: 4 of 4.
 
 The set is small and easy. Real answers reword more, so expect more false alarms there.
-The AI judge has not been run yet.
+
+With the AI judge (gpt-oss-120b on Groq, 27 December 2026, code at `3ec7a19`):
+
+| | Agreed | Not backed but called backed | Backed but called not backed |
+|---|---|---|---|
+| Judge alone | 59 of 60 | 1 of 30 | 0 of 30 |
+| Judge and number check | **60 of 60** | **0 of 30** | 0 of 30 |
+
+This was one run, on sentences written by the same agent that wrote the checker. It shows that the judge
+sees a reversed meaning. It does not show how it does on real answers: that run stopped at the free
+limit after 5 of 8 answers.
 
 ## What the check without AI cannot catch
 
