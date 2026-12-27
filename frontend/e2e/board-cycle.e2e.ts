@@ -193,10 +193,10 @@ test("a founder describes the company, and brings in a real file", async ({ page
   await page.getByRole("dialog").getByRole("button", { name: "Save" }).click();
   await expect(page.getByText(/Start as Internal/)).toBeVisible();
   await page.getByRole("button", { name: "Edit your details" }).click();
-  await fill(page, { "Job title": "Founder" });
+  await fill(page, { "Job title": "Chief executive" });
   await page.reload();
   await expect(page.getByText("Aster Logistics")).toBeVisible();
-  await expect(page.getByText("Founder", { exact: true })).toBeVisible();
+  await expect(page.getByText("Chief executive")).toBeVisible();
 
   await page.goto("/documents");
   await page.getByRole("button", { name: "Add a document" }).first().click();
