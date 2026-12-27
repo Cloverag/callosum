@@ -61,6 +61,12 @@ decision; the board had skipped it. Both also missed the 2 percent top-up in the
 would still have had to approve the suggestion. The instructions to the model (`notes-1`) do not say that an
 item put off is not a decision. Changing them makes a new version, and that needs three runs of its own.
 
+**The change is made (`notes-2`, `ff88f45`) and not measured yet.** A seventh made-up meeting was written before
+any run with it: three items put off, and one proposal whose vote comes later (23 known answers in all). The old
+instructions, tried once on that meeting, suggested an item put off and missed the proposal. The first three
+runs of `notes-2` do not count: the free plan's limit for a day stopped them with 5, 7 and 8 parts unread
+(`eval/notes/runs/2026-12-27T1620*`, `T1621*` and `T1622*`).
+
 A fourth run ([file](../../eval/notes/runs/2026-12-27T144948-604c540.json)) does not count: the free plan's limit
 for each minute stopped it, and two parts were never read (12 / 20). The test's connector now waits.
 
