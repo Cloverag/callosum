@@ -39,8 +39,8 @@ Middle of 30 reads (15 for the dashboard) and of 5 page loads, on Devguru's Wind
 | # | Task | Status | Result |
 |---|---|---|---|
 | T1 | Fewer trips to Postgres for one request (`store.pg`, `deps.py`, `identity.py`) | done, reviewed | Trips per request with a signed-in session: a list 8 -> 2, `/auth/context` 9 -> 2; decisions, commitments, packs, resolutions 9 -> 6. One process each, old and new in turns, 200 requests, two runs, middle: meetings 16.0/15.9 -> 10.4/10.1 ms, auth/context 16.8/16.5 -> 10.1/9.6, documents 18.2/18.1 -> 12.5/12.1, decisions 18.3/17.8 -> 15.6/14.9, /health 4.4/4.2 -> 4.3/4.1 (unchanged). Quartiles about 1 ms each side. One trip (`SELECT 1`) is 0.90 ms here. How: `store.read()` sends the workspace and the SELECTs in one psycopg pipeline, used by the membership check, `profiles.read` and the one-statement reads. Floor: 2 trips (the membership check must answer before the page is asked for, ADR-012); now 2. A bare psycopg script doing the same 2 trips takes 3.7 to 3.9 ms, plus /health 4.1 = about 8; the API takes about 10. The other 2 ms (dependency steps on threads, the session cookie, building the JSON) were not split: —. Stays: one check and one page trip; the workspace set on every take; `store.pg` for writes and many-step reads (set, BEGIN, statements, COMMIT). |
-| T2 | `/api/graph`: the two Neo4j queries, the sources, and the slowest case | open | |
-| T2b | The lists with a second query (decisions, commitments, packs, resolutions, people, requests, attendees): 6 trips to 2 | open | |
+| T2 | `/api/graph`: the two Neo4j queries, the sources, and the slowest case | done, reviewed | 150 reads each, old and new in turns, middle (quartiles): 66.7 (59-74) -> 44.1 (38-50) ms; a second run on a copy with more records 72.7 -> 47.5; /health 4.3 -> 4.4. 8 callers at once, 3 turns: 18.6 to 20.6 -> 23.1 to 24.0 reads/s. Postgres trips 5 -> 2. The JSON is byte for byte the same at clearance 0 to 4, also with small caps. How: the two Neo4j queries run at once (edges filtered to the kept entities in Python; asked again only when the entity cap cut some), rows cross as lists, each chunk id once (1,055 ids -> 465). Queries alone: 43 ms -> 32 at once, 35 compact, 24 both. Floor: bare script with the same 2 Postgres trips and 2 Neo4j queries 26.9 (22.5-31.8), plus /health 4.4, plus the reply to JSON 2.3 = about 34; the API takes 44. Of the 10 left, about 3.5 is joining and sorting in `read_graph`; the rest (FastAPI's threads and reply check, cookie) was not split: —. Stays: PROFILE shows index seeks only (10,931 + 5,349 db hits); Neo4j itself needs 4 to 6 ms a query, most of the rest is its driver unpacking rows in Python; Postgres must name the sources after Neo4j has chosen them. Slowest case: the first read after a start. Neo4j just restarted: first query 2.2 s, next 0.13 s; new API, Neo4j warm: 130 to 330 ms, then 85 to 180. Not changed (T7). One read of 1,500 took 1.1 s, cause not found: —. |
+| T2b | The lists with a second query (decisions, commitments, packs, resolutions, people, requests, attendees): 6 trips to 2 | done, reviewed | Trips 6 -> 2, also for meeting material and one pack, decision, commitment or resolution; conflicts 5 -> 2; pack-review 15 -> 11. 150 reads each, copy with 32 decisions, 49 commitments, 60 pack items, ms: decisions 20.3 -> 15.5, commitments 18.6 -> 13.7, packs 18.6 -> 13.7, resolutions 17.9 -> 13.4, attendees 15.3 -> 10.9, material 16.3 -> 12.0, one pack 16.1 -> 11.7, conflicts 13.8 -> 10.6 (quartiles about 1 to 2). Same output at clearance 0 to 4 (516 reads compared). Floor: 2 trips, the membership check first (ADR-012); now 2. Decisions list on the perf data, 200 in turns: bare script with the same 2 trips 5.4 (4.8-5.9), plus /health 3.9 = about 9.3; the API takes 11.1 (10.4-12.0), the rest is the web steps T1 did not split. Full gated suite on empty databases: 1729 passed, 5 deselected. Stays: one check trip, one page trip with the page's 2 statements in it. |
 | T3 | A question: `candidate_entities`, `vector_search`, the vector sent as text | open | |
 | T4 | Memory page: arranging the dots must not hold up the browser | open | |
 | T5 | Other pages: script size, number of requests, repeated drawing | open | |
@@ -54,6 +54,10 @@ Middle of 30 reads (15 for the dashboard) and of 5 page loads, on Devguru's Wind
 |---|---|---|---|
 | T1 | Two tests in `tests/test_decisions_api.py` fail on Windows: they read a `.ts` file without `encoding="utf-8"` | full gated run: 1727 passed, 2 failed; both pass with `PYTHONUTF8=1` | open; not from T1 |
 | T1 | Lists with a second query (decisions, commitments, packs, resolutions), and `list_people`, `list_pending_requests`, `list_attendees`, still use `store.pg`: 6 trips a request for the first four | counted with a proxy between the app and Postgres | now T2b |
+| T2 | Still many trips: pack-review 11 (4 reads need the pack's id from the first), `/history` of a decision, commitment or attendee 7, a document's versions 7 (walks the chain one row at a time) | `perf/t2/trips-after.txt` | open |
+| T2 | A filtered list reads the child rows (stances, updates, votes, items) of every record the reader may see, not only of the filtered ones; pack-review pays this for closed commitments | by design, so that a record changing status mid-read keeps its children; grows with the company | open; for T6 |
+| T2 | The Neo4j driver unpacks in Python; Neo4j's own `neo4j-rust-ext` package does it in compiled code | driver decode about 6 to 11 ms of one 64 KB reply; the package was not installed or measured | open; a new package, the owners decide |
+| T2 | The first graph read after Neo4j restarts takes 2.2 s | `perf/t2/cold.py` | open; for T7 |
 | T1 | The dev auto-login opens one more `store.pg` on every request (4 trips), so `scripts/latency.py` with it measures 3 takes, not 2 | `deps.current_session`; flame graph `after/t1-after-meetings.svg` | open; development only |
 
 ## Tried, and not kept
@@ -62,6 +66,9 @@ Middle of 30 reads (15 for the dashboard) and of 5 page loads, on Devguru's Wind
 |---|---|---|
 | T1 | Pipeline mode for all of `store.pg` (workspace, BEGIN and the caller's first statement together) | Errors would show up at a later line than the statement that caused them, for every writer. Not tried in code |
 | T1 | Sending `set_config` and `BEGIN` as one text to save a trip on every write | Needs psycopg's own BEGIN to be got round, and `conn.commit()` in the middle of a block would change meaning. Not tried in code |
+| T2 | Reading the sources from Postgres while Neo4j works | It needs the chunk ids Neo4j chooses; reading every readable chunk instead grows with the corpus. Not tried in code |
+| T2 | Both queries as one Cypher statement | Saves at most one round trip (a trivial query is about 3 ms) and gives up running them at once. Not tried in code |
+| T2b | The people and access-request lists in one trip with the check that the reader may see them (15 to 11 ms) | Taken out in review: the rows were fetched before the check was looked at. The rule is check first. They stay at 6 trips |
 
 ## Handover notes
 
@@ -71,4 +78,6 @@ Middle of 30 reads (15 for the dashboard) and of 5 page loads, on Devguru's Wind
 - `perf/t1time.py` times two APIs in turns (old on 8011, from a worktree of `b94e986` that you add yourself, as HOW.md says).
 - On Windows run the tests with `PYTHONUTF8=1`.
 - `ruff` is not installed on this machine. One `latency.py` run was 5 times slow for no reason found; run it twice.
-
+- T2b: send parent and child rows with one `store.read`; choose the children's parents only by columns that never change (level, meeting, decision), never status or owner.
+- T2: the gateway asks Neo4j from two threads, so a fake driver must answer by the query, not by turn.
+- `perf/t2/dump.py` and `diff.py` compare every changed read between old and new code; `seed.py` adds records to a copy database.

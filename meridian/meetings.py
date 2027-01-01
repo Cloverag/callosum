@@ -544,14 +544,13 @@ def meeting_material(
     ws_uuid = uuid.UUID(str(workspace_id))
     meeting_uuid = uuid.UUID(str(meeting_id))
 
-    with store.pg(str(ws_uuid)) as conn:
-        if conn.execute("SELECT 1 FROM meeting WHERE id = %s", (meeting_uuid,)).fetchone() is None:
-            raise MeetingNotFound(str(meeting_id))
-
-        # `withheld` always yields one row, so the LEFT JOIN returns at least one row even
-        # when nothing is visible. `meeting_document` is joined again only to order by
-        # `assigned_at`, which `_DOCUMENT_SELECT` does not project.
-        rows = conn.execute(
+    # `withheld` always yields one row, so the LEFT JOIN returns at least one row even
+    # when nothing is visible. `meeting_document` is joined again only to order by
+    # `assigned_at`, which `_DOCUMENT_SELECT` does not project.
+    meeting, material = store.read(
+        str(ws_uuid),
+        ("SELECT 1 FROM meeting WHERE id = %s", (meeting_uuid,)),
+        (
             "WITH visible AS ("
             + documents._DOCUMENT_SELECT
             + """
@@ -571,7 +570,11 @@ def meeting_material(
              ORDER BY o.assigned_at ASC, visible.id
             """,
             (clearance, meeting_uuid, clearance, meeting_uuid, clearance, meeting_uuid),
-        ).fetchall()
+        ),
+    )
+    if meeting.fetchone() is None:
+        raise MeetingNotFound(str(meeting_id))
+    rows = material.fetchall()
 
     return MeetingMaterial(
         documents=[documents._row_to_document(r) for r in rows if r["id"] is not None],

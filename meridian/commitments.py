@@ -213,17 +213,18 @@ def _assert_active_member(conn, member_uuid: uuid.UUID) -> None:
         raise BoardMemberNotFound(str(member_uuid))
 
 
+def _updates_statement(pick: str, params: tuple) -> tuple[str, tuple]:
+    """The update trails of the commitments `pick` names."""
+    return f"SELECT * FROM commitment_update WHERE commitment_id {pick} ORDER BY created_at ASC", params
+
+
 def _fetch_updates(conn, commitment_uuids: list[uuid.UUID]) -> dict[str, list[CommitmentUpdate]]:
     if not commitment_uuids:
         return {}
-    rows = conn.execute(
-        """
-        SELECT * FROM commitment_update
-         WHERE commitment_id = ANY(%s)
-         ORDER BY created_at ASC
-        """,
-        (commitment_uuids,),
-    ).fetchall()
+    return _updates_by_commitment(conn.execute(*_updates_statement("= ANY(%s)", (commitment_uuids,))).fetchall())
+
+
+def _updates_by_commitment(rows) -> dict[str, list[CommitmentUpdate]]:
     out: dict[str, list[CommitmentUpdate]] = {}
     for r in rows:
         u = _row_to_update(r)
@@ -391,14 +392,16 @@ def get_commitment(
 ) -> Commitment:
     """Fetches one commitment with its update trail."""
     c_uuid = uuid.UUID(str(commitment_id))
-    with store.pg(workspace_id) as conn:
-        row = conn.execute(
-            "SELECT * FROM commitment WHERE id = %s AND sensitivity <= %s", (c_uuid, clearance)
-        ).fetchone()
-        if row is None:
-            raise CommitmentNotFound(str(commitment_id))
-        updates = _fetch_updates(conn, [c_uuid]).get(str(c_uuid), [])
-    return _row_to_commitment(row, updates=updates)
+    one = ("SELECT * FROM commitment WHERE id = %s AND sensitivity <= %s", (c_uuid, clearance))
+    found, updates = store.read(
+        workspace_id,
+        one,
+        _updates_statement("IN (SELECT id FROM commitment WHERE id = %s AND sensitivity <= %s)", one[1]),
+    )
+    row = found.fetchone()
+    if row is None:
+        raise CommitmentNotFound(str(commitment_id))
+    return _row_to_commitment(row, updates=_updates_by_commitment(updates.fetchall()).get(str(c_uuid), []))
 
 
 def list_commitments(
@@ -422,6 +425,10 @@ def list_commitments(
         query += " AND decision_id = %s"
         params.append(uuid.UUID(str(decision_id)))
 
+    # Whose trails to read, in the same trip. Only by what never changes on a commitment: one that
+    # changed owner or status between the two statements must not come back with no trail.
+    theirs = (f"IN (SELECT id{query.removeprefix('SELECT *')})", tuple(params))
+
     if owner_board_member_id is not None:
         query += " AND owner_board_member_id = %s"
         params.append(uuid.UUID(str(owner_board_member_id)))
@@ -439,11 +446,9 @@ def list_commitments(
     # a commitment with no deadline is not the most urgent thing on the list.
     query += " ORDER BY due_date ASC NULLS LAST, created_at DESC"
 
-    with store.pg(workspace_id) as conn:
-        rows = conn.execute(query, params).fetchall()
-        updates = _fetch_updates(conn, [r["id"] for r in rows])
-
-    return [_row_to_commitment(r, updates=updates.get(str(r["id"]), [])) for r in rows]
+    found, trails = store.read(workspace_id, (query, params), _updates_statement(*theirs))
+    updates = _updates_by_commitment(trails.fetchall())
+    return [_row_to_commitment(r, updates=updates.get(str(r["id"]), [])) for r in found.fetchall()]
 
 
 def update_commitment(

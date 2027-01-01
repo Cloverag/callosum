@@ -251,17 +251,18 @@ def _assert_meeting_mutable(conn, decision_id_uuid: uuid.UUID) -> None:
         )
 
 
+def _votes_statement(pick: str, params: tuple) -> tuple[str, tuple]:
+    """The votes on the resolutions `pick` names."""
+    return f"SELECT * FROM resolution_vote WHERE resolution_id {pick} ORDER BY created_at ASC", params
+
+
 def _fetch_votes(conn, resolution_uuids: list[uuid.UUID]) -> dict[str, list[ResolutionVote]]:
     if not resolution_uuids:
         return {}
-    rows = conn.execute(
-        """
-        SELECT * FROM resolution_vote
-         WHERE resolution_id = ANY(%s)
-         ORDER BY created_at ASC
-        """,
-        (resolution_uuids,),
-    ).fetchall()
+    return _votes_by_resolution(conn.execute(*_votes_statement("= ANY(%s)", (resolution_uuids,))).fetchall())
+
+
+def _votes_by_resolution(rows) -> dict[str, list[ResolutionVote]]:
     out: dict[str, list[ResolutionVote]] = {}
     for r in rows:
         v = _row_to_vote(r)
@@ -366,14 +367,16 @@ def get_resolution(
 ) -> Resolution:
     """Fetches a single resolution with its votes. Raises ResolutionNotFound if invisible."""
     res_uuid = uuid.UUID(str(resolution_id))
-    with store.pg(workspace_id) as conn:
-        row = conn.execute(
-            f"SELECT * FROM resolution WHERE id = %s AND {_READABLE}", (res_uuid, clearance)
-        ).fetchone()
-        if row is None:
-            raise ResolutionNotFound(str(resolution_id))
-        votes = _fetch_votes(conn, [res_uuid]).get(str(res_uuid), [])
-    return _row_to_resolution(row, votes=votes)
+    one = (f"SELECT * FROM resolution WHERE id = %s AND {_READABLE}", (res_uuid, clearance))
+    found, votes = store.read(
+        workspace_id,
+        one,
+        _votes_statement(f"IN (SELECT id FROM resolution WHERE id = %s AND {_READABLE})", one[1]),
+    )
+    row = found.fetchone()
+    if row is None:
+        raise ResolutionNotFound(str(resolution_id))
+    return _row_to_resolution(row, votes=_votes_by_resolution(votes.fetchall()).get(str(res_uuid), []))
 
 
 def list_resolutions(
@@ -391,6 +394,10 @@ def list_resolutions(
         query += " AND decision_id = %s"
         params.append(uuid.UUID(str(decision_id)))
 
+    # Whose votes to read, in the same trip. Only by what never changes on a resolution: one that
+    # changed status between the two statements must not come back with no votes.
+    theirs = (f"IN (SELECT id{query.removeprefix('SELECT *')})", tuple(params))
+
     if status is not None:
         if status not in RESOLUTION_STATUSES:
             raise ResolutionValidationError(f"unknown resolution status: {status!r}")
@@ -399,11 +406,9 @@ def list_resolutions(
 
     query += " ORDER BY version_no DESC, created_at DESC"
 
-    with store.pg(workspace_id) as conn:
-        rows = conn.execute(query, params).fetchall()
-        votes = _fetch_votes(conn, [r["id"] for r in rows])
-
-    return [_row_to_resolution(r, votes=votes.get(str(r["id"]), [])) for r in rows]
+    found, cast = store.read(workspace_id, (query, params), _votes_statement(*theirs))
+    votes = _votes_by_resolution(cast.fetchall())
+    return [_row_to_resolution(r, votes=votes.get(str(r["id"]), [])) for r in found.fetchall()]
 
 
 def update_resolution(

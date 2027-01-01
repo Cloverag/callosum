@@ -15,7 +15,6 @@ assign one restricted document, in one transaction. The true total is 1 before i
 mix of two snapshots can make it 2.
 """
 
-import contextlib
 import hashlib
 import os
 import uuid
@@ -127,15 +126,14 @@ def test_meeting_material_and_its_withheld_count_share_a_snapshot(world, monkeyp
              (ws, meeting_id, restricted)),
         )
 
-    real_pg = store.pg
+    def interleaved_read(workspace_id, *statements):
+        # One at a time, so the write can land between two of them. Statement 1 is the
+        # meeting-exists check; the write lands after statement 2.
+        with store.pg(workspace_id) as conn:
+            wrapped = _CommitAfter(conn, 2, move)
+            return [wrapped.execute(*statement) for statement in statements]
 
-    @contextlib.contextmanager
-    def interleaved_pg(*args, **kwargs):
-        with real_pg(*args, **kwargs) as conn:
-            # Statement 1 is the meeting-exists check; the write lands after statement 2.
-            yield _CommitAfter(conn, 2, move)
-
-    monkeypatch.setattr(store, "pg", interleaved_pg)
+    monkeypatch.setattr(store, "read", interleaved_read)
     material = meetings.meeting_material(meeting_id, clearance=CLEARANCE, workspace_id=ws)
 
     assert len(material.documents) + material.withheld == 1, (

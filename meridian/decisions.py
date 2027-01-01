@@ -178,25 +178,32 @@ def _assert_meeting_active(conn, meeting_id_uuid: uuid.UUID) -> None:
         )
 
 
-def _fetch_stances_for_decisions(
-    conn, decision_ids: list[uuid.UUID], clearance: int
-) -> dict[str, tuple[list[DecisionStance], int]]:
-    """Per decision, the positions this reader may see and how many they may not.
-
-    One statement, so the two agree, and a withheld row leaves the database as NULLs.
+def _stances_statement(pick: str, params: tuple, clearance: int) -> tuple[str, tuple]:
+    """The stances of the decisions `pick` names: the positions this reader may see and,
+    as rows of NULLs, those they may not. One statement, so the two agree.
     """
-    if not decision_ids:
-        return {}
-    rows = conn.execute(
-        """
+    return (
+        f"""
         SELECT s.decision_id AS of_decision, v.*
           FROM decision_stance s
           LEFT JOIN decision_stance v ON v.id = s.id AND v.sensitivity <= %s
-         WHERE s.decision_id = ANY(%s)
+         WHERE s.decision_id {pick}
          ORDER BY s.created_at ASC
         """,
-        (clearance, decision_ids),
-    ).fetchall()
+        (clearance, *params),
+    )
+
+
+def _fetch_stances_for_decisions(
+    conn, decision_ids: list[uuid.UUID], clearance: int
+) -> dict[str, tuple[list[DecisionStance], int]]:
+    """Per decision, the positions this reader may see and how many they may not."""
+    if not decision_ids:
+        return {}
+    return _stances_by_decision(conn.execute(*_stances_statement("= ANY(%s)", (decision_ids,), clearance)).fetchall())
+
+
+def _stances_by_decision(rows) -> dict[str, tuple[list[DecisionStance], int]]:
     result: dict[str, tuple[list[DecisionStance], int]] = {}
     for r in rows:
         seen, withheld = result.get(str(r["of_decision"]), ([], 0))
@@ -303,14 +310,16 @@ def get_decision(
     """Fetches a single decision with its director stances. Raises DecisionNotFound if missing
     or above `clearance`; the two are the same answer."""
     dec_uuid = uuid.UUID(str(decision_id))
-    with store.pg(workspace_id) as conn:
-        row = conn.execute(
-            "SELECT * FROM decision WHERE id = %s AND sensitivity <= %s", (dec_uuid, clearance)
-        ).fetchone()
-        if row is None:
-            raise DecisionNotFound(str(decision_id))
-        stances = _fetch_stances_for_decisions(conn, [dec_uuid], clearance).get(str(dec_uuid), ([], 0))
-    return _row_to_decision(row, stances=stances)
+    one = ("SELECT * FROM decision WHERE id = %s AND sensitivity <= %s", (dec_uuid, clearance))
+    found, stances = store.read(
+        workspace_id,
+        one,
+        _stances_statement("IN (SELECT id FROM decision WHERE id = %s AND sensitivity <= %s)", one[1], clearance),
+    )
+    row = found.fetchone()
+    if row is None:
+        raise DecisionNotFound(str(decision_id))
+    return _row_to_decision(row, stances=_stances_by_decision(stances.fetchall()).get(str(dec_uuid), ([], 0)))
 
 
 def list_decisions(
@@ -328,6 +337,10 @@ def list_decisions(
         query += " AND meeting_id = %s"
         params.append(uuid.UUID(str(meeting_id)))
 
+    # Whose stances to read, in the same trip. Only by what never changes on a decision: one that
+    # changed status between the two statements must not come back with no stances.
+    theirs = (f"IN (SELECT id{query.removeprefix('SELECT *')})", tuple(params))
+
     if status is not None:
         if status not in DECISION_STATUSES:
             raise DecisionValidationError(f"unknown decision status: {status!r}")
@@ -336,12 +349,9 @@ def list_decisions(
 
     query += " ORDER BY created_at ASC"
 
-    with store.pg(workspace_id) as conn:
-        rows = conn.execute(query, params).fetchall()
-        dec_uuids = [r["id"] for r in rows]
-        stances_map = _fetch_stances_for_decisions(conn, dec_uuids, clearance)
-
-    return [_row_to_decision(r, stances=stances_map.get(str(r["id"]), ([], 0))) for r in rows]
+    found, stances = store.read(workspace_id, (query, params), _stances_statement(*theirs, clearance))
+    stances_map = _stances_by_decision(stances.fetchall())
+    return [_row_to_decision(r, stances=stances_map.get(str(r["id"]), ([], 0))) for r in found.fetchall()]
 
 
 def update_decision(

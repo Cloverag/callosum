@@ -34,7 +34,7 @@ class _Result:
 
 
 class _Driver:
-    """Answers the gateway's two queries in order and records what they were given."""
+    """Answers the gateway's queries, [entities, edges], and records what they were given."""
 
     def __init__(self, *answers):
         self.answers, self.calls = list(answers), []
@@ -50,16 +50,16 @@ class _Driver:
 
     def run(self, cypher, **params):
         self.calls.append((cypher, params))
-        return _Result(self.answers.pop(0))
+        # By the query, not by turn: the two are sent at once. A copy, as the gateway rewrites the rows.
+        return _Result(dict(self.answers["-[r]->" in cypher]))
 
 
 def _entity(name, *chunk_ids):
-    return {"id": f"Person:{name}", "name": name, "type": "Person", "chunk_ids": list(chunk_ids)}
+    return [f"Person:{name}", name, "Person", list(chunk_ids)]
 
 
 def _edge(source, target, chunk_id):
-    return {"source": f"Person:{source}", "type": "SUPPORTED", "target": f"Person:{target}",
-            "quote": f"{source} backs {target}", "chunk_id": chunk_id}
+    return [f"Person:{source}", "SUPPORTED", f"Person:{target}", f"{source} backs {target}", chunk_id]
 
 
 ENTITIES = {"readable": 3, "withheld": 2,
@@ -103,8 +103,12 @@ def stores(monkeypatch):
         seen["wait"] = wait
         return driver
 
+    def read(workspace_id, statement):
+        with pg(workspace_id) as conn:
+            return [conn.execute(*statement)]
+
     monkeypatch.setattr(store, "neo", neo)
-    monkeypatch.setattr(store, "pg", pg)
+    monkeypatch.setattr(store, "read", read)
     seen["driver"] = driver
     return seen
 
@@ -139,6 +143,9 @@ def test_a_capped_response_says_so(client, stores):
     stores["driver"].answers = [{**ENTITIES, "readable": 900}, dict(EDGES)]
     body = client.get("/api/graph").json()
     assert body["truncated"] is True and body["total_entities"] == 899
+    # The cap cut some entities, so the edges are asked again between the ones that were kept.
+    asked = [params["ids"] for cypher, params in stores["driver"].calls if "-[r]->" in cypher]
+    assert asked[0] is None and sorted(asked[1]) == ["Person:Al", "Person:Bo", "Person:Cy"]
 
 
 def test_an_empty_graph_is_an_answer(client, stores):
