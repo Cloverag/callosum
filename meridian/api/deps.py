@@ -135,26 +135,25 @@ def current_session(request: Request) -> AuthenticatedSession:
     current = sess.read(raw)
     if current is None:
         if _dev_auto_auth_enabled():
-            with store.pg(store.DEFAULT_WORKSPACE_ID) as conn:
-                row = conn.execute(
-                    """
-                    SELECT p.id, pi.provider, pi.subject
-                      FROM principal p
-                      JOIN membership m ON m.principal_id = p.id
-                 LEFT JOIN principal_identity pi ON pi.principal_id = p.id
-                     WHERE m.workspace_id = %s AND m.active
-                     ORDER BY p.created_at ASC
-                     LIMIT 1
-                    """,
-                    (store.DEFAULT_WORKSPACE_ID,),
-                ).fetchone()
-                if row:
-                    return AuthenticatedSession(
-                        principal_id=str(row["id"]),
-                        provider=row["provider"] or "http://localhost:8080/realms/meridian",
-                        subject=row["subject"] or "raj@callosum.inc",
-                        workspace_id=store.DEFAULT_WORKSPACE_ID,
-                    )
+            row = store.read(store.DEFAULT_WORKSPACE_ID, (
+                """
+                SELECT p.id, pi.provider, pi.subject
+                  FROM principal p
+                  JOIN membership m ON m.principal_id = p.id
+             LEFT JOIN principal_identity pi ON pi.principal_id = p.id
+                 WHERE m.workspace_id = %s AND m.active
+                 ORDER BY p.created_at ASC
+                 LIMIT 1
+                """,
+                (store.DEFAULT_WORKSPACE_ID,),
+            ))[0].fetchone()
+            if row:
+                return AuthenticatedSession(
+                    principal_id=str(row["id"]),
+                    provider=row["provider"] or "http://localhost:8080/realms/meridian",
+                    subject=row["subject"] or "raj@callosum.inc",
+                    workspace_id=store.DEFAULT_WORKSPACE_ID,
+                )
         raise HTTPException(
             status.HTTP_401_UNAUTHORIZED,
             detail={"code": NOT_AUTHENTICATED, "detail": "Not authenticated."},
@@ -208,6 +207,16 @@ def current_workspace(
         ) from exc
 
 
+class _OneRead:
+    """What `resolve_principal_by_id` needs of a connection, for one query in one round trip."""
+
+    def __init__(self, workspace_id: str) -> None:
+        self.workspace_id = workspace_id
+
+    def execute(self, query: str, params: tuple):
+        return store.read(self.workspace_id, (query, params))[0]
+
+
 def current_member(
     current: Annotated[AuthenticatedSession, Depends(current_session)],
     workspace_id: Annotated[str, Depends(current_workspace)],
@@ -230,16 +239,15 @@ def current_member(
     `PrincipalNotFound`'s own conflation — distinguishing them would confirm which
     workspaces exist to someone who cannot see them.
     """
-    with store.pg(workspace_id) as conn:
-        try:
-            return resolve_principal_by_id(
-                conn, current.principal_id, workspace_id=workspace_id
-            )
-        except PrincipalNotFound as exc:
-            raise HTTPException(
-                status.HTTP_403_FORBIDDEN,
-                detail={"code": FORBIDDEN, "detail": "Not available to you."},
-            ) from exc
+    try:
+        return resolve_principal_by_id(
+            _OneRead(workspace_id), current.principal_id, workspace_id=workspace_id
+        )
+    except PrincipalNotFound as exc:
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN,
+            detail={"code": FORBIDDEN, "detail": "Not available to you."},
+        ) from exc
 
 
 def _refuse_write(role: str) -> HTTPException:

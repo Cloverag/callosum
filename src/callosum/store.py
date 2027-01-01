@@ -12,6 +12,7 @@ Neither store can do that alone, and it is the whole argument of the project.
 """
 
 import json
+import os
 import time
 import uuid
 from contextlib import contextmanager
@@ -41,6 +42,15 @@ _idle: dict[str, list[tuple[float, psycopg.Connection]]] = {}
 KEEP_IDLE = 10
 #: Not for ever: a firewall drops a quiet connection without a word, and the next query would hang on it.
 IDLE_SECONDS = 120.0
+#: How long to wait for Postgres to take a new connection, if the DSN does not say. psycopg's own 130 s
+#: kept every visitor waiting, and a thread with them, when the database could not be reached.
+CONNECT_SECONDS = 10
+
+
+def waiting_at_most(dsn: str) -> dict[str, int]:
+    """What to pass to `psycopg.connect` besides the DSN. A DSN with its own `connect_timeout`, or PGCONNECT_TIMEOUT, keeps it."""
+    told = "connect_timeout" in dsn or "PGCONNECT_TIMEOUT" in os.environ
+    return {} if told else {"connect_timeout": CONNECT_SECONDS}
 
 
 @contextmanager
@@ -49,7 +59,7 @@ def pg(workspace_id: str | None = None) -> Iterator[psycopg.Connection]:
     # actually enforced (a superuser would bypass it). Migrations/admin use the
     # superuser DSN directly, not this helper.
     idle = _idle.setdefault(settings().postgres_app_dsn, [])
-    conn = _connection_for(workspace_id or DEFAULT_WORKSPACE_ID, idle)
+    conn, _ = _connection_for(workspace_id or DEFAULT_WORKSPACE_ID, idle)
     clean = False
     try:
         yield conn
@@ -59,23 +69,45 @@ def pg(workspace_id: str | None = None) -> Iterator[psycopg.Connection]:
         conn.rollback()
         raise
     finally:
-        # Only a connection that ended well is used again; after an error nobody has to wonder.
-        if clean and len(idle) < KEEP_IDLE:
-            idle.append((time.monotonic(), conn))
-        else:
-            conn.close()
+        _put_back(idle, conn, clean)
 
 
-def _connection_for(workspace_id: str, idle: list[tuple[float, psycopg.Connection]]) -> psycopg.Connection:
-    """A connection that sees this workspace and no other, an idle one if there is one that still works."""
+def read(workspace_id: str | None, *statements: tuple[str, Any]) -> list[psycopg.Cursor]:
+    """Runs each `(SELECT, params)` in this workspace, all in one round trip; one cursor for each.
+
+    For reads only: there is no transaction to hold two of them to one moment, and Postgres
+    refuses a write here. Anything else belongs in `pg()`.
+    """
+    idle = _idle.setdefault(settings().postgres_app_dsn, [])
+    conn, cursors = _connection_for(workspace_id or DEFAULT_WORKSPACE_ID, idle, statements)
+    _put_back(idle, conn, True)
+    return cursors
+
+
+def _put_back(idle: list[tuple[float, psycopg.Connection]], conn: psycopg.Connection, clean: bool) -> None:
+    # Only a connection that ended well is used again; after an error nobody has to wonder.
+    if clean and len(idle) < KEEP_IDLE:
+        idle.append((time.monotonic(), conn))
+    else:
+        conn.close()
+
+
+def _connection_for(
+    workspace_id: str, idle: list[tuple[float, psycopg.Connection]], reads: tuple[tuple[str, Any], ...] = ()
+) -> tuple[psycopg.Connection, list[psycopg.Cursor]]:
+    """A connection that sees this workspace and no other, an idle one if there is one that still works.
+
+    `reads` are sent together with the workspace: if setting it fails, Postgres skips them.
+    """
     while True:
         try:
             put_back, conn = idle.pop()
             used = True
         except IndexError:
             # No remembered plans: a migration that adds a column breaks every `SELECT *` that has one.
+            dsn = settings().postgres_app_dsn
             conn, used = psycopg.connect(
-                settings().postgres_app_dsn, row_factory=dict_row, autocommit=True, prepare_threshold=None), False
+                dsn, row_factory=dict_row, autocommit=True, prepare_threshold=None, **waiting_at_most(dsn)), False
         try:
             if used and time.monotonic() - put_back > IDLE_SECONDS:
                 conn.close()
@@ -90,13 +122,21 @@ def _connection_for(workspace_id: str, idle: list[tuple[float, psycopg.Connectio
             # In autocommit, so outside any transaction: set inside one, a rollback would bring back
             # the workspace of whoever used this connection before.
             conn.autocommit = True
-            conn.execute("SELECT set_config('app.workspace_id', %s, false)", (workspace_id,))
-            conn.autocommit = False
-            return conn
-        except psycopg.OperationalError:
+            set_workspace = "SELECT set_config('app.workspace_id', %s, false)"
+            if not reads:
+                conn.execute(set_workspace, (workspace_id,))
+                conn.autocommit = False
+                return conn, []
+            with conn.pipeline():  # one round trip, and one implicit transaction
+                conn.execute(set_workspace + ", set_config('transaction_read_only', 'on', true)", (workspace_id,))
+                cursors = [conn.execute(query, params) for query, params in reads]
+            return conn, cursors
+        except psycopg.OperationalError as exc:
             conn.close()
-            if not used:
-                raise  # an idle one can have died with a restart of the database: try the next
+            # An idle one can have died with a restart of the database: try the next. A query that
+            # ran out of time, memory or disk would only do so again.
+            if not used or not (exc.sqlstate is None or exc.sqlstate.startswith(("08", "57P"))):
+                raise
         except BaseException:
             conn.close()
             raise

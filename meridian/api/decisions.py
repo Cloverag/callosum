@@ -30,11 +30,13 @@ to go and look up.
 """
 
 import uuid
+from typing import Annotated
 
-from fastapi import APIRouter, status
+from fastapi import APIRouter, Query, status
 from pydantic import BaseModel, ConfigDict, Field
 
 from meridian import decisions as domain
+from meridian import paging
 from meridian.api.deps import CurrentPrincipal, CurrentVoter
 from meridian.corrections import History
 
@@ -93,17 +95,36 @@ class Supersession(BaseModel):
     replacement: domain.Decision
 
 
+@router.get("/page")
+def page_decisions(
+    principal: CurrentPrincipal,
+    limit: Annotated[int, Query(ge=1, le=paging.MOST)] = 50,
+    after: str | None = None,
+    status: Annotated[list[str] | None, Query()] = None,
+) -> dict:
+    """The decisions page by page: open ones first, then newest."""
+    return domain.page_decisions(
+        limit=limit, after=after, statuses=status,
+        workspace_id=principal.workspace_id, clearance=principal.clearance,
+    )
+
+
 @router.get("")
 def list_decisions(
     principal: CurrentPrincipal,
     meeting_id: uuid.UUID | None = None,
     status: str | None = None,
+    brief: bool = False,
 ) -> list[domain.Decision]:
     """Decisions, each with its director stances: one meeting's, or the workspace's.
 
     The dataclass is returned as-is. Field names match `frontend/src/lib/decisions.ts`
     one for one, so a response model would only be a place for the two to drift.
     """
+    if brief:
+        return paging.brief_json(domain.list_decisions(
+            meeting_id, workspace_id=principal.workspace_id, clearance=principal.clearance, status=status, brief=True,
+        ))
     return domain.list_decisions(
         meeting_id,
         workspace_id=principal.workspace_id,

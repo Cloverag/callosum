@@ -16,8 +16,8 @@ import { serverMessage } from "@/lib/error-text";
 import { formatDay } from "@/lib/utils";
 import { formatDayFull } from "@/lib/calendar";
 import { meetingsApi, type Meeting } from "@/lib/meetings";
-import { COMMITMENT_STATUS_LABEL, COMMITMENT_STATUS_TONE, commitmentsApi, isOverdue, todayLocal, type Commitment } from "@/lib/commitments";
-import { DECISION_STATUS_LABEL, DECISION_STATUS_TONE, decisionsApi, type Decision } from "@/lib/decisions";
+import { COMMITMENT_STATUS_LABEL, COMMITMENT_STATUS_TONE, commitmentsApi, isOverdue, todayLocal, type CommitmentBrief as Commitment } from "@/lib/commitments";
+import { DECISION_STATUS_LABEL, DECISION_STATUS_TONE, decisionsApi, type DecisionBrief as Decision } from "@/lib/decisions";
 import { agendaApi, type AgendaItem } from "@/lib/agenda";
 import { PACK_STATUS_LABEL, PACK_STATUS_TONE, packsApi, type BoardPack } from "@/lib/packs";
 import {
@@ -61,8 +61,8 @@ export default function PreparePage() {
     (async () => {
       // These need no meeting, so they do not wait for it. Settled below, in order, with the rest.
       const rest = Promise.all([
-        commitmentsApi.list(),
-        decisionsApi.list(),
+        commitmentsApi.brief(),
+        decisionsApi.brief(),
         // Only for the names of owners: the page stands without them.
         boardMembersApi.list({ active: "all" }).catch(() => []),
       ]);

@@ -55,6 +55,24 @@ describe("/memory reads the live graph", () => {
     expect(screen.queryByText(/Sample data/)).not.toBeInTheDocument();
   });
 
+  it("finds a misspelt word in the list, and says that it is a guess", async () => {
+    get.mockResolvedValue(response());
+    render(<MemoryPage />);
+    const field = await screen.findByRole("searchbox");
+    const facts = () => screen.queryAllByText(/^(Ana signed the lease\.|It frobnicated\.)$/).map((e) => e.textContent);
+    fireEvent.change(field, { target: { value: "frobnicated" } });
+    expect(facts()).toEqual(["It frobnicated."]);
+    expect(screen.queryByText(/closest/)).not.toBeInTheDocument();
+    fireEvent.change(field, { target: { value: "frobincated" } });
+    expect(facts()).toEqual(["It frobnicated."]);
+    expect(screen.getByRole("status")).toHaveTextContent("Nothing says “frobincated”. This fact is the closest to it.");
+    fireEvent.change(field, { target: { value: "xylophone" } });
+    expect(facts()).toEqual([]);
+    expect(screen.getByRole("status")).toHaveTextContent("No approved fact says “xylophone”.");
+    fireEvent.change(field, { target: { value: "?!" } });
+    expect(facts()).toEqual([]);
+  });
+
   it("reports a failed load instead of an empty graph", async () => {
     get.mockRejectedValue(new ApiError(503, "service_unavailable", "Not available right now."));
     render(<MemoryPage />);
@@ -127,7 +145,7 @@ describe("/memory reads the live graph", () => {
 
   it("counts what waits and what was left out only when somebody opens the checks", async () => {
     get.mockImplementation(async (path: string) =>
-      path === "/facts" ? { facts: [], total: 12, withheld: 0 } : path === "/documents/quarantine" ? [{}, {}, {}] : response());
+      path === "/facts" ? { facts: [], total: 12, withheld: 0 } : path === "/documents/quarantine/page" ? { items: [], total: 3, next: null } : response());
     render(<MemoryPage />);
     const checks = (await screen.findByText("How well the memory is checked")).closest("details")!;
     expect(get.mock.calls.map(([path]) => path)).toEqual(["/graph"]);

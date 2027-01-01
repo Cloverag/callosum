@@ -1,5 +1,5 @@
-import { COMMITMENT_STATUS_LABEL, isOpen, isOverdue, type Commitment } from "@/lib/commitments";
-import { DECISION_STATUS_LABEL, type Decision } from "@/lib/decisions";
+import { COMMITMENT_STATUS_LABEL, isOpen, isOverdue, type CommitmentBrief as Commitment } from "@/lib/commitments";
+import { DECISION_STATUS_LABEL, type DecisionBrief as Decision } from "@/lib/decisions";
 import type { AgendaItem } from "@/lib/agenda";
 import type { BoardPack } from "@/lib/packs";
 import { startOfDay } from "@/lib/calendar";

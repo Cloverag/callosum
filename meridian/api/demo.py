@@ -129,7 +129,8 @@ def select_identity(request: Request, selection: DemoSelection) -> dict[str, str
     email = IDENTITY_EMAILS[selection.identity]
 
     try:
-        with psycopg.connect(core_settings().postgres_dsn, row_factory=psycopg.rows.dict_row) as admin:
+        dsn = core_settings().postgres_dsn
+        with psycopg.connect(dsn, row_factory=psycopg.rows.dict_row, **store.waiting_at_most(dsn)) as admin:
             row = admin.execute("SELECT id FROM principal WHERE email = %s", (email,)).fetchone()
     except psycopg.Error as exc:
         raise HTTPException(

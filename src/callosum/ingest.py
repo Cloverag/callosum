@@ -10,10 +10,8 @@ import hashlib
 import re
 from bisect import bisect_right
 from dataclasses import dataclass
+from functools import lru_cache
 from pathlib import Path
-
-import docx
-import pypdf
 
 from callosum.config import settings
 from callosum.llm import embed  # re-exported: callers import it from here
@@ -37,9 +35,13 @@ def load(path: Path) -> str:
     """Extract plain text from a PDF, DOCX, or text file."""
     suffix = path.suffix.lower()
     if suffix == ".pdf":
+        import pypdf  # on first use, both: they are slow to import
+
         reader = pypdf.PdfReader(str(path))
         return "\n\n".join(page.extract_text() or "" for page in reader.pages)
     if suffix == ".docx":
+        import docx
+
         d = docx.Document(str(path))
         parts = [p.text for p in d.paragraphs if p.text.strip()]
         for table in d.tables:
@@ -250,6 +252,14 @@ def _token_pattern(token: str) -> str:
 _REFLOW = r"(?:[ \t\r]*+\n[ \t\r]*+(?!\n)|[ \t\r]++)"
 
 
+#: Kept: ranking looks for the same quotes in passage after passage, and building the pattern took longer
+#: than searching with it.
+@lru_cache(maxsize=2048)
+def _quote_pattern(quote: str) -> re.Pattern[str] | None:
+    tokens = quote.split()
+    return re.compile(_REFLOW.join(map(_token_pattern, tokens)), re.IGNORECASE) if tokens else None
+
+
 def locate(quote: str, haystack: str) -> tuple[int, int] | None:
     r"""Find a quote's exact character span, tolerating reflowed whitespace and
     typographic-vs-ASCII punctuation.
@@ -273,12 +283,8 @@ def locate(quote: str, haystack: str) -> tuple[int, int] | None:
     so what `locate()` accepts is what "verified" means. Widening it is a claim about
     the corpus and must be measured, not argued.
     """
-    tokens = quote.split()
-    if not tokens:
-        return None
-
-    pattern = _REFLOW.join(_token_pattern(t) for t in tokens)
-    match = re.search(pattern, haystack, flags=re.IGNORECASE)
+    pattern = _quote_pattern(quote)
+    match = pattern.search(haystack) if pattern else None
     return (match.start(), match.end()) if match else None
 
 

@@ -10,12 +10,12 @@ import uuid
 from datetime import datetime
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, BackgroundTasks, HTTPException, Request, Response, status
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Query, Request, Response, status
 from fastapi.concurrency import run_in_threadpool
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field
 
 from meridian import documents as domain
-from meridian import files
+from meridian import files, paging
 from meridian.api.deps import CurrentPrincipal
 
 router = APIRouter(prefix="/api/documents", tags=["documents"])
@@ -116,20 +116,47 @@ class DocumentChainResponse(BaseModel):
     current_id: str | None
 
 
+class LeftOut(QuarantineResponse):
+    document_title: str
+
+
+class LeftOutPage(BaseModel):
+    items: list[LeftOut]
+    total: int
+    next: str | None
+
+
+class DocumentPage(BaseModel):
+    items: list[DocumentResponse]
+    total: int
+    next: str | None
+
+
+@router.get("/page", response_model=DocumentPage)
+def page_documents(
+    principal: CurrentPrincipal,
+    limit: Annotated[int, Query(ge=1, le=paging.MOST)] = 50,
+    after: str | None = None,
+) -> dict:
+    """Readable documents page by page, newest first."""
+    return domain.page_documents(limit=limit, after=after, workspace_id=principal.workspace_id, clearance=principal.clearance)
+
+
 @router.get("", response_model=list[DocumentResponse])
 def list_documents(
-    principal: CurrentPrincipal, doc_type: str | None = None
+    principal: CurrentPrincipal, doc_type: str | None = None, published_in_meeting: uuid.UUID | None = None
 ) -> list[domain.Document]:
     """List documents readable by the authenticated principal in their active workspace."""
     return domain.list_documents(
         workspace_id=principal.workspace_id,
         clearance=principal.clearance,
         doc_type=doc_type,
+        published_in_meeting=published_in_meeting,
     )
 
 
 @router.get("/quarantine", response_model=list[QuarantineResponse])
-def list_quarantine(principal: CurrentPrincipal) -> list[domain.QuarantineItem]:
+def list_quarantine(principal: CurrentPrincipal, document_id: uuid.UUID | None = None) -> list[domain.QuarantineItem]:
     """Quarantined extractions readable by the caller, at their own clearance.
 
     A quarantine row exposes a quote, a proposed graph fact and a document id, so it is
@@ -139,7 +166,18 @@ def list_quarantine(principal: CurrentPrincipal) -> list[domain.QuarantineItem]:
     return domain.list_quarantine(
         workspace_id=principal.workspace_id,
         clearance=principal.clearance,
+        document_id=document_id,
     )
+
+
+@router.get("/quarantine/page", response_model=LeftOutPage)
+def page_quarantine(
+    principal: CurrentPrincipal,
+    limit: Annotated[int, Query(ge=1, le=paging.MOST)] = 50,
+    after: str | None = None,
+) -> dict:
+    """The same page by page, each with the title of its document."""
+    return domain.page_quarantine(limit=limit, after=after, workspace_id=principal.workspace_id, clearance=principal.clearance)
 
 
 @router.get("/{document_id}", response_model=DocumentResponse)

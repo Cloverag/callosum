@@ -69,10 +69,10 @@ export const DECISION_TRANSITIONS: Record<DecisionStatus, DecisionStatus[]> = {
 };
 
 /** Work can be added to a decision unless the board turned it down or replaced it. */
-export const takesWork = (d: Decision) => d.status !== "rejected" && d.status !== "superseded";
+export const takesWork = (d: Pick<Decision, "status">) => d.status !== "rejected" && d.status !== "superseded";
 
 /** The status as a reader needs it. The record of an approved decision never changes, so what the documents say happened later is added. */
-export const decisionState = (d: Decision, replaced: boolean): { label: string; tone: BadgeTone } =>
+export const decisionState = (d: Pick<Decision, "status">, replaced: boolean): { label: string; tone: BadgeTone } =>
   replaced && d.status === "approved" ? { label: "Passed, later replaced", tone: "neutral" } : { label: DECISION_STATUS_LABEL[d.status], tone: DECISION_STATUS_TONE[d.status] };
 
 /** True when the only way forward is a new decision record. */
@@ -92,7 +92,7 @@ export function stanceLabel(stance: Stance, title: string): string {
 }
 
 /** Whether the board could have settled it by now. Before its meeting there is no outcome to ask for. */
-export const awaitsOutcome = (d: Decision, meetings: { id: string; scheduled_start: string | null }[]) => {
+export const awaitsOutcome = (d: Pick<Decision, "status" | "meeting_id">, meetings: { id: string; scheduled_start: string | null }[]) => {
   const start = meetings.find((m) => m.id === d.meeting_id)?.scheduled_start;
   return d.status === "proposed" && !(start && new Date(start) > new Date());
 };
@@ -136,6 +136,12 @@ export type DecisionStance = {
   updated_at: string; // ISO
 };
 
+/** A decision without rationale and stances (`?brief=true`): what naming and counting one needs. */
+export type DecisionBrief = Pick<Decision, "id" | "meeting_id" | "title" | "status" | "superseded_by_id" | "created_at">;
+
+/** One page of decisions, in the order the page shows them: open ones first, then newest. */
+export type DecisionPage = { items: Decision[]; total: number; counts: Partial<Record<DecisionStatus, number>>; next: string | null };
+
 /** Mirrors the `Decision` dataclass. */
 export type Decision = {
   id: string;
@@ -174,7 +180,7 @@ export function stanceCount(d: Decision): string {
  * hold a decision whose replacement they are not cleared to see, and a missing
  * link is a legitimate state, not an error.
  */
-export function supersededBy(d: Decision, all: Decision[]): Decision | null {
+export function supersededBy<T extends Pick<Decision, "id">>(d: Pick<Decision, "superseded_by_id">, all: T[]): T | null {
   if (!d.superseded_by_id) return null;
   return all.find((x) => x.id === d.superseded_by_id) ?? null;
 }
@@ -210,6 +216,20 @@ export const decisionsApi = {
   async list(opts?: { meeting_id?: string; status?: DecisionStatus }): Promise<Decision[]> {
     const decisions = await apiGet<Decision[]>("/decisions", opts);
     return decisions.sort((a, b) => b.created_at.localeCompare(a.created_at));
+  },
+
+  /** The same records in the same order, for a list that only names or counts them. */
+  async brief(opts?: { status?: DecisionStatus }): Promise<DecisionBrief[]> {
+    const decisions = await apiGet<DecisionBrief[]>("/decisions", { ...opts, brief: "true" });
+    return decisions.sort((a, b) => b.created_at.localeCompare(a.created_at));
+  },
+
+  async page(opts: { limit: number; after?: string; status?: DecisionStatus[] }): Promise<DecisionPage> {
+    return apiGet<DecisionPage>("/decisions/page", opts);
+  },
+
+  async get(id: string): Promise<Decision> {
+    return apiGet<Decision>(`/decisions/${encodeURIComponent(id)}`);
   },
 
   /** Adds a `proposed` decision by hand. */

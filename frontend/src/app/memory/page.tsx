@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { ChevronDown, Search } from "lucide-react";
 import { useCanEdit } from "@/components/session-gate";
@@ -16,12 +16,14 @@ import { Segmented } from "@/components/ui/segmented";
 import { Skeleton } from "@/components/vendor/skeleton";
 import { documentsApi } from "@/lib/documents";
 import { factsApi } from "@/lib/facts";
+import { isLike, wordsOf } from "@/lib/find-name";
 import { graphApi, joinAliases, relation, sayingFirst, sentence, type GraphEdgeData, type GraphView } from "@/lib/graph";
 import { entityTypeDistribution, relationTypeDistribution } from "@/lib/graph-stats";
 import type { ApiError } from "@/lib/http";
 import { insightsOf } from "@/lib/insights";
 import { provenanceOf } from "@/lib/provenance";
 import { EvidencePanel } from "./evidence-panel";
+import { FindName } from "./find-name";
 import { GraphQualityPanel } from "./graph-quality";
 import type { GraphFocus, LayoutMode } from "./knowledge-graph";
 import { MemoryGrowth } from "./memory-growth";
@@ -68,6 +70,8 @@ export default function MemoryPage() {
   // Only one of these narrows the graph at a time.
   const [selected, setSelected] = useState<string | null>(null);
   const [focus, setFocus] = useState<GraphFocus | null>(null);
+  /** Goes up with each name that is searched for, so that the map goes to it again if it was moved away. */
+  const [searched, setSearched] = useState(0);
   const [checking, setChecking] = useState(false);
   const panel = useRef<HTMLDivElement>(null);
   const roomy = useSyncExternalStore(watchRoom, () => window.matchMedia?.(ROOM).matches ?? false, () => false);
@@ -171,6 +175,9 @@ export default function MemoryPage() {
               <span>{names(view.nodes.length)}, {connections(view.edges.length)}</span>
               {withheldBadge}
             </div>
+            {shown !== "list" && (
+              <FindName view={view} onFind={(id) => { select(id); setSearched((n) => n + 1); }} />
+            )}
             <label className="flex min-w-0 max-w-full items-center gap-2">
               Show
               <select
@@ -217,7 +224,7 @@ export default function MemoryPage() {
           className="mt-4 overflow-hidden @4xl:grid @4xl:h-[max(34rem,calc(100dvh-18rem),var(--tall))] @4xl:grid-cols-[minmax(0,1fr)_21rem] @4xl:grid-rows-[minmax(0,1fr)]">
           <div className="h-[28rem] @4xl:h-full">
             {view && KnowledgeGraph ? (
-              <KnowledgeGraph view={view} selected={selected} onSelect={select} focus={focus} home={richest(view)} mode={shown === "hierarchy" ? "hierarchy" : "force"} />
+              <KnowledgeGraph view={view} selected={selected} onSelect={select} focus={focus} home={richest(view)} searched={searched} mode={shown === "hierarchy" ? "hierarchy" : "force"} />
             ) : (
               <Skeleton className="h-full w-full rounded-none" />
             )}
@@ -279,12 +286,21 @@ export default function MemoryPage() {
 function WordList({ edges }: { edges: GraphEdgeData[] }) {
   const [query, setQuery] = useState("");
   const asked = query.trim().toLowerCase();
-  const found = asked ? edges.filter((e) => `${sentence(e.sourceLabel, e.relation, e.targetLabel)} ${e.quote}`.toLowerCase().includes(asked)) : edges;
+  const said = useMemo(() => edges.map((e) => `${sentence(e.sourceLabel, e.relation, e.targetLabel)} ${e.quote}`), [edges]);
+  const words = useMemo(() => said.map((s) => [...new Set(wordsOf(s))]), [said]);
+  const exact = useMemo(() => edges.filter((_, i) => said[i].toLowerCase().includes(asked)), [edges, said, asked]);
+  // A misspelt word is guessed at only when nothing holds the letters as typed.
+  const near = useMemo(
+    () => (exact.length || !wordsOf(asked).length ? [] : edges.filter((_, i) => isLike(words[i], asked))),
+    [exact, edges, words, asked]
+  );
+  const found = near.length ? near : exact;
   const groups = new Map<string, GraphEdgeData[]>();
   for (const e of found) groups.set(e.documentId, [...(groups.get(e.documentId) ?? []), e]);
   return (
     <div className="mt-4 space-y-4">
       <Input icon={<Search />} type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Find a name or a word" aria-label="Find a name or a word in the memory" className="max-w-md" />
+      {near.length > 0 && <p role="status" className="text-sm text-muted-foreground">Nothing says “{query.trim()}”. {near.length === 1 ? "This fact is" : `These ${near.length} facts are`} the closest to it.</p>}
       {found.length === 0 && <p role="status" className="text-sm text-muted-foreground">{asked ? <>No approved fact says “{query.trim()}”. Only facts are searched here, so a <Link href="/documents" className="text-accent-emphasis">document</Link> may still say it.</> : "Nothing on record fits this filter."}</p>}
       {[...groups].map(([id, own], i) => (
         // A new key while searching, so every group that holds the word is open.
@@ -326,7 +342,7 @@ function Checks({ view }: { view: GraphView }) {
   useEffect(() => {
     // Left as null when it fails: the row then says it was not counted.
     if (canEdit) factsApi.list().then((q) => setWaiting(q.total)).catch(() => {});
-    documentsApi.quarantine().then((q) => setLeftOut(q.length)).catch(() => {});
+    documentsApi.leftOut({ limit: 1 }).then((q) => setLeftOut(q.total)).catch(() => {});
   }, [canEdit]);
 
   return (

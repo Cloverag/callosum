@@ -170,6 +170,66 @@ note need not wait for a long document to end. `MERIDIAN_READ_AT_ONCE`, set wher
 **Expected: half the time** for a document of many parts. The time with a real model is not measured: —. A part
 the provider refuses is still marked unread, with its retry.
 
+## Done: everything again, with flame graphs (1 January 2027)
+
+A flame graph shows which function the time goes to. `scripts/flame.py` draws one of the API, a question, the
+start, or a page. What follows compares `b94e986` (start) with the branch `perf/flame-graphs`, on Devguru's
+laptop, each task's own measurements in [`task.md`](../task.md). "Big company" is a made-up one: about 5,000
+passages, 300 meetings, 1,000 decisions, 1,500 commitments.
+
+### What was slow, why, and what it takes now
+
+| What | Why it was slow | Start | Now | Least possible here |
+|---|---|---:|---:|---:|
+| A list (meetings) | 8 trips to Postgres for one page of rows | 17.9 ms | 11.5 ms | about 8 to 9 ms: the web framework and 2 trips |
+| Who is asking (`/auth/context`) | 9 trips | 19.1 ms | 12.0 ms | 1 to 2 trips |
+| The memory graph | two Neo4j queries one after the other, rows sent as whole records | 94 ms | 60 ms | about 34 of 44 ms, in a quieter hour |
+| Reading the graph out of Neo4j (part of the row above) | the driver unpacked replies in Python; now in compiled code, `neo4j-rust-ext` | 27 ms | 18 ms | — |
+| The first graph after a restart of Neo4j and the API | Neo4j plans the query for the first time; now the API asks at start | 2.5 s | 0.2 s | — |
+| Our part of a question, small company | 11 trips, the vector sent as text, quote patterns made again | 76 ms | 42 ms | about two thirds of it is queries |
+| The same, big company | the same, and words sorted on disk | 160 ms | 105 ms | — |
+| The slowest search by words, big company | each passage's word list carried through a sort | 916 and 1,088 ms | 130 ms | — |
+| Checking a board pack, big company | read 1,000s of updates and showed none | 187 ms | 22 ms | 11 ms, and the web framework's 4.5 |
+| Decisions, big company | sent all 1,000 (2.5 MB) | 268 ms | 30 ms, 126 KB | 12 ms, the framework and the membership check |
+| Commitments, big company | sent all 1,500 and their updates (5.8 MB) | 532 ms | 52 ms, 357 KB | — |
+| One meeting's decisions and work, big company | read every commitment and decision to show a few | 550 ms | 28 ms, 9 KB | 4 trips, two of them the membership check |
+| Opening Memory | arranged 262 dots on the page's own thread, and did not show them | 1,681 to 1,793 ms | 402 to 728 ms | 423 ms: an empty page of the app |
+| The page freezing while Memory opens | the same | 0.87 s | 0 to 0.08 s | 0 |
+| Opening Decisions, big company | 1,002 titles cleaned up again for every remembered decision | 1,444 ms (after the paging) | 891 ms | — |
+| Starting the API | file readers and sign-in code loaded before anybody needs them | 6.1 s, 141 MB | 4.6 s, 122 MB | 3.1 s, 100 MB: an empty app with the same libraries |
+| All tests with databases | 10,435 connections opened for set-up, 277 s | 653 s | 342 s | 282 s of it is the tests themselves |
+
+Middle values. The reads and questions were measured with the start and the present code in turns, 20 to 60
+times each. Single tasks measured in another hour give other numbers; compare within a row only.
+
+**People at once.** A question used to hold a database connection, in an open transaction, while the model
+thought. With a made-up slow model and 24 questions at once: 24 connections held, up to 9.9 s each. Now none is
+held while a model is asked. One question is not faster through this; more people fit.
+
+### Can it be faster still?
+
+Not by much without giving something up, and this is where the rest goes:
+
+- **The membership check on every request** (one trip). It is a decision (ADR-012): somebody removed is out at once.
+- **The workspace set each time a connection is taken.** It travels with the query now, so it costs no trip.
+- **The web framework**, 4 to 5 ms for a request that does nothing.
+- **Neo4j's two queries**, about 18 ms at once.
+- **The two vectors of a question**, about 36 ms each when the model is warm.
+- **The AI model**, seconds. It is still nearly all of what a person waits for, and none of this touches it. See
+  the last part.
+
+"Least possible" is a bare script sending the same queries, or an empty page or app. It is not a proof that no
+other design could be faster.
+
+**No gain, and said so:** the Documents page sends less (662 to 453 KB) but takes as long (94 and 103 ms). The
+dashboard, calendar, packs and meetings pages of a small company take as long as before, within the noise of
+this laptop. What was tried and taken out again is listed in `task.md`.
+
+**The same answers.** Two audit rounds looked for what this could have broken. Old and new code were asked the
+same things and the replies compared: 7,648 API answers at every clearance for two companies, 560 searches by
+words, 120 questions with 19,724 passages, every history and version chain. The intended differences: records with
+the same time now keep one order, and long lists come 50 at a time. What the audits found is in `task.md`, and fixed.
+
 ## What is left, in this order
 
 The blank wait is now the planner, and what the model thinks before its first word. Nothing else in a
@@ -183,7 +243,8 @@ question is worth work before those.
 | 4 | Show the last known list at once on a return, then refresh it | One trip per return | Somebody whose access was just lowered would see the old text for that moment |
 | 5 | Put the site, the API and the databases in one region | — | A setting of the host. The repository names no region; look at the live demo |
 
-Not worth doing now: speeding up the search, the graph or the ranker. Together they take under
-100 ms of several seconds. Keyword search has no index, because Postgres does not use one under row-level
-security, so it grows with a workspace: about 580 ms in a made-up one of 5,000 passages. Look again before a
-workspace gets that large.
+Not worth doing now: speeding up the search, the graph or the ranker. Together they take about
+50 ms of several seconds. Keyword search has no index, because Postgres does not use one under row-level
+security, so it grows with a workspace: in a made-up one of 5,000 passages the slowest took about 130 ms. Its approximate vector index is not
+used on purpose: it lost 94 of 240 right passages in a test with made-up vectors. Resolutions,
+minutes, notes and board packs still come whole, and will need pages when a company has thousands.

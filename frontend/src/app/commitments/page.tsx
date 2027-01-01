@@ -19,7 +19,6 @@ import {
   COMMITMENT_STATUS_LABEL,
   commitmentsApi,
   isOpen,
-  isOverdue,
   isTerminal,
   todayLocal,
   type Commitment,
@@ -28,7 +27,9 @@ import {
   type CommitmentStatus,
 } from "@/lib/commitments";
 import { boardMembersApi, type BoardMember } from "@/lib/board-members";
-import { decisionsApi, type Decision } from "@/lib/decisions";
+import { decisionsApi, type DecisionBrief } from "@/lib/decisions";
+import { PAGE, useLinked, usePaged } from "@/lib/paged";
+import { ShowMore } from "@/components/ui/show-more";
 import { loadFailedText } from "@/lib/error-text";
 import { commitmentFields, progressFields } from "@/lib/record-fields";
 import { useSaved } from "@/lib/saved";
@@ -36,9 +37,13 @@ import { useFilter } from "@/lib/use-filter";
 import { placed, usePlace } from "@/lib/use-place";
 import { CommitmentCard } from "./commitment-card";
 
+/** `filter` is "statuses|outstanding". */
+const readCommitments = (filter: string, limit: number, after?: string) => {
+  const [statuses, outstanding] = filter.split("|");
+  return commitmentsApi.page({ limit, after, today: todayLocal(), status: statuses ? (statuses.split(",") as CommitmentStatus[]) : undefined, open_only: !!outstanding });
+};
+
 export default function CommitmentsPage() {
-  const [commitments, setCommitments] = useState<Commitment[] | null>(null);
-  const [error, setError] = useState<ApiError | null>(null);
   const [members, setMembers] = useState<BoardMember[] | null>(null);
   const [titles, setTitles] = useState<ReadonlyMap<string, string>>(new Map());
   const [membersError, setMembersError] = useState<ApiError | null>(null);
@@ -50,32 +55,40 @@ export default function CommitmentsPage() {
 
   const canEdit = useCanEdit();
   // The commitment as it was when "Correct" was pressed, or the decisions a new one can hang on.
-  const [editing, setEditing] = useState<{ was: Commitment } | { decisions: Decision[] } | null>(null);
+  const [editing, setEditing] = useState<{ was: Commitment } | { decisions: DecisionBrief[] } | null>(null);
   const [updating, setUpdating] = useState<Commitment | null>(null);
   const [decisionsError, setDecisionsError] = useState<ApiError | null>(null);
   const [announcement, setAnnouncement] = useSaid();
   const was = editing && "was" in editing ? editing.was : null;
 
-  const load = useCallback(
-    () => commitmentsApi.list().then(setCommitments).catch((e) => setError(asApiError(e))),
-    [],
-  );
+  const list = usePaged(readCommitments, active.size > 0 || openOnly ? `${[...active].sort().join(",")}|${openOnly ? "open" : ""}` : "");
+  const { load, error } = list;
+  const commitments = list.page?.items ?? null;
 
   useSaved(load);
-  usePlace(commitments !== null);
+  const linked = useLinked(commitments, list.partial, commitmentsApi.get);
+  usePlace(commitments !== null && !linked.waiting);
 
   const [opening, setOpening] = useState(false);
   function add() {
     setDecisionsError(null);
     setOpening(true);
-    decisionsApi.list().then((decisions) => setEditing({ decisions })).catch((e) => setDecisionsError(asApiError(e))).finally(() => setOpening(false));
+    decisionsApi.brief().then((decisions) => setEditing({ decisions })).catch((e) => setDecisionsError(asApiError(e))).finally(() => setOpening(false));
+  }
+
+  /** Its due date can put it further down than what is loaded; named after the `#`, it is read and shown. */
+  function goTo(id: string) {
+    if (!commitments || commitments.length < PAGE) return;
+    window.history.replaceState(null, "", `#${id}`); // no step of its own for Back
+    window.dispatchEvent(new HashChangeEvent("hashchange"));
   }
 
   async function save(values: Record<string, string | null>, reason: string) {
     if (!was) return;
     await commitmentsApi.correct(was.id, { expected_version: was.version, reason, ...values } as CommitmentCorrection);
-    await load(); // before the form closes, or the next click sends a version that is gone
+    const now = await load(); // before the form closes, or the next click sends a version that is gone
     setEditing(null);
+    if (now?.every((c) => c.id !== was.id)) goTo(was.id);
     setAnnouncement("Correction saved.");
   }
 
@@ -89,7 +102,7 @@ export default function CommitmentsPage() {
 
   const loadTitles = useCallback(() => {
     // Only for the link to where each one came from, so the page stands without it.
-    decisionsApi.list().then((all) => setTitles(new Map(all.map((d) => [d.id, d.title]))), () => {});
+    decisionsApi.brief().then((all) => setTitles(new Map(all.map((d) => [d.id, d.title]))), () => {});
   }, []);
 
   const loadMembers = useCallback(() => {
@@ -97,30 +110,24 @@ export default function CommitmentsPage() {
     boardMembersApi.list({ active: "all" }).then((all) => { setMembers(all); setMembersError(null); }).catch((e) => setMembersError(asApiError(e)));
   }, []);
 
+  useEffect(() => void load(), [load]);
   useEffect(() => {
-    void load();
     loadTitles();
     loadMembers();
-  }, [load, loadMembers, loadTitles]);
+  }, [loadMembers, loadTitles]);
 
-  // Of every commitment, not of what the filter leaves.
-  const counts = useMemo(() => {
-    const c = new Map<CommitmentStatus, number>();
-    for (const x of commitments ?? []) c.set(x.status, (c.get(x.status) ?? 0) + 1);
-    return c;
-  }, [commitments]);
-
-  const overdueCount = useMemo(
-    () => (commitments ?? []).filter((c) => isOverdue(c, today)).length,
-    [commitments, today],
-  );
+  // Of every commitment, not of what the filter leaves or of what is loaded.
+  const tally = list.last?.counts;
+  const counts = useMemo(() => new Map(Object.entries(tally ?? {}) as [CommitmentStatus, number][]), [tally]);
+  const overdueCount = list.last?.overdue ?? 0;
 
   const visible = useMemo(() => {
     if (!commitments) return null;
-    return commitments
+    const extra = linked.record && !commitments.some((c) => c.id === linked.record!.id) ? [linked.record] : [];
+    return [...commitments, ...extra]
       .filter((c) => (active.size === 0 ? true : active.has(c.status)))
       .filter((c) => (openOnly ? isOpen(c) : true));
-  }, [commitments, active, openOnly]);
+  }, [commitments, active, openOnly, linked.record]);
 
   const filtersActive = active.size > 0 || openOnly;
 
@@ -142,12 +149,12 @@ export default function CommitmentsPage() {
 
       <div className="mt-6 flex flex-wrap items-center gap-2 empty:hidden">
         {/* Open, in progress and blocked are all still owed, so no one status answers "what is left?" */}
-        {commitments && commitments.length > 0 && (
+        {list.last && counts.size > 0 && (
           <button type="button" onClick={() => setOpenOnly((v) => !v)} aria-pressed={openOnly} className={filterButton(openOnly)}>
             Outstanding only
           </button>
         )}
-        <StatusFilter statuses={COMMITMENT_STATUSES} label={COMMITMENT_STATUS_LABEL} tone={COMMITMENT_STATUS_TONE} counts={commitments && counts} active={active} onChange={setActive} />
+        <StatusFilter statuses={COMMITMENT_STATUSES} label={COMMITMENT_STATUS_LABEL} tone={COMMITMENT_STATUS_TONE} counts={list.last && counts} active={active} onChange={setActive} />
 
         {filtersActive && (
           <Button size="sm" variant="ghost" onClick={() => { setActive(new Set()); setOpenOnly(false); }}>Clear</Button>
@@ -194,6 +201,9 @@ export default function CommitmentsPage() {
             </ul>
           </Card>
         )}
+        {!error && list.page && (
+          <ShowMore shown={list.page.items.length} total={list.page.total} busy={list.busy} error={list.moreError} onMore={list.more} />
+        )}
       </div>
 
       {updating && (
@@ -214,10 +224,11 @@ export default function CommitmentsPage() {
         <AddCommitment
           members={members ?? []}
           decisions={editing.decisions}
-          onAdded={async () => {
+          onAdded={async (added) => {
             await load();
             loadTitles();
             setEditing(null);
+            goTo(added.id);
             setAnnouncement("Commitment added.");
           }}
           onStale={load}

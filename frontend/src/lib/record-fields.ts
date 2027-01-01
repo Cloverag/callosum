@@ -9,7 +9,7 @@ import type { Meeting } from "@/lib/meetings";
 
 export const openMeetingsOf = (meetings: Meeting[]) => meetings.filter((m) => !DECISION_LOCKED_MEETING_STATUSES.has(m.status));
 
-const decisionsForWork = (decisions: Decision[], value?: string, onNew?: RecordFieldAction["onPress"]): RecordField => ({
+const decisionsForWork = (decisions: Pick<Decision, "id" | "title" | "status">[], value?: string, onNew?: RecordFieldAction["onPress"]): RecordField => ({
   name: "decision_id", label: "Decision it belongs to", kind: "select", required: true, value,
   hint: "Every commitment carries out a decision.",
   action: onNew && { label: "None fits? Add the decision", onPress: onNew },
@@ -17,7 +17,7 @@ const decisionsForWork = (decisions: Decision[], value?: string, onNew?: RecordF
 });
 
 /** With `decisions`, it also asks which one the work comes from. A correction does not: that never moves. */
-export const commitmentFields = (members: BoardMember[], was?: Partial<Commitment> | null, decisions?: Decision[], onNewDecision?: RecordFieldAction["onPress"]): RecordField[] => [
+export const commitmentFields = (members: BoardMember[], was?: Partial<Commitment> | null, decisions?: Pick<Decision, "id" | "title" | "status">[], onNewDecision?: RecordFieldAction["onPress"]): RecordField[] => [
   { name: "title", label: "What will be done", required: true, value: was?.title, maxLength: 200 },
   {
     name: "owner_board_member_id", label: "Owner", kind: "select", required: true, value: was?.owner_board_member_id,
@@ -30,7 +30,7 @@ export const commitmentFields = (members: BoardMember[], was?: Partial<Commitmen
   { name: "detail", label: "Detail", kind: "long", value: was?.detail },
 ];
 
-export const progressFields = (commitment: Commitment, to?: CommitmentStatus): RecordField[] => [
+export const progressFields = (commitment: Pick<Commitment, "status">, to?: CommitmentStatus): RecordField[] => [
   { name: "note", label: "What happened", kind: "long", required: true },
   {
     name: "new_status", label: "New status", kind: "select", value: to,

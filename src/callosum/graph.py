@@ -22,6 +22,7 @@ and the D-001 allowlist is a shrink-to-zero list rather than a queue new work ma
 
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from uuid import UUID
 
@@ -125,8 +126,24 @@ class GraphGateway:
         returned: the node does not record which chunk each came from, so an entity named in
         an open document can carry a role or status written from a restricted one.
         """
+        # The two queries run at once. The edges do not wait for the entities, whose ids they need
+        # only when the cap cut some: then they are asked again.
+        with ThreadPoolExecutor(max_workers=1) as aside:
+            pending = aside.submit(self._readable_edges, ctx, clearance, max_relationships, None)
+            entities = self._readable_entities(ctx, clearance, max_entities)
+            relationships = pending.result()
+        ids = {row["id"] for row in entities["rows"]}
+        if entities["readable"] > len(ids):
+            relationships = self._readable_edges(ctx, clearance, max_relationships, list(ids))
+        else:
+            relationships["rows"] = [r for r in relationships["rows"] if r["source"] in ids and r["target"] in ids]
+        return entities, relationships
+
+    def _readable_entities(self, ctx: GraphContext, clearance: int, limit: int) -> dict:
+        # Rows cross as lists, and a chunk id once each: names on every row and repeated ids were
+        # over a third of the reply, and the driver unpacks it in Python.
         with self._driver.session() as session:
-            entities = session.run(
+            found = session.run(
                 """
                 MATCH (e:Entity {workspace_id: $workspace_id})
                 OPTIONAL MATCH (m:Chunk {workspace_id: $workspace_id})-[:MENTIONS]->(e)
@@ -135,19 +152,24 @@ class GraphGateway:
                 OPTIONAL MATCH (e)-[r]-(:Entity {workspace_id: $workspace_id})
                 OPTIONAL MATCH (src:Chunk {id: r.chunk_id, workspace_id: $workspace_id})
                 WHERE src.sensitivity <= $clearance AND r.quote <> ''
-                WITH e, mentions, collect(src.id) AS linked
-                WITH e.name AS name, e.type AS type, mentions + linked AS chunk_ids,
-                     size(linked) AS degree
+                WITH e, mentions, count(src.id) AS degree, collect(DISTINCT src.id) AS linked
+                WITH e.name AS name, e.type AS type, degree,
+                     mentions + [c IN linked WHERE NOT c IN mentions] AS chunk_ids
                 ORDER BY degree DESC, name, type
                 RETURN count(CASE WHEN size(chunk_ids) > 0 THEN 1 END) AS readable,
                        count(CASE WHEN size(chunk_ids) = 0 THEN 1 END) AS withheld,
                        collect(CASE WHEN size(chunk_ids) > 0
-                                    THEN {id: type + ':' + name, name: name, type: type,
-                                          chunk_ids: chunk_ids} END)[..$limit] AS rows
+                                    THEN [type + ':' + name, name, type, chunk_ids] END)[..$limit] AS rows
                 """,
-                workspace_id=ctx.workspace_id, clearance=clearance, limit=max_entities,
+                workspace_id=ctx.workspace_id, clearance=clearance, limit=limit,
             ).single().data()
-            relationships = session.run(
+        found["rows"] = [dict(zip(("id", "name", "type", "chunk_ids"), row)) for row in found["rows"]]
+        return found
+
+    def _readable_edges(self, ctx: GraphContext, clearance: int, limit: int, ids: list[str] | None) -> dict:
+        """`ids` keeps the rows to edges between those entities; None keeps every readable edge."""
+        with self._driver.session() as session:
+            found = session.run(
                 """
                 MATCH (a:Entity {workspace_id: $workspace_id})
                       -[r]->(b:Entity {workspace_id: $workspace_id})
@@ -158,14 +180,13 @@ class GraphGateway:
                 ORDER BY source, relation, target, chunk_id
                 RETURN count(CASE WHEN readable THEN 1 END) AS readable,
                        count(CASE WHEN NOT readable THEN 1 END) AS withheld,
-                       collect(CASE WHEN readable AND source IN $ids AND target IN $ids
-                                    THEN {source: source, type: relation, target: target,
-                                          quote: quote, chunk_id: chunk_id} END)[..$limit] AS rows
+                       collect(CASE WHEN readable AND ($ids IS NULL OR source IN $ids AND target IN $ids)
+                                    THEN [source, relation, target, quote, chunk_id] END)[..$limit] AS rows
                 """,
-                workspace_id=ctx.workspace_id, clearance=clearance, limit=max_relationships,
-                ids=[row["id"] for row in entities["rows"]],
+                workspace_id=ctx.workspace_id, clearance=clearance, limit=limit, ids=ids,
             ).single().data()
-        return entities, relationships
+        found["rows"] = [dict(zip(("source", "type", "target", "quote", "chunk_id"), row)) for row in found["rows"]]
+        return found
 
     def delete_chunk_nodes(self, ctx: GraphContext, chunk_ids: list[UUID | str]) -> int:
         """Remove bridge ``(:Chunk)`` nodes by id, within this workspace only.

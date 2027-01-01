@@ -18,6 +18,7 @@ from fastapi import APIRouter
 from pydantic import BaseModel, ConfigDict
 
 from meridian import minutes as domain
+from meridian import paging
 from meridian.api.deps import CurrentPrincipal
 
 
@@ -63,7 +64,7 @@ router = APIRouter(prefix="/api/minutes", tags=["minutes"])
 
 @router.get("")
 def list_minutes(
-    principal: CurrentPrincipal, meeting_id: uuid.UUID | None = None
+    principal: CurrentPrincipal, meeting_id: uuid.UUID | None = None, brief: bool = False
 ) -> list[domain.Minutes]:
     """Every minutes version, `version_no DESC, created_at DESC`: a meeting's or the workspace's.
 
@@ -71,6 +72,8 @@ def list_minutes(
     point of this surface, and a list that showed only the current record would hide
     exactly what a board needs to reconstruct.
     """
+    if brief:
+        return paging.brief_json(domain.list_minutes_briefs(meeting_id, workspace_id=principal.workspace_id))
     return domain.list_minutes(meeting_id, workspace_id=principal.workspace_id)
 
 

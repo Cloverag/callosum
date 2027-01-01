@@ -211,21 +211,26 @@ def _fetch_items_for_packs(
     """
     if not pack_ids:
         return {}
+    return _visible_by_pack(conn.execute(*_items_statement("= ANY(%s)", (pack_ids,), clearance)).fetchall())
+
+
+def _items_statement(pick: str, params: tuple, clearance: int) -> tuple[str, tuple]:
+    """`_fetch_items_for_packs`'s one statement, for the packs `pick` names."""
     # FULL OUTER JOIN so a pack whose items are all withheld still comes back, as a row
     # whose item columns are all NULL and whose count is set.
-    rows = conn.execute(
-        """
+    return (
+        f"""
         WITH visible AS (
             SELECT bpi.*
               FROM board_pack_item bpi
               JOIN document d ON d.id = bpi.document_id
-             WHERE bpi.board_pack_id = ANY(%s)
+             WHERE bpi.board_pack_id {pick}
                AND d.sensitivity <= %s
         ), withheld AS (
             SELECT bpi.board_pack_id AS withheld_pack_id, count(*) AS withheld
               FROM board_pack_item bpi
               JOIN document d ON d.id = bpi.document_id
-             WHERE bpi.board_pack_id = ANY(%s)
+             WHERE bpi.board_pack_id {pick}
                AND d.sensitivity > %s
              GROUP BY bpi.board_pack_id
         )
@@ -234,8 +239,11 @@ def _fetch_items_for_packs(
           FULL OUTER JOIN withheld ON withheld.withheld_pack_id = visible.board_pack_id
          ORDER BY visible.position ASC NULLS LAST
         """,
-        (pack_ids, clearance, pack_ids, clearance),
-    ).fetchall()
+        (*params, clearance, *params, clearance),
+    )
+
+
+def _visible_by_pack(rows) -> dict[str, _VisibleItems]:
     withheld = {
         str(r["withheld_pack_id"]): r["withheld"] for r in rows if r["withheld_pack_id"] is not None
     }
@@ -328,14 +336,15 @@ def get_pack(
 ) -> BoardPack:
     """Fetches a single board pack with items filtered by caller clearance level. Raises BoardPackNotFound if missing/invisible."""
     pack_uuid = uuid.UUID(str(pack_id))
-    with store.pg(workspace_id) as conn:
-        row = conn.execute(
-            "SELECT * FROM board_pack WHERE id = %s", (pack_uuid,)
-        ).fetchone()
-        if row is None:
-            raise BoardPackNotFound(str(pack_id))
-        visible = _fetch_items_for_packs(conn, [pack_uuid], clearance=clearance).get(str(pack_uuid), _NO_ITEMS)
-    return _row_to_board_pack(row, visible)
+    found, items = store.read(
+        workspace_id,
+        ("SELECT * FROM board_pack WHERE id = %s", (pack_uuid,)),
+        _items_statement("= ANY(%s)", ([pack_uuid],), clearance),
+    )
+    row = found.fetchone()
+    if row is None:
+        raise BoardPackNotFound(str(pack_id))
+    return _row_to_board_pack(row, _visible_by_pack(items.fetchall()).get(str(pack_uuid), _NO_ITEMS))
 
 
 def list_packs(
@@ -344,6 +353,7 @@ def list_packs(
     workspace_id: str = DEFAULT_WORKSPACE_ID,
     status: str | None = None,
     clearance: int,
+    document_id: str | None = None,
 ) -> list[BoardPack]:
     """Board packs for one meeting, or for the whole workspace when none is named.
 
@@ -356,6 +366,15 @@ def list_packs(
         query += " AND meeting_id = %s"
         params.append(uuid.UUID(str(meeting_id)))
 
+    # Packs that show this reader this document: one it may not read names no pack.
+    if document_id is not None:
+        query += (" AND id IN (SELECT i.board_pack_id FROM board_pack_item i JOIN document d ON d.id = i.document_id"
+                  " WHERE d.id = %s AND d.sensitivity <= %s)")
+        params += [uuid.UUID(str(document_id)), clearance]
+
+    # Whose items to read, in the same trip. A pack never moves meeting; its status can change.
+    theirs = (f"IN (SELECT id{query.removeprefix('SELECT *')})", tuple(params))
+
     if status is not None:
         if status not in PACK_STATUSES:
             raise BoardPackValidationError(f"unknown board pack status: {status!r}")
@@ -364,12 +383,23 @@ def list_packs(
 
     query += " ORDER BY version_no DESC, created_at DESC"
 
-    with store.pg(workspace_id) as conn:
-        rows = conn.execute(query, params).fetchall()
-        pack_uuids = [r["id"] for r in rows]
-        items_map = _fetch_items_for_packs(conn, pack_uuids, clearance=clearance)
+    found, items = store.read(workspace_id, (query, params), _items_statement(*theirs, clearance))
+    items_map = _visible_by_pack(items.fetchall())
+    return [_row_to_board_pack(r, items_map.get(str(r["id"]), _NO_ITEMS)) for r in found.fetchall()]
 
-    return [_row_to_board_pack(r, items_map.get(str(r["id"]), _NO_ITEMS)) for r in rows]
+
+def list_pack_briefs(
+    meeting_id: str | None = None, *, workspace_id: str = DEFAULT_WORKSPACE_ID, status: str | None = None
+) -> list[dict]:
+    """Which meetings have a pack and where it stands, in `list_packs` order. No title, no items."""
+    if status is not None and status not in PACK_STATUSES:
+        raise BoardPackValidationError(f"unknown board pack status: {status!r}")
+    meeting = uuid.UUID(str(meeting_id)) if meeting_id is not None else None
+    return store.read(workspace_id, (
+        "SELECT id, meeting_id, status FROM board_pack WHERE (%s::uuid IS NULL OR meeting_id = %s)"
+        " AND (%s::text IS NULL OR status = %s) ORDER BY version_no DESC, created_at DESC",
+        (meeting, meeting, status, status),
+    ))[0].fetchall()
 
 
 def update_pack(

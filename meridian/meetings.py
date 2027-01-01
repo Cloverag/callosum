@@ -192,10 +192,10 @@ def create_meeting(
 
 def get_meeting(meeting_id: str, *, workspace_id: str = DEFAULT_WORKSPACE_ID) -> Meeting:
     """Fetch one meeting. Raises MeetingNotFound if it is not visible in this workspace."""
-    with store.pg(workspace_id) as conn:
-        row = conn.execute(
-            "SELECT * FROM meeting WHERE id = %s", (uuid.UUID(str(meeting_id)),)
-        ).fetchone()
+    row = store.read(workspace_id, (
+        "SELECT * FROM meeting WHERE id = %s",
+        (uuid.UUID(str(meeting_id)),),
+    ))[0].fetchone()
     if row is None:
         raise MeetingNotFound(str(meeting_id))
     return _row_to_meeting(row)
@@ -215,8 +215,7 @@ def list_meetings(
         query += " WHERE status = %s"
         params.append(status)
     query += " ORDER BY scheduled_start NULLS LAST, created_at"
-    with store.pg(workspace_id) as conn:
-        rows = conn.execute(query, params).fetchall()
+    rows = store.read(workspace_id, (query, params))[0].fetchall()
     return [_row_to_meeting(r) for r in rows]
 
 
@@ -545,14 +544,13 @@ def meeting_material(
     ws_uuid = uuid.UUID(str(workspace_id))
     meeting_uuid = uuid.UUID(str(meeting_id))
 
-    with store.pg(str(ws_uuid)) as conn:
-        if conn.execute("SELECT 1 FROM meeting WHERE id = %s", (meeting_uuid,)).fetchone() is None:
-            raise MeetingNotFound(str(meeting_id))
-
-        # `withheld` always yields one row, so the LEFT JOIN returns at least one row even
-        # when nothing is visible. `meeting_document` is joined again only to order by
-        # `assigned_at`, which `_DOCUMENT_SELECT` does not project.
-        rows = conn.execute(
+    # `withheld` always yields one row, so the LEFT JOIN returns at least one row even
+    # when nothing is visible. `meeting_document` is joined again only to order by
+    # `assigned_at`, which `_DOCUMENT_SELECT` does not project.
+    meeting, material = store.read(
+        str(ws_uuid),
+        ("SELECT 1 FROM meeting WHERE id = %s", (meeting_uuid,)),
+        (
             "WITH visible AS ("
             + documents._DOCUMENT_SELECT
             + """
@@ -572,7 +570,11 @@ def meeting_material(
              ORDER BY o.assigned_at ASC, visible.id
             """,
             (clearance, meeting_uuid, clearance, meeting_uuid, clearance, meeting_uuid),
-        ).fetchall()
+        ),
+    )
+    if meeting.fetchone() is None:
+        raise MeetingNotFound(str(meeting_id))
+    rows = material.fetchall()
 
     return MeetingMaterial(
         documents=[documents._row_to_document(r) for r in rows if r["id"] is not None],

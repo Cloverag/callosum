@@ -1,12 +1,9 @@
 import type { ComponentType } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import axe from "axe-core";
+import { act, render, screen, within } from "@testing-library/react";
 
-import { EVERYTHING, serve, stubBrowser } from "../test-support/server";
-import { AppShell } from "../src/components/app-shell";
-import { SessionGate } from "../src/components/session-gate";
-import { TooltipProvider } from "../src/components/vendor/tooltip";
+import { EVERYTHING, serve } from "../test-support/server";
+import { browser, inShell, violations } from "../test-support/a11y";
 import CalendarPage from "../src/app/calendar/page";
 import CommitmentsPage from "../src/app/commitments/page";
 import DashboardPage from "../src/app/dashboard/page";
@@ -31,13 +28,7 @@ import PrivacyPage from "../src/app/privacy/page";
 import ResolutionsPage from "../src/app/resolutions/page";
 import SettingsPage from "../src/app/settings/page";
 
-/**
- * axe over every page, inside the real shell, and over every dialog.
- *
- * It finds missing names, broken roles and a skipped heading level. It cannot see: jsdom
- * has no layout, so contrast is `palette-contrast.test.ts`'s job, and target size, reflow
- * and what a screen reader actually says are nobody's here.
- */
+/** axe over every page, inside the real shell. The dialogs are in `a11y-dialogs.test.tsx`. */
 
 let mockPathname = "/dashboard";
 jest.mock("next/navigation", () => ({
@@ -50,39 +41,11 @@ jest.mock("next/navigation", () => ({
 // not checked here; the rest of /memory is, including the list that restates the graph.
 jest.mock("../src/app/memory/knowledge-graph", () => ({ KnowledgeGraph: () => null, EvidencePanel: () => null }));
 
-beforeEach(() => {
-  stubBrowser();
-  window.localStorage.clear();
-});
-
-async function violations(node: Element | Document = document): Promise<string[]> {
-  const { violations: found } = await axe.run(node, {
-    runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"],
-    rules: { "color-contrast": { enabled: false } },
-  });
-  return found
-    .flatMap((v) => v.nodes.map((n) => `${v.id}: ${n.html.slice(0, 160)}`));
-}
-
-beforeAll(() => {
-  let n = 0;
-  Object.defineProperty(globalThis, "crypto", { value: { randomUUID: () => `t${n++}` }, configurable: true });
-});
+browser();
 
 async function open(Page: ComponentType, path: string) {
   mockPathname = path;
-  document.title = "Meridian Board OS";
-  document.documentElement.lang = "en";
-  render(
-    <TooltipProvider>
-      <SessionGate>
-        <AppShell>
-          <Page />
-        </AppShell>
-      </SessionGate>
-    </TooltipProvider>,
-  );
-  await screen.findByRole("button", { name: "Sign out" });
+  await inShell(Page);
 }
 
 const PAGES: [string, ComponentType, RegExp][] = [
@@ -157,79 +120,6 @@ describe("every page", () => {
     expect(await violations(document.body)).toEqual([]);
     document.body.replaceChildren();
   });
-});
-
-describe("every dialog", () => {
-  const click = async (name: string | RegExp) => fireEvent.click((await screen.findAllByRole("button", { name }))[0]);
-
-  const DIALOGS: [string, string, ComponentType, () => Promise<unknown>][] = [
-    ["mobile navigation", "/settings", SettingsPage, () => click("Open navigation")],
-    ["meeting detail", "/calendar", CalendarPage, () => click(/Q3 board/)],
-    ["new meeting", "/calendar", CalendarPage, () => click("New meeting")],
-    ["edit meeting", "/calendar", CalendarPage, async () => { await click(/Q3 board/); await click("Edit"); }],
-    ["add a document", "/documents", DocumentsPage, () => click("Add a document")],
-    ["revise", "/documents", DocumentsPage, () => click(/^New version: /)],
-    ["add notes", "/notes", NotesPage, () => click("Add notes")],
-    ["start meeting", "/meetings/m1", MeetingViewPage, () => click("Start meeting")],
-    ["add decision", "/decisions", DecisionsPage, () => click("Add decision")],
-    ["correct decision", "/decisions", DecisionsPage, () => click(/^Correct: /)],
-    ["add commitment", "/commitments", CommitmentsPage, () => click("Add commitment")],
-    ["correct commitment", "/commitments", CommitmentsPage, () => click(/^Correct: /)],
-    ["draft resolution", "/resolutions", ResolutionsPage, () => click("Draft resolution")],
-    ["record vote", "/resolutions", ResolutionsPage, () => click(/^Record vote: /)],
-    ["add board member", "/people", PeoplePage, () => click("Add member")],
-    ["remove access", "/people", PeoplePage, () => click("Remove Sam Roy's access")],
-    ["new pack", "/packs", PacksPage, async () => { await screen.findByText("Draft pack"); await click("New pack"); }],
-    ["new pack version", "/packs", PacksPage, () => click("New version")],
-    ["pack builder", "/packs", PacksPage, async () => { await click("Edit pack"); await screen.findByText("Before you publish"); }],
-    ["publish confirmation", "/packs", PacksPage, async () => { await click("Edit pack"); await click("Publish…"); }],
-  ];
-
-  it.each(DIALOGS)("%s", async (_name, path, Page, show) => {
-    serve();
-    await open(Page, path);
-    await show();
-    expect(await screen.findByRole("dialog")).toHaveAccessibleName();
-    expect(await violations()).toEqual([]);
-  });
-
-  it.each(["documents history", "left out", "week", "day"])("and the %s panel", async (panel) => {
-    serve();
-    const [Page, path] = /week|day/.test(panel) ? [CalendarPage, "/calendar"] : [DocumentsPage, "/documents"];
-    await open(Page as ComponentType, path as string);
-    if (panel === "left out") fireEvent.click(await screen.findByRole("tab", { name: /Left out/ }));
-    else await click(panel === "documents history" ? /^History/ : panel);
-    await act(async () => {});
-    expect(await violations()).toEqual([]);
-  });
-});
-
-it.each(["nothing yet", "what needs me", "show commitments", "show decisions", "approve facts", "next meeting", "help", "who opposed it?"])("the assistant, saying: %s", async (said) => {
-  serve({ fail: ["POST /api/ask"] });
-  await open(SettingsPage, "/settings");
-  fireEvent.click(await screen.findByRole("button", { name: "Ask Meridian" }));
-  if (said !== "nothing yet") {
-    fireEvent.change(await screen.findByLabelText("Ask Meridian anything"), { target: { value: said } });
-    fireEvent.click(screen.getByRole("button", { name: "Send" }));
-    await waitFor(() => expect(screen.queryByText(/Working out what to look for/)).toBeNull());
-  }
-  expect(await violations()).toEqual([]);
-});
-
-it("a record's history", async () => {
-  serve();
-  await open(DecisionsPage, "/decisions");
-  fireEvent.click((await screen.findAllByRole("button", { name: /^History/ }))[1]);
-  expect(await screen.findByText(/No corrections on record|changed from/)).toBeInTheDocument();
-  expect(await violations()).toEqual([]);
-});
-
-it("the review form for each kind of suggestion", async () => {
-  serve();
-  await open(NotesPage, "/notes");
-  for (const review of await screen.findAllByRole("button", { name: "Review" })) fireEvent.click(review);
-  expect(screen.getAllByRole("group", { name: /^Review:/ })).toHaveLength(3);
-  expect(await violations()).toEqual([]);
 });
 
 describe("the check itself", () => {

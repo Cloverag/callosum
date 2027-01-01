@@ -10,6 +10,8 @@ const createJestConfig = nextJest({
 const customJestConfig = {
   setupFilesAfterEnv: ['<rootDir>/jest.setup.ts'],
   testEnvironment: 'jest-environment-jsdom',
+  // Five seconds is not always enough with every file running at once. Only a test that hangs waits for it.
+  testTimeout: 20_000,
 };
 
 // createJestConfig is exported this way to ensure that next/jest can load the Next.js config which is async

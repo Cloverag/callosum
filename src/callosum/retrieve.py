@@ -20,6 +20,7 @@ from typing import Any
 
 import psycopg
 from neo4j import Driver
+from pgvector import Vector
 from pydantic import BaseModel, Field
 
 from callosum import store
@@ -297,7 +298,7 @@ def plan(
 
 
 def candidate_entities(
-    conn: psycopg.Connection, driver: Driver, question: str, principal: Principal,
+    conn: psycopg.Connection | None, driver: Driver, question: str, principal: Principal,
     *, k: int = 16,
 ) -> tuple[list[str], list[str]]:
     """Find canonical grounding candidates without exposing unreadable graph names.
@@ -306,7 +307,7 @@ def candidate_entities(
     coreference context (Devguru 8099d53); the names remain the permission-scoped grounding
     catalogue and the R12 recall ceiling.
     """
-    evidence, _ = vector_search(conn, question, principal, k=k)
+    evidence, _ = vector_search(conn, question, principal, k=k, count=False)
     names = store.entity_names_for_chunks(
         driver, [item.chunk_id for item in evidence], principal.clearance,
         workspace_id=principal.workspace_id,
@@ -366,7 +367,7 @@ def _needs_coreference_context(question: str) -> bool:
 
 
 def ground(
-    conn: psycopg.Connection, driver: Driver, question: str, principal: Principal,
+    conn: psycopg.Connection | None, driver: Driver, question: str, principal: Principal,
     *, temperature: float | None = None,
 ) -> Grounding:
     """Plan with readable semantic candidates, returning the candidate stage with it.
@@ -391,7 +392,7 @@ def ground(
 
 
 def grounded_plan(
-    conn: psycopg.Connection, driver: Driver, question: str, principal: Principal,
+    conn: psycopg.Connection | None, driver: Driver, question: str, principal: Principal,
     *, temperature: float | None = None,
 ) -> Plan:
     """Plan with readable semantic candidates and an enforceable abstention path."""
@@ -436,9 +437,11 @@ _FOUND = """
                   FROM unnest(to_tsvector('english', regexp_replace(normalize(%(words)s, NFC), '[^[:alnum:]]+', ' ', 'g')))) w
          WHERE from_start <= 32 OR from_end <= 32
     ), held AS (
-        SELECT c.id, ts_rank(c.search, word, 1) AS weight, count(*) OVER (PARTITION BY word::text) AS holders
-          FROM asked JOIN chunk c ON c.search @@ word
-         WHERE c.sensitivity <= %(top)s
+        SELECT id, weight, count(*) OVER (PARTITION BY word::text) AS holders
+          FROM (SELECT c.id, ts_rank(c.search, word, 1) AS weight, word
+                  FROM asked JOIN chunk c ON c.search @@ word
+                 WHERE c.sensitivity <= %(top)s
+                OFFSET 0) m  -- weighed before they are sorted, or each passage's word list is sorted along
     ), readable AS MATERIALIZED (
         SELECT count(*) AS n FROM chunk WHERE sensitivity <= %(top)s
     ), scored AS (
@@ -458,9 +461,23 @@ _FOUND = """
 """
 
 
+def _read(
+    conn: psycopg.Connection | None, principal: Principal, *statements: tuple[str, Any]
+) -> list[psycopg.Cursor]:
+    """`(SELECT, params)` pairs in one round trip, on the caller's connection.
+
+    With `conn=None` one is taken for this trip only, set to the caller's workspace: whoever asks a model
+    between two searches holds none while it thinks.
+    """
+    if conn is None:
+        return store.read(principal.workspace_id, *statements)
+    with conn.pipeline():
+        return [conn.execute(*statement) for statement in statements]
+
+
 def vector_search(
-    conn: psycopg.Connection, query: str, principal: Principal, k: int = 8,
-    *, words: str = "", best: int | None = None,
+    conn: psycopg.Connection | None, query: str, principal: Principal, k: int = 8,
+    *, words: str = "", best: int | None = None, count: bool = True,
 ) -> tuple[list[Evidence], int | None]:
     """Search by meaning, and by the words of `words` if given, scoped to what this caller may read.
 
@@ -471,10 +488,13 @@ def vector_search(
     the nearest `k` unreadable chunks instead would report `k` for every question once
     the corpus holds that many, relevant or not. Reporting "2 sources withheld" is a feature: it tells a founder
     that a fuller answer exists, without leaking what it says. It is None when the search by meaning
-    failed: nobody counted, and 0 would claim that nothing was withheld.
+    failed: nobody counted, and 0 would claim that nothing was withheld. Also None with `count=False`,
+    for a caller with no use for it: the count sorts every passage.
     """
     try:
-        vector = embed([query], input_type="query")[0]
+        # As a `Vector` it crosses in binary: a list was written out as 1,024 numbers in text, once for the
+        # search and twice for the count.
+        vector = Vector(embed([query], input_type="query")[0])
     except RuntimeError as exc:
         # A persistent embedding failure (bge-m3 NaN, see llm.embed) must not take down
         # the whole query. Degrade to the words, and make it visible rather than silent.
@@ -492,33 +512,31 @@ def vector_search(
     # clearance on a mostly confidential corpus, could get few or no hits. Iterative
     # scan keeps walking the index until LIMIT is met; strict_order keeps the ranking
     # exact (#249 finding 17; pgvector >= 0.8, pinned in docker-compose and CI).
-    conn.execute("SET LOCAL hnsw.iterative_scan = strict_order")
-
+    # One round trip for all of them. `set_config(..., true)` lasts as long as the transaction, as SET LOCAL does.
     asked = {"vector": vector, "words": words.replace("\0", " "), "k": k, "top": principal.clearance, "head": HEAD}
-    hits = conn.execute(
-        _FOUND + """
-        SELECT found.*, c.text, d.title, left(d.raw_text, %(head)s) AS head, d.superseded_by_id IS NOT NULL AS replaced
-        FROM found
-        JOIN chunk c ON c.id = found.id
-        JOIN document d ON d.id = c.document_id
-        ORDER BY near, said
-        """,
-        asked,
-    ).fetchall()
-
-    # By meaning only. Counted by words as well, the number would tell a reader who guesses a word
-    # whether a document above their clearance holds it.
-    blocked = conn.execute(
-        """
-        SELECT count(*) AS n FROM (
-            SELECT c.sensitivity FROM chunk c
-            ORDER BY c.embedding <=> %s::vector
-            LIMIT %s
-        ) t
-        WHERE %s::vector IS NOT NULL AND t.sensitivity > %s
-        """,
-        (vector, best or k, vector, principal.clearance),
-    ).fetchone()
+    statements = [
+        ("SELECT set_config('hnsw.iterative_scan', 'strict_order', true)", None),
+        (_FOUND + """
+            SELECT found.*, c.text, d.title, left(d.raw_text, %(head)s) AS head, d.superseded_by_id IS NOT NULL AS replaced
+            FROM found
+            JOIN chunk c ON c.id = found.id
+            JOIN document d ON d.id = c.document_id
+            ORDER BY near, said
+            """, asked),
+    ]
+    if count:
+        # By meaning only. Counted by words as well, the number would tell a reader who guesses a word
+        # whether a document above their clearance holds it.
+        statements.append(("""
+            SELECT count(*) AS n FROM (
+                SELECT c.sensitivity FROM chunk c
+                ORDER BY c.embedding <=> %s::vector
+                LIMIT %s
+            ) t
+            WHERE %s::vector IS NOT NULL AND t.sensitivity > %s
+            """, (vector, best or k, vector, principal.clearance)))
+    _, found, *blocked = _read(conn, principal, *statements)
+    hits = found.fetchall()
 
     evidence = [
         Evidence(
@@ -534,7 +552,7 @@ def vector_search(
         )
         for row in hits
     ]
-    return evidence, None if vector is None else int(blocked["n"])
+    return evidence, None if vector is None or not count else int(blocked[0].fetchone()["n"])
 
 
 def graph_search(
@@ -659,13 +677,13 @@ def _render_chain(names: list[str], rels: list[str], starts: list[str]) -> str:
 
 
 def fetch_chunks(
-    conn: psycopg.Connection, chunk_ids: list[uuid.UUID], principal: Principal
+    conn: psycopg.Connection | None, chunk_ids: list[uuid.UUID], principal: Principal
 ) -> list[Evidence]:
     """Resolve graph-discovered chunk ids to text — again, only what the caller may read."""
     if not chunk_ids:
         return []
 
-    rows = conn.execute(
+    rows = _read(conn, principal, (
         """
         SELECT c.id, c.text, d.title, left(d.raw_text, %s) AS head, d.superseded_by_id IS NOT NULL AS replaced
         FROM chunk c
@@ -673,7 +691,7 @@ def fetch_chunks(
         WHERE c.id = ANY(%s) AND c.sensitivity <= %s
         """,
         (HEAD, list(set(chunk_ids)), principal.clearance),
-    ).fetchall()
+    ))[0].fetchall()
 
     return [
         Evidence(
@@ -734,7 +752,7 @@ Rules:
 
 
 def gather(
-    conn: psycopg.Connection, driver: Driver, question: str, p: Plan, principal: Principal,
+    conn: psycopg.Connection | None, driver: Driver, question: str, p: Plan, principal: Principal,
     *, use_graph: bool = True,
 ) -> tuple[list[str], list[Evidence], int | None]:
     """Everything between the plan and the prompt. Returns (graph facts, evidence, withheld).
@@ -777,7 +795,7 @@ def gather(
 
 
 def ask(
-    conn: psycopg.Connection, driver: Driver, question: str, principal: Principal,
+    conn: psycopg.Connection | None, driver: Driver, question: str, principal: Principal,
     *, use_graph: bool = True, plan_override: Plan | None = None,
     synthesis_temperature: float | None = None,
     on_plan: Callable[[Plan], None] | None = None,
@@ -785,6 +803,9 @@ def ask(
     on_text: Callable[[str], None] | None = None,
 ) -> Answer:
     """Answer a question for a principal.
+
+    With `conn=None` a connection is taken for each read and for the log row, and none is held while a model
+    (chat or embedding) is asked.
 
     `on_plan` hears what will be looked up, `on_found` the facts and passages before the model writes, and
     `on_text` the answer while it is written (`_AsWritten`). The `Answer` returned is the one that counts,
@@ -834,7 +855,11 @@ def ask(
         latency_ms=int((time.monotonic() - started) * 1000),
         plan=p.model_dump(),
     )
-    _log(conn, question, principal, answer)
+    if conn is None:
+        with store.pg(principal.workspace_id) as own:
+            _log(own, question, principal, answer)
+    else:
+        _log(conn, question, principal, answer)
     return answer
 
 

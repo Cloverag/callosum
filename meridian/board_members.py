@@ -276,10 +276,7 @@ def get_member(member_id: str, *, workspace_id: str = DEFAULT_WORKSPACE_ID) -> B
     this, and a departed director must not become unresolvable.
     """
     member_uuid = uuid.UUID(str(member_id))
-    with store.pg(workspace_id) as conn:
-        row = conn.execute(
-            "SELECT * FROM board_member WHERE id = %s", (member_uuid,)
-        ).fetchone()
+    row = store.read(workspace_id, ("SELECT * FROM board_member WHERE id = %s", (member_uuid,)))[0].fetchone()
     if row is None:
         raise BoardMemberNotFound(str(member_id))
     return _row_to_member(row)
@@ -311,8 +308,7 @@ def list_members(
 
     query += " ORDER BY full_name ASC, created_at ASC"
 
-    with store.pg(workspace_id) as conn:
-        rows = conn.execute(query, params).fetchall()
+    rows = store.read(workspace_id, (query, params))[0].fetchall()
     return [_row_to_member(r) for r in rows]
 
 

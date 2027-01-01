@@ -25,6 +25,8 @@ jobs:
       NEO4J_USER: neo4j
       NEO4J_PASSWORD: callosum123
 
+    # `-h 127.0.0.1`: while a new database is set up, a temporary server answers on the local
+    # socket only, and then restarts. Asked often, that would pass too early.
     services:
       postgres:
         image: pgvector/pgvector:0.8.0-pg16
@@ -35,10 +37,10 @@ jobs:
         ports:
           - 5432:5432
         options: >-
-          --health-cmd pg_isready
-          --health-interval 10s
+          --health-cmd "pg_isready -h 127.0.0.1 -U callosum -d callosum"
+          --health-interval 2s
           --health-timeout 5s
-          --health-retries 5
+          --health-retries 30
 
       neo4j:
         image: neo4j:5.26-community
@@ -89,7 +91,7 @@ jobs:
         env:
           CALLOSUM_RUN_INTEGRATION: "1"
         run: |
-          pytest -q
+          pytest -q --durations=25
 
   # Condition 5 of the downgrade-correction rule in CONTRIBUTING.md: a downgrade may
   # be corrected only if a forward-and-reverse chain test covers it. This is that test.
@@ -123,10 +125,10 @@ jobs:
         ports:
           - 5432:5432
         options: >-
-          --health-cmd pg_isready
-          --health-interval 10s
+          --health-cmd "pg_isready -h 127.0.0.1 -U callosum -d callosum"
+          --health-interval 2s
           --health-timeout 5s
-          --health-retries 5
+          --health-retries 30
 
     steps:
       - uses: actions/checkout@v7
@@ -169,7 +171,8 @@ jobs:
 
       - name: Install dependencies
         working-directory: ./frontend
-        run: npm ci
+        # The audit has its own step below.
+        run: npm ci --no-audit --no-fund
 
       - name: Lint
         working-directory: ./frontend
@@ -222,10 +225,10 @@ jobs:
         ports:
           - 5432:5432
         options: >-
-          --health-cmd pg_isready
-          --health-interval 10s
+          --health-cmd "pg_isready -h 127.0.0.1 -U callosum -d callosum"
+          --health-interval 2s
           --health-timeout 5s
-          --health-retries 5
+          --health-retries 30
 
       neo4j:
         image: neo4j:5.26-community
@@ -249,11 +252,14 @@ jobs:
           cache: 'npm'
           cache-dependency-path: frontend/package-lock.json
 
+      # Side by side: neither needs the other. `wait` fails the step if npm failed.
       - name: Install dependencies
         run: |
+          npm ci --prefix frontend --no-audit --no-fund &
+          npm=$!
           python -m pip install --upgrade pip
           pip install -e ".[dev]"
-          npm ci --prefix frontend
+          wait $npm
 
       - name: Schema, migrations and the starting data
         run: |

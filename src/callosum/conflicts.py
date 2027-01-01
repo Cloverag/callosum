@@ -26,7 +26,6 @@ from typing import Iterator
 
 import psycopg
 from neo4j import Driver
-from rapidfuzz import fuzz
 
 #: The top of the clearance ladder seeded by `schema/postgres.sql` — 0 public,
 #: 1 investor, 2 internal, 3 confidential, 4 restricted.
@@ -144,6 +143,8 @@ def _candidate_pairs(
     Only compares entities of the same EntityType. Never compares a name to itself.
     O(n²) — acceptable for the small entity graphs this prototype targets.
     """
+    from rapidfuzz import fuzz  # only after a document was filed: not worth loading at every start
+
     typed: dict[str, list[dict]] = {}
     for e in entities:
         typed.setdefault(e["type"], []).append(e)

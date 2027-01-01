@@ -33,7 +33,7 @@ import os
 import uuid
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from datetime import datetime
 from typing import Any
 
@@ -42,7 +42,7 @@ import psycopg
 from callosum import extract, graph, ingest, llm, store
 from callosum.config import settings
 from callosum.store import DEFAULT_WORKSPACE_ID
-from meridian import audit
+from meridian import audit, paging
 
 log = logging.getLogger(__name__)
 
@@ -177,6 +177,10 @@ def _document_id(workspace_id: uuid.UUID, content_hash: str) -> uuid.UUID:
 
 class DocumentError(Exception):
     """Base for document domain errors."""
+
+
+class DocumentPageValidationError(DocumentError):
+    """A page cursor nobody was given; mapped to 422 by its name."""
 
 
 class DocumentNotFound(DocumentError):
@@ -341,6 +345,7 @@ def list_documents(
     workspace_id: str = DEFAULT_WORKSPACE_ID,
     clearance: int,
     doc_type: str | None = None,
+    published_in_meeting: str | None = None,
 ) -> list[Document]:
     """Documents the caller may read, newest ingestion first.
 
@@ -368,11 +373,39 @@ def list_documents(
         query += " AND d.doc_type = %s"
         params.append(doc_type)
 
+    # Only what the published packs of one meeting hold: its page names those and no others.
+    if published_in_meeting is not None:
+        query += (" AND d.id IN (SELECT i.document_id FROM board_pack_item i JOIN board_pack p ON p.id = i.board_pack_id"
+                  " WHERE p.meeting_id = %s AND p.status = 'published')")
+        params.append(uuid.UUID(str(published_in_meeting)))
+
     query += " ORDER BY d.ingested_at DESC, d.id"
 
-    with store.pg(workspace_id) as conn:
-        rows = conn.execute(query, params).fetchall()
+    rows = store.read(workspace_id, (query, params))[0].fetchall()
     return [_row_to_document(r) for r in rows]
+
+
+def page_documents(*, limit: int, after: str | None = None, workspace_id: str = DEFAULT_WORKSPACE_ID, clearance: int) -> dict:
+    """One page of `list_documents`, in its order. `total` counts what this reader may read; `next` is None at the end."""
+    query = _DOCUMENT_SELECT + " WHERE d.sensitivity <= %s"
+    params: list[Any] = [clearance, clearance]
+    if after:
+        added, last = paging.read_cursor(after, paging.moment, paging.record_id, error=DocumentPageValidationError)
+        query += " AND (d.ingested_at < %s OR (d.ingested_at = %s AND d.id > %s))"
+        params += [added, added, last]
+    query += " ORDER BY d.ingested_at DESC, d.id LIMIT %s"
+    found, counted = store.read(
+        workspace_id,
+        (query, [*params, limit + 1]),
+        ("SELECT count(*) AS n FROM document WHERE sensitivity <= %s", (clearance,)),
+    )
+    rows = found.fetchall()
+    more, rows = len(rows) > limit, rows[:limit]
+    return {
+        "items": [_row_to_document(r) for r in rows],
+        "total": counted.fetchone()["n"],
+        "next": f"{rows[-1]['ingested_at'].isoformat()}|{rows[-1]['id']}" if more else None,
+    }
 
 
 def get_document(
@@ -382,11 +415,10 @@ def get_document(
     clearance: int,
 ) -> Document:
     """One document, or `DocumentNotFound` if absent or above clearance."""
-    with store.pg(workspace_id) as conn:
-        row = conn.execute(
-            _DOCUMENT_SELECT + " WHERE d.id = %s AND d.sensitivity <= %s",
-            (clearance, uuid.UUID(str(document_id)), clearance),
-        ).fetchone()
+    row = store.read(workspace_id, (
+        _DOCUMENT_SELECT + " WHERE d.id = %s AND d.sensitivity <= %s",
+        (clearance, uuid.UUID(str(document_id)), clearance),
+    ))[0].fetchone()
 
     if row is None:
         raise DocumentNotFound(str(document_id))
@@ -399,16 +431,15 @@ def read_text(document_id: str, *, workspace_id: str, clearance: int) -> str:
     One passage above the caller's clearance refuses all of it: the text is a single
     string, and cutting a hole in it would show where the withheld part stands.
     """
-    with store.pg(workspace_id) as conn:
-        row = conn.execute(
-            """
+    row = store.read(workspace_id, (
+        """
             SELECT raw_text FROM document d
              WHERE d.id = %(id)s AND d.sensitivity <= %(c)s
                AND NOT EXISTS (SELECT 1 FROM chunk c
                                 WHERE c.document_id = d.id AND c.sensitivity > %(c)s)
             """,
-            {"id": uuid.UUID(str(document_id)), "c": clearance},
-        ).fetchone()
+        {"id": uuid.UUID(str(document_id)), "c": clearance},
+    ))[0].fetchone()
     if row is None:
         raise DocumentNotFound(str(document_id))
     return row["raw_text"]
@@ -1029,10 +1060,19 @@ def _audit_race_refusal(
     )
 
 
+_FAILURE = """ef.id, ef.workspace_id, ef.document_id, ef.chunk_id, ef.source, ef.relation, ef.target, ef.quote,
+    ef.confidence, ef.reason, ef.detail, ef.provider, ef.extractor_model, ef.created_at"""
+_READABLE_FAILURES = """
+    FROM extraction_failure ef
+    JOIN document d ON d.id = ef.document_id AND d.workspace_id = ef.workspace_id
+   WHERE ef.workspace_id = %s AND d.sensitivity <= %s"""
+
+
 def list_quarantine(
     *,
     workspace_id: str = DEFAULT_WORKSPACE_ID,
     clearance: int,
+    document_id: str | None = None,
 ) -> list[QuarantineItem]:
     """Quarantined extractions the caller may see, newest first.
 
@@ -1062,24 +1102,35 @@ def list_quarantine(
     """
     ws_uuid = uuid.UUID(str(workspace_id))
 
-    with store.pg(str(ws_uuid)) as conn:
-        rows = conn.execute(
-            """
-            SELECT ef.id, ef.workspace_id, ef.document_id, ef.chunk_id,
-                   ef.source, ef.relation, ef.target, ef.quote, ef.confidence,
-                   ef.reason, ef.detail, ef.provider, ef.extractor_model, ef.created_at
-            FROM extraction_failure ef
-            JOIN document d
-              ON d.id = ef.document_id
-             AND d.workspace_id = ef.workspace_id
-            WHERE ef.workspace_id = %s
-              AND d.sensitivity <= %s
-            ORDER BY ef.created_at DESC
-            """,
-            (ws_uuid, clearance),
-        ).fetchall()
+    query, params = f"SELECT {_FAILURE} {_READABLE_FAILURES}", [ws_uuid, clearance]
+    if document_id is not None:
+        query += " AND ef.document_id = %s"
+        params.append(uuid.UUID(str(document_id)))
+    rows = store.read(str(ws_uuid), (query + " ORDER BY ef.created_at DESC, ef.id", params))[0].fetchall()
 
-        return [_row_to_quarantine(r) for r in rows]
+    return [_row_to_quarantine(r) for r in rows]
+
+
+def page_quarantine(*, limit: int, after: str | None = None, workspace_id: str = DEFAULT_WORKSPACE_ID, clearance: int) -> dict:
+    """One page of `list_quarantine`, in its order. `total` counts only what this reader may see, so it tells nothing of the rest (ADR-018)."""
+    ws_uuid = uuid.UUID(str(workspace_id))
+    query, params = f"SELECT {_FAILURE}, d.title AS document_title {_READABLE_FAILURES}", [ws_uuid, clearance]
+    if after:
+        made, last = paging.read_cursor(after, paging.moment, paging.record_id, error=DocumentPageValidationError)
+        query += " AND (ef.created_at < %s OR (ef.created_at = %s AND ef.id > %s))"
+        params += [made, made, last]
+    found, counted = store.read(
+        str(ws_uuid),
+        (query + " ORDER BY ef.created_at DESC, ef.id LIMIT %s", [*params, limit + 1]),
+        (f"SELECT count(*) AS n {_READABLE_FAILURES}", (ws_uuid, clearance)),
+    )
+    rows = found.fetchall()
+    more, rows = len(rows) > limit, rows[:limit]
+    return {
+        "items": [{**asdict(_row_to_quarantine(r)), "document_title": r["document_title"]} for r in rows],
+        "total": counted.fetchone()["n"],
+        "next": f"{rows[-1]['created_at'].isoformat()}|{rows[-1]['id']}" if more else None,
+    }
 
 
 
@@ -1096,11 +1147,6 @@ def list_quarantine(
 #: into a hung request. An unbounded walk over a cycle does not error; it holds a
 #: connection until something else times out, which is the worst way to find out.
 MAX_CHAIN = 100
-
-#: The top of the clearance ladder, used as the fail-closed default when a successor's
-#: sensitivity is unknown. Same value and same reasoning as `conflicts.MAX_SENSITIVITY`
-#: (#148): an absent sensitivity must read as "maximally sensitive", never as "public".
-MAX_SENSITIVITY = LADDER_LEVELS[-1]
 
 
 @dataclass(frozen=True)
@@ -1280,10 +1326,11 @@ def version_chain(
     chain read must not be a way around `get_document`'s clearance gate.
 
     ---------------------------------------------------------------------------
-    WHY THE WALK READS ROWS THE CALLER CANNOT SEE
+    WHY THE WALK PASSES THROUGH ROWS THE CALLER CANNOT SEE
     ---------------------------------------------------------------------------
-    The SQL below filters on `workspace_id` (RLS scopes that anyway) and NOT on
-    sensitivity, then drops the unreadable revisions in Python and counts them.
+    The walk filters on `workspace_id` (RLS does that) and NOT on sensitivity. The
+    clearance filter is on the columns: of a revision above it the statement returns
+    the level and nothing else, and Python counts it.
 
     That looks backwards, and it is the only shape that works. `rules.md` §2 requires
     withheld content to be disclosed **as a count**; a clearance-filtered walk cannot
@@ -1291,8 +1338,8 @@ def version_chain(
     withheld link and silently report the fragment before it as the whole history. A
     reader would be told a chain ends where their clearance ends.
 
-    Nothing read here escapes: only `revisions` and `withheld` leave this function, and
-    the withheld rows contribute a number and nothing else.
+    The document the caller named is the exception: the walk does not start unless they
+    may read it. One statement, so the whole chain is read at one moment.
 
     ---------------------------------------------------------------------------
     WHAT THE DOWNGRADE REFUSAL BUYS HERE, FOR FREE
@@ -1313,71 +1360,57 @@ def version_chain(
     ws_uuid = uuid.UUID(str(workspace_id))
     doc_uuid = uuid.UUID(str(document_id))
 
-    with store.pg(str(ws_uuid)) as conn:
-        anchor = conn.execute(
-            "SELECT id FROM document WHERE id = %s AND sensitivity <= %s",
-            (doc_uuid, clearance),
-        ).fetchone()
-        if anchor is None:
-            raise DocumentNotFound(str(document_id))
-
-        # Walk backwards to the head of the chain. `superseded_by_id` points forward, so
-        # finding a predecessor is a reverse lookup — served by `uq_document_superseded_by`,
-        # which indexes exactly this column pair.
-        head = doc_uuid
-        for _ in range(MAX_CHAIN):
-            prev = conn.execute(
-                "SELECT id FROM document WHERE superseded_by_id = %s",
-                (head,),
-            ).fetchone()
-            if prev is None:
-                break
-            head = prev["id"]
-        else:
-            raise DocumentError(
-                f"Version chain for {document_id} exceeds {MAX_CHAIN} revisions walking "
-                "backwards; refusing to continue."
-            )
-
-        rows: list[dict[str, Any]] = []
-        cursor: uuid.UUID | None = head
-        for _ in range(MAX_CHAIN):
-            if cursor is None:
-                break
-            # The RAW pointer, deliberately: the walk needs it to reach the next link,
-            # and redacting here would stop the chain at the first withheld revision --
-            # reporting the fragment before it as the whole history, which is the exact
-            # failure the un-filtered walk exists to prevent. Redaction happens below,
-            # once, on the rows that actually leave this function.
-            row = conn.execute(
-                f"SELECT {_COLUMNS} FROM document WHERE id = %s", (cursor,)
-            ).fetchone()
-            if row is None:
-                break
-            rows.append(row)
-            cursor = row["superseded_by_id"]
-        else:
-            raise DocumentError(
-                f"Version chain for {document_id} exceeds {MAX_CHAIN} revisions; "
-                "refusing to continue."
-            )
+    # Back to the head: `superseded_by_id` points forward, so finding a predecessor is a reverse lookup,
+    # served by `uq_document_superseded_by`. Then forward from there. Both stop after MAX_CHAIN steps.
+    rows = store.read(str(ws_uuid), (
+        f"""
+        WITH RECURSIVE back AS (
+            SELECT id, 0 AS steps FROM document WHERE id = %(document)s AND sensitivity <= %(clearance)s
+            UNION ALL
+            SELECT p.id, b.steps + 1 FROM back b
+             CROSS JOIN LATERAL (SELECT id FROM document WHERE superseded_by_id = b.id OFFSET 0) p
+             WHERE b.steps < %(max)s
+        ), chain AS (
+            (SELECT id, 1 AS place FROM back ORDER BY steps DESC LIMIT 1)
+            UNION ALL
+            SELECT n.id, c.place + 1 FROM chain c
+             CROSS JOIN LATERAL (
+                 SELECT superseded_by_id AS id FROM document WHERE id = c.id AND superseded_by_id IS NOT NULL OFFSET 0
+             ) n
+             WHERE c.place < %(max)s
+        )
+        SELECT d.level, r.*
+          FROM chain c
+         CROSS JOIN LATERAL (SELECT sensitivity AS level FROM document WHERE id = c.id OFFSET 0) d
+          LEFT JOIN LATERAL (
+              SELECT {_COLUMNS} FROM document WHERE id = c.id AND sensitivity <= %(clearance)s OFFSET 0
+          ) r ON true
+         ORDER BY c.place
+        """,
+        {"document": doc_uuid, "clearance": clearance, "max": MAX_CHAIN},
+    ))[0].fetchall()
+    if not rows:
+        raise DocumentNotFound(str(document_id))
+    if len(rows) >= MAX_CHAIN:
+        raise DocumentError(
+            f"Version chain for {document_id} exceeds {MAX_CHAIN} revisions; refusing to continue."
+        )
 
     # Redact each readable revision's successor pointer against the chain in hand. No
     # second query is needed -- every successor of a row in this chain is also a row in
-    # this chain, so its sensitivity is already known.
+    # this chain, so whether it may be read is already known.
     #
     # `_DOCUMENT_SELECT` does the same job in SQL for `list_documents` and `get_document`.
     # Two implementations of one rule is a real cost, and the alternative was worse: this
-    # walk cannot use that SELECT without either losing the pointer it traverses on or
-    # issuing a second read per revision. The test that pins the rule asserts against the
+    # walk cannot use that SELECT without losing the pointer it traverses on. The test that pins the rule asserts against the
     # raw response body on *both* surfaces, so a divergence fails rather than drifts.
-    sensitivity_by_id = {str(r["id"]): r["sensitivity"] for r in rows}
+    # A row with no `id` is above the caller's clearance: only its level came back.
+    readable_ids = {str(r["id"]) for r in rows if r["id"] is not None}
     readable: list[Document] = []
     for row in rows:
-        if row["sensitivity"] > clearance:
+        if row["id"] is None:
             continue
-        successor = str(row["superseded_by_id"]) if row["superseded_by_id"] else None
-        if successor is not None and sensitivity_by_id.get(successor, MAX_SENSITIVITY) > clearance:
+        if row["superseded_by_id"] and str(row["superseded_by_id"]) not in readable_ids:
             row = {**row, "superseded_by_id": None}
         readable.append(_row_to_document(row))
 
@@ -1391,7 +1424,7 @@ def version_chain(
     # reader would act on a document the board has already corrected and would have no
     # signal that they were doing so. The withheld count is the signal.
     current_id: str | None = None
-    if rows and rows[-1]["sensitivity"] <= clearance:
+    if rows[-1]["level"] <= clearance:
         current_id = str(rows[-1]["id"])
 
     return DocumentChain(revisions=readable, withheld=withheld, current_id=current_id)

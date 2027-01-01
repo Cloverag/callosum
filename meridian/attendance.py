@@ -83,13 +83,14 @@ def _check(attendance: str) -> None:
 def list_attendees(meeting_id: str, *, workspace_id: str) -> list[Attendee]:
     """Everyone somebody has recorded, board members first."""
     meeting_uuid = uuid.UUID(str(meeting_id))
-    with store.pg(workspace_id) as conn:
-        if conn.execute("SELECT 1 FROM meeting WHERE id = %s", (meeting_uuid,)).fetchone() is None:
-            raise MeetingNotFound(str(meeting_id))
-        rows = conn.execute(
-            f"{_SELECT} WHERE a.meeting_id = %s ORDER BY a.board_member_id IS NULL, name, a.id", (meeting_uuid,)
-        ).fetchall()
-    return [_attendee(r) for r in rows]
+    meeting, rows = store.read(
+        workspace_id,
+        ("SELECT 1 FROM meeting WHERE id = %s", (meeting_uuid,)),
+        (f"{_SELECT} WHERE a.meeting_id = %s ORDER BY a.board_member_id IS NULL, name, a.id", (meeting_uuid,)),
+    )
+    if meeting.fetchone() is None:
+        raise MeetingNotFound(str(meeting_id))
+    return [_attendee(r) for r in rows.fetchall()]
 
 
 def record_attendee(
@@ -197,12 +198,13 @@ def correct_attendee(
 
 def attendee_history(meeting_id: str, attendee_id: str, *, workspace_id: str, clearance: int) -> corrections.History:
     a_uuid = uuid.UUID(str(attendee_id))
-    with store.pg(workspace_id) as conn:
-        if conn.execute(
-            "SELECT 1 FROM meeting_attendee WHERE id = %s AND meeting_id = %s", (a_uuid, uuid.UUID(str(meeting_id)))
-        ).fetchone() is None:
-            raise AttendeeNotFound(str(attendee_id))
-        return corrections.history(conn, "attendee", a_uuid, clearance)
+    history = corrections.history(
+        workspace_id, "attendee", a_uuid, clearance,
+        "SELECT 1 FROM meeting_attendee WHERE id = %s AND meeting_id = %s", (a_uuid, uuid.UUID(str(meeting_id))),
+    )
+    if history is None:
+        raise AttendeeNotFound(str(attendee_id))
+    return history
 
 
 def _audit(conn, attendee_id, action, meeting_id, attendance, workspace_id, actor_principal_id, **extra) -> None:

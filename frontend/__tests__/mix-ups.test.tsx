@@ -141,7 +141,7 @@ it("still counts a fact that waits after somebody else decided one", async () =>
 describe("in the panel", () => {
   it("two people with one first name are both named, and a whole name is one of them", async () => {
     jest.spyOn(boardMembersApi, "list").mockResolvedValue([{ id: "1", full_name: "Priya Nair" }, { id: "2", full_name: "Priya Shah" }] as never);
-    jest.spyOn(commitmentsApi, "list").mockResolvedValue([{ id: "c", title: "Send it", owner_board_member_id: "2", status: "open", due_date: null, updates: [] }] as never);
+    jest.spyOn(commitmentsApi, "brief").mockResolvedValue([{ id: "c", title: "Send it", owner_board_member_id: "2", status: "open", due_date: null, updates: [] }] as never);
     const { unmount } = render(<AssistantView view="owes" about="Priya" say={() => {}} />);
     expect(await screen.findByText("More than one person is called Priya. Priya Nair and Priya Shah together have 1 commitment still open.")).toBeInTheDocument();
     unmount();
@@ -151,7 +151,7 @@ describe("in the panel", () => {
 
   it("a decision two people opposed is one decision", async () => {
     const edge = (id: string, who: string) => ({ id, source: who, target: "d", sourceLabel: who, targetLabel: "Open in Berlin", relation: "OPPOSED", quote: "I am against this.", documentId: "x", document: "Notes" });
-    jest.spyOn(decisionsApi, "list").mockResolvedValue([]);
+    jest.spyOn(decisionsApi, "brief").mockResolvedValue([]);
     jest.spyOn(graphApi, "get").mockResolvedValue({ documents: [], nodes: [], edges: [edge("1", "Ana"), edge("2", "Raj")], totalNodes: 0, totalEdges: 2, withheldNodes: 0, withheldEdges: 0, truncated: false });
     render(<AssistantView view="opposed" say={() => {}} />);
     expect(await screen.findByText("1 decision on record was opposed.")).toBeInTheDocument();

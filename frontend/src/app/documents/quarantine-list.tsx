@@ -4,7 +4,7 @@ import { EmptyList } from "@/components/ui/empty-list";
 import { Entry } from "@/components/ui/entry";
 import { ListLoading } from "@/components/ui/list-loading";
 import { Passage } from "@/components/ui/passage";
-import { FAILURE_REASON_LABEL, type QuarantineItem } from "@/lib/documents";
+import { FAILURE_REASON_LABEL, type LeftOut } from "@/lib/documents";
 import { formatDate } from "@/lib/utils";
 import { relation } from "@/lib/graph";
 
@@ -12,10 +12,7 @@ import { relation } from "@/lib/graph";
  * What the AI claimed and could not prove, kept with the reason. The words it offered are shown,
  * never a count of them, and never marked: that they were not found is the whole point.
  */
-export function QuarantineList({ items, titleOf }: {
-  items: QuarantineItem[] | null;
-  titleOf: (documentId: string | null) => string | undefined;
-}) {
+export function QuarantineList({ items }: { items: LeftOut[] | null }) {
   if (items === null) return <ListLoading what="what was left out" />;
   if (items.length === 0) {
     return (
@@ -30,7 +27,7 @@ export function QuarantineList({ items, titleOf }: {
     <Card>
       <ul className="divide-y divide-border">
         {items.map((item) => {
-          const title = titleOf(item.document_id);
+          const title = item.document_title;
           return (
             <li key={item.id}>
               <Entry

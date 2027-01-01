@@ -206,12 +206,9 @@ def get_minutes(
 ) -> Minutes:
     """Fetches a single minutes record by ID. Raises MinutesNotFound if missing/invisible."""
     min_uuid = uuid.UUID(str(minutes_id))
-    with store.pg(workspace_id) as conn:
-        row = conn.execute(
-            "SELECT * FROM minutes WHERE id = %s", (min_uuid,)
-        ).fetchone()
-        if row is None:
-            raise MinutesNotFound(str(minutes_id))
+    row = store.read(workspace_id, ("SELECT * FROM minutes WHERE id = %s", (min_uuid,)))[0].fetchone()
+    if row is None:
+        raise MinutesNotFound(str(minutes_id))
     return _row_to_minutes(row)
 
 
@@ -222,13 +219,22 @@ def list_minutes(
 ) -> list[Minutes]:
     """Every minutes version for one meeting, or for the workspace when none is named."""
     meeting_uuid = uuid.UUID(str(meeting_id)) if meeting_id is not None else None
-    with store.pg(workspace_id) as conn:
-        rows = conn.execute(
-            "SELECT * FROM minutes WHERE %s::uuid IS NULL OR meeting_id = %s"
-            " ORDER BY version_no DESC, created_at DESC",
-            (meeting_uuid, meeting_uuid),
-        ).fetchall()
+    rows = store.read(workspace_id, (
+        "SELECT * FROM minutes WHERE %s::uuid IS NULL OR meeting_id = %s"
+        " ORDER BY version_no DESC, created_at DESC",
+        (meeting_uuid, meeting_uuid),
+    ))[0].fetchall()
     return [_row_to_minutes(r) for r in rows]
+
+
+def list_minutes_briefs(meeting_id: str | None = None, *, workspace_id: str = DEFAULT_WORKSPACE_ID) -> list[dict]:
+    """Which meetings have minutes and where they stand, in `list_minutes` order. No body."""
+    meeting_uuid = uuid.UUID(str(meeting_id)) if meeting_id is not None else None
+    return store.read(workspace_id, (
+        "SELECT id, meeting_id, status, version_no FROM minutes WHERE %s::uuid IS NULL OR meeting_id = %s"
+        " ORDER BY version_no DESC, created_at DESC",
+        (meeting_uuid, meeting_uuid),
+    ))[0].fetchall()
 
 
 def update_minutes(

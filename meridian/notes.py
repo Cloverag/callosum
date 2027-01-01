@@ -570,9 +570,8 @@ def list_notes(
 ) -> NoteList:
     """Notes with their suggestions, newest first. One statement, so the count and the list agree."""
     meeting_uuid = uuid.UUID(str(meeting_id)) if meeting_id else None
-    with store.pg(workspace_id) as conn:
-        rows = conn.execute(
-            f"""
+    rows = store.read(workspace_id, (
+        f"""
             WITH visible AS (
                 SELECT n.id, n.meeting_id, n.document_id, d.title, d.sensitivity, n.consent_note,
                        p.name AS consent_recorded_by, n.created_at, n.status,
@@ -598,8 +597,8 @@ def list_notes(
             SELECT visible.*, withheld.withheld FROM withheld LEFT JOIN visible ON true
              ORDER BY visible.created_at DESC, visible.id
             """,
-            {"clearance": clearance, "meeting": meeting_uuid},
-        ).fetchall()
+        {"clearance": clearance, "meeting": meeting_uuid},
+    ))[0].fetchall()
     return NoteList(
         notes=[
             MeetingNote(**{k: v for k, v in r.items() if k != "withheld"} | {

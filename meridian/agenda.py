@@ -311,10 +311,10 @@ def get_agenda_item(
     agenda_item_id: str, *, workspace_id: str = DEFAULT_WORKSPACE_ID, clearance: int = 0
 ) -> AgendaItem:
     """Fetches a single agenda item by ID. Raises AgendaItemNotFound if missing/invisible."""
-    with store.pg(workspace_id) as conn:
-        row = conn.execute(
-            _ITEM_SELECT + " WHERE a.id = %s", (uuid.UUID(str(agenda_item_id)),)
-        ).fetchone()
+    row = store.read(workspace_id, (
+        _ITEM_SELECT + " WHERE a.id = %s",
+        (uuid.UUID(str(agenda_item_id)),),
+    ))[0].fetchone()
     if row is None:
         raise AgendaItemNotFound(str(agenda_item_id))
     return _row_to_agenda_item(_readable(row, clearance))
@@ -324,11 +324,10 @@ def list_agenda_items(
     meeting_id: str, *, workspace_id: str = DEFAULT_WORKSPACE_ID, clearance: int = 0
 ) -> list[AgendaItem]:
     """Returns all agenda items for a meeting, ordered deterministically by position ASC."""
-    with store.pg(workspace_id) as conn:
-        rows = conn.execute(
-            _ITEM_SELECT + " WHERE a.meeting_id = %s ORDER BY a.position ASC",
-            (uuid.UUID(str(meeting_id)),),
-        ).fetchall()
+    rows = store.read(workspace_id, (
+        _ITEM_SELECT + " WHERE a.meeting_id = %s ORDER BY a.position ASC",
+        (uuid.UUID(str(meeting_id)),),
+    ))[0].fetchall()
     return [_row_to_agenda_item(_readable(r, clearance)) for r in rows]
 
 

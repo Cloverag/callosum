@@ -45,8 +45,9 @@ def list_conflicts(
     similarity_min: float = Query(0.0, description="Minimum similarity score (0.0 to 1.0)"),
 ) -> list[dict[str, Any]]:
     """List entity conflicts for the selected workspace."""
-    with store.pg(principal.workspace_id) as conn:
-        rows = conn.execute(
+    rows = store.read(
+        principal.workspace_id,
+        (
             """
             SELECT id, name_a, type_a, name_b, type_b,
                    similarity, quote_a, quote_b, sensitivity, status, created_at
@@ -56,7 +57,8 @@ def list_conflicts(
              LIMIT 100
             """,
             (status, similarity_min, principal.clearance),
-        ).fetchall()
+        ),
+    )[0].fetchall()
 
     return [
         {

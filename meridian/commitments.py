@@ -34,7 +34,7 @@ from datetime import date, datetime
 
 from callosum import store
 from callosum.store import DEFAULT_WORKSPACE_ID
-from meridian import audit, corrections
+from meridian import audit, corrections, paging
 
 OPEN = "open"
 IN_PROGRESS = "in_progress"
@@ -213,17 +213,18 @@ def _assert_active_member(conn, member_uuid: uuid.UUID) -> None:
         raise BoardMemberNotFound(str(member_uuid))
 
 
+def _updates_statement(pick: str, params: tuple) -> tuple[str, tuple]:
+    """The update trails of the commitments `pick` names."""
+    return f"SELECT * FROM commitment_update WHERE commitment_id {pick} ORDER BY created_at ASC", params
+
+
 def _fetch_updates(conn, commitment_uuids: list[uuid.UUID]) -> dict[str, list[CommitmentUpdate]]:
     if not commitment_uuids:
         return {}
-    rows = conn.execute(
-        """
-        SELECT * FROM commitment_update
-         WHERE commitment_id = ANY(%s)
-         ORDER BY created_at ASC
-        """,
-        (commitment_uuids,),
-    ).fetchall()
+    return _updates_by_commitment(conn.execute(*_updates_statement("= ANY(%s)", (commitment_uuids,))).fetchall())
+
+
+def _updates_by_commitment(rows) -> dict[str, list[CommitmentUpdate]]:
     out: dict[str, list[CommitmentUpdate]] = {}
     for r in rows:
         u = _row_to_update(r)
@@ -391,14 +392,16 @@ def get_commitment(
 ) -> Commitment:
     """Fetches one commitment with its update trail."""
     c_uuid = uuid.UUID(str(commitment_id))
-    with store.pg(workspace_id) as conn:
-        row = conn.execute(
-            "SELECT * FROM commitment WHERE id = %s AND sensitivity <= %s", (c_uuid, clearance)
-        ).fetchone()
-        if row is None:
-            raise CommitmentNotFound(str(commitment_id))
-        updates = _fetch_updates(conn, [c_uuid]).get(str(c_uuid), [])
-    return _row_to_commitment(row, updates=updates)
+    one = ("SELECT * FROM commitment WHERE id = %s AND sensitivity <= %s", (c_uuid, clearance))
+    found, updates = store.read(
+        workspace_id,
+        one,
+        _updates_statement("IN (SELECT id FROM commitment WHERE id = %s AND sensitivity <= %s)", one[1]),
+    )
+    row = found.fetchone()
+    if row is None:
+        raise CommitmentNotFound(str(commitment_id))
+    return _row_to_commitment(row, updates=_updates_by_commitment(updates.fetchall()).get(str(c_uuid), []))
 
 
 def list_commitments(
@@ -409,18 +412,33 @@ def list_commitments(
     owner_board_member_id: str | None = None,
     status: str | None = None,
     open_only: bool = False,
+    brief: bool = False,
+    meeting_id: str | None = None,
 ) -> list[Commitment]:
     """Returns commitments, soonest due first, then newest.
+
+    `meeting_id` gives those whose decision that meeting took, and only by a decision the caller may read.
+
+    `brief` gives the same records in the same order as rows without detail and trail.
 
     `open_only` selects outstanding work (`open`, `in_progress`, `blocked`) — the
     question a board actually asks, which no single status answers.
     """
-    query = "SELECT * FROM commitment WHERE sensitivity <= %s"
+    columns = "id, decision_id, resolution_id, owner_board_member_id, title, status, due_date, version" if brief else "*"
+    query = f"SELECT {columns} FROM commitment WHERE sensitivity <= %s"
     params: list = [clearance]
 
     if decision_id is not None:
         query += " AND decision_id = %s"
         params.append(uuid.UUID(str(decision_id)))
+
+    if meeting_id is not None:
+        query += " AND decision_id IN (SELECT id FROM decision WHERE meeting_id = %s AND sensitivity <= %s)"
+        params += [uuid.UUID(str(meeting_id)), clearance]
+
+    # Whose trails to read, in the same trip. Only by what never changes on a commitment: one that
+    # changed owner or status between the two statements must not come back with no trail.
+    theirs = (f"IN (SELECT id{query.removeprefix(f'SELECT {columns}')})", tuple(params))
 
     if owner_board_member_id is not None:
         query += " AND owner_board_member_id = %s"
@@ -437,13 +455,100 @@ def list_commitments(
 
     # NULLS LAST so undated work sorts after dated work rather than ahead of it —
     # a commitment with no deadline is not the most urgent thing on the list.
-    query += " ORDER BY due_date ASC NULLS LAST, created_at DESC"
+    order = "due_date ASC NULLS LAST, created_at DESC, id"
 
-    with store.pg(workspace_id) as conn:
-        rows = conn.execute(query, params).fetchall()
-        updates = _fetch_updates(conn, [r["id"] for r in rows])
+    if brief:
+        return store.read(workspace_id, (f"{query} ORDER BY {order}", params))[0].fetchall()
 
-    return [_row_to_commitment(r, updates=updates.get(str(r["id"]), [])) for r in rows]
+    if owner_board_member_id is None and status is None and not open_only:
+        found, trails = store.read(workspace_id, (f"{query} ORDER BY {order}", params), _updates_statement(*theirs))
+        updates = _updates_by_commitment(trails.fetchall())
+        return [_row_to_commitment(r, updates=updates.get(str(r["id"]), [])) for r in found.fetchall()]
+
+    # Owner and status can change, so here one statement reads the records and their trails
+    # together: only the trails that are shown, and from the same moment.
+    rows = store.read(workspace_id, (f"""
+        SELECT c.*, u.id AS u_id, u.note AS u_note, u.new_status AS u_new_status,
+               u.author_board_member_id AS u_author, u.created_at AS u_created_at
+          FROM ({query}) c
+          LEFT JOIN commitment_update u ON u.commitment_id = c.id
+         ORDER BY {order}, u.created_at
+    """, params))[0].fetchall()
+    found_rows: dict[uuid.UUID, dict] = {}
+    trail: dict[uuid.UUID, list[CommitmentUpdate]] = {}
+    for r in rows:
+        found_rows.setdefault(r["id"], r)
+        if r["u_id"] is not None:
+            trail.setdefault(r["id"], []).append(_row_to_update({
+                "id": r["u_id"], "commitment_id": r["id"], "note": r["u_note"], "new_status": r["u_new_status"],
+                "author_board_member_id": r["u_author"], "created_at": r["u_created_at"],
+                "workspace_id": r["workspace_id"],
+            }))
+    return [_row_to_commitment(r, updates=trail.get(i, [])) for i, r in found_rows.items()]
+
+
+def page_commitments(
+    *,
+    limit: int,
+    today: date,
+    after: str | None = None,
+    statuses: list[str] | None = None,
+    open_only: bool = False,
+    overdue_only: bool = False,
+    workspace_id: str = DEFAULT_WORKSPACE_ID,
+    clearance: int = 0,
+) -> dict:
+    """One page, soonest due first, then newest. Overdue is open and due before `today`.
+
+    `counts` (by status) and `overdue` are over every commitment this reader may see, whatever the
+    filter; `total` is how many the filter leaves. `next` is None on the last page.
+    """
+    wanted = sorted(set(statuses or []))
+    if unknown := [s for s in wanted if s not in COMMITMENT_STATUSES]:
+        raise CommitmentValidationError(f"unknown commitment status: {unknown[0]!r}")
+    still_open = ("open", "in_progress", "blocked")
+    late = f"status IN {still_open} AND due_date < %s"
+    query = "SELECT * FROM commitment WHERE sensitivity <= %s"
+    params: list = [clearance]
+    if wanted:
+        query += " AND status = ANY(%s)"
+        params.append(wanted)
+    if open_only:
+        query += f" AND status IN {still_open}"
+    if overdue_only:
+        query += f" AND {late}"
+        params.append(today)
+    if after:
+        due, made, last = paging.read_cursor(after, paging.day_or_never, paging.moment, paging.record_id,
+                                             error=CommitmentValidationError)
+        query += (" AND (coalesce(due_date, 'infinity') > %s::date OR (coalesce(due_date, 'infinity') = %s::date"
+                  " AND (created_at < %s OR (created_at = %s AND id > %s))))")
+        params += [due, due, made, made, last]
+    query += " ORDER BY due_date ASC NULLS LAST, created_at DESC, id LIMIT %s"
+    found, counted = store.read(
+        workspace_id,
+        (query, [*params, limit + 1]),
+        (f"SELECT status, count(*) AS n, count(*) FILTER (WHERE {late}) AS late FROM commitment"
+         " WHERE sensitivity <= %s GROUP BY status", (today, clearance)),
+    )
+    rows = found.fetchall()
+    tallies = counted.fetchall()
+    more, rows = len(rows) > limit, rows[:limit]
+    # By the ids that were picked: one that changed meanwhile still has its trail.
+    updates = _updates_by_commitment(store.read(
+        workspace_id, _updates_statement("= ANY(%s)", ([r["id"] for r in rows],))
+    )[0].fetchall()) if rows else {}
+    last = rows[-1] if rows else None
+    return {
+        "items": [_row_to_commitment(r, updates=updates.get(str(r["id"]), [])) for r in rows],
+        "total": sum(
+            t["late" if overdue_only else "n"] for t in tallies
+            if (not wanted or t["status"] in wanted) and (not open_only or t["status"] in still_open)
+        ),
+        "counts": {t["status"]: t["n"] for t in tallies},
+        "overdue": sum(t["late"] for t in tallies),
+        "next": f"{last['due_date'] or ''}|{last['created_at'].isoformat()}|{last['id']}" if more else None,
+    }
 
 
 def update_commitment(
@@ -580,12 +685,13 @@ def commitment_history(
 ) -> corrections.History:
     """Where a commitment came from and how it was corrected, for whoever may read it."""
     c_uuid = uuid.UUID(str(commitment_id))
-    with store.pg(workspace_id) as conn:
-        if conn.execute(
-            "SELECT 1 FROM commitment WHERE id = %s AND sensitivity <= %s", (c_uuid, clearance)
-        ).fetchone() is None:
-            raise CommitmentNotFound(str(commitment_id))
-        return corrections.history(conn, "commitment", c_uuid, clearance)
+    history = corrections.history(
+        workspace_id, "commitment", c_uuid, clearance,
+        "SELECT 1 FROM commitment WHERE id = %s AND sensitivity <= %s", (c_uuid, clearance),
+    )
+    if history is None:
+        raise CommitmentNotFound(str(commitment_id))
+    return history
 
 
 def record_update(

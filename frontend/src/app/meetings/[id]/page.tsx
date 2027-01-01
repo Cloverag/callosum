@@ -50,7 +50,7 @@ type PackRow = ReturnType<typeof resolveItems>[number];
 async function readPack(meetingId: string) {
   const [packs, documents] = await Promise.all([
     packsApi.list({ meeting_id: meetingId, status: "published" }),
-    documentsApi.list(),
+    documentsApi.list({ published_in_meeting: meetingId }),
   ]);
   const pack = packs.reduce<(typeof packs)[number] | null>((a, b) => (a && a.version_no > b.version_no ? a : b), null);
   return { pack, rows: pack ? resolveItems(pack.items, documents) : [] };
@@ -87,7 +87,7 @@ function MeetingView({ id }: { id: string }) {
   useEffect(() => {
     void Promise.allSettled([
       agendaApi.list(id), readPack(id), readRecorded(id), graphApi.get(), packsApi.review(id),
-      notesApi.list(id), meetingsApi.material(id), meetingsApi.list(), decisionsApi.list(), boardMembersApi.list(),
+      notesApi.list(id), meetingsApi.material(id), boardMembersApi.list(),
       meetingsApi.attendees(id), boardMembersApi.list({ active: "all" }),
     ]);
   }, [id]);
@@ -401,17 +401,22 @@ function Documents({ rows }: { rows: PackRow[] }) {
 }
 
 const readRecorded = (meetingId: string) =>
-  Promise.all([decisionsApi.list({ meeting_id: meetingId }), minutesApi.list({ meeting_id: meetingId }), commitmentsApi.list().catch(() => null)]);
+  Promise.all([decisionsApi.list({ meeting_id: meetingId }), minutesApi.list({ meeting_id: meetingId })]);
+/** Every commitment's title, and only when memory names work here: one recorded elsewhere counts. Unread, no work is named. */
+const readTitles = (wanted: string) =>
+  wanted ? commitmentsApi.brief().then((all) => all.map((c) => c.title), () => null) : Promise.resolve(null);
 
 /** What came out of the meeting: each decision, who stood where, and the minutes in force. */
 function Recorded({ meeting }: { meeting: Meeting }) {
   const { data, error } = useRead(readRecorded, meeting.id);
   const read = useMemory();
   const memory = read ?? null;
-  const [decisions, versions, commitments] = data ?? [[], [], null];
+  const [decisions, versions] = data ?? [[], []];
+  const taken = decisions.map((d) => d.title);
+  const { data: titles } = useRead(readTitles, data && unrecorded(memory, meeting.title, taken, []).work.length ? "yes" : "");
   // Unread commitments could make recorded work look forgotten, so then no work is named.
-  const all = unrecorded(memory, meeting.title, decisions.map((d) => d.title), commitments?.map((c) => c.title) ?? []);
-  const left = commitments ? all : { ...all, work: [] };
+  const all = unrecorded(memory, meeting.title, taken, titles ?? []);
+  const left = titles ? all : { ...all, work: [] };
   const named = countLeftOut(left);
   const from = new Set(memory?.edges.filter((e) => e.relation === "MADE_IN" && e.targetLabel.toLowerCase() === meeting.title.toLowerCase()).map((e) => e.documentId));
   const sources = memory?.documents.filter((d) => from.has(d.id)) ?? [];
@@ -471,9 +476,8 @@ function Recorded({ meeting }: { meeting: Meeting }) {
 }
 
 const readLedTo = async (meetingId: string) => {
-  const [decisions, commitments, members] = await Promise.all([decisionsApi.list({ meeting_id: meetingId }), commitmentsApi.list(), boardMembersApi.list({ active: "all" })]);
-  const taken = new Set(decisions.map((d) => d.id));
-  return commitments.filter((c) => taken.has(c.decision_id)).map((c) => ({ ...c, owner: members.find((m) => m.id === c.owner_board_member_id)?.full_name }));
+  const [commitments, members] = await Promise.all([commitmentsApi.brief({ meeting_id: meetingId }), boardMembersApi.list({ active: "all" })]);
+  return commitments.map((c) => ({ ...c, owner: members.find((m) => m.id === c.owner_board_member_id)?.full_name }));
 };
 
 /** What a finished meeting set in motion, done or not. The open work of other meetings is not its business. */

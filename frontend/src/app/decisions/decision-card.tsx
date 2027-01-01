@@ -32,7 +32,8 @@ export function DecisionCard({
   onRevisit,
 }: {
   decision: Decision;
-  all: Decision[];
+  /** Every decision by name, for the link to the one that replaced this. */
+  all: Pick<Decision, "id" | "title">[];
   meetingTitle?: string;
   /** When the board met. The day the record was typed in is not when it was decided. */
   meetingDate?: string | null;

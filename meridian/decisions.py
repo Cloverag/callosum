@@ -26,7 +26,7 @@ import psycopg
 
 from callosum import store
 from callosum.store import DEFAULT_WORKSPACE_ID
-from meridian import audit, board_members, corrections
+from meridian import audit, board_members, corrections, paging
 from meridian.meetings import MeetingNotFound
 
 PROPOSED = "proposed"
@@ -178,25 +178,32 @@ def _assert_meeting_active(conn, meeting_id_uuid: uuid.UUID) -> None:
         )
 
 
-def _fetch_stances_for_decisions(
-    conn, decision_ids: list[uuid.UUID], clearance: int
-) -> dict[str, tuple[list[DecisionStance], int]]:
-    """Per decision, the positions this reader may see and how many they may not.
-
-    One statement, so the two agree, and a withheld row leaves the database as NULLs.
+def _stances_statement(pick: str, params: tuple, clearance: int) -> tuple[str, tuple]:
+    """The stances of the decisions `pick` names: the positions this reader may see and,
+    as rows of NULLs, those they may not. One statement, so the two agree.
     """
-    if not decision_ids:
-        return {}
-    rows = conn.execute(
-        """
+    return (
+        f"""
         SELECT s.decision_id AS of_decision, v.*
           FROM decision_stance s
           LEFT JOIN decision_stance v ON v.id = s.id AND v.sensitivity <= %s
-         WHERE s.decision_id = ANY(%s)
+         WHERE s.decision_id {pick}
          ORDER BY s.created_at ASC
         """,
-        (clearance, decision_ids),
-    ).fetchall()
+        (clearance, *params),
+    )
+
+
+def _fetch_stances_for_decisions(
+    conn, decision_ids: list[uuid.UUID], clearance: int
+) -> dict[str, tuple[list[DecisionStance], int]]:
+    """Per decision, the positions this reader may see and how many they may not."""
+    if not decision_ids:
+        return {}
+    return _stances_by_decision(conn.execute(*_stances_statement("= ANY(%s)", (decision_ids,), clearance)).fetchall())
+
+
+def _stances_by_decision(rows) -> dict[str, tuple[list[DecisionStance], int]]:
     result: dict[str, tuple[list[DecisionStance], int]] = {}
     for r in rows:
         seen, withheld = result.get(str(r["of_decision"]), ([], 0))
@@ -303,14 +310,16 @@ def get_decision(
     """Fetches a single decision with its director stances. Raises DecisionNotFound if missing
     or above `clearance`; the two are the same answer."""
     dec_uuid = uuid.UUID(str(decision_id))
-    with store.pg(workspace_id) as conn:
-        row = conn.execute(
-            "SELECT * FROM decision WHERE id = %s AND sensitivity <= %s", (dec_uuid, clearance)
-        ).fetchone()
-        if row is None:
-            raise DecisionNotFound(str(decision_id))
-        stances = _fetch_stances_for_decisions(conn, [dec_uuid], clearance).get(str(dec_uuid), ([], 0))
-    return _row_to_decision(row, stances=stances)
+    one = ("SELECT * FROM decision WHERE id = %s AND sensitivity <= %s", (dec_uuid, clearance))
+    found, stances = store.read(
+        workspace_id,
+        one,
+        _stances_statement("IN (SELECT id FROM decision WHERE id = %s AND sensitivity <= %s)", one[1], clearance),
+    )
+    row = found.fetchone()
+    if row is None:
+        raise DecisionNotFound(str(decision_id))
+    return _row_to_decision(row, stances=_stances_by_decision(stances.fetchall()).get(str(dec_uuid), ([], 0)))
 
 
 def list_decisions(
@@ -319,14 +328,24 @@ def list_decisions(
     workspace_id: str = DEFAULT_WORKSPACE_ID,
     clearance: int = 0,
     status: str | None = None,
+    brief: bool = False,
 ) -> list[Decision]:
-    """Decisions for one meeting, or for the whole workspace when none is named."""
-    query = "SELECT * FROM decision WHERE sensitivity <= %s"
+    """Decisions for one meeting, or for the whole workspace when none is named.
+
+    `brief` gives the same records in the same order as rows without rationale and stances, for a
+    page that only names or counts them.
+    """
+    columns = "id, meeting_id, title, status, superseded_by_id, created_at" if brief else "*"
+    query = f"SELECT {columns} FROM decision WHERE sensitivity <= %s"
     params: list = [clearance]
 
     if meeting_id is not None:
         query += " AND meeting_id = %s"
         params.append(uuid.UUID(str(meeting_id)))
+
+    # Whose stances to read, in the same trip. Only by what never changes on a decision: one that
+    # changed status between the two statements must not come back with no stances.
+    theirs = (f"IN (SELECT id{query.removeprefix(f'SELECT {columns}')})", tuple(params))
 
     if status is not None:
         if status not in DECISION_STATUSES:
@@ -334,14 +353,61 @@ def list_decisions(
         query += " AND status = %s"
         params.append(status)
 
-    query += " ORDER BY created_at ASC"
+    query += " ORDER BY created_at ASC, id"  # a tie in time keeps one order, as in the pages
 
-    with store.pg(workspace_id) as conn:
-        rows = conn.execute(query, params).fetchall()
-        dec_uuids = [r["id"] for r in rows]
-        stances_map = _fetch_stances_for_decisions(conn, dec_uuids, clearance)
+    if brief:
+        return store.read(workspace_id, (query, params))[0].fetchall()
+    found, stances = store.read(workspace_id, (query, params), _stances_statement(*theirs, clearance))
+    stances_map = _stances_by_decision(stances.fetchall())
+    return [_row_to_decision(r, stances=stances_map.get(str(r["id"]), ([], 0))) for r in found.fetchall()]
 
-    return [_row_to_decision(r, stances=stances_map.get(str(r["id"]), ([], 0))) for r in rows]
+
+def page_decisions(
+    *,
+    limit: int,
+    after: str | None = None,
+    statuses: list[str] | None = None,
+    workspace_id: str = DEFAULT_WORKSPACE_ID,
+    clearance: int = 0,
+) -> dict:
+    """One page in the order the board reads them: what still needs an outcome first, then newest.
+
+    `counts` is by status over every decision this reader may see, whatever the filter; `total` is
+    how many the filter leaves. `next` is None on the last page.
+    """
+    wanted = sorted(set(statuses or []))
+    if unknown := [s for s in wanted if s not in DECISION_STATUSES]:
+        raise DecisionValidationError(f"unknown decision status: {unknown[0]!r}")
+    query = "SELECT *, (status = 'proposed') AS open FROM decision WHERE sensitivity <= %s"
+    params: list = [clearance]
+    if wanted:
+        query += " AND status = ANY(%s)"
+        params.append(wanted)
+    if after:
+        flag, made, last = paging.read_cursor(after, int, paging.moment, paging.record_id, error=DecisionValidationError)
+        query += (" AND ((status = 'proposed') < %s OR ((status = 'proposed') = %s"
+                  " AND (created_at < %s OR (created_at = %s AND id > %s))))")
+        params += [bool(flag), bool(flag), made, made, last]
+    query += " ORDER BY (status = 'proposed') DESC, created_at DESC, id LIMIT %s"
+    found, counted = store.read(
+        workspace_id,
+        (query, [*params, limit + 1]),
+        ("SELECT status, count(*) AS n FROM decision WHERE sensitivity <= %s GROUP BY status", (clearance,)),
+    )
+    rows = found.fetchall()
+    counts = {r["status"]: r["n"] for r in counted.fetchall()}
+    more, rows = len(rows) > limit, rows[:limit]
+    # By the ids that were picked: one that changed status meanwhile still has its stances.
+    stances = _stances_by_decision(store.read(
+        workspace_id, _stances_statement("= ANY(%s)", ([r["id"] for r in rows],), clearance)
+    )[0].fetchall()) if rows else {}
+    last = rows[-1] if rows else None
+    return {
+        "items": [_row_to_decision(r, stances=stances.get(str(r["id"]), ([], 0))) for r in rows],
+        "total": sum(n for s, n in counts.items() if not wanted or s in wanted),
+        "counts": counts,
+        "next": f"{int(last['open'])}|{last['created_at'].isoformat()}|{last['id']}" if more else None,
+    }
 
 
 def update_decision(
@@ -434,12 +500,13 @@ def decision_history(
 ) -> corrections.History:
     """Where a decision came from and how it was corrected, for whoever may read it."""
     dec_uuid = uuid.UUID(str(decision_id))
-    with store.pg(workspace_id) as conn:
-        if conn.execute(
-            "SELECT 1 FROM decision WHERE id = %s AND sensitivity <= %s", (dec_uuid, clearance)
-        ).fetchone() is None:
-            raise DecisionNotFound(str(decision_id))
-        return corrections.history(conn, "decision", dec_uuid, clearance)
+    history = corrections.history(
+        workspace_id, "decision", dec_uuid, clearance,
+        "SELECT 1 FROM decision WHERE id = %s AND sensitivity <= %s", (dec_uuid, clearance),
+    )
+    if history is None:
+        raise DecisionNotFound(str(decision_id))
+    return history
 
 
 def record_stance(

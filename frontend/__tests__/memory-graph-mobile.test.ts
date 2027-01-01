@@ -4,9 +4,9 @@
  * The knowledge graph has to survive a pane that changes size and a reader with
  * no pointer.
  *
- * `useForceLayout` fires `refit` exactly once, when the simulation first
- * settles. Every later size change — the mobile nav drawer opening over the
- * pane, a phone rotating — then leaves the graph framed for the old size, with
+ * The graph is framed when its layout is ready or what is chosen changes. A
+ * later size change (the mobile nav drawer opening over the pane, a phone
+ * rotating) would leave it framed for the old size, with
  * no gesture that corrects it. And `fitView` on a pane under 640px clamps near
  * `minZoom`, where 38 boxes at 168px wide render too small to read (~0.4
  * measured). And the edge readout was hover-only, so on touch the edges showed

@@ -9,11 +9,13 @@ import logging
 import time
 import zipfile
 from dataclasses import dataclass, field
+from importlib.util import find_spec
 from itertools import groupby
 
-import docx
-import pypdf
-from docx.table import Table
+# Both readers are imported on first use, being slow to import. A missing one must still stop the start:
+# inside `read` it would be answered as a file that cannot be read.
+if not (find_spec("pypdf") and find_spec("docx")):
+    raise ModuleNotFoundError("pypdf and python-docx are needed to read files")
 
 log = logging.getLogger(__name__)
 
@@ -67,6 +69,8 @@ def read(data: bytes, kind: str, *, max_chars: int) -> ReadFile:
 
 
 def _pdf(data: bytes, max_chars: int) -> ReadFile:
+    import pypdf
+
     reader = pypdf.PdfReader(io.BytesIO(data))
     if reader.is_encrypted and not reader.decrypt(""):
         raise FileUnreadable("This PDF is locked with a password. Save a copy without one and choose that.")
@@ -93,6 +97,9 @@ def _docx(data: bytes, _max_chars: int) -> ReadFile:
     with zipfile.ZipFile(io.BytesIO(data)) as packed:
         if sum(part.file_size for part in packed.infolist()) > MAX_UNPACKED:
             raise FileUnreadable("This file is too large once it is unpacked.")
+    import docx
+    from docx.table import Table
+
     document = docx.Document(io.BytesIO(data))
     parts: list[str] = []
     for block in document.iter_inner_content():  # a table stays where the writer put it

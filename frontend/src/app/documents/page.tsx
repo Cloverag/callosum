@@ -19,9 +19,11 @@ import { useSaved } from "@/lib/saved";
 import type { ApiError } from "@/lib/http";
 import { serverMessage } from "@/lib/error-text";
 import { factsApi } from "@/lib/facts";
+import { usePaged } from "@/lib/paged";
+import { ShowMore } from "@/components/ui/show-more";
 import { useMemory } from "@/lib/use-memory";
 import { cn, formatDate } from "@/lib/utils";
-import { documentsApi, DOC_TYPE_LABEL, type Document, type QuarantineItem } from "@/lib/documents";
+import { documentsApi, DOC_TYPE_LABEL, type Document } from "@/lib/documents";
 import { IntakeDialog } from "./intake-dialog";
 import { QuarantineList } from "./quarantine-list";
 import { VersionChain } from "./version-chain";
@@ -40,47 +42,39 @@ const panel =
 
 const TABS = { documents: "Documents", quarantine: "Left out" } as const;
 
+const readDocuments = (_: string, limit: number, after?: string) => documentsApi.page({ limit, after });
+const readLeftOut = (_: string, limit: number, after?: string) => documentsApi.leftOut({ limit, after });
+
 export default function DocumentsPage() {
   const canEdit = useCanEdit();
-  const [documents, setDocuments] = useState<Document[] | null>(null);
-  const [quarantine, setQuarantine] = useState<QuarantineItem[] | null>(null);
-  const [error, setError] = useState<ApiError | null>(null);
-  const [quarantineError, setQuarantineError] = useState<ApiError | null>(null);
+  const list = usePaged(readDocuments);
+  const { load: loadDocuments, change, error } = list;
+  const documents = list.page?.items ?? null;
+  // Its failure is its own: the documents still show, and "nothing was left out" is not claimed.
+  const leftOut = usePaged(readLeftOut);
+  const { load: loadLeftOut } = leftOut;
   const [retryError, setRetryError] = useState<ApiError | null>(null);
   const [intakeOpen, setIntakeOpen] = useState(false);
   // The document being revised, or null for an ordinary intake. One dialog serves both.
   const [revising, setRevising] = useState<Document | null>(null);
   const [expanded, setExpanded] = useState<string | null>(null);
 
-  // Its failure is its own: the documents still show, and "nothing was left out" is not claimed.
-  const loadQuarantine = useCallback(() => {
-    documentsApi
-      .quarantine()
-      .then((items) => {
-        setQuarantine(items);
-        setQuarantineError(null);
-      })
-      .catch((e) => setQuarantineError(asApiError(e)));
-  }, []);
-
   const load = useCallback(() => {
-    documentsApi.list().then(setDocuments).catch((e) => setError(asApiError(e)));
-    loadQuarantine();
-  }, [loadQuarantine]);
+    void loadDocuments();
+    void loadLeftOut();
+  }, [loadDocuments, loadLeftOut]);
 
   useEffect(load, [load]);
   useSaved(load);
 
   const onIngested = useCallback((doc: Document, supersededId: string | null) => {
-    setDocuments((prev) => {
-      const next = prev ? [doc, ...prev] : [doc];
+    change((p) => {
+      const next = [doc, ...p.items];
       // What the server just did to the older version, so its badge is right without asking again.
-      return supersededId
-        ? next.map((d) => (d.id === supersededId ? { ...d, superseded_by_id: doc.id } : d))
-        : next;
+      return { ...p, total: p.total + 1, items: supersededId ? next.map((d) => (d.id === supersededId ? { ...d, superseded_by_id: doc.id } : d)) : next };
     });
-    loadQuarantine();
-  }, [loadQuarantine]);
+    void loadLeftOut();
+  }, [change, loadLeftOut]);
 
   const closeDialog = useCallback(() => {
     setIntakeOpen(false);
@@ -96,13 +90,13 @@ export default function DocumentsPage() {
     setRetryError(null);
     try {
       await documentsApi.retry(doc.id);
-      setDocuments((prev) => prev && prev.map((d) => (d.id === doc.id ? { ...d, extraction: "pending" } : d)));
+      change((p) => ({ ...p, items: p.items.map((d) => (d.id === doc.id ? { ...d, extraction: "pending" } : d)) }));
     } catch (e) {
       setRetryError(asApiError(e));
     }
   }
 
-  const counts = { documents: documents?.length, quarantine: quarantine?.length };
+  const counts = { documents: list.page?.total, quarantine: leftOut.page?.total };
 
   return (
     <div className="page">
@@ -147,12 +141,18 @@ export default function DocumentsPage() {
               onToggle={(id) => setExpanded((prev) => (prev === id ? null : id))}
             />
           )}
+          {!error && list.page && (
+            <ShowMore shown={list.page.items.length} total={list.page.total} busy={list.busy} error={list.moreError} onMore={list.more} />
+          )}
         </Tabs.Panel>
         <Tabs.Panel value="quarantine" className={panel}>
-          {quarantineError ? (
-            <LoadFailed what="What was left out" error={quarantineError} />
+          {leftOut.error ? (
+            <LoadFailed what="What was left out" error={leftOut.error} />
           ) : (
-            <QuarantineList items={quarantine} titleOf={(id) => documents?.find((d) => d.id === id)?.title} />
+            <QuarantineList items={leftOut.page?.items ?? null} />
+          )}
+          {!leftOut.error && leftOut.page && (
+            <ShowMore shown={leftOut.page.items.length} total={leftOut.page.total} busy={leftOut.busy} error={leftOut.moreError} onMore={leftOut.more} />
           )}
         </Tabs.Panel>
       </Tabs.Root>

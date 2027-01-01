@@ -73,6 +73,9 @@ COPY src/ ./src/
 COPY scripts/ ./scripts/
 COPY schema/ ./schema/
 COPY eval/ ./eval/
+# uvicorn imports `meridian` from here, and PYTHONDONTWRITEBYTECODE below means no start would keep what it
+# compiled: compile it once, now. (`callosum` comes from the venv, which pip compiled.)
+RUN python -m compileall -q meridian
 COPY docker/entrypoint.sh /usr/local/bin/entrypoint.sh
 RUN chmod +x /usr/local/bin/entrypoint.sh
 

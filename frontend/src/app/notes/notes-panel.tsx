@@ -14,7 +14,7 @@ import { ListLoading } from "@/components/ui/list-loading";
 import { LoadFailed, asApiError } from "@/components/ui/load-failed";
 import { useSaved } from "@/lib/saved";
 import { boardMembersApi, type BoardMember } from "@/lib/board-members";
-import { decisionsApi, type Decision } from "@/lib/decisions";
+import { decisionsApi, type DecisionBrief } from "@/lib/decisions";
 import { DocumentLink } from "@/components/ui/document-link";
 import { SENSITIVITY_LABEL, documentsApi } from "@/lib/documents";
 import { serverMessage } from "@/lib/error-text";
@@ -45,7 +45,7 @@ export function NotesPanel({
   const canEdit = useCanEdit();
   const [data, setData] = useState<NoteList | null>(null);
   const [meetings, setMeetings] = useState<Meeting[]>([]);
-  const [decisions, setDecisions] = useState<Decision[]>([]);
+  const [decisions, setDecisions] = useState<DecisionBrief[]>([]);
   const [members, setMembers] = useState<BoardMember[]>([]);
   const [error, setError] = useState<ApiError | null>(null);
   const [writeError, setWriteError] = useState<ApiError | null>(null);
@@ -53,9 +53,12 @@ export function NotesPanel({
   const [correcting, setCorrecting] = useState<{ note: MeetingNote; text: string } | null>(null);
   const [announcement, setAnnouncement] = useSaid();
 
+  // On a meeting's own page only that meeting and its decisions are shown.
+  const readDecisions = useCallback(() => (meetingId ? decisionsApi.list({ meeting_id: meetingId }) : decisionsApi.brief()), [meetingId]);
+
   const load = useCallback(
     () =>
-      Promise.all([notesApi.list(meetingId), meetingsApi.list(), decisionsApi.list(), boardMembersApi.list()])
+      Promise.all([notesApi.list(meetingId), meetingId ? [] : meetingsApi.list(), readDecisions(), boardMembersApi.list()])
         .then(([n, ms, ds, bs]) => {
           setData(n);
           setMeetings(ms);
@@ -64,7 +67,7 @@ export function NotesPanel({
           setError(null);
         })
         .catch((e) => setError(asApiError(e))),
-    [meetingId],
+    [meetingId, readDecisions],
   );
 
   useEffect(() => void load(), [load]);
@@ -89,7 +92,7 @@ export function NotesPanel({
     if (s.status === "approved") onRecorded?.();
     // Actions and positions attach to a decision, so a new one has to be on offer.
     if (s.status === "approved" && s.kind === "decision") {
-      decisionsApi.list().then(setDecisions).catch((e) => setWriteError(asApiError(e)));
+      readDecisions().then(setDecisions).catch((e) => setWriteError(asApiError(e)));
     }
   }
 
@@ -112,7 +115,8 @@ export function NotesPanel({
     }
   }
 
-  const cancelled = new Set(meetings.filter((m) => m.status === "cancelled").map((m) => m.id));
+  const known = meeting ? [meeting] : meetings;
+  const cancelled = new Set(known.filter((m) => m.status === "cancelled").map((m) => m.id));
   const closed = meeting !== undefined && NOTES_CLOSED_MEETING_STATUSES.has(meeting.status);
 
   // Held, not closed, and nothing written down yet.
@@ -121,7 +125,11 @@ export function NotesPanel({
   return (
     <>
       {heading(canEdit && data && !closed ? (
-        <Button variant={meeting ? "secondary" : "primary"} onClick={() => setAdding(true)}>
+        <Button variant={meeting ? "secondary" : "primary"} onClick={() => {
+          setAdding(true);
+          // A meeting's page holds only its own; the form offers any open one, so they are read when it opens.
+          if (meeting) meetingsApi.list().then(setMeetings, () => {});
+        }}>
           Add notes
         </Button>
       ) : null)}
@@ -207,7 +215,7 @@ export function NotesPanel({
 
       {adding && (
         <NotesDialog
-          meetings={meetings}
+          meetings={meetings.length > 0 || !meeting ? meetings : [meeting]}
           meetingId={adding === true ? meetingId : adding.id}
           onClose={() => setAdding(false)}
           onAdded={() => {
@@ -233,7 +241,7 @@ function NoteCard({
 }: {
   note: MeetingNote;
   meetingTitle?: string;
-  decisions: Decision[];
+  decisions: DecisionBrief[];
   members: BoardMember[];
   onDecided: (s: Suggestion) => void;
   closed: boolean;

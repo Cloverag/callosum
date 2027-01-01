@@ -22,7 +22,7 @@ import {
   type Meeting,
 } from "@/lib/meetings";
 import { formatTime, startOfDay } from "@/lib/calendar";
-import { decisionsApi, type Decision } from "@/lib/decisions";
+import { decisionsApi, type DecisionBrief } from "@/lib/decisions";
 import { minutesApi, type Minutes } from "@/lib/minutes";
 import { graphApi, type GraphView } from "@/lib/graph";
 import { packsApi, type BoardPack } from "@/lib/packs";
@@ -32,7 +32,7 @@ import { cn, formatDate } from "@/lib/utils";
 const link = "underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus";
 
 /** What each meeting left behind. A list that could not be read is left out, never shown as none. */
-type Outcome = { decisions?: Decision[]; minutes?: Minutes[]; packs?: BoardPack[]; memory?: GraphView };
+type Outcome = { decisions?: DecisionBrief[]; minutes?: Pick<Minutes, "meeting_id" | "status">[]; packs?: Pick<BoardPack, "meeting_id" | "status">[]; memory?: GraphView };
 
 function MeetingEntry({ m, outcome, first }: { m: Meeting; outcome: Outcome; first: boolean }) {
   const memory = outcome.memory;
@@ -118,9 +118,9 @@ export default function MeetingsPage() {
 
   const load = useCallback(() => {
     meetingsApi.list().then(setMeetings).catch((e) => setError(asApiError(e)));
-    decisionsApi.list().then((decisions) => setOutcome((o) => ({ ...o, decisions })), () => {});
-    minutesApi.list().then((minutes) => setOutcome((o) => ({ ...o, minutes })), () => {});
-    packsApi.list().then((packs) => setOutcome((o) => ({ ...o, packs })), () => {});
+    decisionsApi.brief().then((decisions) => setOutcome((o) => ({ ...o, decisions })), () => {});
+    minutesApi.brief().then((minutes) => setOutcome((o) => ({ ...o, minutes })), () => {});
+    packsApi.brief().then((packs) => setOutcome((o) => ({ ...o, packs })), () => {});
     graphApi.get().then((memory) => setOutcome((o) => ({ ...o, memory })), () => {});
   }, []);
   useEffect(load, [load]);

@@ -14,8 +14,8 @@ it("sends the source, not the reason, and suppresses only the commitment that wa
   jest.spyOn(meetingsApi, "list").mockResolvedValue([
     { id: "m-1", title: "Q4", status: "draft", scheduled_start: null },
   ] as never);
-  jest.spyOn(commitmentsApi, "list").mockResolvedValue([commitment("c-1"), commitment("c-2")] as never);
-  jest.spyOn(decisionsApi, "list").mockResolvedValue([]);
+  jest.spyOn(commitmentsApi, "brief").mockResolvedValue([commitment("c-1"), commitment("c-2")] as never);
+  jest.spyOn(decisionsApi, "brief").mockResolvedValue([]);
   jest.spyOn(packsApi, "list").mockResolvedValue([]);
   jest.spyOn(agendaApi, "list").mockResolvedValue([]);
   const create = jest.spyOn(agendaApi, "create").mockImplementation(
@@ -46,7 +46,7 @@ it("sends the source, not the reason, and suppresses only the commitment that wa
 
 it("asks for what needs no meeting before the meetings are there", () => {
   jest.spyOn(meetingsApi, "list").mockReturnValue(new Promise(() => {}));
-  const reads = [jest.spyOn(commitmentsApi, "list"), jest.spyOn(decisionsApi, "list")].map((r) => r.mockReset().mockResolvedValue([]));
+  const reads = [jest.spyOn(commitmentsApi, "brief"), jest.spyOn(decisionsApi, "brief")].map((r) => r.mockReset().mockResolvedValue([]));
   render(<PreparePage />);
   for (const read of reads) expect(read).toHaveBeenCalledTimes(1);
 });

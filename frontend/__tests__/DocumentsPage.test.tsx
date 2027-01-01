@@ -19,9 +19,10 @@ jest.mock("../src/lib/documents", () => {
     ...actual,
     documentsApi: {
       list: jest.fn(),
+      page: jest.fn(),
       get: jest.fn(),
       intake: jest.fn(),
-      quarantine: jest.fn(),
+      leftOut: jest.fn(),
       versions: jest.fn(),
       supersede: jest.fn(),
     },
@@ -63,7 +64,12 @@ const QUARANTINED: QuarantineItem = {
 beforeEach(() => {
   jest.clearAllMocks();
   api.list.mockResolvedValue([DOC]);
-  api.quarantine.mockResolvedValue([]);
+  // The list fits on one page, so the page says what the list says.
+  api.page.mockImplementation(async () => {
+    const items = await api.list();
+    return { items, total: items.length, next: null };
+  });
+  api.leftOut.mockResolvedValue({ items: [], total: 0, next: null });
   api.versions.mockResolvedValue({ revisions: [DOC], withheld: 0, current_id: DOC.id });
 });
 
@@ -192,7 +198,7 @@ describe("when the server refuses the filing", () => {
 describe("the quarantine queue", () => {
   it("renders the refused quote and its provenance, not a count", async () => {
     // A count would summarise the one thing this product refuses to summarise.
-    api.quarantine.mockResolvedValue([QUARANTINED]);
+    api.leftOut.mockResolvedValue({ items: [{ ...QUARANTINED, document_title: "Q3 Board Transcript" }], total: 1, next: null });
     render(<DocumentsPage />);
 
     fireEvent.click(await screen.findByRole("tab", { name: /left out/i }));
