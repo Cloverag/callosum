@@ -22,6 +22,7 @@ from starlette.middleware.sessions import SessionMiddleware
 
 # The proof of separation: Meridian depends ON Callosum, as an ordinary import.
 import callosum
+from callosum import llm, store
 from meridian import documents, notes
 from meridian.api import auth, errors
 from meridian.api import agenda as agenda_api
@@ -44,6 +45,7 @@ from meridian.api import workspaces as workspaces_api
 from meridian.api.config import api_settings
 from meridian.api.limits import RateLimitMiddleware
 from meridian.api.observability import RequestLogMiddleware, configure_logging
+from meridian.graph import shared_driver
 
 
 def docs_enabled() -> bool:
@@ -69,8 +71,18 @@ def _resume_extractions() -> None:
             logging.getLogger(__name__).exception("could not finish %s", resume.__name__)
 
 
+def _warm_up() -> None:
+    """Does now what the first visitor would wait for. A database that is down is only logged."""
+    for ready in (llm.tls, lambda: store.read(store.DEFAULT_WORKSPACE_ID, ("SELECT 1", ())), shared_driver):
+        try:
+            ready()
+        except Exception:
+            logging.getLogger(__name__).warning("could not get ready ahead of the first request", exc_info=True)
+
+
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
+    threading.Thread(target=_warm_up, daemon=True).start()
     # A daemon thread: extraction is slow, and must delay neither startup nor shutdown.
     threading.Thread(target=_resume_extractions, daemon=True).start()
     yield

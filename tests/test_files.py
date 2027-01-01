@@ -121,7 +121,7 @@ def test_a_small_file_that_unpacks_to_too_much_is_refused_before_it_is_unpacked(
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("word/document.xml", b" " * 200_000)
     monkeypatch.setattr(files, "MAX_UNPACKED", 100_000)
-    monkeypatch.setattr(files.docx, "Document", lambda _: pytest.fail("it was unpacked"))
+    monkeypatch.setattr("docx.Document", lambda _: pytest.fail("it was unpacked"))
     with pytest.raises(files.FileUnreadable, match="too large"):
         files.read(out.getvalue(), "docx", max_chars=MOST)
 

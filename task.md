@@ -45,8 +45,9 @@ Middle of 30 reads (15 for the dashboard) and of 5 page loads, on Devguru's Wind
 | T4 | Memory page: arranging the dots must not hold up the browser | open | |
 | T5 | Other pages: script size, number of requests, repeated drawing | open | |
 | T6 | A big company: 5,000 passages, 300 meetings, 1,000 decisions; what grows, and why | done, reviewed | Pack review: 187 -> 22 ms, 11 -> 3 trips. Open commitments: 158 -> 86 ms. Same output. No new index (none helped enough). The long lists and keyword search are written below. See "T6 details". |
-| T7 | Starting the API, and the memory it uses | open | |
+| T7 | Starting the API, and the memory it uses | done, reviewed | Fresh processes, old and new in turns, middle (quartiles), OIDC not configured, Windows only. Start until `/health` answers, 12 starts: 6,066 (6,042-6,108) -> 4,605 (4,557-4,653) ms. `import meridian.api.main`, 14: 5.4 (4.5-5.9) -> 4.0 (2.1-4.3) s. `import callosum.cli`, 10: 1.7 -> 1.1 s. Memory after start 141 -> 122 MB, after 2,000 reads 148 -> 131 (peak 149 -> 131). First `/auth/context` after a start 73 (60-89) -> 33 (21-49) ms; first meetings and graph: inside the noise. Worth: felt at a deploy, a host that wakes, tests and the CLI, not at a click. How: PDF and Word readers and authlib imported on first use (`files.py` still stops the start if a reader is missing; `build_oauth` still runs at start, so a server with OIDC loads authlib as before and gains less, not measured); the TLS context is made by a background thread at start, which also opens one Postgres connection and the Neo4j driver; a database that is down is logged and the API starts. Floor: a bare FastAPI app importing the same libraries (psycopg, pgvector, neo4j, pydantic, httpx, session cookie), 8 starts: 3,120 (3,106-3,126) ms and 100 MB; ours in that sitting 4,563 (4,132-4,628) and 122. Of the import time above that floor, by `-X importtime` (self time, middle of 3, 571 ms): 419 is `meridian` (mostly the route modules building their reply models, 13 to 29 ms each), 50 `callosum`, 28 pydantic, 27 rapidfuzz, 24 numpy, 23 typer. The rest of the 1.5 s of start (app building, interpreter noise) was not split: —. Memory growth: Python's own allocations flat at 73.6 MB from 200 to 1,400 reads (tracemalloc), so no leak there; the working set crept 127 -> 131 MB over 2,000 reads and was 129 to 131 for the last 1,000. A first upload now pays once for the readers (about 0.5 s PDF, 0.3 s Word, one run). |
 | T6b | Search by words: weigh passages before sorting them (found by T6) | done, reviewed | `retrieve.py`, `held`. 5,000 passages, questions made of common words, 80 searches in turns, run twice: middle 104 -> 56 and 104 -> 61 ms, slowest 1,088 and 916 -> 130. Same rows in 560 searches on both databases. No gain in the small company (3.3 -> 3.2 ms), nor for questions whose words are rare |
+| T9 | The tests: the same checks in less time, here and on GitHub | phase 1 done | GitHub, last 3 master runs: backend pytest 221 to 244 s (1,726 tests in the latest), installing 28 to 30 s; frontend `npm ci` 41 to 49 s, Jest 35 to 38 s, of which `a11y.test.tsx` 32 s (latest run); browser installing 64 to 88 s, tests 38 to 41 s. Done in the copy (`scratchpad/t9`, not committed): the gate test runs its pytest once for both tests (7.6 -> 3.9 s); the axe file is two files, so Jest can run them side by side (longest file 46 -> 28 to 37 s, one file at a time, warm; not measured side by side: —); CI: `pg_isready` every 2 s over TCP, pip and npm installed side by side in the browser job, no second audit in `npm ci`, `--durations=25`. Same counts: 982 ungated and 1,730 gated collected, 90 axe tests with the same names. CI changes are not run: —. Next: the database tests |
 | T8 | Audit of all changes: bugs, leaks between companies, lost tests | open | |
 
 ### T6 details
@@ -110,6 +111,11 @@ stayed at 10 to 20 ms.
 | T6 | No list has pages. Decisions, commitments, documents and the rest grow without end | sizes in "T6 details" | open; needs the page and the API changed together, the owners decide |
 | T6 | `/history` takes 7 trips and a document's versions 7 to 9 (one row a step). They grow with the chain, not with the company | `perf-t6/new.json` | open; not changed |
 | T6 | `test_migration_immutability.py` writes two migration files back with LF, so Windows shows them as changed | after a test run `git status` listed them, with no content change | open |
+| T9 | 3 tests in `test_graph_api.py` (`test_an_answer_with_no_source_is_an_abstention`) are not marked `integration` but need a database: with none they fail; 2 tests in `test_demo_selector.py` then wait 5 s each | ungated run with the database address set to a closed port: 886 passed, 3 failed, 146 skipped; the same before T9 | open |
+
+| T7 | The Docker image sets `PYTHONDONTWRITEBYTECODE=1` and copies `meridian/` without compiled files, so every start there compiles it again | `Dockerfile.api`; compiling takes 81 ms on this laptop, the server's slower CPU was not measured; a `compileall` line would stop it; no image was built | open |
+| T7 | `callosum.cli` (via `api/demo.py`) and rapidfuzz (via `conflicts.py`) are still imported at start, about 25 ms each | `-X importtime`; too small to change | open; leave |
+| T7 | If Postgres is unreachable, the background connection at start gives up only after about 2 minutes. It blocks nothing | `_warm_up` with both databases on a closed port: 133 s in all | open |
 
 ## Tried, and not kept
 
@@ -125,6 +131,8 @@ stayed at 10 to 20 ms.
 | T2b | The people and access-request lists in one trip with the check that the reader may see them (15 to 11 ms) | Taken out in review: the rows were fetched before the check was looked at. The rule is check first. They stay at 6 trips |
 | T3 | One kept HTTP connection to Ollama for embeddings | In a row it was 47 -> 36 ms, but after 7 s of rest 166 -> 151, inside the spread; questions in real use come far apart |
 | T3 | Neo4j's graph search at the same time as the passage search | Could save at most about 10 ms of about 60 and adds a thread to a frozen file. Not tried in code |
+| T9 | One app and test client shared between tests | Building an app takes 0.4 ms and the first request of a new client 26 ms; the suite makes about 80 kinds of client, so the gain is a few seconds and tests would lean on each other. Measured, not tried in code |
+| T7 | Lazy `callosum.cli` in `api/demo.py` and lazy rapidfuzz | About 25 to 60 ms in `-X importtime`, inside the noise of a start. Not kept |
 
 ## Handover notes
 
@@ -143,3 +151,9 @@ stayed at 10 to 20 ms.
 - T6: `prep.pack_review` has its own query for open commitments; a new open status must be added there too.
 - T6: one new test, `tests/test_commitment_filtered_list.py` (no database). The README test counts need +1. Gated tests were not run: run `test_prep_*` and the commitment tests.
 - T6: `perf-t6/routes.py` gives ms, trips, bytes and rows read for every GET route (`COUNT=1` for trips), `dump.py` compares old and new. `callosum_big` is left in place.
+- T9: phase 2. About 60 test files each open a new Postgres connection for every set-up statement (`_admin`). Measure that first; if it is big, give them one kept connection. Neo4j has no health check in CI; the jobs with it install for 30 s or more first.
+- T9: Jest goes from 66 to 67 suites (same tests). New shared helper `frontend/test-support/a11y.tsx`. The README figures are pinned to an older commit and were not touched.
+- T9: to run Jest in a copy without `node_modules`, make a junction to the main one and remove it with `cmd //c rmdir` (never `rm -rf`).
+- T7: `llm._TLS` is now `llm.tls()`. `ingest.py` imports pypdf and docx inside `load` (T3 also changed this file). A test that patches `files.docx` must patch `docx.Document`.
+- T7: one new test, `tests/test_startup.py` (no database): README test counts need +1. Without database: 889 passed, 146 skipped, 5 deselected. Gated tests were not run: run the ask, intake, file-upload, auth and OIDC tests.
+- T7: harness in `perf-t7/`: `m.py N serve|import [wait]`, `floor.py`, `mem.py`, `tm.py`. Times on Linux were not measured; reading certificates and searching PATH are likely cheaper there.

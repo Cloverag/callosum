@@ -13,9 +13,6 @@ from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 
-import docx
-import pypdf
-
 from callosum.config import settings
 from callosum.llm import embed  # re-exported: callers import it from here
 
@@ -38,9 +35,13 @@ def load(path: Path) -> str:
     """Extract plain text from a PDF, DOCX, or text file."""
     suffix = path.suffix.lower()
     if suffix == ".pdf":
+        import pypdf  # on first use, both: they are slow to import
+
         reader = pypdf.PdfReader(str(path))
         return "\n\n".join(page.extract_text() or "" for page in reader.pages)
     if suffix == ".docx":
+        import docx
+
         d = docx.Document(str(path))
         parts = [p.text for p in d.paragraphs if p.text.strip()]
         for table in d.tables:

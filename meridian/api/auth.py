@@ -26,9 +26,8 @@ stops. Clearance comes from a membership, per request, once a workspace exists.
 
 import asyncio
 import time
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-from authlib.integrations.starlette_client import OAuth, OAuthError
 from fastapi import APIRouter, HTTPException, Request, status
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse, RedirectResponse
@@ -42,19 +41,26 @@ from meridian.api import session as sess
 from meridian.api.config import ApiSettings, api_settings
 from meridian.tenancy import WorkspaceRequired
 
+# authlib is slow to import and only a server with OIDC configured needs it. `main.py` calls
+# `build_oauth` while starting, so on such a server a missing package still stops the start.
+if TYPE_CHECKING:
+    from authlib.integrations.starlette_client import OAuth
+
 router = APIRouter(prefix="/auth", tags=["auth"])
 
 #: Registration name for the provider inside authlib's registry.
 _OIDC = "meridian_oidc"
 
 
-def build_oauth(settings: ApiSettings) -> OAuth:
+def build_oauth(settings: ApiSettings) -> "OAuth":
     """Registers the provider from its discovery document.
 
     Discovery rather than hard-coded endpoints: it keeps this provider-agnostic, and
     it means the JWKS URL used to verify id_token signatures comes from the issuer
     rather than from our configuration — one fewer thing to get wrong.
     """
+    from authlib.integrations.starlette_client import OAuth
+
     oauth = OAuth()
     oauth.register(
         name=_OIDC,
@@ -84,7 +90,7 @@ def _client(request: Request):
     503 rather than 500: an unconfigured issuer is a deployment state, not a bug, and
     it should read as "this server cannot do that yet" rather than as a crash.
     """
-    oauth: OAuth | None = getattr(request.app.state, "oauth", None)
+    oauth: "OAuth | None" = getattr(request.app.state, "oauth", None)
     if oauth is None:
         raise HTTPException(
             status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -116,6 +122,7 @@ async def callback(request: Request):
     """
     client = _client(request)
     settings = api_settings()
+    from authlib.integrations.starlette_client import OAuthError  # loaded by `build_oauth`
 
     try:
         token = await client.authorize_access_token(request)
