@@ -37,17 +37,11 @@ import { useDecisionWork } from "./decision-forms";
 type Find = { q: string; topic: string; meeting_id: string };
 const ALL: Find = { q: "", topic: "", meeting_id: "" };
 
-const readerFor = (find: Find) => (filter: string, limit: number, after?: string) =>
-  decisionsApi.page({
-    limit, after, status: filter ? (filter.split(",") as DecisionStatus[]) : undefined,
-    q: find.q || undefined, topic: find.topic || undefined, meeting_id: find.meeting_id || undefined,
-  });
-/** One reader per search, kept, so that Back finds the list as long as it was (`usePaged`). */
-const readers = new Map<string, ReturnType<typeof readerFor>>();
-function reader(find: Find) {
-  const key = JSON.stringify(find);
-  return readers.get(key) ?? readers.set(key, readerFor(find)).get(key)!;
-}
+/** `asked` is what the reader looks for, as JSON, or nothing for every decision. */
+const readDecisions = (asked: string, limit: number, after?: string) => {
+  const { status, ...find }: Partial<Find> & { status?: string } = asked ? JSON.parse(asked) : {};
+  return decisionsApi.page({ limit, after, status: status?.split(",") as DecisionStatus[] | undefined, ...find });
+};
 
 /** The whole search stays in the address, like the status filter. */
 function keep(status: ReadonlySet<string>, find: Find) {
@@ -90,7 +84,8 @@ export default function DecisionsPage() {
   const searching = Object.values(find).some(Boolean);
   const filtered = searching || active.size > 0;
 
-  const list = usePaged(reader(find), [...active].sort().join(","));
+  const asked = Object.fromEntries(Object.entries({ status: [...active].sort().join(","), ...find }).filter(([, v]) => v));
+  const list = usePaged(readDecisions, filtered ? JSON.stringify(asked) : "", searching);
   const { load: loadDecisions } = list;
   /** The list does not hold every decision. */
   const partial = list.partial || searching;
