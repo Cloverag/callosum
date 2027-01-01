@@ -229,7 +229,7 @@ def test_progress_now_names_the_caller_as_well_as_the_author(w):
     event = w.events(c.id)[0]
     assert event.action == "status_changed"
     assert str(event.actor_principal_id) == w.actor
-    assert event.payload == {"new_status": "in_progress", "note": "Kicked off with design"}
+    assert event.payload == {"new_status": "in_progress", "note_chars": 22}
 
 
 def test_a_note_without_a_status_change_is_attributed_too(w):
@@ -241,7 +241,7 @@ def test_a_note_without_a_status_change_is_attributed_too(w):
     event = w.events(c.id)[0]
     assert event.action == "updated"
     assert str(event.actor_principal_id) == w.actor
-    assert event.payload == {"new_status": None, "note": "Still on track"}
+    assert event.payload == {"new_status": None, "note_chars": 14}
 
 
 # ------------------------------------------------------- the second path in
@@ -363,8 +363,7 @@ def test_an_actor_outside_the_workspace_rolls_the_whole_mutation_back(w):
 def test_the_new_events_never_carry_the_detail_text(w):
     """`detail` is free text and stays out of the trail; who may read the trail is D7.
 
-    Scoped to the two NEW events. `record_update`'s pre-existing payload carries `note`
-    verbatim, and that is left unchanged on purpose — see the comment at the call site.
+    A progress note's words stay out too: its event carries `note_chars`.
     """
     secret = "Contingent on the CFO's 185K retention package."
     c = w.commitment(detail=secret)

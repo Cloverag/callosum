@@ -15,13 +15,9 @@ import type { BadgeTone } from "@/components/ui/badge";
  * TWO THINGS THIS SURFACE MUST NOT IMPLY
  * ---------------------------------------------------------------------------
  *
- * 1. **Nothing is dispatched anywhere.** `external_system`, `external_task_id`,
- *    `delivery_status` and `delivery_attempts` model retry *state*; no adapter
- *    exists and none will before P8. Every commitment is therefore
- *    `not_dispatched`, which is the only value the backend can currently produce.
- *    The mock does not invent `delivered` or `failed` rows and the UI renders no
- *    delivery section — a field on screen implies a feature behind it, and this is
- *    the same discipline that keeps `signing_state` off the resolutions card.
+ * 1. **Nothing leaves without a person.** A send exists only after somebody saw the exact words and
+ *    confirmed them (`lib/deliveries.ts`, migration `0041`). An e-mail, an external task, a commitment
+ *    and a resolution must never look like one another.
  *
  * 2. **`blocked` is not a dead end.** The proposal's original arrow left blocked
  *    work with no way back; the shipped domain allows `blocked → in_progress`. A
@@ -34,6 +30,8 @@ import type { BadgeTone } from "@/components/ui/badge";
 /** `meridian/commitments.py:38-42`. */
 import { apiGet, apiPatch, apiPost } from "@/lib/http";
 import type { RecordHistory } from "@/lib/corrections";
+import type { DecisionStatus } from "@/lib/decisions";
+import type { Delivery } from "@/lib/deliveries";
 
 export type CommitmentStatus =
   | "open"
@@ -103,6 +101,8 @@ export type CommitmentUpdate = {
   /** The status this update moved the commitment to, or `null` if it only reported progress. */
   new_status: CommitmentStatus | null;
   author_board_member_id: string | null;
+  /** Who was signed in when it was written. `null` for updates from before that was kept. */
+  written_by: string | null;
   created_at: string; // ISO
   workspace_id: string;
 };
@@ -133,7 +133,19 @@ export type Commitment = {
   /** Who may read this record. 0 is everyone. */
   sensitivity: Sensitivity;
   updates: CommitmentUpdate[];
+  /** `null`, like the status, when the decision is above the reader's clearance. */
+  decision_title: string | null;
+  decision_status: DecisionStatus | null;
+  /** Newest first. */
+  deliveries: Delivery[];
 };
+
+/** Why open work of the caller's own is listed by `mine`. */
+export type MineReason = "overdue" | "due_soon" | "blocked" | "changed" | "decision_replaced";
+
+export type MyCommitment = Pick<Commitment, "id" | "title" | "status" | "due_date" | "decision_id" | "decision_title"> & { reasons: MineReason[] };
+
+export type MyCommitments = { items: MyCommitment[]; reminder_days: number };
 
 // --- Derived helpers -------------------------------------------------------
 
@@ -224,6 +236,11 @@ export const commitmentsApi = {
       open_only: opts.open_only ? "true" : undefined,
       overdue_only: opts.overdue_only ? "true" : undefined,
     });
+  },
+
+  /** The caller's own open work that needs them, soonest due first. */
+  async mine(today: string): Promise<MyCommitments> {
+    return apiGet<MyCommitments>("/commitments/mine", { today });
   },
 
   async get(id: string): Promise<Commitment> {

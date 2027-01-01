@@ -130,6 +130,14 @@ def list_commitments(
     )
 
 
+@router.get("/mine")
+def my_commitments(principal: CurrentPrincipal, today: dt.date) -> dict:
+    """The caller's own work that needs a look. `today` is the reader's day."""
+    return domain.my_commitments(
+        today=today, principal_id=str(principal.id), workspace_id=principal.workspace_id, clearance=principal.clearance
+    )
+
+
 @router.get("/{commitment_id}")
 def get_commitment(commitment_id: uuid.UUID, principal: CurrentPrincipal) -> domain.Commitment:
     """One commitment with its update trail.

@@ -55,6 +55,7 @@ export default function SettingsPage() {
         ["Industry", company.industry ?? "—"],
         ["Time zone", company.time_zone ? zoneLabel(company.time_zone) : "—"],
         ["The board meets", company.board_meets ? BOARD_MEETS[company.board_meets] : "—"],
+        ["Work is due soon", daysAhead(company.reminder_days)],
         ["New documents and notes", level === null ? "You choose who may read each one" : `Start as ${SENSITIVITY_LABEL[level]}. ${WHO_SEES[level]}.`],
       ]
     : [];
@@ -133,15 +134,21 @@ export default function SettingsPage() {
             { name: "time_zone", label: "Time zone", kind: "select", value: company.time_zone, options: zoneOptions(company.time_zone), hint: "Shown when somebody in another zone plans a meeting." },
             { name: "board_meets", label: "The board meets", kind: "select", value: company.board_meets, options: options(BOARD_MEETS) },
             {
+              name: "reminder_days", label: "Say that work is due soon", kind: "select", required: true,
+              value: String(company.reminder_days),
+              options: Array.from({ length: 61 }, (_, n) => ({ id: String(n), label: daysAhead(n) })),
+            },
+            {
               name: "default_sensitivity", label: "New documents and notes start as", kind: "select",
               value: level === null ? null : String(level),
               options: INTAKE_SENSITIVITIES.map((l) => ({ id: String(l), label: `${SENSITIVITY_LABEL[l]}: ${WHO_SEES[l]}` })),
               hint: "Whoever adds one sees this and can change it. What is already here keeps its level.",
             },
           ]}
-          onSave={async ({ default_sensitivity: start, ...values }) => {
+          onSave={async ({ default_sensitivity: start, reminder_days, ...values }) => {
             await profileApi.updateCompany(company.version, {
               ...values,
+              reminder_days: Number(reminder_days),
               default_sensitivity: start === null ? null : (Number(start) as Sensitivity),
             } as Partial<Company>);
             await saved("The company is saved.");
@@ -153,6 +160,8 @@ export default function SettingsPage() {
     </div>
   );
 }
+
+const daysAhead = (n: number) => `${n} ${n === 1 ? "day" : "days"} ahead`;
 
 const options = (labels: Record<string, string>) => Object.entries(labels).map(([id, label]) => ({ id, label }));
 

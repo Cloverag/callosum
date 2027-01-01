@@ -110,6 +110,9 @@ function review(over: Partial<PackReview> = {}): PackReview {
     agenda_without_document: [],
     open_commitments: [],
     open_commitments_withheld: 0,
+    changed_since: null,
+    changed_commitments: [],
+    changed_commitments_withheld: 0,
     ...over,
   };
 }
@@ -454,8 +457,8 @@ describe("the pre-publish review (P5-C)", () => {
     packs.review.mockResolvedValue(
       review({
         open_commitments: [
-          { id: "c-1", title: "Send term sheet", status: "open", owner_name: "Ada", due_date: "2026-01-01", overdue: true },
-          { id: "c-2", title: "Hire CFO", status: "in_progress", owner_name: null, due_date: null, overdue: false },
+          { id: "c-1", title: "Send term sheet", status: "open", owner_name: "Ada", due_date: "2026-01-01", overdue: true, decision_id: "d-1", decision_title: "Hire", decision_status: "approved", last_update_at: null, last_update_note: null },
+          { id: "c-2", title: "Hire CFO", status: "in_progress", owner_name: null, due_date: null, overdue: false, decision_id: "d-1", decision_title: "Hire", decision_status: "approved", last_update_at: null, last_update_note: null },
         ],
       }),
     );

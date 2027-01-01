@@ -19,13 +19,18 @@ def test_joined_rows_become_one_record_each_with_its_own_trail(monkeypatch):
             delivery_attempts=0, version=1, created_at=now, updated_at=now, workspace_id=uuid.uuid4(), sensitivity=0,
             u_id=uuid.uuid4() if note else None, u_note=note, u_new_status=None, u_author=None,
             u_created_at=now if note else None,
+            u_written_by=None, decision_title=None, decision_status=None,
         )
 
     class Found:
         def fetchall(self):
             return [row(first, "a"), row(first, "b"), row(second, None)]
 
-    monkeypatch.setattr(commitments.store, "read", lambda *_: [Found()])
+    class Sent:
+        def fetchall(self):
+            return []
+
+    monkeypatch.setattr(commitments.store, "read", lambda *_: [Found(), Sent()])
     listed = commitments.list_commitments(open_only=True)
     assert [(c.id, [u.note for u in c.updates]) for c in listed] == [(str(first), ["a", "b"]), (str(second), [])]
     assert {u.commitment_id for u in listed[0].updates} == {str(first)}

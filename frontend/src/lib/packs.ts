@@ -1,6 +1,7 @@
 import type { BadgeTone } from "@/components/ui/badge";
 import { apiDeleteReturning, apiGet, apiGetOrNull, apiPatch, apiPost } from "@/lib/http";
 import { todayLocal } from "@/lib/commitments";
+import type { DecisionStatus } from "@/lib/decisions";
 import type { Document } from "@/lib/documents";
 
 /**
@@ -234,7 +235,34 @@ export type PackReview = {
     owner_name: string | null;
     due_date: string | null;
     overdue: boolean;
+    decision_id: string;
+    decision_title: string | null;
+    decision_status: DecisionStatus | null;
+    last_update_at: string | null;
+    last_update_note: string | null;
   }[];
+  /** When the latest completed meeting before this one started. `null`: there is none, and the list is empty. */
+  changed_since: string | null;
+  changed_commitments: ChangedCommitment[];
+  changed_commitments_withheld: number;
+};
+
+export type Change = {
+  what: "completed" | "cancelled" | "blocked" | "started" | "reopened" | "new" | "owner" | "due_date" | "title" | "team" | "detail";
+  from: string | null;
+  to: string | null;
+  at: string;
+};
+
+export type ChangedCommitment = {
+  id: string;
+  title: string;
+  decision_id: string;
+  decision_title: string | null;
+  owner_name: string | null;
+  due_date: string | null;
+  status: string;
+  changes: Change[];
 };
 
 export const packsApi = {

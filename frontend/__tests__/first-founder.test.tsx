@@ -126,7 +126,7 @@ describe("Settings", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(sent(server, "PATCH /api/company")).toHaveLength(1));
     expect(JSON.parse(sent(server, "PATCH /api/company")[0][1].body)).toEqual({
-      expected_version: 4, name: "Aster", stage: "seed", industry: null, time_zone: null, board_meets: null, default_sensitivity: 2,
+      expected_version: 4, name: "Aster", stage: "seed", industry: null, time_zone: null, board_meets: null, reminder_days: 7, default_sensitivity: 2,
     });
     expect(await screen.findByText("The company is saved.")).toBeInTheDocument();
   });

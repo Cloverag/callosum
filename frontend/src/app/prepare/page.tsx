@@ -19,7 +19,8 @@ import { meetingsApi, type Meeting } from "@/lib/meetings";
 import { COMMITMENT_STATUS_LABEL, COMMITMENT_STATUS_TONE, commitmentsApi, isOverdue, todayLocal, type CommitmentBrief as Commitment } from "@/lib/commitments";
 import { DECISION_STATUS_LABEL, DECISION_STATUS_TONE, decisionsApi, type DecisionBrief as Decision } from "@/lib/decisions";
 import { agendaApi, type AgendaItem } from "@/lib/agenda";
-import { PACK_STATUS_LABEL, PACK_STATUS_TONE, packsApi, type BoardPack } from "@/lib/packs";
+import { PACK_STATUS_LABEL, PACK_STATUS_TONE, packsApi, type BoardPack, type PackReview } from "@/lib/packs";
+import { FromTheRecord, SinceLastMeeting } from "./since-last-meeting";
 import {
   agendaItemSource,
   nextMeetingToPrepare,
@@ -40,6 +41,8 @@ type Loaded = {
   agenda: AgendaItem[];
   packs: BoardPack[];
   members: BoardMember[];
+  /** `null`: it could not be read, and the page says so. */
+  review: PackReview | null;
 };
 
 const link =
@@ -76,13 +79,14 @@ export default function PreparePage() {
         return;
       }
 
-      const [[commitments, decisions, members], agenda, packs] = await Promise.all([
+      const [[commitments, decisions, members], agenda, packs, review] = await Promise.all([
         rest,
         agendaApi.list(meeting.id),
         packsApi.list({ meeting_id: meeting.id }),
+        packsApi.review(meeting.id).catch(() => null),
       ]);
 
-      if (!stale) setData({ meeting, commitments, decisions, agenda, packs, members });
+      if (!stale) setData({ meeting, commitments, decisions, agenda, packs, members, review });
     })().catch((e) => {
       if (!stale) setError(asApiError(e));
     });
@@ -122,9 +126,9 @@ export default function PreparePage() {
 function Preparation({ data, onPack, onAgenda }: { data: Loaded; onPack: (pack: BoardPack) => void; onAgenda: (change: (agenda: AgendaItem[]) => AgendaItem[]) => void }) {
   const canEdit = useCanEdit();
   const [making, setMaking] = useState(false);
-  const { meeting, commitments, decisions, agenda, packs, members } = data;
+  const { meeting, commitments, decisions, agenda, packs, members, review } = data;
   const today = todayLocal();
-  const unfinished = suggestAgenda(commitments, decisions, [], today);
+  const unfinished = suggestAgenda(commitments, decisions, [], today, review?.changed_commitments);
   const notOnAgenda = new Set(suggestAgenda(commitments, decisions, agenda, today).map((s) => s.id));
   const ready = prepReadiness(agenda, packs, commitments, decisions, today);
 
@@ -152,6 +156,12 @@ function Preparation({ data, onPack, onAgenda }: { data: Loaded; onPack: (pack: 
       </p>
       <Stages />
 
+      {review ? (
+        <SinceLastMeeting review={review} />
+      ) : (
+        <p role="alert" className="mt-4 text-sm text-muted-foreground">What changed since the last meeting could not be loaded.</p>
+      )}
+
       <Stage step={0}>
         {unfinished.length === 0 ? (
           <p className="px-5 pt-2 pb-6 text-sm text-muted-foreground sm:px-6">
@@ -165,6 +175,8 @@ function Preparation({ data, onPack, onAgenda }: { data: Loaded; onPack: (pack: 
                 item={s}
                 members={members}
                 commitment={commitments.find((c) => s.source.kind === "commitment" && c.id === s.source.id)}
+                record={review?.open_commitments?.find((c) => s.source.kind === "commitment" && c.id === s.source.id)}
+                moved={review?.changed_commitments?.some((c) => c.id === s.source.id && c.changes.some((x) => x.what === "due_date"))}
                 today={today}
                 onAgenda={!notOnAgenda.has(s.id)}
                 onAdd={canEdit ? add : undefined}
@@ -262,6 +274,8 @@ function UnfinishedRow({
   item,
   members,
   commitment,
+  record,
+  moved,
   today,
   onAgenda,
   onAdd,
@@ -269,6 +283,9 @@ function UnfinishedRow({
   item: AgendaSuggestion;
   members: BoardMember[];
   commitment?: Commitment;
+  /** Its decision and last update, where the review has them. */
+  record?: PackReview["open_commitments"][number];
+  moved?: boolean;
   today: string;
   onAgenda: boolean;
   onAdd?: (s: AgendaSuggestion) => Promise<void>;
@@ -323,6 +340,8 @@ function UnfinishedRow({
           <div className="min-w-0 flex-[1_1_12rem]">
             <a href={sourceHref(item.source) ?? undefined} className={`inline-block max-w-full py-0.5 font-semibold break-words text-foreground ${link}`}>{item.title}</a>
             <p className="text-sm text-muted-foreground">{item.source.label}{owner && `, ${owner}`}</p>
+            {(commitment?.status === "blocked" || moved) && <p className="text-sm font-medium text-foreground">{item.reason}</p>}
+            {record && <FromTheRecord commitment={record} />}
           </div>
           {onAgenda ? (
             <a ref={onAgendaLink} href="#agenda" className={`py-1 text-sm text-accent-emphasis ${link}`}>On the agenda</a>

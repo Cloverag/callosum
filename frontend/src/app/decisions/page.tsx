@@ -37,17 +37,11 @@ import { useDecisionWork } from "./decision-forms";
 type Find = { q: string; topic: string; meeting_id: string };
 const ALL: Find = { q: "", topic: "", meeting_id: "" };
 
-const readerFor = (find: Find) => (filter: string, limit: number, after?: string) =>
-  decisionsApi.page({
-    limit, after, status: filter ? (filter.split(",") as DecisionStatus[]) : undefined,
-    q: find.q || undefined, topic: find.topic || undefined, meeting_id: find.meeting_id || undefined,
-  });
-/** One reader per search, kept, so that Back finds the list as long as it was (`usePaged`). */
-const readers = new Map<string, ReturnType<typeof readerFor>>();
-function reader(find: Find) {
-  const key = JSON.stringify(find);
-  return readers.get(key) ?? readers.set(key, readerFor(find)).get(key)!;
-}
+/** `asked` is what the reader looks for, as JSON, or nothing for every decision. */
+const readDecisions = (asked: string, limit: number, after?: string) => {
+  const { status, ...find }: Partial<Find> & { status?: string } = asked ? JSON.parse(asked) : {};
+  return decisionsApi.page({ limit, after, status: status?.split(",") as DecisionStatus[] | undefined, ...find });
+};
 
 /** The whole search stays in the address, like the status filter. */
 function keep(status: ReadonlySet<string>, find: Find) {
@@ -72,25 +66,30 @@ export default function DecisionsPage() {
     setFind(found);
     setTyped(found.q);
   }, []);
+  /** With the words as they are typed by now. */
+  const now = { ...find, q: typed.trim() };
   function search(status: Set<DecisionStatus>, next: Find) {
     setStatuses(status);
     setFind(next);
     keep(status, next);
   }
+  function type(words: string) {
+    setTyped(words);
+    // At once: a change of the address takes back a click on a link that came just before it.
+    keep(active, { ...find, q: words.trim() });
+  }
   // The words are sent once the reader stops typing.
   useEffect(() => {
     const q = typed.trim();
     if (q === find.q) return;
-    const wait = setTimeout(() => {
-      setFind({ ...find, q });
-      keep(active, { ...find, q });
-    }, 300);
+    const wait = setTimeout(() => setFind({ ...find, q }), 300);
     return () => clearTimeout(wait);
-  }, [typed, find, active]);
+  }, [typed, find]);
   const searching = Object.values(find).some(Boolean);
   const filtered = searching || active.size > 0;
 
-  const list = usePaged(reader(find), [...active].sort().join(","));
+  const asked = Object.fromEntries(Object.entries({ status: [...active].sort().join(","), ...find }).filter(([, v]) => v));
+  const list = usePaged(readDecisions, filtered ? JSON.stringify(asked) : "", searching);
   const { load: loadDecisions } = list;
   /** The list does not hold every decision. */
   const partial = list.partial || searching;
@@ -155,20 +154,20 @@ export default function DecisionsPage() {
       <Said>{announcement}</Said>
 
       <div className="mt-6 flex flex-wrap items-center gap-2">
-        <Input type="search" aria-label="Search decisions" placeholder="Search decisions" value={typed} maxLength={200} onChange={(e) => setTyped(e.target.value)} className="w-full sm:w-64" />
+        <Input type="search" aria-label="Search decisions" placeholder="Search decisions" value={typed} maxLength={200} onChange={(e) => type(e.target.value)} className="w-full sm:w-64" />
         {(topics.length > 0 || find.topic) && (
-          <select aria-label="Topic" value={find.topic} onChange={(e) => search(active, { ...find, topic: e.target.value })} className={cn(control, "w-full sm:w-52")}>
+          <select aria-label="Topic" value={find.topic} onChange={(e) => search(active, { ...now, topic: e.target.value })} className={cn(control, "w-full sm:w-52")}>
             <option value="">All topics</option>
             {topics.map((t) => <option key={t} value={t}>{t}</option>)}
           </select>
         )}
         {meetings && meetings.length > 0 && (
-          <select aria-label="Meeting" value={find.meeting_id} onChange={(e) => search(active, { ...find, meeting_id: e.target.value })} className={cn(control, "w-full sm:w-52")}>
+          <select aria-label="Meeting" value={find.meeting_id} onChange={(e) => search(active, { ...now, meeting_id: e.target.value })} className={cn(control, "w-full sm:w-52")}>
             <option value="">All meetings</option>
             {meetings.map((m) => <option key={m.id} value={m.id}>{m.title}</option>)}
           </select>
         )}
-        <StatusFilter statuses={DECISION_STATUSES} label={DECISION_STATUS_LABEL} tone={DECISION_STATUS_TONE} counts={list.last && counts} active={active} onChange={(next) => search(next, find)} />
+        <StatusFilter statuses={DECISION_STATUSES} label={DECISION_STATUS_LABEL} tone={DECISION_STATUS_TONE} counts={list.last && counts} active={active} onChange={(next) => search(next, now)} />
         {filtered && (
           <Button size="sm" variant="ghost" onClick={() => { setTyped(""); search(new Set(), ALL); }}>Clear</Button>
         )}

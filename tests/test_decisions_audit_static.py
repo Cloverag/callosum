@@ -23,6 +23,8 @@ MUTATORS = {
     "supersede_decision",
     "add_evidence",
     "remove_evidence",
+    "say_no_work",
+    "lift_no_work",
 }
 
 

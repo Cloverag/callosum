@@ -323,6 +323,9 @@ The discriminator is whether a reader will *act on what is shown as if it were t
 | Open commitments in `meridian.prep.pack_review` | "this is what is still open before you publish" (added 2026-12-23, `0034`) | **count** |
 | `list_decisions`, `list_commitments`, `list_resolutions` | browse views over the record (added 2026-12-23, `0034`) | erase |
 | `list_topics` | the choices of a filter on that view (added 2027-01-02, `0040`) | erase |
+| `meridian.decisions.decisions_without_work` | "these passed decisions still need work" (added 2027-01-02, `0041`). Work above the reader counts as work, so they are never told there is none | **count** |
+| Changed commitments in `meridian.prep.pack_review` | "this is what changed since the last meeting" (added 2027-01-02, `0041`) | **count** |
+| `my_commitments` | a to-do list of the caller's own work, drawn only when it has something (added 2027-01-02, `0041`) | erase |
 | `meridian.agenda` lists | "this is the whole meeting". A hidden item would show anyway, as a gap in the positions and the total time, so it reads "Restricted item" in its place (added 2026-12-23, `0034`) | **marked in place** |
 
 **Alternatives:** (a) count everywhere, reading `rules.md` §2 literally; (b) erase everywhere, following `packs`' argument that a count is "the same disclosure, just quieter"; (c) leave it per-author, which is the status quo; (d) let the caller ask for the count via a query parameter.

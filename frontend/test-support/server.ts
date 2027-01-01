@@ -40,7 +40,7 @@ const RECORDS: Record<string, unknown> = {
   },
   "/api/meetings/m1/pack-review": {
     meeting_id: "m1", pack_id: "p1", pack_version_no: 1, pack_status: "draft", stale: [], stale_withheld: 0,
-    assigned_not_in_pack: [{ document_id: "d2", title: "CFO memo" }], assigned_withheld: 0, agenda_without_document: [], open_commitments: [], open_commitments_withheld: 0,
+    assigned_not_in_pack: [{ document_id: "d2", title: "CFO memo" }], assigned_withheld: 0, agenda_without_document: [], open_commitments: [], open_commitments_withheld: 0, changed_since: null, changed_commitments: [], changed_commitments_withheld: 0,
   },
   "/api/agenda": [{ ...base, id: "a1", meeting_id: "m1", title: "Runway", description: null, position: 1, duration_minutes: 10, presenter: "Pat" }],
   "/api/documents": [deck, memo],
@@ -61,6 +61,8 @@ const RECORDS: Record<string, unknown> = {
     { ...base, id: "x2", meeting_id: "m1", agenda_item_id: null, title: "Hire a CFO", rationale: null, status: "approved", superseded_by_id: null, sensitivity: 3, withheld_stances: 1, stances: [] },
   ],
   "/api/decisions/topics": ["Pricing"],
+  "/api/decisions/without-work": { items: [], withheld: 0 },
+  "/api/commitments/mine": { items: [], reminder_days: 7 },
   "/api/decisions/x1/record": {
     decision: {
       ...base, id: "x1", meeting_id: "m1", agenda_item_id: null, title: "Adopt the plan", rationale: "It is cheaper.", topic: "Pricing", requested_approval: null, owner_board_member_id: null, owner_name: null,
@@ -69,6 +71,7 @@ const RECORDS: Record<string, unknown> = {
     meeting_title: "Q3 board", meeting_date: T, replaces: [{ id: "x2", title: "Hire a CFO", status: "approved" }], replaced_by: null, replaced_by_withheld: false,
     evidence: [{ id: "e1", document_id: "d1", document_title: "Board deck", quote: "Let us adopt it.", added_by: "Pat Lee", added_at: T }], evidence_withheld: 1,
     resolutions: [{ id: "r1", title: "Resolved to adopt", status: "draft" }], commitments: [{ id: "c1", title: "Send the forecast", status: "open", owner_name: "Pat Lee", due_date: "2026-01-01" }], commitments_withheld: 0,
+    no_work: null,
   },
   "/api/decisions/x1/history": {
     source: { notes_title: "Q3 notes", quote: "Adopt the plan, then.", suggested_text: "Adopt a plan", approved_by: "Pat Lee" },
@@ -94,8 +97,8 @@ const RECORDS: Record<string, unknown> = {
   "/api/commitments": [
     {
       ...base, id: "c1", decision_id: "x1", resolution_id: null, owner_board_member_id: "b1", accountable_team: "Finance", title: "Send the forecast", detail: null,
-      due_date: "2026-01-01", status: "open", completed_at: null, external_system: null, external_task_id: null, delivery_status: "not_dispatched", delivery_attempts: 0, sensitivity: 3,
-      updates: [{ id: "u1", commitment_id: "c1", note: "Started.", new_status: null, author_board_member_id: "b1", created_at: T, workspace_id: W }],
+      due_date: "2026-01-01", status: "open", completed_at: null, external_system: null, external_task_id: null, delivery_status: "not_dispatched", delivery_attempts: 0, sensitivity: 3, decision_title: "Adopt the plan", decision_status: "proposed", deliveries: [],
+      updates: [{ id: "u1", commitment_id: "c1", note: "Started.", new_status: null, author_board_member_id: "b1", written_by: "Pat Lee", created_at: T, workspace_id: W }],
     },
   ],
   "/api/notes": {
@@ -144,7 +147,7 @@ const RECORDS: Record<string, unknown> = {
   },
   "/auth/context": { principal_id: "p", name: "Pat Lee", role: "founder", clearance: 4, workspace_id: W, can_edit: true,
     can_edit_self: true, job_title: "CEO", time_zone: null,
-    company: { name: "Aster", stage: "seed", industry: null, time_zone: null, board_meets: null, default_sensitivity: null, version: 4 },
+    company: { name: "Aster", stage: "seed", industry: null, time_zone: null, board_meets: null, default_sensitivity: null, reminder_days: 7, version: 4 },
   },
 };
 

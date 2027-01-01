@@ -222,6 +222,7 @@ class CompanyPatch(BaseModel):
     time_zone: Line | None = None
     board_meets: Literal["monthly", "every_two_months", "quarterly", "twice_a_year", "as_needed"] | None = None
     default_sensitivity: Annotated[int, Field(ge=0, le=3)] | None = None
+    reminder_days: Annotated[int, Field(ge=0, le=60)] = 7  # left out, it is not sent on; null is refused
 
 
 class ProfilePatch(BaseModel):

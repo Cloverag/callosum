@@ -63,6 +63,26 @@ class OpenCommitment:
     owner_name: str | None
     due_date: date | None
     overdue: bool
+    decision_id: str
+    decision_title: str | None
+    decision_status: str | None
+    last_update_at: datetime | None
+    last_update_note: str | None
+
+
+@dataclass(frozen=True)
+class ChangedCommitment:
+    """Work that changed since the last meeting: how it stands now, and what happened, oldest first."""
+
+    id: str
+    title: str
+    decision_id: str
+    decision_title: str | None
+    owner_name: str | None
+    due_date: date | None
+    status: str
+    #: `{what, from, to, at}`. Owners are names.
+    changes: list[dict]
 
 
 @dataclass(frozen=True)
@@ -89,6 +109,10 @@ class PackReview:
     #: above the caller's clearance are only counted.
     open_commitments: list[OpenCommitment]
     open_commitments_withheld: int
+    #: The start of the latest completed meeting before this one. None: there is none, and nothing is listed.
+    changed_since: datetime | None
+    changed_commitments: list[ChangedCommitment]
+    changed_commitments_withheld: int
 
 
 def pack_review(
@@ -107,7 +131,11 @@ def pack_review(
     # every update of every commitment, and this page shows none.
     meeting, latest, work = store.read(
         workspace_id,
-        ("SELECT 1 FROM meeting WHERE id = %s", (m_uuid,)),
+        ("""
+            SELECT (SELECT max(p.scheduled_start) FROM meeting p
+                     WHERE p.status = 'completed' AND p.scheduled_start < m.scheduled_start) AS since
+              FROM meeting m WHERE m.id = %s
+        """, (m_uuid,)),
         ("""
             SELECT id, version_no, status
               FROM board_pack
@@ -116,15 +144,25 @@ def pack_review(
              LIMIT 1
         """, (m_uuid,)),
         ("""
-            SELECT c.id, c.title, c.status, c.due_date, c.sensitivity, b.full_name AS owner_name
+            SELECT c.id, c.title, c.status, c.due_date, c.sensitivity, b.full_name AS owner_name,
+                   c.decision_id, d.title AS decision_title, d.status AS decision_status,
+                   u.created_at AS last_update_at,
+                   CASE WHEN c.sensitivity <= %(c)s THEN u.note END AS last_update_note
               FROM commitment c
               LEFT JOIN board_member b ON b.id = c.owner_board_member_id
+              LEFT JOIN decision d ON d.id = c.decision_id AND d.sensitivity <= %(c)s
+              LEFT JOIN LATERAL (
+                   SELECT note, created_at FROM commitment_update
+                    WHERE commitment_id = c.id ORDER BY created_at DESC, id DESC LIMIT 1) u ON true
              WHERE c.sensitivity <= 4 AND c.status IN ('open', 'in_progress', 'blocked')
              ORDER BY c.due_date ASC NULLS LAST, c.created_at DESC
-        """, ()),
+        """, {"c": clearance}),
     )
-    if meeting.fetchone() is None:
+    found = meeting.fetchone()
+    if found is None:
         raise meetings.MeetingNotFound(str(m_uuid))
+    since = found["since"]
+    changed, changed_withheld = _changed_since(workspace_id, since, clearance) if since else ([], 0)
     pack = latest.fetchone()
     # All of it in one statement, split here, so the list and the count describe the same moment.
     all_open = work.fetchall()
@@ -229,8 +267,96 @@ def pack_review(
                 owner_name=c["owner_name"],
                 due_date=c["due_date"],
                 overdue=c["due_date"] is not None and c["due_date"] < today,
+                decision_id=str(c["decision_id"]),
+                decision_title=c["decision_title"],
+                decision_status=c["decision_status"],
+                last_update_at=c["last_update_at"],
+                last_update_note=c["last_update_note"],
             )
             for c in open_work
         ],
         open_commitments_withheld=len(all_open) - len(open_work),
+        changed_since=since,
+        changed_commitments=changed,
+        changed_commitments_withheld=changed_withheld,
     )
+
+
+#: Fields of a correction, as the review names them.
+_CORRECTED = {
+    "owner_board_member_id": "owner", "due_date": "due_date", "title": "title",
+    "accountable_team": "team", "detail": "detail",
+}
+
+
+def _changed_since(workspace_id: str, since: datetime, clearance: int) -> tuple[list[ChangedCommitment], int]:
+    """Work that is new, moved or corrected after `since`, and how much of it is above the reader.
+
+    Nothing of a hidden commitment leaves the database but its id, which is only counted.
+    """
+    rows, people = store.read(
+        workspace_id,
+        ("""
+            WITH events AS (
+                SELECT id AS commitment_id, 'new' AS what, NULL AS old, 'open' AS new,
+                       NULL::jsonb AS changes, created_at AS at
+                  FROM commitment
+                 UNION ALL
+                -- The status before is the one the earlier update moved to.
+                SELECT commitment_id, 'status',
+                       coalesce(lag(new_status) OVER (PARTITION BY commitment_id ORDER BY created_at, id), 'open'),
+                       new_status, NULL, created_at
+                  FROM commitment_update WHERE new_status IS NOT NULL
+                 UNION ALL
+                SELECT commitment_id, 'correction', NULL, NULL, changes, corrected_at
+                  FROM record_correction WHERE commitment_id IS NOT NULL
+            )
+            SELECT c.id, e.what, e.at, c.sensitivity <= %(c)s AS visible,
+                   CASE WHEN c.sensitivity <= %(c)s THEN e.old END AS old,
+                   CASE WHEN c.sensitivity <= %(c)s THEN e.new END AS new,
+                   CASE WHEN c.sensitivity <= %(c)s THEN e.changes END AS changes,
+                   CASE WHEN c.sensitivity <= %(c)s THEN c.title END AS title,
+                   CASE WHEN c.sensitivity <= %(c)s THEN c.decision_id END AS decision_id,
+                   d.title AS decision_title,
+                   CASE WHEN c.sensitivity <= %(c)s THEN b.full_name END AS owner_name,
+                   CASE WHEN c.sensitivity <= %(c)s THEN c.due_date END AS due_date,
+                   CASE WHEN c.sensitivity <= %(c)s THEN c.status END AS status
+              FROM events e
+              JOIN commitment c ON c.id = e.commitment_id
+              LEFT JOIN board_member b ON b.id = c.owner_board_member_id
+              LEFT JOIN decision d ON d.id = c.decision_id AND d.sensitivity <= %(c)s AND c.sensitivity <= %(c)s
+             WHERE e.at > %(since)s
+             ORDER BY c.due_date ASC NULLS LAST, c.created_at DESC, c.id, e.at
+        """, {"c": clearance, "since": since}),
+        ("SELECT id, full_name FROM board_member", ()),
+    )
+    names = {str(p["id"]): p["full_name"] for p in people.fetchall()}
+    seen: dict[uuid.UUID, ChangedCommitment] = {}
+    hidden: set[uuid.UUID] = set()
+    for r in rows.fetchall():
+        if not r["visible"]:
+            hidden.add(r["id"])
+            continue
+        item = seen.get(r["id"])
+        if item is None:
+            item = seen[r["id"]] = ChangedCommitment(
+                id=str(r["id"]), title=r["title"], decision_id=str(r["decision_id"]),
+                decision_title=r["decision_title"], owner_name=r["owner_name"], due_date=r["due_date"],
+                status=r["status"], changes=[],
+            )
+        if r["what"] == "new":
+            item.changes.append({"what": "new", "from": None, "to": None, "at": r["at"]})
+        elif r["what"] == "status":
+            what = r["new"]
+            if what == "in_progress":
+                what = "reopened" if r["old"] == "blocked" else "started"
+            item.changes.append({"what": what, "from": r["old"], "to": r["new"], "at": r["at"]})
+        else:
+            for field, moved in r["changes"].items():
+                if field not in _CORRECTED:
+                    continue
+                old, new = moved["from"], moved["to"]
+                if field == "owner_board_member_id":
+                    old, new = names.get(old), names.get(new)
+                item.changes.append({"what": _CORRECTED[field], "from": old, "to": new, "at": r["at"]})
+    return list(seen.values()), len(hidden)

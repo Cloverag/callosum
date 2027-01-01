@@ -40,6 +40,7 @@ import { MINUTES_STATUS_LABEL, MINUTES_STATUS_TONE, minutesApi } from "@/lib/min
 import { packsApi, resolveItems } from "@/lib/packs";
 import { RESOLUTION_STATUS_LABEL, RESOLUTION_STATUS_TONE, resolutionsApi } from "@/lib/resolutions";
 import { MaterialList } from "../material-list";
+import { FromTheRecord, SinceLastMeeting } from "../../prepare/since-last-meeting";
 import { Attendance, wasHeld } from "./attendance";
 import { cn, formatDay } from "@/lib/utils";
 import { NotesPanel } from "../../notes/notes-panel";
@@ -152,6 +153,7 @@ function MeetingView({ id }: { id: string }) {
       ) : (
         <>
           {past && <Card className="mt-8"><Recorded key={recorded} meeting={meeting} /></Card>}
+          <ChangedSince meetingId={id} />
           <Card className={cn("@container", past ? "mt-6" : "mt-8")}>
             <div className="grid divide-y divide-border @4xl:grid-cols-[minmax(0,5fr)_minmax(0,3fr)] @4xl:divide-x @4xl:divide-y-0">
               <AgendaAndPack meetingId={id} />
@@ -537,6 +539,12 @@ function LedTo({ meetingId }: { meetingId: string }) {
   );
 }
 
+/** Nothing until it is known: a failed read is already said under "Every open commitment". */
+function ChangedSince({ meetingId }: { meetingId: string }) {
+  const { data } = useRead(packsApi.review, meetingId);
+  return data ? <SinceLastMeeting review={data} /> : null;
+}
+
 function OpenActions({ meetingId }: { meetingId: string }) {
   const { data, error } = useRead(packsApi.review, meetingId);
   // Overdue first; the sort is stable, so the server's order holds within each group.
@@ -568,6 +576,7 @@ function OpenActions({ meetingId }: { meetingId: string }) {
                     "No due date"
                   )}
                 </p>
+                <FromTheRecord commitment={c} />
                 </div>
               </li>
             ))}

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
+import { AddCommitment } from "@/components/add-commitment";
 import { DecisionBadge } from "@/components/decision-badge";
 import { RecordDialog } from "@/components/record-dialog";
 import { ReplacedNote } from "@/components/replaced-note";
@@ -16,9 +17,9 @@ import { LoadFailed, asApiError } from "@/components/ui/load-failed";
 import { PageHeader } from "@/components/ui/page-header";
 import { Passage } from "@/components/ui/passage";
 import { RecordText } from "@/components/ui/record-text";
-import { Said } from "@/components/ui/said";
+import { Said, useSaid } from "@/components/ui/said";
 import { boardMembersApi, type BoardMember } from "@/lib/board-members";
-import { commitmentState } from "@/lib/commitments";
+import { commitmentState, isOpen } from "@/lib/commitments";
 import { decisionsApi, DECISION_STATUS_LABEL, type DecisionRecord, type Evidence } from "@/lib/decisions";
 import { documentsApi, SENSITIVITY_LABEL, type Document } from "@/lib/documents";
 import type { ApiError } from "@/lib/http";
@@ -149,35 +150,7 @@ function DecisionView({ id }: { id: string }) {
 
       <EvidenceSection record={record} canEdit={canEdit} reload={load} />
 
-      <Section title="Carried out by">
-        {record.resolutions.length === 0 && record.commitments.length === 0 && record.commitments_withheld === 0 && (
-          <p className={quiet}>No resolutions or commitments yet.</p>
-        )}
-        <ul className="space-y-2 text-sm">
-          {record.resolutions.map((r) => (
-            <li key={r.id} className="flex flex-wrap items-center gap-x-3 gap-y-1">
-              <Link href={`/resolutions#${r.id}`} className={link}>{r.title}</Link>
-              <span className="text-muted-foreground">Resolution</span>
-              <Badge tone={RESOLUTION_STATUS_TONE[r.status]}>{RESOLUTION_STATUS_LABEL[r.status]}</Badge>
-            </li>
-          ))}
-          {record.commitments.map((c) => {
-            const state = commitmentState(c);
-            return (
-              <li key={c.id} className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                <Link href={`/commitments#${c.id}`} className={link}>{c.title}</Link>
-                <span className="text-muted-foreground">
-                  {c.owner_name ?? "Owner not recorded"}, {c.due_date ? `due ${formatDay(c.due_date)}` : "no due date"}
-                </span>
-                <Badge tone={state.tone}>{state.label}</Badge>
-              </li>
-            );
-          })}
-        </ul>
-        {record.commitments_withheld > 0 && (
-          <p className={`mt-2 ${quiet}`}>{record.commitments_withheld} {record.commitments_withheld === 1 ? "commitment is" : "commitments are"} above your clearance.</p>
-        )}
-      </Section>
+      <CarriedOut record={record} members={members} canEdit={canEdit} reload={load} />
 
       {dialog}
     </div>
@@ -193,6 +166,110 @@ function Section({ title, action, children }: { title: string; action?: ReactNod
       </div>
       {children}
     </Card>
+  );
+}
+
+/** The resolutions and work of a decision, or why a passed one needs none. */
+function CarriedOut({ record, members, canEdit, reload }: { record: DecisionRecord; members: BoardMember[] | null; canEdit: boolean; reload: () => Promise<unknown> }) {
+  const { decision: d, resolutions, commitments, commitments_withheld: withheld, no_work } = record;
+  const [form, setForm] = useState<"add" | "none" | "lift" | null>(null);
+  const [said, say] = useSaid();
+  // One above the reader's clearance is still work, and cancelled work is none.
+  const bare = d.status === "approved" && !no_work && withheld === 0 && commitments.every((c) => c.status === "cancelled");
+  const left = d.status === "superseded" ? commitments.filter(isOpen).length : 0;
+  const done = async (words: string) => {
+    await reload();
+    setForm(null);
+    say(words);
+  };
+
+  return (
+    <Section title="Carried out by">
+      <Said>{said}</Said>
+      {left > 0 && (
+        <p className="mb-3 text-sm text-warning-emphasis">This decision was replaced, and {left} {left === 1 ? "commitment of it is" : "commitments of it are"} still open.</p>
+      )}
+      {resolutions.length === 0 && commitments.length === 0 && withheld === 0 && !no_work && (
+        <p className={quiet}>No resolutions or commitments yet.</p>
+      )}
+      <ul className="space-y-2 text-sm">
+        {resolutions.map((r) => (
+          <li key={r.id} className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <Link href={`/resolutions#${r.id}`} className={link}>{r.title}</Link>
+            <span className="text-muted-foreground">Resolution</span>
+            <Badge tone={RESOLUTION_STATUS_TONE[r.status]}>{RESOLUTION_STATUS_LABEL[r.status]}</Badge>
+          </li>
+        ))}
+        {commitments.map((c) => {
+          const state = commitmentState(c);
+          return (
+            <li key={c.id} className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <Link href={`/commitments#${c.id}`} className={link}>{c.title}</Link>
+              <span className="text-muted-foreground">
+                {c.owner_name ?? "Owner not recorded"}, {c.due_date ? `due ${formatDay(c.due_date)}` : "no due date"}
+              </span>
+              <Badge tone={state.tone}>{state.label}</Badge>
+            </li>
+          );
+        })}
+      </ul>
+      {withheld > 0 && (
+        <p className={`mt-2 ${quiet}`}>{withheld} {withheld === 1 ? "commitment is" : "commitments are"} above your clearance.</p>
+      )}
+      {no_work && (
+        <p className="mt-2 text-sm break-words text-foreground">
+          No work is needed: {no_work.reason.replace(/[.\s]+$/, "")}. Said by {no_work.said_by ?? "somebody whose name is not recorded"}, {formatDate(no_work.said_at)}.
+        </p>
+      )}
+      {canEdit && (bare || no_work) && (
+        <div className="mt-3 flex flex-wrap gap-3">
+          {bare && members && <Button size="sm" variant="secondary" onClick={() => setForm("add")}>Add commitment</Button>}
+          {bare && <Button size="sm" variant="ghost" onClick={() => setForm("none")}>No work is needed</Button>}
+          {no_work && <Button size="sm" variant="secondary" onClick={() => setForm("lift")}>Work is needed after all</Button>}
+        </div>
+      )}
+      {form === "add" && (
+        <AddCommitment
+          members={members ?? []}
+          decisions={[d]}
+          start={{ decision_id: d.id }}
+          onAdded={() => done("Commitment added.")}
+          onStale={reload}
+          onClose={() => setForm(null)}
+        />
+      )}
+      {form === "none" && (
+        <RecordDialog
+          title="No work is needed"
+          saveLabel="No work is needed"
+          description="Your name, the date and the reason are kept with the decision."
+          about={d.title}
+          record={d.id}
+          fields={[{ name: "reason", label: "Why", kind: "long", required: true, maxLength: 1000 }]}
+          onSave={async (values) => {
+            await decisionsApi.noWork(d.id, values.reason!);
+            await done("Recorded: no work is needed.");
+          }}
+          onStale={reload}
+          onClose={() => setForm(null)}
+        />
+      )}
+      {form === "lift" && (
+        <RecordDialog
+          title="Is work needed after all?"
+          saveLabel="Work is needed after all"
+          description="The decision will wait for a commitment again."
+          about={d.title}
+          fields={[]}
+          onSave={async () => {
+            await decisionsApi.liftNoWork(d.id);
+            await done("The decision waits for work again.");
+          }}
+          onStale={reload}
+          onClose={() => setForm(null)}
+        />
+      )}
+    </Section>
   );
 }
 

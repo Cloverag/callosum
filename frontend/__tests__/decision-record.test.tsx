@@ -145,6 +145,8 @@ it("sends the search to the server and keeps it in the address", async () => {
   fireEvent.change(screen.getByLabelText("Topic"), { target: { value: "Pricing" } });
   fireEvent.change(screen.getByLabelText("Meeting"), { target: { value: "m1" } });
   fireEvent.change(screen.getByLabelText("Search decisions"), { target: { value: "model b" } });
+  // Before the search itself: a later change would take back a click on a link.
+  expect(window.location.search).toBe("?q=model+b&topic=Pricing&meeting_id=m1");
   await waitFor(() => expect(asked()).toContain("/api/decisions/page?limit=50&q=model+b&topic=Pricing&meeting_id=m1"));
   expect(window.location.search).toBe("?q=model+b&topic=Pricing&meeting_id=m1");
   fireEvent.click(screen.getByRole("button", { name: /^Proposed/ }));

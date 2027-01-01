@@ -219,6 +219,10 @@ jobs:
       MERIDIAN_OIDC_CLIENT_ID: e2e
       MERIDIAN_OIDC_CLIENT_SECRET: only-for-this-throwaway-job
       MERIDIAN_OIDC_REDIRECT_URL: http://localhost:3000/auth/callback
+      MERIDIAN_TASK_WEBHOOK_URL: http://localhost:11601/tasks
+      MERIDIAN_TASK_WEBHOOK_SECRET: only-for-this-throwaway-job
+      MERIDIAN_TASK_WEBHOOK_NAME: Tracker
+      MERIDIAN_TASK_WEBHOOK_WORKSPACE: 00000000-0000-0000-0000-000000000001
 
     services:
       postgres:
