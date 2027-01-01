@@ -43,45 +43,49 @@ export function usePaged<T extends { id: string }, P extends Page<T>>(read: (fil
   const wanted = useRef({ of, n: PAGE });
   /** Only the newest request may change what is shown. */
   const turn = useRef(0);
+  const landed = useRef(0);
 
-  const load = useCallback(() => {
+  // "Show more" reads what is shown again with it: joined to an older answer, it would bring back what a save just changed.
+  const fetchUpTo = useCallback((further: number) => {
     if (wanted.current.of !== of) wanted.current = { of, n: PAGE };
+    const n = (wanted.current.n += further);
     const mine = ++turn.current;
-    return readPages((limit, after) => read(of, limit, after), wanted.current.n).then(
+    return readPages((limit, after) => read(of, limit, after), n).then(
       (page) => {
         if (mine !== turn.current) return;
+        landed.current = mine;
         setGot({ ...page, of });
         if (!of) setPartial(page.next !== null);
         setBusy(false);
         setError(null);
+        setMoreError(null);
       },
-      (e) => { if (mine === turn.current) setError(asApiError(e)); },
+      (e) => {
+        if (mine !== turn.current) return;
+        landed.current = mine;
+        setBusy(false);
+        if (further) {
+          wanted.current.n -= further;
+          setMoreError(asApiError(e));
+        } else setError(asApiError(e));
+      },
     );
   }, [read, of]);
+  const load = useCallback(() => fetchUpTo(0), [fetchUpTo]);
 
   const page = got?.of === of ? got : null;
 
-  async function more() {
-    if (!page?.next) return;
-    // Not a turn of its own: a reload on its way must still land, and then this answer is dropped.
-    const mine = turn.current;
+  function more() {
     setBusy(true);
     setMoreError(null);
-    try {
-      const next = await read(of, PAGE, page.next);
-      if (mine !== turn.current) return;
-      const items = join(page.items, next.items);
-      wanted.current = { of, n: items.length };
-      setGot({ ...next, items, of });
-    } catch (e) {
-      if (mine === turn.current) setMoreError(asApiError(e));
-    } finally {
-      if (mine === turn.current) setBusy(false);
-    }
+    return fetchUpTo(PAGE);
   }
 
-  /** For what the page already knows the server did. */
-  const change = useCallback((edit: (page: P) => P) => setGot((was) => was && { ...edit(was), of: was.of }), []);
+  /** For what the page already knows the server did. An answer on its way may not know it yet, so it is asked for again. */
+  const change = useCallback((edit: (page: P) => P) => {
+    setGot((was) => was && { ...edit(was), of: was.of });
+    if (landed.current !== turn.current) void load();
+  }, [load]);
 
   /** `last` may be the answer to an earlier filter: its counts still hold while the next one loads. */
   return { page, last: got, partial, error, load, more, busy, moreError, change };

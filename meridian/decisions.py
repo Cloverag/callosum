@@ -500,12 +500,13 @@ def decision_history(
 ) -> corrections.History:
     """Where a decision came from and how it was corrected, for whoever may read it."""
     dec_uuid = uuid.UUID(str(decision_id))
-    with store.pg(workspace_id) as conn:
-        if conn.execute(
-            "SELECT 1 FROM decision WHERE id = %s AND sensitivity <= %s", (dec_uuid, clearance)
-        ).fetchone() is None:
-            raise DecisionNotFound(str(decision_id))
-        return corrections.history(conn, "decision", dec_uuid, clearance)
+    history = corrections.history(
+        workspace_id, "decision", dec_uuid, clearance,
+        "SELECT 1 FROM decision WHERE id = %s AND sensitivity <= %s", (dec_uuid, clearance),
+    )
+    if history is None:
+        raise DecisionNotFound(str(decision_id))
+    return history
 
 
 def record_stance(

@@ -1,10 +1,10 @@
 /** Lists in pages (T11): nothing further down is silently missing, and a short list asks for nothing more. */
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import CommitmentsPage from "../src/app/commitments/page";
 import DecisionsPage from "../src/app/decisions/page";
 import { SessionGate } from "../src/components/session-gate";
 import { forgetReads } from "../src/lib/http";
-import { readPages } from "../src/lib/paged";
+import { readPages, usePaged } from "../src/lib/paged";
 import { SESSION } from "../test-support/server";
 
 jest.mock("next/navigation", () => ({ usePathname: () => "/decisions", useRouter: () => ({ push: jest.fn() }) }));
@@ -112,4 +112,88 @@ it("puts pages together in order, showing once a record that moved between them"
   const page = (ids: string[], next: string | null) => ({ items: ids.map((i) => ({ id: i })), total: 4, next });
   const read = jest.fn(async (_limit: number, after?: string) => (after ? page(["b", "c", "d"], null) : page(["a", "b"], "1")));
   expect((await readPages(read, 100)).items.map((r) => r.id)).toEqual(["a", "b", "c", "d"]);
+});
+
+describe("a page that changes while more is on its way", () => {
+  type Row = { id: string; version: number };
+  /** A server whose answers wait until they are let go, each with what was true when it was asked. */
+  function server(count: number) {
+    const rows: Row[] = Array.from({ length: count }, (_, i) => ({ id: `r${i}`, version: 1 }));
+    const waiting: ((ok?: boolean) => void)[] = [];
+    const read = (_filter: string, limit: number, after?: string) => {
+      const from = Number(after ?? 0);
+      const answer = { items: rows.slice(from, from + limit).map((r) => ({ ...r })), total: rows.length, next: from + limit < rows.length ? String(from + limit) : null };
+      return new Promise<typeof answer>((resolve, reject) => waiting.push((ok = true) => (ok ? resolve(answer) : reject(new Error("no")))));
+    };
+    return { rows, read, letGo: (i: number, ok = true) => act(async () => waiting.splice(i, 1)[0](ok)) };
+  }
+  async function open(count = 120) {
+    const s = server(count);
+    const { result } = renderHook(() => usePaged(s.read));
+    act(() => void result.current.load());
+    await s.letGo(0);
+    return { ...s, list: () => result.current };
+  }
+
+  it("keeps what was just saved", async () => {
+    const { rows, letGo, list } = await open();
+    rows[0].version = 2;
+    act(() => void list().load()); // the reload after a save
+    act(() => void list().more());
+    await letGo(0);
+    await letGo(0);
+    expect(list().page?.items).toHaveLength(100);
+    expect(list().page?.items[0].version).toBe(2);
+    expect(list().busy).toBe(false);
+  });
+
+  it("keeps a record added at the top, even by an answer older than it", async () => {
+    const { rows, letGo, list } = await open();
+    act(() => void list().more());
+    rows.unshift({ id: "new", version: 1 });
+    act(() => list().change((p) => ({ ...p, items: [rows[0], ...p.items], total: p.total + 1 })));
+    await letGo(1);
+    await letGo(0); // the older answer, last
+    expect(list().page?.items[0].id).toBe("new");
+    expect(list().page?.items).toHaveLength(100);
+  });
+
+  it("says that more could not be read, and stops saying it once a read works", async () => {
+    const { letGo, list } = await open();
+    act(() => void list().more());
+    await letGo(0, false);
+    expect(list().moreError).not.toBeNull();
+    expect(list().page?.items).toHaveLength(50);
+    act(() => void list().load());
+    await letGo(0);
+    expect(list().moreError).toBeNull();
+    expect(list().page?.items).toHaveLength(50);
+  });
+});
+
+it("shows a commitment just added, when its date puts it further down", async () => {
+  const row = (n: number) => ({
+    id: id(n), decision_id: id(1), resolution_id: null, owner_board_member_id: null, title: `Work ${n}`, detail: null, status: "open",
+    due_date: null, version: 1, sensitivity: 0, updates: [], created_at: T, updated_at: T, completed_at: null,
+  });
+  const all = Array.from({ length: 50 }, (_, i) => row(i + 1));
+  serve(SHORT);
+  const ordinary = global.fetch;
+  global.fetch = jest.fn(async (input, init) => {
+    const path = new URL(String(input), "http://x").pathname;
+    const body = init?.method === "POST" ? (all.push(row(51)), row(51))
+      : path === "/api/commitments/page" ? { items: all.slice(0, 50), total: all.length, counts: { open: all.length }, overdue: 0, next: all.length > 50 ? "50" : null }
+      : path === `/api/commitments/${id(51)}` ? row(51)
+      : path === "/api/board-members" ? [{ id: "b1", full_name: "Pat Lee", role: "director", active: true }] : null;
+    return body ? ({ ok: true, status: 200, json: async () => body } as Response) : ordinary(input, init);
+  }) as typeof fetch;
+  render(<SessionGate><CommitmentsPage /></SessionGate>);
+  await screen.findByRole("heading", { name: "Work 1" });
+  fireEvent.click(screen.getByRole("button", { name: "Add commitment" }));
+  const form = within(await screen.findByRole("dialog"));
+  fireEvent.change(form.getByLabelText(/What will be done/), { target: { value: "Work 51" } });
+  fireEvent.change(form.getByLabelText(/Owner/), { target: { value: "b1" } });
+  fireEvent.change(form.getByLabelText(/decision/i), { target: { value: id(1) } });
+  fireEvent.click(form.getByRole("button", { name: "Add commitment" }));
+  expect(await screen.findByRole("heading", { name: "Work 51" })).toBeInTheDocument();
 });

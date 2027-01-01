@@ -126,7 +126,7 @@ def list_packs(
     The packs page shows every meeting's packs, and asking once per meeting made it slower
     with every meeting held.
     """
-    if brief:
+    if brief and document_id is None:  # the full list answers for one document
         return paging.brief_json(domain.list_pack_briefs(
             meeting_id, workspace_id=principal.workspace_id, status=status,
         ))

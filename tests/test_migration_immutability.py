@@ -155,6 +155,8 @@ def test_the_recorder_refuses_to_overwrite_an_upgrade():
     victim = _migration_files()[0]
     original = victim.read_text(encoding="utf-8")
     manifest = _MANIFEST.read_text(encoding="utf-8")
+    # As bytes, to put back the line endings the checkout had.
+    kept = {path: path.read_bytes() for path in (victim, _MANIFEST)}
     try:
         # Append a statement inside upgrade() — a real edit, not a comment.
         edited = original.replace("def upgrade() -> None:", 'def upgrade() -> None:\n    _ = "tamper"', 1)
@@ -171,8 +173,8 @@ def test_the_recorder_refuses_to_overwrite_an_upgrade():
         assert "[upgrade]" in result.stdout
         assert _MANIFEST.read_text(encoding="utf-8") == manifest, "the manifest was rewritten despite the refusal"
     finally:
-        victim.write_text(original, encoding="utf-8", newline="\n")
-        _MANIFEST.write_text(manifest, encoding="utf-8", newline="\n")
+        for path, content in kept.items():
+            path.write_bytes(content)
 
 
 def test_a_downgrade_correction_is_accepted():
@@ -186,6 +188,8 @@ def test_a_downgrade_correction_is_accepted():
     victim = _migration_files()[0]
     original = victim.read_text(encoding="utf-8")
     manifest = _MANIFEST.read_text(encoding="utf-8")
+    # As bytes, to put back the line endings the checkout had.
+    kept = {path: path.read_bytes() for path in (victim, _MANIFEST)}
     try:
         edited = original.replace("def downgrade() -> None:", 'def downgrade() -> None:\n    _ = "fixed"', 1)
         assert edited != original, "could not construct a downgrade edit for this file"
@@ -199,8 +203,8 @@ def test_a_downgrade_correction_is_accepted():
         assert result.returncode == 0, f"the recorder refused a downgrade correction:\n{result.stdout}"
         assert "downgrade correction" in result.stdout
     finally:
-        victim.write_text(original, encoding="utf-8", newline="\n")
-        _MANIFEST.write_text(manifest, encoding="utf-8", newline="\n")
+        for path, content in kept.items():
+            path.write_bytes(content)
 
 
 def test_crlf_and_lf_checkouts_hash_the_same(tmp_path: pathlib.Path):

@@ -233,7 +233,7 @@ class TestTheWireShapeMatchesTheFrontendContract:
         import re
         from pathlib import Path
 
-        source = Path("frontend/src/lib/decisions.ts").read_text()
+        source = Path("frontend/src/lib/decisions.ts").read_text(encoding="utf-8")
         block = re.search(rf"export type {type_name} = \{{(.*?)\n\}};", source, re.S)
         assert block, f"{type_name} not found in decisions.ts"
         return set(re.findall(r"^\s{2}(\w+)\??:", block.group(1), re.M))

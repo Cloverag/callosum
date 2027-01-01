@@ -685,12 +685,13 @@ def commitment_history(
 ) -> corrections.History:
     """Where a commitment came from and how it was corrected, for whoever may read it."""
     c_uuid = uuid.UUID(str(commitment_id))
-    with store.pg(workspace_id) as conn:
-        if conn.execute(
-            "SELECT 1 FROM commitment WHERE id = %s AND sensitivity <= %s", (c_uuid, clearance)
-        ).fetchone() is None:
-            raise CommitmentNotFound(str(commitment_id))
-        return corrections.history(conn, "commitment", c_uuid, clearance)
+    history = corrections.history(
+        workspace_id, "commitment", c_uuid, clearance,
+        "SELECT 1 FROM commitment WHERE id = %s AND sensitivity <= %s", (c_uuid, clearance),
+    )
+    if history is None:
+        raise CommitmentNotFound(str(commitment_id))
+    return history
 
 
 def record_update(

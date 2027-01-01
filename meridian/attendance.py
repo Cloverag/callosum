@@ -198,12 +198,13 @@ def correct_attendee(
 
 def attendee_history(meeting_id: str, attendee_id: str, *, workspace_id: str, clearance: int) -> corrections.History:
     a_uuid = uuid.UUID(str(attendee_id))
-    with store.pg(workspace_id) as conn:
-        if conn.execute(
-            "SELECT 1 FROM meeting_attendee WHERE id = %s AND meeting_id = %s", (a_uuid, uuid.UUID(str(meeting_id)))
-        ).fetchone() is None:
-            raise AttendeeNotFound(str(attendee_id))
-        return corrections.history(conn, "attendee", a_uuid, clearance)
+    history = corrections.history(
+        workspace_id, "attendee", a_uuid, clearance,
+        "SELECT 1 FROM meeting_attendee WHERE id = %s AND meeting_id = %s", (a_uuid, uuid.UUID(str(meeting_id))),
+    )
+    if history is None:
+        raise AttendeeNotFound(str(attendee_id))
+    return history
 
 
 def _audit(conn, attendee_id, action, meeting_id, attendance, workspace_id, actor_principal_id, **extra) -> None:

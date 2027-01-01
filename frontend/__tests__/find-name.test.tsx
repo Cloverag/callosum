@@ -33,6 +33,15 @@ describe("finding a name", () => {
     expect(find("  - ")).toEqual([]);
   });
 
+  it("reads other alphabets as they are written", () => {
+    const all = findable([node("मान", 9), node("मीना"), node("王小明"), node("Łukasz Nowak"), node("Søren Đorđe")]);
+    const first = (query: string) => findNames(all, query).map((n) => n.label)[0];
+    expect(findNames(all, "मीना").map((n) => n.label)).toEqual(["मीना"]);
+    expect(first("小明")).toBe("王小明");
+    expect(first("lukasz")).toBe("Łukasz Nowak");
+    expect(first("soren dorde")).toBe("Søren Đorđe");
+  });
+
   it("gives five at most", () => expect(nodes.filter((n) => /m/i.test(n.label)).length > 5 && find("m").length).toBe(5));
 
   it("is quick in the largest map there is", () => {

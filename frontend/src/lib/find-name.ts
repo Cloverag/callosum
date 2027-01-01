@@ -7,9 +7,12 @@ import type { GraphNodeData } from "@/lib/graph";
 
 export type Findable = { node: GraphNodeData; /** Its name, then its other names. */ names: { text: string; words: string[] }[] };
 
-/** Capitals and accents do not count: "zoe" finds "Zoë". */
-const plain = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
-export const wordsOf = (s: string) => plain(s).match(/[\p{L}\p{N}]+/gu) ?? [];
+const WHOLE: Record<string, string> = { ł: "l", ø: "o", đ: "d" }; // these do not come apart into a letter and a mark
+/** Capitals and accents do not count: "zoe" finds "Zoë". Only Latin-style accents: a vowel sign in मीना is a letter of it. */
+const plain = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[łøđ]/g, (c) => WHOLE[c]);
+export const wordsOf = (s: string) => plain(s).match(/[\p{L}\p{M}\p{N}]+/gu) ?? [];
+/** Written without spaces, so a given name stands in the middle of a "word". */
+const UNSPACED = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}]/u;
 
 /** Done once for each graph, not for each letter typed. */
 export const findable = (nodes: GraphNodeData[]): Findable[] =>
@@ -36,7 +39,7 @@ function slips(a: string, b: string, most: number): number {
 function fit(asked: string, word: string): number {
   if (word === asked) return 1;
   if (word.startsWith(asked)) return 0.9;
-  if (asked.length > 2 && word.includes(asked)) return 0.7;
+  if (word.includes(asked) && (asked.length > 2 || UNSPACED.test(asked))) return 0.7;
   // Short words are all alike: "cat" is one letter from "car". And a first letter is rarely wrong.
   const most = asked.length < 4 ? 0 : asked.length < 8 ? 1 : 2;
   if (most === 0 || (word[0] !== asked[0] && word[0] !== asked[1])) return 0;

@@ -2,7 +2,7 @@
 
 `decisions.update_decision`, `commitments.update_commitment` and `attendance.correct_attendee` call `record` in the
 transaction that makes the change, so neither can happen without the other. Their
-`*_history` functions check who is reading before they call `history`.
+`*_history` functions tell `history` what makes the record readable.
 """
 
 import json
@@ -10,6 +10,8 @@ import uuid
 from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Any, Literal
+
+from callosum import store
 
 Kind = Literal["decision", "commitment", "attendee"]
 
@@ -73,33 +75,38 @@ def record(
     )
 
 
-def history(conn, kind: Kind, record_id: uuid.UUID, clearance: int) -> History:
-    """Where a record came from and every correction, oldest first.
+def history(
+    workspace_id: str, kind: Kind, record_id: uuid.UUID, clearance: int, visible: str, params: tuple
+) -> History | None:
+    """Where a record came from and every correction, oldest first. None if the reader may not see the record.
 
-    The caller has already checked that the reader may see the record. The notes are checked
-    again here, because the quote is their text and not the record's.
+    `visible` is the SELECT that finds the record if they may. All three go in one round trip, so it stands
+    inside the other two as well: each one alone gives nothing of a record the reader may not see. The notes
+    are checked besides, because the quote is their text and not the record's.
     """
-    source = conn.execute(
-        """
+    seen, source, rows = store.read(workspace_id, (visible, params), (
+        f"""
         SELECT d.title AS notes_title, s.quote, s.suggested_text, p.name AS approved_by
           FROM note_suggestion s
           JOIN meeting_note n ON n.id = s.note_id
           JOIN document d ON d.id = n.document_id
           LEFT JOIN principal p ON p.id = s.decided_by
-         WHERE s.result_id = %s AND s.status = 'approved' AND d.sensitivity <= %s
+         WHERE s.result_id = %s AND s.status = 'approved' AND d.sensitivity <= %s AND EXISTS ({visible})
         """,
-        (record_id, clearance),
-    ).fetchone()
-    rows = conn.execute(
+        (record_id, clearance, *params),
+    ), (
         f"""
         SELECT c.id, c.changes, c.reason, p.name AS corrected_by, c.corrected_at
           FROM record_correction c
           LEFT JOIN principal p ON p.id = c.corrected_by
-         WHERE c.{kind}_id = %s
+         WHERE c.{kind}_id = %s AND EXISTS ({visible})
          ORDER BY c.corrected_at, c.id
         """,
-        (record_id,),
-    ).fetchall()
+        (record_id, *params),
+    ))
+    if seen.fetchone() is None:
+        return None
+    source, rows = source.fetchone(), rows.fetchall()
     return History(
         source=Source(**source) if source else None,
         corrections=[Correction(**{**r, "id": str(r["id"])}) for r in rows],

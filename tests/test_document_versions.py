@@ -540,8 +540,33 @@ class TestWithholding:
             _cleanup([low_pid, high_pid], [ws])
 
 
-# --- Audit -------------------------------------------------------------------
+    def test_the_walk_goes_past_a_hidden_revision_in_the_middle(self, restore_client):
+        """The downgrade refusal keeps this from happening, so it is made behind the domain's back.
 
+        A walk that filtered on clearance would stop at the hidden revision and report the
+        fragment before it as the whole history.
+        """
+        low, low_pid, ws = _signed_in("middle", "investor")
+        high, high_pid = _joins(ws, "director")
+        try:
+            v1 = _intake(high, "M1", "one", PUBLIC)
+            v2 = _supersede(high, v1["id"], "Sealed middle", "two", PUBLIC).json()
+            v3 = _supersede(high, v2["id"], "M3", "three", PUBLIC).json()
+            _admin("UPDATE document SET sensitivity = %s WHERE id = %s", (CONFIDENTIAL, uuid.UUID(v2["id"])))
+
+            res = low.get(f"/api/documents/{v1['id']}/versions")
+
+            assert res.status_code == 200, res.text
+            body = res.json()
+            assert [r["title"] for r in body["revisions"]] == ["M1", "M3"]
+            assert body["withheld"] == 1 and body["current_id"] == v3["id"]
+            assert body["revisions"][0]["superseded_by_id"] is None
+            assert "Sealed middle" not in res.text and v2["id"] not in res.text
+        finally:
+            _cleanup([low_pid, high_pid], [ws])
+
+
+# --- Audit -------------------------------------------------------------------
 
 class TestAudit:
     def test_supersession_records_both_sensitivities(self, restore_client):

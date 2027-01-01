@@ -28,7 +28,7 @@ import {
 } from "@/lib/commitments";
 import { boardMembersApi, type BoardMember } from "@/lib/board-members";
 import { decisionsApi, type DecisionBrief } from "@/lib/decisions";
-import { useLinked, usePaged } from "@/lib/paged";
+import { PAGE, useLinked, usePaged } from "@/lib/paged";
 import { ShowMore } from "@/components/ui/show-more";
 import { loadFailedText } from "@/lib/error-text";
 import { commitmentFields, progressFields } from "@/lib/record-fields";
@@ -76,11 +76,15 @@ export default function CommitmentsPage() {
     decisionsApi.brief().then((decisions) => setEditing({ decisions })).catch((e) => setDecisionsError(asApiError(e))).finally(() => setOpening(false));
   }
 
+  /** Its due date can put it further down than what is loaded; named after the `#`, it is read and shown. */
+  const goTo = (id: string) => { if (commitments && commitments.length >= PAGE) window.location.hash = id; };
+
   async function save(values: Record<string, string | null>, reason: string) {
     if (!was) return;
     await commitmentsApi.correct(was.id, { expected_version: was.version, reason, ...values } as CommitmentCorrection);
     await load(); // before the form closes, or the next click sends a version that is gone
     setEditing(null);
+    goTo(was.id);
     setAnnouncement("Correction saved.");
   }
 
@@ -216,10 +220,11 @@ export default function CommitmentsPage() {
         <AddCommitment
           members={members ?? []}
           decisions={editing.decisions}
-          onAdded={async () => {
+          onAdded={async (added) => {
             await load();
             loadTitles();
             setEditing(null);
+            goTo(added.id);
             setAnnouncement("Commitment added.");
           }}
           onStale={load}

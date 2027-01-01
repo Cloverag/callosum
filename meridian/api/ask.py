@@ -21,7 +21,7 @@ from fastapi.responses import StreamingResponse
 from neo4j.exceptions import DriverError, Neo4jError
 from pydantic import BaseModel, ConfigDict, StringConstraints
 
-from callosum import llm, retrieve, store
+from callosum import llm, retrieve
 from callosum.ingest import locate
 from callosum.retrieve import Principal
 from meridian.api import errors
@@ -184,8 +184,9 @@ def _answer(question: str, principal: Principal, say: Callable[[dict], None] | N
 
     try:
         driver = shared_driver()
-        with llm.remembering(f"{principal.workspace_id}:{principal.id}"), store.pg(principal.workspace_id) as conn:
-            answer = retrieve.ask(conn, driver, question, principal,
+        with llm.remembering(f"{principal.workspace_id}:{principal.id}"):
+            # No connection of its own: the engine takes one for each read, so none waits on the model.
+            answer = retrieve.ask(None, driver, question, principal,
                                   on_plan=say and planned, on_found=say and found, on_text=say and write)
     except _outages() as exc:
         logging.getLogger(__name__).exception("could not answer a question")

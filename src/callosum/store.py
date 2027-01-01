@@ -41,6 +41,14 @@ _idle: dict[str, list[tuple[float, psycopg.Connection]]] = {}
 KEEP_IDLE = 10
 #: Not for ever: a firewall drops a quiet connection without a word, and the next query would hang on it.
 IDLE_SECONDS = 120.0
+#: How long to wait for Postgres to take a new connection, if the DSN does not say. psycopg's own 130 s
+#: kept every visitor waiting, and a thread with them, when the database could not be reached.
+CONNECT_SECONDS = 10
+
+
+def waiting_at_most(dsn: str) -> dict[str, int]:
+    """What to pass to `psycopg.connect` besides the DSN. A DSN with its own `connect_timeout` keeps it."""
+    return {} if "connect_timeout" in dsn else {"connect_timeout": CONNECT_SECONDS}
 
 
 @contextmanager
@@ -95,8 +103,9 @@ def _connection_for(
             used = True
         except IndexError:
             # No remembered plans: a migration that adds a column breaks every `SELECT *` that has one.
+            dsn = settings().postgres_app_dsn
             conn, used = psycopg.connect(
-                settings().postgres_app_dsn, row_factory=dict_row, autocommit=True, prepare_threshold=None), False
+                dsn, row_factory=dict_row, autocommit=True, prepare_threshold=None, **waiting_at_most(dsn)), False
         try:
             if used and time.monotonic() - put_back > IDLE_SECONDS:
                 conn.close()
@@ -122,9 +131,9 @@ def _connection_for(
             return conn, cursors
         except psycopg.OperationalError as exc:
             conn.close()
-            # An idle one can have died with a restart of the database: try the next. A query
-            # that ran out of time would only run out again.
-            if not used or isinstance(exc, psycopg.errors.QueryCanceled):
+            # An idle one can have died with a restart of the database: try the next. A query that
+            # ran out of time, memory or disk would only do so again.
+            if not used or not (exc.sqlstate is None or exc.sqlstate.startswith(("08", "57P"))):
                 raise
         except BaseException:
             conn.close()

@@ -1129,11 +1129,6 @@ def list_quarantine(
 #: connection until something else times out, which is the worst way to find out.
 MAX_CHAIN = 100
 
-#: The top of the clearance ladder, used as the fail-closed default when a successor's
-#: sensitivity is unknown. Same value and same reasoning as `conflicts.MAX_SENSITIVITY`
-#: (#148): an absent sensitivity must read as "maximally sensitive", never as "public".
-MAX_SENSITIVITY = LADDER_LEVELS[-1]
-
 
 @dataclass(frozen=True)
 class DocumentChain:
@@ -1312,10 +1307,11 @@ def version_chain(
     chain read must not be a way around `get_document`'s clearance gate.
 
     ---------------------------------------------------------------------------
-    WHY THE WALK READS ROWS THE CALLER CANNOT SEE
+    WHY THE WALK PASSES THROUGH ROWS THE CALLER CANNOT SEE
     ---------------------------------------------------------------------------
-    The SQL below filters on `workspace_id` (RLS scopes that anyway) and NOT on
-    sensitivity, then drops the unreadable revisions in Python and counts them.
+    The walk filters on `workspace_id` (RLS does that) and NOT on sensitivity. The
+    clearance filter is on the columns: of a revision above it the statement returns
+    the level and nothing else, and Python counts it.
 
     That looks backwards, and it is the only shape that works. `rules.md` §2 requires
     withheld content to be disclosed **as a count**; a clearance-filtered walk cannot
@@ -1323,8 +1319,8 @@ def version_chain(
     withheld link and silently report the fragment before it as the whole history. A
     reader would be told a chain ends where their clearance ends.
 
-    Nothing read here escapes: only `revisions` and `withheld` leave this function, and
-    the withheld rows contribute a number and nothing else.
+    The document the caller named is the exception: the walk does not start unless they
+    may read it. One statement, so the whole chain is read at one moment.
 
     ---------------------------------------------------------------------------
     WHAT THE DOWNGRADE REFUSAL BUYS HERE, FOR FREE
@@ -1345,71 +1341,57 @@ def version_chain(
     ws_uuid = uuid.UUID(str(workspace_id))
     doc_uuid = uuid.UUID(str(document_id))
 
-    with store.pg(str(ws_uuid)) as conn:
-        anchor = conn.execute(
-            "SELECT id FROM document WHERE id = %s AND sensitivity <= %s",
-            (doc_uuid, clearance),
-        ).fetchone()
-        if anchor is None:
-            raise DocumentNotFound(str(document_id))
-
-        # Walk backwards to the head of the chain. `superseded_by_id` points forward, so
-        # finding a predecessor is a reverse lookup — served by `uq_document_superseded_by`,
-        # which indexes exactly this column pair.
-        head = doc_uuid
-        for _ in range(MAX_CHAIN):
-            prev = conn.execute(
-                "SELECT id FROM document WHERE superseded_by_id = %s",
-                (head,),
-            ).fetchone()
-            if prev is None:
-                break
-            head = prev["id"]
-        else:
-            raise DocumentError(
-                f"Version chain for {document_id} exceeds {MAX_CHAIN} revisions walking "
-                "backwards; refusing to continue."
-            )
-
-        rows: list[dict[str, Any]] = []
-        cursor: uuid.UUID | None = head
-        for _ in range(MAX_CHAIN):
-            if cursor is None:
-                break
-            # The RAW pointer, deliberately: the walk needs it to reach the next link,
-            # and redacting here would stop the chain at the first withheld revision --
-            # reporting the fragment before it as the whole history, which is the exact
-            # failure the un-filtered walk exists to prevent. Redaction happens below,
-            # once, on the rows that actually leave this function.
-            row = conn.execute(
-                f"SELECT {_COLUMNS} FROM document WHERE id = %s", (cursor,)
-            ).fetchone()
-            if row is None:
-                break
-            rows.append(row)
-            cursor = row["superseded_by_id"]
-        else:
-            raise DocumentError(
-                f"Version chain for {document_id} exceeds {MAX_CHAIN} revisions; "
-                "refusing to continue."
-            )
+    # Back to the head: `superseded_by_id` points forward, so finding a predecessor is a reverse lookup,
+    # served by `uq_document_superseded_by`. Then forward from there. Both stop after MAX_CHAIN steps.
+    rows = store.read(str(ws_uuid), (
+        f"""
+        WITH RECURSIVE back AS (
+            SELECT id, 0 AS steps FROM document WHERE id = %(document)s AND sensitivity <= %(clearance)s
+            UNION ALL
+            SELECT p.id, b.steps + 1 FROM back b
+             CROSS JOIN LATERAL (SELECT id FROM document WHERE superseded_by_id = b.id OFFSET 0) p
+             WHERE b.steps < %(max)s
+        ), chain AS (
+            (SELECT id, 1 AS place FROM back ORDER BY steps DESC LIMIT 1)
+            UNION ALL
+            SELECT n.id, c.place + 1 FROM chain c
+             CROSS JOIN LATERAL (
+                 SELECT superseded_by_id AS id FROM document WHERE id = c.id AND superseded_by_id IS NOT NULL OFFSET 0
+             ) n
+             WHERE c.place < %(max)s
+        )
+        SELECT d.level, r.*
+          FROM chain c
+         CROSS JOIN LATERAL (SELECT sensitivity AS level FROM document WHERE id = c.id OFFSET 0) d
+          LEFT JOIN LATERAL (
+              SELECT {_COLUMNS} FROM document WHERE id = c.id AND sensitivity <= %(clearance)s OFFSET 0
+          ) r ON true
+         ORDER BY c.place
+        """,
+        {"document": doc_uuid, "clearance": clearance, "max": MAX_CHAIN},
+    ))[0].fetchall()
+    if not rows:
+        raise DocumentNotFound(str(document_id))
+    if len(rows) >= MAX_CHAIN:
+        raise DocumentError(
+            f"Version chain for {document_id} exceeds {MAX_CHAIN} revisions; refusing to continue."
+        )
 
     # Redact each readable revision's successor pointer against the chain in hand. No
     # second query is needed -- every successor of a row in this chain is also a row in
-    # this chain, so its sensitivity is already known.
+    # this chain, so whether it may be read is already known.
     #
     # `_DOCUMENT_SELECT` does the same job in SQL for `list_documents` and `get_document`.
     # Two implementations of one rule is a real cost, and the alternative was worse: this
-    # walk cannot use that SELECT without either losing the pointer it traverses on or
-    # issuing a second read per revision. The test that pins the rule asserts against the
+    # walk cannot use that SELECT without losing the pointer it traverses on. The test that pins the rule asserts against the
     # raw response body on *both* surfaces, so a divergence fails rather than drifts.
-    sensitivity_by_id = {str(r["id"]): r["sensitivity"] for r in rows}
+    # A row with no `id` is above the caller's clearance: only its level came back.
+    readable_ids = {str(r["id"]) for r in rows if r["id"] is not None}
     readable: list[Document] = []
     for row in rows:
-        if row["sensitivity"] > clearance:
+        if row["id"] is None:
             continue
-        successor = str(row["superseded_by_id"]) if row["superseded_by_id"] else None
-        if successor is not None and sensitivity_by_id.get(successor, MAX_SENSITIVITY) > clearance:
+        if row["superseded_by_id"] and str(row["superseded_by_id"]) not in readable_ids:
             row = {**row, "superseded_by_id": None}
         readable.append(_row_to_document(row))
 
@@ -1423,7 +1405,7 @@ def version_chain(
     # reader would act on a document the board has already corrected and would have no
     # signal that they were doing so. The withheld count is the signal.
     current_id: str | None = None
-    if rows and rows[-1]["sensitivity"] <= clearance:
+    if rows[-1]["level"] <= clearance:
         current_id = str(rows[-1]["id"])
 
     return DocumentChain(revisions=readable, withheld=withheld, current_id=current_id)
