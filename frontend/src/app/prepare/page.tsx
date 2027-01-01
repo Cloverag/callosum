@@ -15,6 +15,7 @@ import { ApiError } from "@/lib/http";
 import { serverMessage } from "@/lib/error-text";
 import { formatDay } from "@/lib/utils";
 import { useSaves } from "@/lib/saved";
+import { useFirst } from "@/components/ui/show-first";
 import { formatDayFull } from "@/lib/calendar";
 import { meetingsApi, type Meeting } from "@/lib/meetings";
 import { COMMITMENT_STATUS_LABEL, COMMITMENT_STATUS_TONE, commitmentsApi, isOverdue, todayLocal, type CommitmentBrief as Commitment } from "@/lib/commitments";
@@ -133,6 +134,7 @@ function Preparation({ data, onPack, onAgenda }: { data: Loaded; onPack: (pack: 
   const { meeting, commitments, decisions, agenda, packs, members, review } = data;
   const today = todayLocal();
   const unfinished = suggestAgenda(commitments, decisions, [], today, review?.changed_commitments);
+  const [shown, more] = useFirst(unfinished);
   const notOnAgenda = new Set(suggestAgenda(commitments, decisions, agenda, today).map((s) => s.id));
   const ready = prepReadiness(agenda, packs, commitments, decisions, today);
 
@@ -173,7 +175,7 @@ function Preparation({ data, onPack, onAgenda }: { data: Loaded; onPack: (pack: 
           </p>
         ) : (
           <ul className="mt-1 divide-y divide-border">
-            {unfinished.map((s) => (
+            {shown.map((s) => (
               <UnfinishedRow
                 key={s.id}
                 item={s}
@@ -188,6 +190,7 @@ function Preparation({ data, onPack, onAgenda }: { data: Loaded; onPack: (pack: 
             ))}
           </ul>
         )}
+        {more && <div className="px-5 pb-5 sm:px-6">{more}</div>}
       </Stage>
 
       <Stage step={1}>

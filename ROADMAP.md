@@ -720,7 +720,7 @@ the pull request of its phase is listed here, then fixed in one branch of its ow
 | 1 | Approving several facts at once (FR-DEC-04). The rules say one at a time, because each approval writes to the memory | For both maintainers |
 | 2 | `/api/ask` answers from documents and approved facts, not from the decision records. A question about a decision that is in no document finds nothing | **Fixed.** The assistant already found such records by their words, without the AI, and hid them once the AI said it had nothing. They now stay. The AI itself still does not read them, which would change the frozen engine |
 | 3 | The meeting page reads every resolution of the company to show those of one meeting | **Fixed**, the list takes a meeting |
-| 4 | The search over decisions reads all of them: 0.3 s for 5,000 on a laptop | Noted in the code. An index past a thousand |
+| 4 | The search over decisions worked out the words of all of them each time | **Fixed**, `0043`: 181 to about 25 ms in the big made-up company (`docs/performance.md`) |
 | 5 | Work can hang on a decision the board has not passed yet, and nothing on the work says so | **Fixed.** Open work says when its decision has not passed, was deferred, turned down, withdrawn or replaced |
 | 6 | A director cannot report progress on their own work: only editors write | For both maintainers, it widens who may write |
 | 7 | The assistant's form for an outcome has no effective date, and a decision added from the assistant or from a commitment has no owner field | **Fixed** |

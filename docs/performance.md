@@ -230,6 +230,34 @@ same things and the replies compared: 7,648 API answers at every clearance for t
 words, 120 questions with 19,724 passages, every history and version chain. The intended differences: records with
 the same time now keep one order, and long lists come 50 at a time. What the audits found is in `task.md`, and fixed.
 
+## Done: once more, after P7, P8 and two audits (2 January 2027)
+
+The code before P7 (`0fa12ca`) and the branch `fix/p8-5`, in turns, twice 20 times each, on the same laptop.
+The same big made-up company; the new code also had 2 pieces of evidence per decision, 2 messages per
+commitment and 200 passed decisions without work. Called inside one process, without the network.
+
+| Read, big company | Before P7 | Now | |
+|---|---:|---:|---|
+| Who is asking, and the meetings | 15 and 26 ms | 16 to 18 and 25 to 30 ms | the same, within the noise |
+| Decisions, a page of 50 | 35 ms | 39 to 49 ms | topic, owner and date came with P7 |
+| Commitments, a page of 50 | 28 to 31 ms | 31 to 35 ms | 110 to 149 KB: what was sent about each |
+| Facts to approve | 33 ms | 41 ms | now also how many each document has, 40 KB for 1,000 documents |
+| Checking a board pack | 24 to 28 ms | 83 to 88 ms | now also what changed since the last meeting, here 1,000s of changes, 773 KB |
+| The memory graph | 53 to 86 ms | 64 to 174 ms | too much noise to say; Neo4j's part alone below |
+| Your commitments, 120 open | — | 19 ms | 2 trips, like any list |
+| Passed decisions without work, 200 | — | 20 to 23 ms | 2 trips |
+| One decision with everything round it | — | 18 to 21 ms | 2 trips, for 8 questions |
+
+| Made faster | Why it was slow | Was | Is |
+|---|---|---:|---:|
+| Searching the decisions | the words of every decision were worked out again, twice. `0043` keeps them beside it | 181 ms | 23 to 27 ms |
+| Facts to approve | the second audit's fix sent the counts once with every row | 98 ms | 41 ms |
+| Which names a reader may see, 3,000 names | the second audit's fix looked once per name; now once | 167 ms | 65 ms (82 before the fix) |
+| Opening Prepare | drew 573 unfinished items and 1,000s of changes. Now the first 30, and the rest when asked | 1,303 ms | 795 ms |
+
+Pages in Chrome, middle of 5: Settings, nearly empty, 544 ms; a decision 719; Commitments 731; Dashboard 797;
+Decisions 1,151. So a page takes 0.2 to 0.6 s on top of an empty one. A small company was not measured again.
+
 ## What is left, in this order
 
 The blank wait is now the planner, and what the model thinks before its first word. Nothing else in a

@@ -18,7 +18,8 @@ one of them, they win. Fix this file.
   (`0039`, ADR-021). Usage numbers wait for both maintainers (`docs/proposals/2026-12-27-p6-5-invitations-and-usage-numbers.md`).
 - P7 is built (`0040`: decision fields, evidence, database locks) and **not accepted**. So is P8 (`0041`: work or a recorded
   exception, confirmed sends in `meridian/delivery.py`, off by default). Issues found while building P7 and
-  P8 are listed in ROADMAP P8.5.
+  P8, and two deep audits, are in ROADMAP P8.5 (`0042`: the application cannot delete the record; `0043`: words for
+  the decision search). Open there for both maintainers: 1, 6, 29 and 30.
 - The frontend was redesigned in #339 ("the pen and the highlighter", `frontend/DESIGN.md`). README
   clips and screenshots, and the public demo, still show the old look.
 - Decided by Devguru, 2026-12-26: a commitment always belongs to a decision; a document's text

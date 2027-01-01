@@ -208,5 +208,10 @@
     "downgrade": "7dd09eb0e8ef7cd98204abab34d6ccdf450844ec3799bd5eb7d8b099661f5864",
     "header": "6d02f3871c469808bbfd37193bc6d4e0c5cd40fae9c8f30770618a5ff15fdbea",
     "upgrade": "9633012f1bed71ea2d31314cff46888b73f71c56cb4f50602c66aec84c9ceda2"
+  },
+  "0043_find_decisions": {
+    "downgrade": "a9e7fe06c5800a67db3c220d63586f5f57fe88e1eb5595ccb50de6f5d0033942",
+    "header": "f2731b2c345742ee01ca4daad9585e4a847d6082624314e22f1e79a82597c7e7",
+    "upgrade": "b75a8825d04a9004ca8d78a8e8e0f8e119f00e89e669f7a83a17ebed409e43dc"
   }
 }

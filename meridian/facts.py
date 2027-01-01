@@ -90,7 +90,7 @@ class FactQueue:
 def list_facts(*, clearance: int, workspace_id: str) -> FactQueue:
     """The facts waiting for a person, oldest document first."""
     # One statement, so the list and the counts describe the same moment (#240).
-    rows = store.read(workspace_id, (
+    listed, counted = store.read(workspace_id, (
         f"""
             WITH waiting AS (
                 SELECT p.id, p.kind, p.payload, p.quote, p.created_at, c.text,
@@ -101,12 +101,10 @@ def list_facts(*, clearance: int, workspace_id: str) -> FactQueue:
                  WHERE p.status = 'pending'
             ), counts AS (
                 SELECT count(*) FILTER (WHERE readable) AS total,
-                       count(*) FILTER (WHERE NOT readable) AS withheld,
-                       (SELECT coalesce(jsonb_object_agg(id, n), '{{}}') FROM (
-                           SELECT document_id AS id, count(*) AS n FROM waiting WHERE readable GROUP BY 1) each) AS by_document
+                       count(*) FILTER (WHERE NOT readable) AS withheld
                   FROM waiting
             )
-            SELECT counts.total, counts.withheld, counts.by_document, w.*
+            SELECT counts.total, counts.withheld, w.*
               FROM counts
               LEFT JOIN (SELECT * FROM waiting WHERE readable
                           ORDER BY ingested_at, document_id, kind, ordinal, created_at, id
@@ -114,12 +112,19 @@ def list_facts(*, clearance: int, workspace_id: str) -> FactQueue:
              ORDER BY w.ingested_at, w.document_id, w.kind, w.ordinal, w.created_at, w.id
             """,
         {"c": clearance, "page": PAGE},
-    ))[0].fetchall()
+    ), (
+        f"""
+        SELECT d.id::text AS id, count(*) AS n {_SOURCE}
+         WHERE p.status = 'pending' AND greatest(d.sensitivity, c.sensitivity) <= %s GROUP BY d.id
+        """,
+        (clearance,),
+    ))
+    rows = listed.fetchall()
     return FactQueue(
         facts=[_fact(r) for r in rows if r["id"] is not None],
         total=rows[0]["total"],
         withheld=rows[0]["withheld"],
-        by_document=rows[0]["by_document"],
+        by_document={r["id"]: r["n"] for r in counted},
     )
 
 

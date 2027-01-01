@@ -470,11 +470,9 @@ def page_decisions(
     if topic:
         where += " AND topic = %s"
         params.append(topic)
-    # shortcut: reads every decision of the company (0.3 s for 5,000, twice), a full-text index past a thousand.
     if q and (q := q.strip()):
         typed = "%" + q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
-        where += (" AND (to_tsvector('english', concat_ws(' ', title, rationale, topic, requested_approval))"
-                  " @@ websearch_to_tsquery('english', %s) OR title ILIKE %s OR topic ILIKE %s)")
+        where += " AND (words @@ websearch_to_tsquery('english', %s) OR title ILIKE %s OR topic ILIKE %s)"
         params += [q, typed, typed]
     counting = (f"SELECT status, count(*) AS n FROM decision WHERE {where} GROUP BY status", tuple(params))
 

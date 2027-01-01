@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 
 import { SinceLastMeeting } from "../src/app/prepare/since-last-meeting";
 import { suggestAgenda } from "../src/lib/prep";
@@ -22,6 +22,14 @@ it("says each change in words, links the decision and counts what is withheld", 
   expect(card.getByText("Due date moved from Jul 15, 2026 to Aug 1, 2026")).toBeInTheDocument();
   expect(card.getByRole("link", { name: "Adopt the plan" })).toHaveAttribute("href", "/decisions/x1");
   expect(card.getByText("2 changed commitments are above your clearance.")).toBeInTheDocument();
+});
+
+it("draws thirty changes, and the rest when asked", () => {
+  const [one] = review({}).changed_commitments;
+  render(<SinceLastMeeting review={review({ changed_commitments: Array.from({ length: 31 }, (_, i) => ({ ...one, id: `c${i}`, title: `Work ${i}` })) })} />);
+  expect(screen.queryByText("Work 30")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Show all 31" }));
+  expect(screen.getByText("Work 30")).toBeInTheDocument();
 });
 
 it("is not there when the board has not met before", () => {

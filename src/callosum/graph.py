@@ -149,17 +149,19 @@ class GraphGateway:
         with self._driver.session() as session:
             found = session.run(
                 """
+                MATCH (named:Entity {workspace_id: $workspace_id})
+                WITH named.name AS name, count(*) AS n
+                WITH collect(CASE WHEN n > 1 THEN name END) AS shared
                 MATCH (e:Entity {workspace_id: $workspace_id})
                 OPTIONAL MATCH (m:Chunk {workspace_id: $workspace_id})-[:MENTIONS]->(e)
                 WHERE m.sensitivity <= $clearance
-                WITH e, collect(m.id) AS mentions
+                WITH shared, e, collect(m.id) AS mentions
                 OPTIONAL MATCH (e)-[r]-(:Entity {workspace_id: $workspace_id})
                 OPTIONAL MATCH (src:Chunk {id: r.chunk_id, workspace_id: $workspace_id})
                 WHERE src.sensitivity <= $clearance AND r.quote <> ''
-                WITH e, mentions, count(src.id) AS degree, collect(DISTINCT src.id) AS linked
+                WITH shared, e, mentions, count(src.id) AS degree, collect(DISTINCT src.id) AS linked
                 WITH e.name AS name, e.type AS type, degree,
-                     CASE WHEN size(mentions) > 0 OR size(linked) = 0
-                            OR NOT EXISTS { MATCH (o:Entity {workspace_id: $workspace_id, name: e.name}) WHERE o.type <> e.type }
+                     CASE WHEN size(mentions) > 0 OR NOT e.name IN shared
                           THEN mentions + [c IN linked WHERE NOT c IN mentions] ELSE [] END AS chunk_ids
                 ORDER BY degree DESC, name, type
                 RETURN count(CASE WHEN size(chunk_ids) > 0 THEN 1 END) AS readable,
