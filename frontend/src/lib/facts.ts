@@ -19,6 +19,8 @@ export type Fact = {
   line: string | null;
   document_id: string;
   document_title: string;
+  /** A newer version has replaced the document. */
+  replaced: boolean;
   created_at: string;
 };
 

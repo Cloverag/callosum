@@ -119,7 +119,9 @@ class GraphGateway:
         The rule is ``retrieve.graph_search``'s: an edge is readable only if its ``chunk_id``
         resolves to a chunk in this workspace at or below ``clearance``. It also needs a quote
         (``rules.md`` §2). An entity is readable only if a readable chunk mentions it or a
-        readable edge touches it. A missing chunk, chunk id, sensitivity or quote compares as
+        readable edge touches it. An approved edge goes to every entity of that name, whatever its
+        type, so a name shared by several counts only through a mention: an open edge to the one
+        would otherwise show that the other exists. A missing chunk, chunk id, sensitivity or quote compares as
         null in Cypher, which is not true, so each of them withholds.
 
         Withheld rows leave the store only inside ``count()``. Entity attributes are never
@@ -136,7 +138,9 @@ class GraphGateway:
         if entities["readable"] > len(ids):
             relationships = self._readable_edges(ctx, clearance, max_relationships, list(ids))
         else:
-            relationships["rows"] = [r for r in relationships["rows"] if r["source"] in ids and r["target"] in ids]
+            rows = [r for r in relationships["rows"] if r["source"] in ids and r["target"] in ids]
+            cut = len(relationships["rows"]) - len(rows)
+            relationships |= {"rows": rows, "readable": relationships["readable"] - cut, "withheld": relationships["withheld"] + cut}
         return entities, relationships
 
     def _readable_entities(self, ctx: GraphContext, clearance: int, limit: int) -> dict:
@@ -154,7 +158,9 @@ class GraphGateway:
                 WHERE src.sensitivity <= $clearance AND r.quote <> ''
                 WITH e, mentions, count(src.id) AS degree, collect(DISTINCT src.id) AS linked
                 WITH e.name AS name, e.type AS type, degree,
-                     mentions + [c IN linked WHERE NOT c IN mentions] AS chunk_ids
+                     CASE WHEN size(mentions) > 0 OR size(linked) = 0
+                            OR NOT EXISTS { MATCH (o:Entity {workspace_id: $workspace_id, name: e.name}) WHERE o.type <> e.type }
+                          THEN mentions + [c IN linked WHERE NOT c IN mentions] ELSE [] END AS chunk_ids
                 ORDER BY degree DESC, name, type
                 RETURN count(CASE WHEN size(chunk_ids) > 0 THEN 1 END) AS readable,
                        count(CASE WHEN size(chunk_ids) = 0 THEN 1 END) AS withheld,
@@ -187,6 +193,31 @@ class GraphGateway:
             ).single().data()
         found["rows"] = [dict(zip(("source", "type", "target", "quote", "chunk_id"), row)) for row in found["rows"]]
         return found
+
+    def holds(self, ctx: GraphContext, kind: str, payload: dict) -> bool:
+        """True if what this proposal says already stands in the graph, from its own chunk."""
+        where = {"workspace_id": ctx.workspace_id, "chunk_id": payload["chunk_id"], "type": payload["type"]}
+        with self._driver.session() as session:
+            if kind == "add_entity":
+                found = session.run(
+                    """
+                    MATCH (:Chunk {id: $chunk_id, workspace_id: $workspace_id})
+                          -[:MENTIONS]->(e:Entity {name: $name, type: $type, workspace_id: $workspace_id})
+                    RETURN count(e) AS n
+                    """,
+                    name=payload["name"], **where,
+                )
+            else:
+                found = session.run(
+                    """
+                    MATCH (:Entity {name: $source, workspace_id: $workspace_id})
+                          -[r {chunk_id: $chunk_id}]->(:Entity {name: $target, workspace_id: $workspace_id})
+                    WHERE type(r) = $type
+                    RETURN count(r) AS n
+                    """,
+                    source=payload["source"], target=payload["target"], **where,
+                )
+            return found.single()["n"] > 0
 
     def delete_chunk_nodes(self, ctx: GraphContext, chunk_ids: list[UUID | str]) -> int:
         """Remove bridge ``(:Chunk)`` nodes by id, within this workspace only.

@@ -251,7 +251,7 @@ function FactEntry({ fact, onBoard, decided, busy, disabled, failed, onDecide }:
       actions={decided
         ? <div className="flex min-h-8 items-center max-sm:min-h-11"><Badge tone={decided === "approve" ? "success" : "neutral"}>{decided === "approve" ? "Approved" : "Rejected"}</Badge></div>
         : canEdit && <DecideFact name={name} busy={busy} disabled={disabled} onDecide={onDecide} />}
-      margin={<><span>{formatDate(fact.created_at)}</span><DocumentLink id={fact.document_id}>{fact.document_title}</DocumentLink></>}
+      margin={<><span>{formatDate(fact.created_at)}</span><DocumentLink id={fact.document_id}>{fact.document_title}</DocumentLink>{fact.replaced && <Badge tone="warning">Replaced by a newer version</Badge>}</>}
     >
       <p className="text-lg font-semibold break-words text-foreground">{name}</p>
       {!fact.target && (

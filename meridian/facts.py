@@ -11,6 +11,7 @@ empty list over a hidden one would read as "everything is reviewed".
 
 from __future__ import annotations
 
+import json
 import logging
 import re
 import uuid
@@ -70,6 +71,8 @@ class Fact:
     line: str | None
     document_id: str
     document_title: str
+    #: A newer version has replaced the document, so what it says may be out of date.
+    replaced: bool
     created_at: datetime
 
 
@@ -90,7 +93,7 @@ def list_facts(*, clearance: int, workspace_id: str) -> FactQueue:
             WITH waiting AS (
                 SELECT p.id, p.kind, p.payload, p.quote, p.created_at, c.text,
                        p.quote_start - c.start_char AS quote_at,
-                       d.id AS document_id, d.title, d.doc_type, d.ingested_at, c.ordinal,
+                       d.id AS document_id, d.title, d.superseded_by_id IS NOT NULL AS replaced, d.doc_type, d.ingested_at, c.ordinal,
                        greatest(d.sensitivity, c.sensitivity) <= %(c)s AS readable
                 {_SOURCE}
                  WHERE p.status = 'pending'
@@ -137,7 +140,7 @@ def list_rejected(*, clearance: int, workspace_id: str) -> RejectedFacts:
             WITH rejected AS (
                 SELECT p.id, p.kind, p.payload, p.quote, p.created_at, c.text,
                        p.quote_start - c.start_char AS quote_at,
-                       d.id AS document_id, d.title, d.doc_type,
+                       d.id AS document_id, d.title, d.superseded_by_id IS NOT NULL AS replaced, d.doc_type,
                        p.review_reason, p.reviewed_by, p.reviewed_at,
                        greatest(d.sensitivity, c.sensitivity) <= %(c)s AS readable
                 {_SOURCE}
@@ -193,6 +196,7 @@ def _fact(row: dict) -> Fact:
         line=_sentence(row["text"], *span) if span else None,
         document_id=str(row["document_id"]),
         document_title=row["title"],
+        replaced=row["replaced"],
         created_at=row["created_at"],
     )
 
@@ -265,7 +269,7 @@ def approve_fact(
     except (DriverError, Neo4jError, OSError) as exc:
         log.exception("could not write an approved fact to the graph")
         raise graph.GraphStoreError(
-            "Institutional memory is not available right now. Nothing was approved. Try again later."
+            "Institutional memory is not available right now, so this still waits. Try again later."
         ) from exc
     if fact["kind"] == "add_entity":
         (schedule or (lambda fn, *args: fn(*args)))(scan_for_duplicates, workspace_id)
@@ -291,16 +295,39 @@ def _missing_name(conn, payload: dict, clearance: int) -> str:
 def reject_fact(
     fact_id: str, *, clearance: int, workspace_id: str, actor_principal_id: str, reason: str | None = None
 ) -> None:
-    """Turn one fact down. It stays on file as rejected and never reaches the graph."""
-    with store.pg(workspace_id) as conn:
-        reason = (reason or "").strip() or None
-        fact = _waiting(conn, fact_id, clearance)
-        conn.execute(
-            "UPDATE proposed_change SET status = 'rejected', reviewed_by = %s, reviewed_at = now(),"
-            " review_reason = %s WHERE id = %s",
-            (uuid.UUID(str(actor_principal_id)), reason, fact["id"]),
-        )
-        _audit_fact(conn, fact, "rejected", actor_principal_id, workspace_id, reason_chars=len(reason or ""))
+    """Turn one fact down. It stays on file as rejected and never reaches the graph.
+
+    Refused when an approval got as far as the graph and broke off: the list would say "rejected" of
+    something the memory goes on telling.
+    """
+    try:
+        with store.neo(wait=2.0) as driver, store.pg(workspace_id) as conn:
+            reason = (reason or "").strip() or None
+            fact = _waiting(conn, fact_id, clearance)
+            if graph.GraphGateway(driver).holds(
+                graph.GraphContext(workspace_id=workspace_id), fact["kind"], fact["payload"]
+            ) and not _approved_twin(conn, fact):
+                raise FactLockedError("An approval of this broke off, and it is already in the memory. Approve it to finish.")
+            conn.execute(
+                "UPDATE proposed_change SET status = 'rejected', reviewed_by = %s, reviewed_at = now(),"
+                " review_reason = %s WHERE id = %s",
+                (uuid.UUID(str(actor_principal_id)), reason, fact["id"]),
+            )
+            _audit_fact(conn, fact, "rejected", actor_principal_id, workspace_id, reason_chars=len(reason or ""))
+    except (DriverError, Neo4jError, OSError) as exc:
+        log.exception("could not ask the graph about a rejected fact")
+        raise graph.GraphStoreError(
+            "Institutional memory is not available right now, so this still waits. Try again later."
+        ) from exc
+
+
+def _approved_twin(conn, fact: dict) -> bool:
+    """The same words of the same passage were proposed twice, and the other one is approved."""
+    keys = ("chunk_id", "type", "name") if fact["kind"] == "add_entity" else ("chunk_id", "type", "source", "target")
+    return conn.execute(
+        "SELECT 1 FROM proposed_change WHERE status = 'approved' AND kind = %s AND payload @> %s::jsonb LIMIT 1",
+        (fact["kind"], json.dumps({key: fact["payload"][key] for key in keys})),
+    ).fetchone() is not None
 
 
 def return_fact(fact_id: str, *, clearance: int, workspace_id: str, actor_principal_id: str) -> None:

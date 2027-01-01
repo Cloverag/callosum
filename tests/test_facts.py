@@ -5,6 +5,7 @@ The first test needs no database. The rest run deliberately:
 """
 
 import json
+import re
 import uuid
 from types import SimpleNamespace
 
@@ -46,7 +47,7 @@ def test_a_graph_outage_is_a_503_and_approves_nothing(monkeypatch, queue):
     monkeypatch.setattr(store, "neo", down)
     monkeypatch.setattr(store, "pg", lambda *_: pytest.fail("reached Postgres"))
     response = _client(str(uuid.uuid4()), str(uuid.uuid4()), "founder").post(f"/api/{queue}/{uuid.uuid4()}/approve")
-    assert response.status_code == 503 and "Nothing was approved" in response.text and "secret-host" not in response.text
+    assert response.status_code == 503 and re.search("Nothing was approved|this still waits", response.text) and "secret-host" not in response.text
 
 
 # --- Against the real stores -------------------------------------------------
@@ -101,7 +102,7 @@ def b():
     [secret] = document(f"{SECRET} memo", 4, {"name": f"{SECRET} deal", "type": "Topic"})
     try:
         yield SimpleNamespace(
-            ws=ws, actor=actor, edge=edge, raj=raj, rajesh=rajesh, secret=secret,
+            document=document, ws=ws, actor=actor, edge=edge, raj=raj, rajesh=rajesh, secret=secret,
             founder=_client(ws, actor, "founder"), exec=_client(ws, actor, "exec"), director=_client(ws, actor, "director"),
         )
     finally:
@@ -134,7 +135,7 @@ def test_a_quote_from_a_transcript_comes_with_the_label_it_stands_under(doc_type
     text = "PRIYA: We're not doing Model B.\n\nRAJ: Hm. We're not doing Model B."
     row = {
         "id": "f", "kind": "add_relationship", "quote": quote, "title": "T", "doc_type": doc_type,
-        "document_id": "d", "created_at": None, "text": text, "quote_at": text.rindex(quote),
+        "document_id": "d", "created_at": None, "text": text, "quote_at": text.rindex(quote), "replaced": False,
         "payload": {"source": "Marcus", "type": "APPROVED", "target": "Reject Model B"},
     }
     assert facts._fact(row).speaker == speaker
@@ -199,3 +200,45 @@ def test_only_a_cleared_editor_of_this_workspace_decides(b):
             getattr(facts, f"{action}_fact")(
                 b.raj, clearance=4, workspace_id=str(uuid.uuid4()), actor_principal_id=b.actor)
     assert _admin("SELECT count(*) FROM proposed_change WHERE workspace_id = %s AND status = 'pending'", (b.ws,))[0][0] == 4
+
+
+@pytest.mark.integration
+def test_a_fact_whose_approval_broke_off_after_the_graph_cannot_be_called_rejected(b, monkeypatch):
+    for name in (b.raj, b.rajesh):
+        assert b.founder.post(f"/api/facts/{name}/approve").status_code == 204
+    with monkeypatch.context() as broken:
+        broken.setattr(facts.audit, "record_audit_event", lambda *a, **k: 1 / 0)
+        assert b.founder.post(f"/api/facts/{b.edge}/approve").status_code == 500
+    refused = b.founder.post(f"/api/facts/{b.edge}/reject")
+    assert refused.status_code == 409 and "Approve it to finish" in refused.text
+    assert b.founder.post(f"/api/facts/{b.edge}/approve").status_code == 204
+
+    # Proposed twice from one passage, and one of them approved: the other may be turned down.
+    chunk = _admin("SELECT payload FROM proposed_change WHERE id = %s", (b.raj,))[0][0]
+    twin = _admin(
+        "INSERT INTO proposed_change (workspace_id, document_id, chunk_id, kind, payload)"
+        " SELECT workspace_id, document_id, chunk_id, kind, %s FROM proposed_change WHERE id = %s RETURNING id",
+        (json.dumps(chunk), b.raj),
+    )[0][0]
+    assert b.founder.post(f"/api/facts/{twin}/reject").status_code == 204
+
+
+@pytest.mark.integration
+def test_a_shared_name_does_not_show_a_reader_the_hidden_thing_that_has_it(b):
+    b.document("Hidden", 4, {"name": "Atlas", "type": "Organization"})
+    b.document("Open", 0, {"name": "Atlas", "type": "Topic"}, {"name": "Sam", "type": "Person"},
+               {"source": "Sam", "type": "OWNS", "target": "Atlas", "quote": "Sam owns Atlas"})
+    waiting = [f["id"] for f in b.founder.get("/api/facts").json()["facts"] if f["document_title"] in ("Hidden", "Open")]
+    for fact in waiting:
+        assert b.founder.post(f"/api/facts/{fact}/approve").status_code == 204
+    low = graph.read_graph(workspace_id=b.ws, clearance=0)
+    assert {e.id for e in low.entities} == {"Topic:Atlas", "Person:Sam"}
+    assert ([r.target for r in low.relationships], low.total_relationships, low.withheld_relationships) == (["Topic:Atlas"], 1, 1)
+    assert {"Topic:Atlas", "Organization:Atlas"} <= {e.id for e in graph.read_graph(workspace_id=b.ws, clearance=4).entities}
+
+
+@pytest.mark.integration
+def test_a_fact_from_a_replaced_document_says_so(b):
+    _admin("UPDATE document SET superseded_by_id = (SELECT id FROM document WHERE workspace_id = %s AND sensitivity = 4)"
+           " WHERE workspace_id = %s AND sensitivity = 1", (b.ws, b.ws))
+    assert {f["replaced"] for f in b.exec.get("/api/facts").json()["facts"]} == {True}
