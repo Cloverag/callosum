@@ -614,6 +614,52 @@ packs and minutes.
 **Exit:** a founder nobody helps can join, describe the company, upload a real file, invite a board
 member and publish a pack; usage numbers hold no board content; access checks do not regress.
 
+## P6.6 — Works for a whole team at once
+
+Added 2027-01-01 at Devguru's direction. It is not one of the 13 counted phases. It must be accepted before
+Meridian is pitched with a live demo, so it can run beside P7. Nothing below is built unless it says so.
+
+**Goal:** 5 to 10 people of one company use Meridian at the same moment, and it works properly for all of them.
+The design must also allow 20 to 30 people by adding server processes, without a rewrite.
+
+**Already there:** the server answers requests side by side, database connections are reused, each company sees
+only its own records, and two people who edit one record get a warning instead of a lost change. On the branch
+`perf/flame-graphs`, not merged yet: no database connection is held while the AI works (24 questions at once,
+all answered, with a made-up slow model).
+
+| Checkpoint | Work | Today |
+|---|---|---|
+| **P6.6-A** Load test | A script that plays 10 people: they open pages, ask, upload, approve and edit at once. First, because it shows which of the rest matters most | No load test exists |
+| **P6.6-B** AI capacity | A provider plan that takes at least 5 requests at once; a limit on requests sent at once, shared fairly between people; a wait line that tells the person they are waiting; a retry when the provider is busy; a second provider if the first is down | The number of AI requests at once depends on the plan, and nothing chooses who goes first |
+| **P6.6-C** Job queue | Reading documents and notes becomes a job in a Postgres table, done by a separate worker. A job survives a restart, runs once, is tried again a few times, and shows its state. It carries its company and is checked again when it runs | It runs inside the API process |
+| **P6.6-D** Shared store | Question limits, remembered AI replies and the AI wait line move out of one process's memory. Replies stay kept per person and for an hour | Each process would have its own, so two processes would allow twice the questions |
+| **P6.6-E** Several processes | Two or more API processes, and a limit on database connections for all of them together. Needs C and D | One process, on purpose |
+| **P6.6-F** Seeing trouble | Error rate, slow requests, length of both wait lines, AI failures, and a message when one is too high | Request times are in the log only |
+| **P6.6-G** Demo that cannot surprise us | A host that does not sleep, a company with made-up data that one command resets, a rehearsal with 10 people the day before, a recorded video as a fallback | The public demo shows the older look |
+
+**Postgres first, Redis only if measured.** Both the queue (`FOR UPDATE SKIP LOCKED`) and the shared store can
+live in the Postgres we already run, which is enough for this size and is one service fewer to keep alive.
+Redis is added when P6.6-A shows that Postgres is the limit.
+
+**Tests**
+
+| Test | Where | Passes when |
+|---|---|---|
+| 10 people for 10 minutes, made-up model | Short version in CI, full one before a release | No failed request; 95 of 100 page reads under 0.5 s |
+| 5 questions at the same moment, real model | By hand, before each pitch | All answered; 95 of 100 show their first step within 1 s and first words within 10 s |
+| Two companies under load | CI | Neither ever receives a record, answer or job of the other |
+| Ten people edit one record | CI | One wins, the others are told; nothing is lost |
+| The worker is killed in the middle of a document | CI | The job ends once: nothing missing, no fact twice |
+| Somebody loses access while their job or question waits | CI | They get nothing they may no longer read |
+| The AI is down, slow, or refuses for too many requests | CI | A clear message; the rest of the app stays fast |
+| Two processes share the limits | CI | The question limit is the same as with one |
+| 30 people | By hand, in P11 | Recorded: what gives way first, and at what number |
+
+The times are proposed bars, not measurements. P6.6-A measures them first, and both maintainers then agree on them.
+
+**Exit:** every test above except the last passes, and a rehearsal with 10 real people on the demo host ends
+without help from us. Results are written with their commit.
+
 ## P7 — Decisions, minutes, and memory review
 
 **Goal:** Make every completed meeting a trustworthy institutional record.
@@ -642,7 +688,7 @@ remain distinct.
 
 **Work:** make research benchmark regression gates; add model/prompt/ontology review,
 metrics/tracing, latency/error monitoring, integration-failure tests, accessibility audit,
-and load baselines. Extend the usage numbers of P6.5-E to the outcome measures of PRD §13, which
+and load baselines (they start in P6.6-A). Extend the usage numbers of P6.5-E to the outcome measures of PRD §13, which
 P12 reads. Measure how the planner finds names in a memory far larger than the demo's (PRD §11,
 Scalability).
 
@@ -665,7 +711,8 @@ reviewable, and abstain safely; none causes external/permanent action without co
 **Goal:** Prove safe operation for confidential board workflows.
 
 **Work:** complete deployment, isolation, alerts, backup/restore, DR, support, incidents,
-security/privacy review, penetration tests, accessibility, load tests, and outage exercises.
+security/privacy review, penetration tests, accessibility, load tests for 20 to 30 people
+on the server processes of P6.6, and outage exercises. Decide with those numbers whether to run our own AI model.
 
 **Exit:** readiness review approves requirements; restore/incident drills succeed; supported
 integrations and legal/jurisdiction limits are published truthfully.
