@@ -184,6 +184,8 @@ passages, 300 meetings, 1,000 decisions, 1,500 commitments.
 | A list (meetings) | 8 trips to Postgres for one page of rows | 17.9 ms | 11.5 ms | about 8 to 9 ms: the web framework and 2 trips |
 | Who is asking (`/auth/context`) | 9 trips | 19.1 ms | 12.0 ms | 1 to 2 trips |
 | The memory graph | two Neo4j queries one after the other, rows sent as whole records | 94 ms | 60 ms | about 34 of 44 ms, in a quieter hour |
+| Reading the graph out of Neo4j (part of the row above) | the driver unpacked replies in Python; now in compiled code, `neo4j-rust-ext` | 27 ms | 18 ms | — |
+| The first graph after a restart of Neo4j and the API | Neo4j plans the query for the first time; now the API asks at start | 2.5 s | 0.2 s | — |
 | Our part of a question, small company | 11 trips, the vector sent as text, quote patterns made again | 76 ms | 42 ms | about two thirds of it is queries |
 | The same, big company | the same, and words sorted on disk | 160 ms | 105 ms | — |
 | The slowest search by words, big company | each passage's word list carried through a sort | 916 and 1,088 ms | 130 ms | — |
@@ -211,8 +213,7 @@ Not by much without giving something up, and this is where the rest goes:
 - **The membership check on every request** (one trip). It is a decision (ADR-012): somebody removed is out at once.
 - **The workspace set each time a connection is taken.** It travels with the query now, so it costs no trip.
 - **The web framework**, 4 to 5 ms for a request that does nothing.
-- **Neo4j's two queries**, 24 ms at once. A compiled reader for its replies (`neo4j-rust-ext`) could save some of
-  the 6 to 11 ms of unpacking. It is a new package: the maintainers decide.
+- **Neo4j's two queries**, about 18 ms at once.
 - **The two vectors of a question**, about 36 ms each when the model is warm.
 - **The AI model**, seconds. It is still nearly all of what a person waits for, and none of this touches it. See
   the last part.
@@ -244,5 +245,6 @@ question is worth work before those.
 
 Not worth doing now: speeding up the search, the graph or the ranker. Together they take about
 50 ms of several seconds. Keyword search has no index, because Postgres does not use one under row-level
-security, so it grows with a workspace: in a made-up one of 5,000 passages the slowest took about 130 ms. Resolutions,
+security, so it grows with a workspace: in a made-up one of 5,000 passages the slowest took about 130 ms. Its approximate vector index is not
+used on purpose: it lost 94 of 240 right passages in a test with made-up vectors. Resolutions,
 minutes, notes and board packs still come whole, and will need pages when a company has thousands.

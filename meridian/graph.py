@@ -107,6 +107,11 @@ def shared_driver() -> Driver:
     return _opened(store.neo)
 
 
+def ready_the_graph() -> None:
+    """Asks once for what everybody reads. A Neo4j that has just started takes 2.6 s to plan it, 0.06 s after that."""
+    read_graph(workspace_id=store.DEFAULT_WORKSPACE_ID, clearance=0)
+
+
 def read_graph(*, workspace_id: str, clearance: int) -> MemoryGraph:
     """The approved graph, filtered to what `clearance` may read in this workspace.
 

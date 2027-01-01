@@ -45,7 +45,7 @@ from meridian.api import workspaces as workspaces_api
 from meridian.api.config import api_settings
 from meridian.api.limits import RateLimitMiddleware
 from meridian.api.observability import RequestLogMiddleware, configure_logging
-from meridian.graph import shared_driver
+from meridian.graph import ready_the_graph
 
 
 def docs_enabled() -> bool:
@@ -73,7 +73,7 @@ def _resume_extractions() -> None:
 
 def _warm_up() -> None:
     """Does now what the first visitor would wait for. A database that is down is only logged."""
-    for ready in (llm.tls, lambda: store.read(store.DEFAULT_WORKSPACE_ID, ("SELECT 1", ())), shared_driver):
+    for ready in (llm.tls, lambda: store.read(store.DEFAULT_WORKSPACE_ID, ("SELECT 1", ())), ready_the_graph):
         try:
             ready()
         except Exception:

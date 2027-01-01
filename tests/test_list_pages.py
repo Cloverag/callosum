@@ -115,9 +115,16 @@ def test_all_pages_are_the_whole_list(company, clearance):
     assert [str(b["id"]) for b in commitments.list_commitments(brief=True, **who)] == [c.id for c in work]
 
     filed = documents.list_documents(**who)
-    assert [str(b["id"]) for b in documents.list_documents(brief=True, **who)] == [d.id for d in filed]
     got, last = _walk(documents.page_documents, **who)
     assert got == filed and last["total"] == len(filed)
+
+    refused = documents.list_quarantine(**who)
+    got, last = _walk(documents.page_quarantine, **who)
+    assert [g["id"] for g in got] == [r.id for r in refused] and last["total"] == len(refused)
+    titles = {d.id: d.title for d in filed}  # a refused claim of a document that may not be read is not here
+    assert all(g["document_title"] == titles[str(g["document_id"])] for g in got)
+    for d in filed[:3]:
+        assert documents.list_quarantine(document_id=d.id, **who) == [r for r in refused if str(r.document_id) == d.id]
 
 
 def test_a_record_added_between_two_pages_neither_repeats_nor_hides_one(company):

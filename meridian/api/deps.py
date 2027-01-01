@@ -135,26 +135,25 @@ def current_session(request: Request) -> AuthenticatedSession:
     current = sess.read(raw)
     if current is None:
         if _dev_auto_auth_enabled():
-            with store.pg(store.DEFAULT_WORKSPACE_ID) as conn:
-                row = conn.execute(
-                    """
-                    SELECT p.id, pi.provider, pi.subject
-                      FROM principal p
-                      JOIN membership m ON m.principal_id = p.id
-                 LEFT JOIN principal_identity pi ON pi.principal_id = p.id
-                     WHERE m.workspace_id = %s AND m.active
-                     ORDER BY p.created_at ASC
-                     LIMIT 1
-                    """,
-                    (store.DEFAULT_WORKSPACE_ID,),
-                ).fetchone()
-                if row:
-                    return AuthenticatedSession(
-                        principal_id=str(row["id"]),
-                        provider=row["provider"] or "http://localhost:8080/realms/meridian",
-                        subject=row["subject"] or "raj@callosum.inc",
-                        workspace_id=store.DEFAULT_WORKSPACE_ID,
-                    )
+            row = store.read(store.DEFAULT_WORKSPACE_ID, (
+                """
+                SELECT p.id, pi.provider, pi.subject
+                  FROM principal p
+                  JOIN membership m ON m.principal_id = p.id
+             LEFT JOIN principal_identity pi ON pi.principal_id = p.id
+                 WHERE m.workspace_id = %s AND m.active
+                 ORDER BY p.created_at ASC
+                 LIMIT 1
+                """,
+                (store.DEFAULT_WORKSPACE_ID,),
+            ))[0].fetchone()
+            if row:
+                return AuthenticatedSession(
+                    principal_id=str(row["id"]),
+                    provider=row["provider"] or "http://localhost:8080/realms/meridian",
+                    subject=row["subject"] or "raj@callosum.inc",
+                    workspace_id=store.DEFAULT_WORKSPACE_ID,
+                )
         raise HTTPException(
             status.HTTP_401_UNAUTHORIZED,
             detail={"code": NOT_AUTHENTICATED, "detail": "Not authenticated."},

@@ -112,7 +112,7 @@ def test_empty_environment_falls_through_to_app_env(monkeypatch):
 def test_sessionless_request_in_an_unset_environment_is_401_not_a_founder(monkeypatch):
     """End-to-end through `current_session`, and DB-free on purpose.
 
-    `store.pg` is replaced with a sentinel that raises. Reaching it means the auto-auth
+    `store.pg` and `store.read` are replaced with a sentinel that raises. Reaching it means the auto-auth
     branch was entered, so the mutation of this guard fails *deterministically* rather
     than as a Postgres connection error that could be mistaken for an environment
     problem.
@@ -126,6 +126,7 @@ def test_sessionless_request_in_an_unset_environment_is_401_not_a_founder(monkey
         )
 
     monkeypatch.setattr(deps.store, "pg", _must_not_be_called)
+    monkeypatch.setattr(deps.store, "read", _must_not_be_called)
 
     class FakeRequest:
         session = {}

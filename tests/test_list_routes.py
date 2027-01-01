@@ -26,9 +26,9 @@ def client():
     ("/decisions?brief=true&status=approved&meeting_id=" + ONE, decisions, "list_decisions", {"status": "approved", "brief": True}),
     ("/commitments?brief=true&open_only=true&status=open&meeting_id=" + ONE, commitments, "list_commitments",
      {"open_only": True, "status": "open", "meeting_id": ONE, "brief": True}),
-    ("/documents?brief=true&doc_type=memo&published_in_meeting=" + ONE, documents, "list_documents",
-     {"doc_type": "memo", "published_in_meeting": uuid.UUID(ONE), "brief": True}),
-    ("/documents?published_in_meeting=" + ONE, documents, "list_documents", {"published_in_meeting": uuid.UUID(ONE)}),
+    ("/documents?doc_type=memo&published_in_meeting=" + ONE, documents, "list_documents",
+     {"doc_type": "memo", "published_in_meeting": uuid.UUID(ONE)}),
+    ("/documents/quarantine?document_id=" + ONE, documents, "list_quarantine", {"document_id": uuid.UUID(ONE)}),
     ("/minutes?brief=true&meeting_id=" + ONE, minutes, "list_minutes_briefs", {}),
     ("/packs?brief=true&status=published&meeting_id=" + ONE, packs, "list_pack_briefs", {"status": "published"}),
     ("/packs?brief=true&document_id=" + ONE, packs, "list_packs", {"document_id": uuid.UUID(ONE)}),
@@ -46,6 +46,7 @@ def test_a_list_route_hands_its_filters_on(client, monkeypatch, path, domain, na
 
 @pytest.mark.parametrize("path", [
     "/decisions/page?status=approved", "/commitments/page?today=2027-01-01&open_only=true", "/documents/page?limit=10",
+    "/documents/quarantine/page?limit=10",
 ])
 def test_a_made_up_cursor_is_refused_before_the_database(client, monkeypatch, path):
     monkeypatch.setattr(store, "read", lambda *_a, **_k: pytest.fail("asked the database"))

@@ -31,7 +31,8 @@ export async function readPages<T extends { id: string }, P extends Page<T>>(rea
  * How much was loaded at each place in the history, so that Back finds the page as long as it was (`use-return.ts`).
  * A browser without the Navigation API cannot tell its places apart, and remembers none.
  */
-const reached = new Map<string, number>();
+const reached = new WeakMap<object, Map<string, number>>();
+const placesOf = (list: object) => reached.get(list) ?? reached.set(list, new Map()).get(list)!;
 const place = (of: string) => {
   const key = (window as { navigation?: { currentEntry?: { key: string } | null } }).navigation?.currentEntry?.key;
   return key ? `${key}|${of}` : null;
@@ -57,7 +58,7 @@ export function usePaged<T extends { id: string }, P extends Page<T>>(read: (fil
 
   // "Show more" reads what is shown again with it: joined to an older answer, it would bring back what a save just changed.
   const fetchUpTo = useCallback((further: number) => {
-    if (wanted.current.of !== of) wanted.current = { of, n: reached.get(place(of) ?? "") ?? PAGE };
+    if (wanted.current.of !== of) wanted.current = { of, n: placesOf(read).get(place(of) ?? "") ?? PAGE };
     const n = (wanted.current.n += further);
     const mine = ++turn.current;
     return readPages((limit, after) => read(of, limit, after), n).then(
@@ -65,7 +66,7 @@ export function usePaged<T extends { id: string }, P extends Page<T>>(read: (fil
         if (mine !== turn.current) return;
         landed.current = mine;
         const here = place(of);
-        if (here && n > PAGE) reached.set(here, n);
+        if (here && n > PAGE) placesOf(read).set(here, n);
         setGot({ ...page, of });
         if (!of) setPartial(page.next !== null);
         setBusy(false);

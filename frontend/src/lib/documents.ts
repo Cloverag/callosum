@@ -115,6 +115,8 @@ export type Document = {
  *
  * Mirrors `DocumentChainResponse` in `meridian/api/documents.py`.
  */
+export type LeftOut = QuarantineItem & { document_title: string };
+export type LeftOutPage = { items: LeftOut[]; total: number; next: string | null };
 export type DocumentPage = { items: Document[]; total: number; next: string | null };
 
 export type DocumentChain = {
@@ -260,12 +262,6 @@ export const documentsApi = {
     return { ...page, items: page.items.map(named) };
   },
 
-  /** Every readable document, by name only. */
-  async names(): Promise<Pick<Document, "id" | "title">[]> {
-    const all = await apiGet<Pick<Document, "id" | "title">[]>("/documents", { brief: "true" });
-    return all.map((d) => ({ ...d, title: readableTitle(d.title) }));
-  },
-
   /** One document, or `null` when there is none this reader may see, or the address is no id at all. */
   async get(id: string): Promise<Document | null> {
     try {
@@ -305,8 +301,14 @@ export const documentsApi = {
    * diagnostic — a quarantined quote is a verbatim span of a source document, so it
    * carries the sensitivity of whatever it was quoted from.
    */
-  async quarantine(): Promise<QuarantineItem[]> {
-    return apiGet<QuarantineItem[]>("/documents/quarantine");
+  async quarantine(opts: { document_id: string }): Promise<QuarantineItem[]> {
+    return apiGet<QuarantineItem[]>("/documents/quarantine", opts);
+  },
+
+  /** The same page by page, each with the name of its document. */
+  async leftOut(opts: { limit: number; after?: string }): Promise<LeftOutPage> {
+    const page = await apiGet<LeftOutPage>("/documents/quarantine/page", opts);
+    return { ...page, items: page.items.map((q) => ({ ...q, document_title: readableTitle(q.document_title) })) };
   },
 
   /**

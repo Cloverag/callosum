@@ -61,7 +61,7 @@ function DocumentView({ id }: { id: string }) {
     // Only the document decides whether there is a page. The rest is said to be missing where it belongs.
     Promise.all([
       documentsApi.get(id), orNull(graphApi.get()), orNull(packsApi.list({ document_id: id })),
-      canEdit ? orNull(factsApi.list()) : null, orNull(documentsApi.quarantine()), orNull(decisionsApi.brief()), orNull(documentsApi.text(id)),
+      canEdit ? orNull(factsApi.list()) : null, orNull(documentsApi.quarantine({ document_id: id })), orNull(decisionsApi.brief()), orNull(documentsApi.text(id)),
     ]).then(
       ([doc, memory, packs, queue, leftOut, decisions, text]) => live && setData({
         doc: doc ?? undefined,
@@ -69,7 +69,7 @@ function DocumentView({ id }: { id: string }) {
         memory,
         packs: packs?.filter((p) => p.items.some((i) => i.document_id === id)) ?? null,
         waiting: queue?.facts.filter((f) => f.document_id === id) ?? null,
-        leftOut: leftOut?.filter((q) => q.document_id === id) ?? null,
+        leftOut,
         decisions: Object.fromEntries((decisions ?? []).map((d) => [d.title, d.id])),
       }),
       (e) => live && setError(asApiError(e)),

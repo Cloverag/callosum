@@ -342,7 +342,7 @@ function Checks({ view }: { view: GraphView }) {
   useEffect(() => {
     // Left as null when it fails: the row then says it was not counted.
     if (canEdit) factsApi.list().then((q) => setWaiting(q.total)).catch(() => {});
-    documentsApi.quarantine().then((q) => setLeftOut(q.length)).catch(() => {});
+    documentsApi.leftOut({ limit: 1 }).then((q) => setLeftOut(q.total)).catch(() => {});
   }, [canEdit]);
 
   return (

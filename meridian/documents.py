@@ -33,7 +33,7 @@ import os
 import uuid
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from datetime import datetime
 from typing import Any
 
@@ -346,7 +346,6 @@ def list_documents(
     clearance: int,
     doc_type: str | None = None,
     published_in_meeting: str | None = None,
-    brief: bool = False,
 ) -> list[Document]:
     """Documents the caller may read, newest ingestion first.
 
@@ -367,9 +366,8 @@ def list_documents(
     Do not "unify" this with `version_chain`'s count. They are on opposite sides of
     ADR-018 deliberately, and the table in that record is where a surface changes sides.
     """
-    # `brief`: id and title only, as rows, for naming records that point at a document.
-    query = ("SELECT d.id, d.title FROM document d" if brief else _DOCUMENT_SELECT) + " WHERE d.sensitivity <= %s"
-    params: list[Any] = [clearance] if brief else [clearance, clearance]
+    query = _DOCUMENT_SELECT + " WHERE d.sensitivity <= %s"
+    params: list[Any] = [clearance, clearance]
 
     if doc_type is not None:
         query += " AND d.doc_type = %s"
@@ -384,7 +382,7 @@ def list_documents(
     query += " ORDER BY d.ingested_at DESC, d.id"
 
     rows = store.read(workspace_id, (query, params))[0].fetchall()
-    return rows if brief else [_row_to_document(r) for r in rows]
+    return [_row_to_document(r) for r in rows]
 
 
 def page_documents(*, limit: int, after: str | None = None, workspace_id: str = DEFAULT_WORKSPACE_ID, clearance: int) -> dict:
@@ -1062,10 +1060,19 @@ def _audit_race_refusal(
     )
 
 
+_FAILURE = """ef.id, ef.workspace_id, ef.document_id, ef.chunk_id, ef.source, ef.relation, ef.target, ef.quote,
+    ef.confidence, ef.reason, ef.detail, ef.provider, ef.extractor_model, ef.created_at"""
+_READABLE_FAILURES = """
+    FROM extraction_failure ef
+    JOIN document d ON d.id = ef.document_id AND d.workspace_id = ef.workspace_id
+   WHERE ef.workspace_id = %s AND d.sensitivity <= %s"""
+
+
 def list_quarantine(
     *,
     workspace_id: str = DEFAULT_WORKSPACE_ID,
     clearance: int,
+    document_id: str | None = None,
 ) -> list[QuarantineItem]:
     """Quarantined extractions the caller may see, newest first.
 
@@ -1095,23 +1102,35 @@ def list_quarantine(
     """
     ws_uuid = uuid.UUID(str(workspace_id))
 
-    rows = store.read(str(ws_uuid), (
-        """
-            SELECT ef.id, ef.workspace_id, ef.document_id, ef.chunk_id,
-                   ef.source, ef.relation, ef.target, ef.quote, ef.confidence,
-                   ef.reason, ef.detail, ef.provider, ef.extractor_model, ef.created_at
-            FROM extraction_failure ef
-            JOIN document d
-              ON d.id = ef.document_id
-             AND d.workspace_id = ef.workspace_id
-            WHERE ef.workspace_id = %s
-              AND d.sensitivity <= %s
-            ORDER BY ef.created_at DESC
-            """,
-        (ws_uuid, clearance),
-    ))[0].fetchall()
+    query, params = f"SELECT {_FAILURE} {_READABLE_FAILURES}", [ws_uuid, clearance]
+    if document_id is not None:
+        query += " AND ef.document_id = %s"
+        params.append(uuid.UUID(str(document_id)))
+    rows = store.read(str(ws_uuid), (query + " ORDER BY ef.created_at DESC, ef.id", params))[0].fetchall()
 
     return [_row_to_quarantine(r) for r in rows]
+
+
+def page_quarantine(*, limit: int, after: str | None = None, workspace_id: str = DEFAULT_WORKSPACE_ID, clearance: int) -> dict:
+    """One page of `list_quarantine`, in its order. `total` counts only what this reader may see, so it tells nothing of the rest (ADR-018)."""
+    ws_uuid = uuid.UUID(str(workspace_id))
+    query, params = f"SELECT {_FAILURE}, d.title AS document_title {_READABLE_FAILURES}", [ws_uuid, clearance]
+    if after:
+        made, last = paging.read_cursor(after, paging.moment, paging.record_id, error=DocumentPageValidationError)
+        query += " AND (ef.created_at < %s OR (ef.created_at = %s AND ef.id > %s))"
+        params += [made, made, last]
+    found, counted = store.read(
+        str(ws_uuid),
+        (query + " ORDER BY ef.created_at DESC, ef.id LIMIT %s", [*params, limit + 1]),
+        (f"SELECT count(*) AS n {_READABLE_FAILURES}", (ws_uuid, clearance)),
+    )
+    rows = found.fetchall()
+    more, rows = len(rows) > limit, rows[:limit]
+    return {
+        "items": [{**asdict(_row_to_quarantine(r)), "document_title": r["document_title"]} for r in rows],
+        "total": counted.fetchone()["n"],
+        "next": f"{rows[-1]['created_at'].isoformat()}|{rows[-1]['id']}" if more else None,
+    }
 
 
 

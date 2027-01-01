@@ -23,7 +23,7 @@ import { usePaged } from "@/lib/paged";
 import { ShowMore } from "@/components/ui/show-more";
 import { useMemory } from "@/lib/use-memory";
 import { cn, formatDate } from "@/lib/utils";
-import { documentsApi, DOC_TYPE_LABEL, type Document, type QuarantineItem } from "@/lib/documents";
+import { documentsApi, DOC_TYPE_LABEL, type Document } from "@/lib/documents";
 import { IntakeDialog } from "./intake-dialog";
 import { QuarantineList } from "./quarantine-list";
 import { VersionChain } from "./version-chain";
@@ -43,35 +43,26 @@ const panel =
 const TABS = { documents: "Documents", quarantine: "Left out" } as const;
 
 const readDocuments = (_: string, limit: number, after?: string) => documentsApi.page({ limit, after });
+const readLeftOut = (_: string, limit: number, after?: string) => documentsApi.leftOut({ limit, after });
 
 export default function DocumentsPage() {
   const canEdit = useCanEdit();
   const list = usePaged(readDocuments);
-  const { load: loadDocuments, change, partial, error } = list;
+  const { load: loadDocuments, change, error } = list;
   const documents = list.page?.items ?? null;
-  const [quarantine, setQuarantine] = useState<QuarantineItem[] | null>(null);
-  const [quarantineError, setQuarantineError] = useState<ApiError | null>(null);
+  // Its failure is its own: the documents still show, and "nothing was left out" is not claimed.
+  const leftOut = usePaged(readLeftOut);
+  const { load: loadLeftOut } = leftOut;
   const [retryError, setRetryError] = useState<ApiError | null>(null);
   const [intakeOpen, setIntakeOpen] = useState(false);
   // The document being revised, or null for an ordinary intake. One dialog serves both.
   const [revising, setRevising] = useState<Document | null>(null);
   const [expanded, setExpanded] = useState<string | null>(null);
 
-  // Its failure is its own: the documents still show, and "nothing was left out" is not claimed.
-  const loadQuarantine = useCallback(() => {
-    documentsApi
-      .quarantine()
-      .then((items) => {
-        setQuarantine(items);
-        setQuarantineError(null);
-      })
-      .catch((e) => setQuarantineError(asApiError(e)));
-  }, []);
-
   const load = useCallback(() => {
     void loadDocuments();
-    loadQuarantine();
-  }, [loadDocuments, loadQuarantine]);
+    void loadLeftOut();
+  }, [loadDocuments, loadLeftOut]);
 
   useEffect(load, [load]);
   useSaved(load);
@@ -82,15 +73,8 @@ export default function DocumentsPage() {
       // What the server just did to the older version, so its badge is right without asking again.
       return { ...p, total: p.total + 1, items: supersededId ? next.map((d) => (d.id === supersededId ? { ...d, superseded_by_id: doc.id } : d)) : next };
     });
-    loadQuarantine();
-  }, [change, loadQuarantine]);
-
-  /** Names of the documents further down, for what was left out of them. */
-  const [names, setNames] = useState<Pick<Document, "id" | "title">[]>([]);
-  const needsNames = partial && !!quarantine?.length;
-  useEffect(() => {
-    if (needsNames) documentsApi.names().then(setNames, () => {});
-  }, [needsNames, quarantine]);
+    void loadLeftOut();
+  }, [change, loadLeftOut]);
 
   const closeDialog = useCallback(() => {
     setIntakeOpen(false);
@@ -112,7 +96,7 @@ export default function DocumentsPage() {
     }
   }
 
-  const counts = { documents: list.page?.total, quarantine: quarantine?.length };
+  const counts = { documents: list.page?.total, quarantine: leftOut.page?.total };
 
   return (
     <div className="page">
@@ -162,10 +146,13 @@ export default function DocumentsPage() {
           )}
         </Tabs.Panel>
         <Tabs.Panel value="quarantine" className={panel}>
-          {quarantineError ? (
-            <LoadFailed what="What was left out" error={quarantineError} />
+          {leftOut.error ? (
+            <LoadFailed what="What was left out" error={leftOut.error} />
           ) : (
-            <QuarantineList items={quarantine} titleOf={(id) => (documents?.find((d) => d.id === id) ?? names.find((d) => d.id === id))?.title} />
+            <QuarantineList items={leftOut.page?.items ?? null} />
+          )}
+          {!leftOut.error && leftOut.page && (
+            <ShowMore shown={leftOut.page.items.length} total={leftOut.page.total} busy={leftOut.busy} error={leftOut.moreError} onMore={leftOut.more} />
           )}
         </Tabs.Panel>
       </Tabs.Root>

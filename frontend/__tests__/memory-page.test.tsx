@@ -145,7 +145,7 @@ describe("/memory reads the live graph", () => {
 
   it("counts what waits and what was left out only when somebody opens the checks", async () => {
     get.mockImplementation(async (path: string) =>
-      path === "/facts" ? { facts: [], total: 12, withheld: 0 } : path === "/documents/quarantine" ? [{}, {}, {}] : response());
+      path === "/facts" ? { facts: [], total: 12, withheld: 0 } : path === "/documents/quarantine/page" ? { items: [], total: 3, next: null } : response());
     render(<MemoryPage />);
     const checks = (await screen.findByText("How well the memory is checked")).closest("details")!;
     expect(get.mock.calls.map(([path]) => path)).toEqual(["/graph"]);

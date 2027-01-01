@@ -47,7 +47,7 @@ const RECORDS: Record<string, unknown> = {
   "/api/documents/d1/text": { text: "Board deck\n\nPat takes\nPlan B.\n\nSAM: Is it cheaper?\n\nPAT: Let us adopt it. We start in March.\n\nThe end." },
   "/api/documents/d1/versions": { revisions: [deck, { ...memo, revision: 2 }], withheld: 0, current_id: "d2" },
   "/api/documents/quarantine": [
-    { id: "q1", workspace_id: W, document_id: "d1", chunk_id: null, source: "Priya", relation: "APPROVED", target: "Plan B", quote: "Maybe later.", confidence: 0.6, reason: "quote_not_found", detail: null, provider: "ollama", extractor_model: "m", created_at: T },
+    { id: "q1", workspace_id: W, document_id: "d1", document_title: "Board deck", chunk_id: null, source: "Priya", relation: "APPROVED", target: "Plan B", quote: "Maybe later.", confidence: 0.6, reason: "quote_not_found", detail: null, provider: "ollama", extractor_model: "m", created_at: T },
   ],
   "/api/packs": [
     { ...base, id: "p1", meeting_id: "m1", title: "Draft pack", status: "draft", version_no: 1, superseded_by_id: null, published_at: null, items: [packItem], withheld_items: 0 },
@@ -174,7 +174,7 @@ export function serve({ fail = [], hang = [], empty = false, writes = {} }: Swit
   const server = jest.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const asked = String(input).split("?")[0];
     // A list's pages are its records, all on one page; one document is one of the list.
-    const paged = /^\/api\/(decisions|commitments|documents)\/page$/.exec(asked)?.[1];
+    const paged = /^\/api\/(decisions|commitments|documents|documents\/quarantine)\/page$/.exec(asked)?.[1];
     const path = paged ? `/api/${paged}` : asked;
     const method = init?.method ?? "GET";
     if (method !== "GET") {
