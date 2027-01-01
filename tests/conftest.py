@@ -35,13 +35,60 @@ produce. The property worth testing is that a DB-free test in the same file stil
 import os
 import time
 
+import psycopg
 import pytest
+from psycopg.rows import tuple_row
 
 #: A database that is down is found out in 5 seconds, not in psycopg's 130.
 os.environ.setdefault("PGCONNECT_TIMEOUT", "5")
 
 #: Set by the gated invocation: `CALLOSUM_RUN_INTEGRATION=1 pytest`.
 _ENV = "CALLOSUM_RUN_INTEGRATION"
+
+
+class _Kept(psycopg.Connection):
+    """A superuser connection that goes back on the shelf, clean, instead of being closed.
+
+    Nearly every test sets up and clears away its rows with `psycopg.connect(postgres_dsn)`, and opening
+    one is most of what such a statement costs.
+    """
+
+    shelf: list["_Kept"] = []
+
+    def close(self) -> None:
+        if self in self.shelf:  # closed twice
+            return
+        try:
+            self.rollback()
+            self.autocommit = True
+            self.execute("DISCARD ALL")  # roles, settings, locks, temporary tables
+            self.autocommit = False
+        except psycopg.Error:
+            super().close()
+        else:
+            self.shelf.append(self)
+
+
+_connect = psycopg.connect
+
+
+def _connect_or_reuse(conninfo: str = "", **options):
+    """Only for the plain superuser connection of the set-up helpers; anything else is opened as asked."""
+    from callosum.config import settings
+
+    if conninfo != settings().postgres_dsn or options.keys() - {"row_factory"}:
+        return _connect(conninfo, **options)
+    try:
+        conn = _Kept.shelf.pop()
+    except IndexError:
+        # No remembered plans: DISCARD ALL forgets them on the server only.
+        conn = _Kept.connect(conninfo, prepare_threshold=None)
+    conn.row_factory = options.get("row_factory", tuple_row)
+    return conn
+
+
+if os.environ.get(_ENV) == "1":
+    psycopg.connect = _connect_or_reuse
 
 
 @pytest.fixture(autouse=True)
