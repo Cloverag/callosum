@@ -18,7 +18,7 @@ Design contract:
 
 import uuid
 from dataclasses import dataclass
-from datetime import date, datetime, timezone
+from datetime import date, datetime
 
 from callosum import store
 from callosum.store import DEFAULT_WORKSPACE_ID
@@ -154,7 +154,12 @@ def draft_minutes(meeting_id: str, *, workspace_id: str = DEFAULT_WORKSPACE_ID) 
     used = "d.meeting_id = %s AND d.sensitivity <= 0"
     meeting, people, agenda, decisions, stances, commitments, withheld = store.read(
         workspace_id,
-        ("SELECT title, status, scheduled_start FROM meeting WHERE id = %s", one),
+        # The day it was where the company is, not in Greenwich.
+        (
+            "SELECT title, status, scheduled_start AT TIME ZONE coalesce("
+            " (SELECT time_zone FROM workspace WHERE id = meeting.workspace_id), 'UTC') AS held FROM meeting WHERE id = %s",
+            one,
+        ),
         (
             "SELECT COALESCE(m.full_name, a.guest_name) AS name, a.attendance FROM meeting_attendee a"
             " LEFT JOIN board_member m ON m.id = a.board_member_id WHERE a.meeting_id = %s"
@@ -203,8 +208,8 @@ def draft_minutes(meeting_id: str, *, workspace_id: str = DEFAULT_WORKSPACE_ID) 
         raise MinutesLockedError("Minutes can be written once the meeting has started.")
 
     head = [meeting["title"]]
-    if meeting["scheduled_start"]:
-        head.append(_day(meeting["scheduled_start"].astimezone(timezone.utc)))
+    if meeting["held"]:
+        head.append(_day(meeting["held"]))
     blocks = ["\n".join(head)]
 
     people = people.fetchall()

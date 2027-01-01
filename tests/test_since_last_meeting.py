@@ -94,3 +94,8 @@ def test_what_changed_since_the_last_meeting(ws):
     # No completed meeting before it: nothing to compare with.
     none = prep.pack_review(first, clearance=4, workspace_id=ws)
     assert (none.changed_since, none.changed_commitments, none.changed_commitments_withheld) == (None, [], 0)
+
+    # Restricted after its work was made: the work stays open to read, the decision's title does not.
+    _admin("UPDATE decision SET sensitivity = 3 WHERE id = %s", (decision,))
+    less = prep.pack_review(upcoming, clearance=1, workspace_id=ws)
+    assert less.open_commitments and less.changed_commitments and "Open an office" not in str(less)

@@ -116,6 +116,10 @@ def test_only_what_everybody_may_read_goes_in(ws):
 def test_an_empty_meeting_says_only_that_nothing_was_decided(ws):
     got = _client(ws, "exec").get(f"/api/minutes/draft?meeting_id={_meeting(ws, 'in_progress')}").json()
     assert got == {"body": "Q4 board\n2 January 2027\n\nNo decisions are recorded.", "left_out": 0}
+    _admin("UPDATE workspace SET time_zone = 'Asia/Kolkata' WHERE id = %s", (ws,))
+    _admin("UPDATE meeting SET scheduled_start = '2027-01-02 20:00+00' WHERE workspace_id = %s", (ws,))
+    meeting = _admin("SELECT id FROM meeting WHERE workspace_id = %s", (ws,))[0][0]
+    assert "\n3 January 2027\n" in _client(ws, "exec").get(f"/api/minutes/draft?meeting_id={meeting}").json()["body"]
 
 
 def test_who_and_when_may_ask(ws):

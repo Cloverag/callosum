@@ -203,5 +203,10 @@
     "downgrade": "9cb15972c9978ab53e667122232d2ceba7097d242c943557ebad38a48191df56",
     "header": "3d77ea84550e8ac7be1f3756bb0b3a29ddf31ea1233154fd1835d6b67d4ff2b5",
     "upgrade": "690e6b38c714c558cc1e84b667e049f56933c9c8c980634de06ba1038619c11b"
+  },
+  "0042_keep_the_record": {
+    "downgrade": "7dd09eb0e8ef7cd98204abab34d6ccdf450844ec3799bd5eb7d8b099661f5864",
+    "header": "6d02f3871c469808bbfd37193bc6d4e0c5cd40fae9c8f30770618a5ff15fdbea",
+    "upgrade": "9633012f1bed71ea2d31314cff46888b73f71c56cb4f50602c66aec84c9ceda2"
   }
 }

@@ -664,14 +664,17 @@ def my_commitments(
                 c.due_date BETWEEN %s AND %s::date + w.reminder_days AS due_soon,
                 EXISTS (SELECT 1 FROM record_correction r
                          WHERE r.commitment_id = c.id AND r.corrected_by IS DISTINCT FROM %s
-                           AND r.corrected_at > now() - make_interval(days => w.reminder_days)) AS changed
+                           AND r.corrected_at > now() - make_interval(days => w.reminder_days))
+                OR EXISTS (SELECT 1 FROM commitment_update u
+                            WHERE u.commitment_id = c.id AND u.written_by <> %s
+                              AND u.created_at > now() - make_interval(days => w.reminder_days)) AS changed
            FROM commitment c
            JOIN workspace w ON w.id = c.workspace_id
            LEFT JOIN decision d ON d.id = c.decision_id AND d.sensitivity <= %s
           WHERE c.sensitivity <= %s AND c.status IN ('open', 'in_progress', 'blocked')
             AND c.owner_board_member_id IN (SELECT id FROM board_member WHERE principal_id = %s)
           ORDER BY c.due_date, c.created_at DESC, c.id
-         """, (today, today, today, principal_id, clearance, clearance, principal_id)),
+         """, (today, today, today, principal_id, principal_id, clearance, clearance, principal_id)),
     )
     items = []
     for r in found.fetchall():

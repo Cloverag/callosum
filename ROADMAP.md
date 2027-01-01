@@ -727,6 +727,20 @@ the pull request of its phase is listed here, then fixed in one branch of its ow
 | 8 | No calendar file for a meeting or a due date | Not asked for by any phase. Left out |
 | 9 | The mail channel needs STARTTLS or a plain connection. Port 465 (TLS from the first byte) is not supported | **Fixed** |
 
+**First deep audit, 2027-01-02.** Four readers, each with an area of its own. No reader saw what they may not see.
+
+| # | Found | State |
+|---|---|---|
+| 10 | Deleting a meeting deleted its settled decisions and final minutes with it, and the application's database role had the right to. No screen or route did | **Fixed**, `0042`: the application can delete from three tables only, none of them the record |
+| 11 | In the database, a position could be moved off a settled decision | **Fixed**, `0042` |
+| 12 | A task whose answer came too late could be made twice in the other system | **Fixed.** It is unclear, not failed, and keeps its key |
+| 13 | A reminder went to a director who had left | **Fixed** |
+| 14 | A mail server's "try again later" counted as a refusal | **Fixed** |
+| 15 | A server that answers one byte at a time held up every other company's messages | **Fixed**, a minute at most |
+| 16 | Drafted minutes carried the day in Greenwich, not the company's | **Fixed** |
+| 17 | An empty line copied from `.env.example` stopped the API from starting; the hourly limit could be passed by sending at once; what waited when a channel was switched off waited for good; a title could read differently in the mail than in the preview; work changed by a colleague's update was not listed | **Fixed** |
+| 18 | Nine rules had no test that fails without them | **Tests added** |
+
 ## P9 — Product quality gates and operations
 
 **Goal:** Establish production-scale test and operating discipline.

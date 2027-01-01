@@ -43,7 +43,7 @@ callosum eval-mechanism              → — (not run; not in CI)
 - An owner who cannot sign in sees no dashboard, and hears of their work only if somebody sends a reminder.
 - One task system per installation, for one company. A second company needs its own installation or more work.
 - Whether a task was finished in the other system does not come back to Meridian.
-- A task marked failed after five time-outs may still have been made over there.
+- A task that got no good answer is marked unclear: it may have been made over there, and only a person can tell.
 
 ## 5. Decision
 

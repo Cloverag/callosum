@@ -47,10 +47,10 @@ beside the record. No screen or API lists the audit trail yet.
   restricted after it was confirmed is not sent.
 - A company can confirm at most 60 sends an hour.
 - A task goes to one webhook, for one company. The other system must treat a repeated
-  `Idempotency-Key` as the same task. It is tried five times (after 1, 5, 30 and 120 minutes), then
-  marked failed. A refusal fails at once.
-- Check the other system before you send a failed task as a new one: an answer that never arrived can
-  hide a task that was made.
+  `Idempotency-Key` as the same task. It is tried five times (after 1, 5, 30 and 120 minutes). A refusal
+  of the first try fails at once.
+- A task that got no good answer is marked unclear, because it may have been made. Sending it again uses
+  the same key. No second task can be made for that work meanwhile.
 - An e-mail that may or may not have left is marked unclear and is never repeated without a person.
 - "Delivered" means the mail server or the other system accepted it, not that anybody read it.
 

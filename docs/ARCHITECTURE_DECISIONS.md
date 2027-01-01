@@ -323,6 +323,8 @@ The discriminator is whether a reader will *act on what is shown as if it were t
 | Open commitments in `meridian.prep.pack_review` | "this is what is still open before you publish" (added 2026-12-23, `0034`) | **count** |
 | `list_decisions`, `list_commitments`, `list_resolutions` | browse views over the record (added 2026-12-23, `0034`) | erase |
 | `list_topics` | the choices of a filter on that view (added 2027-01-02, `0040`) | erase |
+| `meridian.decisions.decision_record` | "this is the whole decision": its evidence, commitments and successor (added 2027-01-02, `0040`) | **count** |
+| `meridian.facts.list_rejected` | "this is what was rejected" (added 2027-01-02, `0040`) | **count** |
 | `meridian.decisions.decisions_without_work` | "these passed decisions still need work" (added 2027-01-02, `0041`). Work above the reader counts as work, so they are never told there is none | **count** |
 | Changed commitments in `meridian.prep.pack_review` | "this is what changed since the last meeting" (added 2027-01-02, `0041`) | **count** |
 | `my_commitments` | a to-do list of the caller's own work, drawn only when it has something (added 2027-01-02, `0041`) | erase |

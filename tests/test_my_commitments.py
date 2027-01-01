@@ -65,13 +65,19 @@ def test_mine_is_the_callers_own_open_work_with_a_reason_soonest_first(b):
     changed = _add(b, d, "Changed")
     commitments.update_commitment(changed.id, expected_version=1, reason="r", accountable_team="Ops",
                                   workspace_id=b.ws, clearance=4)  # not by the caller
+    for title, writer in (("Told by a colleague", None), ("Told by me", b.actor)):
+        told = _add(b, d, title)
+        commitments.record_update(told.id, "x", expected_version=1, workspace_id=b.ws, clearance=4, actor_principal_id=b.actor)
+        if writer is None:
+            _admin("UPDATE commitment_update SET written_by = (SELECT id FROM principal WHERE id <> %s LIMIT 1)"
+                   " WHERE commitment_id = %s", (b.actor, told.id))
     secret = _add(b, d, "Halberd", "2027-03-01")
     _admin("UPDATE commitment SET sensitivity = 3 WHERE id = %s", (secret.id,))
 
     http = _client(b)
     assert _mine(http) == {"Halberd": ["overdue"], "Late": ["overdue"], "Soon": ["due_soon"],
-                           "Stuck": ["blocked"], "Changed": ["changed"]}
-    assert list(_mine(http))[-2:] == ["Changed", "Stuck"]  # no date sorts last
+                           "Stuck": ["blocked"], "Changed": ["changed"], "Told by a colleague": ["changed"]}
+    assert list(_mine(http))[-3:] == ["Told by a colleague", "Changed", "Stuck"]  # no date sorts last
     low = _client(b, 0)
     assert "Halberd" not in _mine(low) and "Halberd" not in low.get("/api/commitments/mine?today=2027-03-10").text
     assert http.get("/api/commitments/mine", params={"today": TODAY}).json()["reminder_days"] == 7

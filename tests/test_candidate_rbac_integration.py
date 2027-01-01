@@ -13,7 +13,10 @@ import pytest
 if os.environ.get("CALLOSUM_RUN_INTEGRATION") != "1":
     pytest.skip("set CALLOSUM_RUN_INTEGRATION=1 to run live-store integration tests", allow_module_level=True)
 
+import psycopg
+
 from callosum import store
+from callosum.config import settings
 from callosum.ontology import EntityType
 from callosum.retrieve import Principal, candidate_entities
 
@@ -119,7 +122,7 @@ def test_candidate_entities_enforce_postgres_and_neo4j_clearance(monkeypatch):
                 names=[name for name in (public_name, restricted_name)],
             )
         if public_doc or restricted_doc:
-            with store.pg() as conn:
+            with psycopg.connect(settings().postgres_dsn) as conn:  # the app may not delete (`0042`)
                 conn.execute(
                     "DELETE FROM document WHERE id = ANY(%s)",
                     ([doc_id for doc_id in (public_doc, restricted_doc) if doc_id],),
