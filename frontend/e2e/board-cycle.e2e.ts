@@ -122,6 +122,37 @@ test("a meeting being held: who is there, its notes, and what becomes the record
   await expect(page.getByRole("log").or(page.locator("aside")).getByText("Harbor notes").first()).toBeVisible();
 });
 
+test("one decision, whole: what it rests on, who stood where, its outcome, and the minutes drafted from it", async ({ page }) => {
+  await page.goto("/decisions");
+  await page.getByLabel("Search decisions").fill("why launch in march");
+  await page.getByRole("link", { name: "Launch in March" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Launch in March" })).toBeVisible();
+  await expect(page.getByText("Not recorded").first()).toBeVisible();
+
+  // Only words that are in the document are taken.
+  await page.getByRole("button", { name: "Add evidence" }).click();
+  const form = page.getByRole("dialog");
+  await form.getByLabel("Document").selectOption({ label: "Harbor notes" });
+  await fill(page, { "The words": "because the port is closed in winter" });
+  await expect(page.locator(".mark-found", { hasText: "because the port is closed in winter" })).toBeVisible();
+
+  await page.getByRole("button", { name: /^Record a position/ }).click();
+  await fill(page, { Comment: "Before the summer" }, { Person: "Ana Ito", Position: "Backed it" });
+  await expect(page.getByText("On record: 1 for")).toBeVisible();
+  await page.getByRole("button", { name: /^Record outcome/ }).click();
+  await fill(page, { "Effective date": "2027-03-01" }, { "What did the board decide?": "Passed" });
+  await expect(page.getByText("Mar 1, 2027")).toBeVisible();
+  await expect(page.getByText(/, recorded by /)).toBeVisible();
+
+  await page.goto("/minutes");
+  await page.getByRole("button", { name: "Write minutes" }).first().click();
+  await form.getByLabel("Meeting").selectOption({ index: 1 });
+  await form.getByRole("button", { name: "Draft from the meeting's records" }).click();
+  await expect(form.getByRole("textbox", { name: "Minutes" })).toHaveValue(/Launch in March\nOutcome: Passed\./);
+  await form.getByRole("button", { name: "Save" }).click();
+  await expect(form).toBeHidden();
+});
+
 test("a founder adds a board member and sees who can sign in", async ({ page }) => {
   await page.goto("/people");
   await expect(page.getByRole("heading", { name: "Who can sign in" })).toBeVisible();

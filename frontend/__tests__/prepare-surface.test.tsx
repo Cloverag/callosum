@@ -65,7 +65,7 @@ describe('every source resolves, or admits that it cannot', () => {
 
   it('sends a decision to the surface that anchors it by id', () => {
     const source: PrepSource = { kind: 'decision', id: 'd-7', label: 'Decision' };
-    expect(sourceHref(source)).toBe('/decisions#d-7');
+    expect(sourceHref(source)).toBe('/decisions/d-7');
   });
 
   it('returns null for an agenda item, because no route resolves one', () => {
@@ -96,7 +96,7 @@ describe('every source resolves, or admits that it cannot', () => {
     // Every derived claim can be checked against the row it came from.
     expect(hrefs).toEqual([
       '/commitments#c-real-id',
-      '/decisions#d-real-id',
+      '/decisions/d-real-id',
     ]);
   });
 });

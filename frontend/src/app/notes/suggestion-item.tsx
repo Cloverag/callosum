@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Entry } from "@/components/ui/entry";
 import { Input } from "@/components/ui/input";
 import { Passage } from "@/components/ui/passage";
+import { ReasonField } from "@/app/facts/decide-fact";
 import type { BoardMember } from "@/lib/board-members";
 import { STANCE_LABEL, takesWork, type DecisionBrief } from "@/lib/decisions";
 import { SENSITIVITY_LABEL, type Sensitivity } from "@/lib/documents";
@@ -55,6 +56,8 @@ export function SuggestionItem({
   const [dueDate, setDueDate] = useState("");
   const [noDueDate, setNoDueDate] = useState(false);
   const [stance, setStance] = useState("");
+  const [rejecting, setRejecting] = useState(false);
+  const [reason, setReason] = useState("");
   const [busy, setBusy] = useState<"approve" | "reject" | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
   const row = useRef<HTMLLIElement>(null);
@@ -75,8 +78,9 @@ export function SuggestionItem({
       if (s.kind !== "decision") Object.assign(body, { decision_id: decisionId, board_member_id: memberId });
       if (s.kind === "action") body.due_date = noDueDate ? null : dueDate;
       if (s.kind === "position") body.stance = stance as "SUPPORTED" | "OPPOSED";
-      onDecided(action === "approve" ? await notesApi.approve(s.id, body) : await notesApi.reject(s.id, null));
+      onDecided(action === "approve" ? await notesApi.approve(s.id, body) : await notesApi.reject(s.id, reason.trim() || null));
       setOpen(false);
+      setRejecting(false);
       row.current?.focus(); // the button that had focus has gone
     } catch (e) {
       setError(asApiError(e));
@@ -114,14 +118,14 @@ export function SuggestionItem({
         {late && s.status === "pending" && (
           <p className="mt-2 max-w-prose text-sm text-muted-foreground">This meeting is closed, so its decisions can no longer change. If it matters, put it on the next agenda.</p>
         )}
-        {canEdit && s.status === "pending" && !open && (
+        {canEdit && s.status === "pending" && !open && !rejecting && (
           <div className="mt-3 flex gap-2">
             {!late && (
               <Button size="sm" variant="secondary" onClick={() => setOpen(true)} disabled={busy !== null}>
                 Review
               </Button>
             )}
-            <Button size="sm" variant="ghost" onClick={() => send("reject")} loading={busy === "reject"}>
+            <Button size="sm" variant="ghost" onClick={() => setRejecting(true)}>
               Reject
             </Button>
           </div>
@@ -232,13 +236,33 @@ export function SuggestionItem({
               <Button size="sm" onClick={() => send("approve")} disabled={!ready || busy !== null} loading={busy === "approve"}>
                 Approve
               </Button>
-              <Button size="sm" variant="secondary" onClick={() => send("reject")} disabled={busy !== null} loading={busy === "reject"}>
+              <Button size="sm" variant="secondary" onClick={() => { setOpen(false); setRejecting(true); }} disabled={busy !== null}>
                 Reject
               </Button>
               <Button size="sm" variant="ghost" onClick={() => setOpen(false)} disabled={busy !== null}>
                 Cancel
               </Button>
             </div>
+          </div>
+        )}
+
+        {canEdit && s.status === "pending" && rejecting && (
+          <div
+            role="group"
+            aria-label={`Reject: ${s.suggested_text}`}
+            className="mt-3 flex flex-wrap gap-2"
+            onKeyDown={(e) => {
+              if (e.key !== "Escape" || busy) return;
+              e.preventDefault();
+              setRejecting(false);
+            }}
+          >
+            <p className="w-full text-sm text-foreground">Reject it? It is not recorded.</p>
+            <ReasonField value={reason} onChange={setReason} disabled={busy !== null} onEnter={() => send("reject")} />
+            <span className="flex w-full gap-2">
+              <Button size="sm" variant="secondary" autoFocus disabled={busy !== null} onClick={() => setRejecting(false)}>Not yet</Button>
+              <Button size="sm" variant="danger" loading={busy === "reject"} onClick={() => send("reject")}>Yes, reject</Button>
+            </span>
           </div>
         )}
 

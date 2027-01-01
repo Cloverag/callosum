@@ -66,6 +66,7 @@ ERASES = frozenset(
         # Browse views over the record, added with `0034`. A count would tell every investor
         # how much the board has decided above them, on every page load.
         "meridian.decisions.list_decisions",
+        "meridian.decisions.list_topics",
         "meridian.commitments.list_commitments",
         "meridian.resolutions.list_resolutions",
     }

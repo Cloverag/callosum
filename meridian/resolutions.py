@@ -223,7 +223,7 @@ def _assert_decision_stands(conn, decision_id_uuid: uuid.UUID) -> None:
     row = conn.execute("SELECT status FROM decision WHERE id = %s FOR SHARE", (decision_id_uuid,)).fetchone()
     if row is None:
         raise DecisionNotFound(str(decision_id_uuid))
-    if row["status"] in ("rejected", "superseded"):
+    if row["status"] in ("rejected", "superseded", "withdrawn"):
         raise ResolutionLockedError(f"The board's decision is {row['status']}, so no resolution can carry it out.")
 
 

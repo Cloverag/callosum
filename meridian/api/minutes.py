@@ -15,10 +15,11 @@ filter, because the domain has none.
 import uuid
 
 from fastapi import APIRouter
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from meridian import minutes as domain
 from meridian import paging
+from meridian.api import deps
 from meridian.api.deps import CurrentPrincipal
 
 
@@ -51,6 +52,7 @@ class MinutesSupersede(BaseModel):
 
     new_body: str
     expected_version: int
+    reason: str | None = Field(None, max_length=1000)
 
 
 class MinutesSupersession(BaseModel):
@@ -75,6 +77,15 @@ def list_minutes(
     if brief:
         return paging.brief_json(domain.list_minutes_briefs(meeting_id, workspace_id=principal.workspace_id))
     return domain.list_minutes(meeting_id, workspace_id=principal.workspace_id)
+
+
+# Before `/{minutes_id}`, or "draft" is read as an id.
+@router.get("/draft")
+def draft_minutes(meeting_id: uuid.UUID, principal: CurrentPrincipal) -> domain.MinutesDraft:
+    """Proposed text for a meeting's minutes. Nothing is stored. For those who may write them."""
+    if principal.role not in deps.EDITOR_ROLES:
+        raise deps._refuse_write(principal.role)
+    return domain.draft_minutes(str(meeting_id), workspace_id=principal.workspace_id)
 
 
 @router.get("/{minutes_id}")
@@ -146,6 +157,7 @@ def supersede_minutes(
         str(minutes_id),
         payload.new_body,
         expected_version=payload.expected_version,
+        reason=payload.reason,
         workspace_id=principal.workspace_id,
         actor_principal_id=str(principal.id) if principal.id else None,
     )

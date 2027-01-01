@@ -2,22 +2,19 @@
 
 import { DecisionBadge } from "@/components/decision-badge";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { DocumentLink } from "@/components/ui/document-link";
 import { Entry } from "@/components/ui/entry";
 import { Passage } from "@/components/ui/passage";
+import { RecordLink } from "@/components/ui/record-link";
 import { RecordText } from "@/components/ui/record-text";
 import { ReplacedNote } from "@/components/replaced-note";
 import { Stances } from "@/components/stances";
-import { RecordHistory } from "@/components/record-history";
 import { alsoSaid, sentence, type GraphView } from "@/lib/graph";
 import { SENSITIVITY_LABEL } from "@/lib/documents";
 import { cn, formatDate } from "@/lib/utils";
-import {
-  decisionsApi,
-  supersededBy,
-  type Decision,
-} from "@/lib/decisions";
+import type { BoardMember } from "@/lib/board-members";
+import { supersededBy, type Decision } from "@/lib/decisions";
+import { DecisionActions, type Moves } from "./decision-forms";
 
 /** One decision: what was settled, why, and what each person said. */
 export function DecisionCard({
@@ -26,11 +23,9 @@ export function DecisionCard({
   meetingTitle,
   meetingDate,
   memory,
-  onCorrect,
-  onSettle,
-  onReplace,
-  onRevisit,
-}: {
+  members,
+  ...moves
+}: Moves & {
   decision: Decision;
   /** Every decision by name, for the link to the one that replaced this. */
   all: Pick<Decision, "id" | "title">[];
@@ -39,15 +34,10 @@ export function DecisionCard({
   meetingDate?: string | null;
   /** The approved facts, where they could be read. A stance they prove wears the highlighter. */
   memory: GraphView | null;
-  /** Absent when the reader may not change it, or nobody may any more. */
-  onCorrect?: () => void;
-  onSettle?: () => void;
-  onReplace?: () => void;
-  onRevisit?: () => void;
+  /** To name an owner in the history. */
+  members?: BoardMember[];
 }) {
   const replacement = supersededBy(decision, all);
-  // Somebody spoke for or against it in a document, and the board's own record does not say so.
-  const others = alsoSaid(memory, decision);
 
   return (
     <Entry
@@ -59,20 +49,7 @@ export function DecisionCard({
           <span className="max-w-full break-words">{meetingTitle ?? "Meeting not found"}</span>
         </>
       }
-      actions={
-        <>
-          {onSettle && <Button size="sm" variant="secondary" onClick={onSettle} aria-label={`Record outcome: ${decision.title}`}>Record outcome</Button>}
-          {onReplace && <Button size="sm" variant="secondary" onClick={onReplace} aria-label={`Replace: ${decision.title}`}>Replace</Button>}
-          {onRevisit && <Button size="sm" variant="secondary" onClick={onRevisit} aria-label={`Take up again: ${decision.title}`}>Take up again</Button>}
-          {onCorrect && <Button size="sm" variant="ghost" onClick={onCorrect} aria-label={`Correct: ${decision.title}`}>Correct</Button>}
-          <RecordHistory
-            of={decision.title}
-            key={decision.version}
-            load={() => decisionsApi.history(decision.id)}
-            labels={{ title: "Title", rationale: "Rationale" }}
-          />
-        </>
-      }
+      actions={<DecisionActions decision={decision} members={members} {...moves} />}
     >
       <h2
         className={cn(
@@ -81,7 +58,7 @@ export function DecisionCard({
           decision.status === "superseded" && "text-muted-foreground line-through decoration-1",
         )}
       >
-        {decision.title}
+        <RecordLink href={`/decisions/${decision.id}`} className="underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">{decision.title}</RecordLink>
       </h2>
       {replacement && (
         <a
@@ -97,18 +74,25 @@ export function DecisionCard({
       )}
       <Stances decision={decision} memory={memory} />
 
-      {others.length > 0 && (
-        <details className="mt-3">
-          <summary className="w-fit cursor-pointer py-1 text-sm font-medium text-accent-emphasis underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">
-            {others.length} more {others.length === 1 ? "person" : "people"} in the transcript, not on this record
-          </summary>
-          <ul className="mt-3 space-y-5">
-            {others.map((e) => (
-              <li key={e.id}><Passage verified quote={e.quote} source={<>{sentence(e.sourceLabel, e.relation, e.targetLabel)}. From <DocumentLink id={e.documentId} at={e.id}>{e.document}</DocumentLink>.</>} /></li>
-            ))}
-          </ul>
-        </details>
-      )}
+      <AlsoSaid decision={decision} memory={memory} />
     </Entry>
+  );
+}
+
+/** Somebody spoke for or against it in a document, and the board's own record does not say so. */
+export function AlsoSaid({ decision, memory }: { decision: Decision; memory: GraphView | null }) {
+  const others = alsoSaid(memory, decision);
+  if (others.length === 0) return null;
+  return (
+    <details className="mt-3">
+      <summary className="w-fit cursor-pointer py-1 text-sm font-medium text-accent-emphasis underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">
+        {others.length} more {others.length === 1 ? "person" : "people"} in the transcript, not on this record
+      </summary>
+      <ul className="mt-3 space-y-5">
+        {others.map((e) => (
+          <li key={e.id}><Passage verified quote={e.quote} source={<>{sentence(e.sourceLabel, e.relation, e.targetLabel)}. From <DocumentLink id={e.documentId} at={e.id}>{e.document}</DocumentLink>.</>} /></li>
+        ))}
+      </ul>
+    </details>
   );
 }

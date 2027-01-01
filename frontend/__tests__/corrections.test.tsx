@@ -63,7 +63,7 @@ it("adds a decision by hand, choosing nothing for the writer", async () => {
   type("Meeting", "m1");
   fireEvent.click(save());
   await waitFor(() => expect(sent(server, "POST")).toEqual([
-    ["/api/decisions", { meeting_id: "m1", title: "Hire two engineers", rationale: null }],
+    ["/api/decisions", { meeting_id: "m1", title: "Hire two engineers", rationale: null, topic: null, requested_approval: null, owner_board_member_id: null, effective_date: null }],
   ]));
 });
 

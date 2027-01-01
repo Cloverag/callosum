@@ -36,7 +36,7 @@ it("an approved decision that a document proves was reversed says so", () => {
   const later = { ...decision, id: "y", title: "Adopt Model B" };
   const memory = { nodes: [], edges: [{ id: "e", relation: "SUPERSEDES", sourceLabel: "Adopt Model B", targetLabel: "Reject Model B", quote: "We reverse it.", documentId: "d9" }] } as unknown as GraphView;
   const { rerender } = render(<DecisionCard decision={decision} all={[decision, later]} memory={memory} />);
-  expect(screen.getByRole("link", { name: "Adopt Model B" })).toHaveAttribute("href", "/decisions#y");
+  expect(screen.getByRole("link", { name: "Adopt Model B" })).toHaveAttribute("href", "/decisions/y");
   expect(screen.getByRole("link", { name: /^See the source/ })).toHaveAttribute("href", "/documents/d9#e");
   rerender(<DecisionCard decision={later} all={[decision, later]} memory={memory} />);
   expect(screen.queryByText(/Later replaced by/)).toBeNull();

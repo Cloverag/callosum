@@ -30,6 +30,7 @@ to go and look up.
 """
 
 import uuid
+from datetime import date
 from typing import Annotated
 
 from fastapi import APIRouter, Query, status
@@ -50,6 +51,10 @@ class DecisionCreate(BaseModel):
     title: str
     agenda_item_id: uuid.UUID | None = None
     rationale: str | None = None
+    topic: str | None = None
+    requested_approval: str | None = None
+    owner_board_member_id: uuid.UUID | None = None
+    effective_date: date | None = None
 
 
 class DecisionPatch(BaseModel):
@@ -60,6 +65,10 @@ class DecisionPatch(BaseModel):
     reason: str = Field(min_length=1, max_length=1000)
     title: str | None = None
     rationale: str | None = None
+    topic: str | None = None
+    requested_approval: str | None = None
+    owner_board_member_id: uuid.UUID | None = None
+    effective_date: date | None = None
 
 
 class StanceRecord(BaseModel):
@@ -75,6 +84,8 @@ class DecisionTransition(BaseModel):
 
     new_status: str
     expected_version: int
+    #: Only with `approved`; left out, the stored one stays.
+    effective_date: date | None = None
 
 
 class DecisionSupersede(BaseModel):
@@ -86,6 +97,17 @@ class DecisionSupersede(BaseModel):
     meeting_id: uuid.UUID | None = None
     agenda_item_id: uuid.UUID | None = None
     rationale: str | None = None
+    topic: str | None = None
+    requested_approval: str | None = None
+    owner_board_member_id: uuid.UUID | None = None
+    effective_date: date | None = None
+
+
+class EvidenceAdd(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    document_id: uuid.UUID
+    quote: str = Field(min_length=1, max_length=4000)
 
 
 class Supersession(BaseModel):
@@ -101,12 +123,23 @@ def page_decisions(
     limit: Annotated[int, Query(ge=1, le=paging.MOST)] = 50,
     after: str | None = None,
     status: Annotated[list[str] | None, Query()] = None,
+    meeting_id: uuid.UUID | None = None,
+    topic: str | None = None,
+    owner: uuid.UUID | None = None,
+    q: Annotated[str | None, Query(max_length=500)] = None,
 ) -> dict:
-    """The decisions page by page: open ones first, then newest."""
+    """The decisions page by page: open ones first, then by the day the board met."""
     return domain.page_decisions(
         limit=limit, after=after, statuses=status,
+        meeting_id=meeting_id, topic=topic, owner_board_member_id=owner, q=q,
         workspace_id=principal.workspace_id, clearance=principal.clearance,
     )
+
+
+@router.get("/topics")
+def list_topics(principal: CurrentPrincipal) -> list[str]:
+    """The topics in use, for the filter."""
+    return domain.list_topics(workspace_id=principal.workspace_id, clearance=principal.clearance)
 
 
 @router.get("")
@@ -150,6 +183,36 @@ def get_history(decision_id: uuid.UUID, principal: CurrentPrincipal) -> History:
     return domain.decision_history(str(decision_id), workspace_id=principal.workspace_id, clearance=principal.clearance)
 
 
+@router.get("/{decision_id}/record")
+def get_record(decision_id: uuid.UUID, principal: CurrentPrincipal) -> dict:
+    """A decision with its evidence and what came of it."""
+    return domain.decision_record(str(decision_id), workspace_id=principal.workspace_id, clearance=principal.clearance)
+
+
+@router.post("/{decision_id}/evidence", status_code=status.HTTP_201_CREATED)
+def add_evidence(decision_id: uuid.UUID, body: EvidenceAdd, principal: CurrentPrincipal) -> domain.Evidence:
+    """Adds words from a document that the decision rests on."""
+    return domain.add_evidence(
+        str(decision_id),
+        str(body.document_id),
+        body.quote,
+        workspace_id=principal.workspace_id,
+        clearance=principal.clearance,
+        actor_principal_id=str(principal.id) if principal.id else None,
+    )
+
+
+@router.post("/{decision_id}/evidence/{evidence_id}/remove", status_code=status.HTTP_204_NO_CONTENT)
+def remove_evidence(decision_id: uuid.UUID, evidence_id: uuid.UUID, principal: CurrentPrincipal) -> None:
+    domain.remove_evidence(
+        str(decision_id),
+        str(evidence_id),
+        workspace_id=principal.workspace_id,
+        clearance=principal.clearance,
+        actor_principal_id=str(principal.id) if principal.id else None,
+    )
+
+
 @router.post("", status_code=status.HTTP_201_CREATED)
 def create_decision(body: DecisionCreate, principal: CurrentPrincipal) -> domain.Decision:
     """Records a `proposed` decision against a meeting.
@@ -163,6 +226,10 @@ def create_decision(body: DecisionCreate, principal: CurrentPrincipal) -> domain
         workspace_id=principal.workspace_id,
         agenda_item_id=str(body.agenda_item_id) if body.agenda_item_id else None,
         rationale=body.rationale,
+        topic=body.topic,
+        requested_approval=body.requested_approval,
+        owner_board_member_id=body.owner_board_member_id,
+        effective_date=body.effective_date,
         actor_principal_id=str(principal.id) if principal.id else None,
     )
 
@@ -171,9 +238,9 @@ def create_decision(body: DecisionCreate, principal: CurrentPrincipal) -> domain
 def update_decision(
     decision_id: uuid.UUID, body: DecisionPatch, principal: CurrentPrincipal
 ) -> domain.Decision:
-    """Updates title and rationale under optimistic concurrency.
+    """Corrects a proposed decision under optimistic concurrency.
 
-    `rationale` is nullable, so sending `null` clears it — the tri-state rule. Status is
+    Everything but `title` is nullable, so sending `null` clears it — the tri-state rule. Status is
     not here; it moves through `transition`.
     """
     changes = body.model_dump(exclude_unset=True)
@@ -225,6 +292,7 @@ def transition_decision(
         expected_version=body.expected_version,
         workspace_id=principal.workspace_id,
         clearance=principal.clearance,
+        effective_date=body.effective_date,
         actor_principal_id=str(principal.id) if principal.id else None,
     )
 
@@ -252,6 +320,10 @@ def supersede_decision(
         meeting_id=str(body.meeting_id) if body.meeting_id else None,
         agenda_item_id=str(body.agenda_item_id) if body.agenda_item_id else None,
         rationale=body.rationale,
+        topic=body.topic,
+        requested_approval=body.requested_approval,
+        owner_board_member_id=body.owner_board_member_id,
+        effective_date=body.effective_date,
         actor_principal_id=str(principal.id) if principal.id else None,
     )
     return Supersession(superseded=old, replacement=new)

@@ -101,7 +101,7 @@ export function sourceHref(source: PrepSource): string | null {
     case "commitment":
       return `/commitments#${source.id}`;
     case "decision":
-      return `/decisions#${source.id}`;
+      return `/decisions/${source.id}`;
     case "agenda_item":
       return null;
   }

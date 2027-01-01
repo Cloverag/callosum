@@ -76,13 +76,22 @@ export default function MinutesPage() {
   useEffect(() => void load(), [load]);
   usePlace(minutes !== null);
 
-  async function save({ meeting_id, body }: Record<string, string | null>) {
+  async function draftFrom({ meeting_id }: Record<string, string>) {
+    const { body, left_out } = await minutesApi.draft(meeting_id);
+    const out = left_out === 1 ? "1 restricted record was" : `${left_out} restricted records were`;
+    return {
+      value: body,
+      note: `Drafted from the meeting's records (${meetings?.find((m) => m.id === meeting_id)?.title ?? "this meeting"}). Check it before you save.${left_out > 0 ? ` ${out} left out, because everyone here can read minutes.` : ""}`,
+    };
+  }
+
+  async function save({ meeting_id, body, reason }: Record<string, string | null>) {
     if (!editing) return;
     if (editing.to === "write") await minutesApi.create(meeting_id!, body!);
     else {
       const { id, version } = editing.was;
       if (editing.to === "edit") await minutesApi.edit(id, body!, version);
-      else if (editing.to === "correct") await minutesApi.correct(id, body!, version);
+      else if (editing.to === "correct") await minutesApi.correct(id, body!, version, reason);
       else await minutesApi.finalise(id, version);
     }
     await load(); // before the form closes, or the next click sends a version that is gone
@@ -203,7 +212,13 @@ export default function MinutesPage() {
               : []),
             ...(editing.to === "finalise"
               ? []
-              : [{ name: "body", label: "Minutes", kind: "long" as const, rows: 14, required: true, value: "was" in editing ? editing.was.body : null }]),
+              : [{
+                  name: "body", label: "Minutes", kind: "long" as const, rows: 14, required: true, value: "was" in editing ? editing.was.body : null,
+                  ...(editing.to === "write" && { fill: { label: "Draft from the meeting's records", needs: "meeting_id", read: draftFrom } }),
+                }]),
+            ...(editing.to === "correct"
+              ? [{ name: "reason", label: "Why are you correcting it?", kind: "long" as const, rows: 2, maxLength: 1000, aside: true, hint: "Shown with the new version." }]
+              : []),
           ]}
           onSave={save}
           onStale={load}

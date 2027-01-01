@@ -31,6 +31,8 @@ class Source:
     """The words in the meeting notes a record was approved from."""
 
     notes_title: str
+    #: None when part of the notes is above the reader's clearance, so they cannot open them.
+    document_id: str | None
     quote: str
     #: The model's wording, which the reviewer may have changed before approving.
     suggested_text: str
@@ -86,14 +88,17 @@ def history(
     """
     seen, source, rows = store.read(workspace_id, (visible, params), (
         f"""
-        SELECT d.title AS notes_title, s.quote, s.suggested_text, p.name AS approved_by
+        SELECT d.title AS notes_title, s.quote, s.suggested_text, p.name AS approved_by,
+               -- The rule of `documents.read_text`.
+               CASE WHEN NOT EXISTS (SELECT 1 FROM chunk c WHERE c.document_id = d.id AND c.sensitivity > %s)
+                    THEN d.id::text END AS document_id
           FROM note_suggestion s
           JOIN meeting_note n ON n.id = s.note_id
           JOIN document d ON d.id = n.document_id
           LEFT JOIN principal p ON p.id = s.decided_by
          WHERE s.result_id = %s AND s.status = 'approved' AND d.sensitivity <= %s AND EXISTS ({visible})
         """,
-        (record_id, clearance, *params),
+        (clearance, record_id, clearance, *params),
     ), (
         f"""
         SELECT c.id, c.changes, c.reason, p.name AS corrected_by, c.corrected_at

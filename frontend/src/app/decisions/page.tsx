@@ -1,11 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { RecordDialog, type RecordField } from "@/components/record-dialog";
-import { useCanEdit } from "@/components/session-gate";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page-header";
-import { Said, useSaid } from "@/components/ui/said";
+import { Said } from "@/components/ui/said";
+import { Input } from "@/components/ui/input";
 import { ListLoading } from "@/components/ui/list-loading";
 import { LoadFailed, asApiError } from "@/components/ui/load-failed";
 import { useFilter } from "@/lib/use-filter";
@@ -13,21 +12,16 @@ import { StatusFilter } from "@/components/ui/status-filter";
 import type { ApiError } from "@/lib/http";
 import { Card } from "@/components/ui/card";
 import { EmptyList } from "@/components/ui/empty-list";
+import { boardMembersApi, type BoardMember } from "@/lib/board-members";
 import {
-  addDecision,
   DECISION_STATUSES,
   DECISION_STATUS_TONE,
   DECISION_STATUS_LABEL,
   decisionsApi,
-  type Decision,
   type DecisionBrief,
-  type DecisionCorrection,
-  type DecisionOutcome,
-  type DecisionReplacement,
   type DecisionStatus,
 } from "@/lib/decisions";
 import { meetingsApi, type Meeting } from "@/lib/meetings";
-import { decisionFields, meetingField, openMeetingsOf, outcomeFields, settledField } from "@/lib/record-fields";
 import { unrecorded } from "@/lib/graph";
 import { Unrecorded } from "@/components/unrecorded";
 import { announceSaved, useSaved } from "@/lib/saved";
@@ -35,56 +29,80 @@ import { useMemory } from "@/lib/use-memory";
 import { placed, usePlace } from "@/lib/use-place";
 import { useLinked, usePaged } from "@/lib/paged";
 import { ShowMore } from "@/components/ui/show-more";
+import { cn } from "@/lib/utils";
+import { control } from "../notes/notes-dialog";
 import { DecisionCard } from "./decision-card";
+import { useDecisionWork } from "./decision-forms";
 
-/** What the open form is for, and the decision it is about. */
-type Editing = { to: "add" } | { to: "correct" | "settle" | "replace" | "revisit"; was: Decision };
+type Find = { q: string; topic: string; meeting_id: string };
+const ALL: Find = { q: "", topic: "", meeting_id: "" };
 
-const FORM = {
-  add: { title: "Add a decision", description: "Everyone in this workspace can read it.", done: "Decision added." },
-  correct: {
-    title: "Correct this decision",
-    description: "Only a proposed decision can be corrected. An approved one is replaced instead.",
-    done: "Correction saved.",
-  },
-  settle: {
-    title: "Record the outcome",
-    description: "This cannot be undone. An approved decision can only be replaced by a new one.",
-    done: "Outcome recorded.",
-  },
-  replace: {
-    title: "Replace this decision",
-    description: "The new decision is recorded as proposed. This one stays in force until the new one is approved.",
-    done: "Replacement proposed.",
-  },
-  revisit: {
-    title: "Take this decision up again",
-    description: "It is recorded as a new, proposed decision. This one stays deferred and links to it.",
-    done: "Decision taken up again.",
-  },
-};
+const readerFor = (find: Find) => (filter: string, limit: number, after?: string) =>
+  decisionsApi.page({
+    limit, after, status: filter ? (filter.split(",") as DecisionStatus[]) : undefined,
+    q: find.q || undefined, topic: find.topic || undefined, meeting_id: find.meeting_id || undefined,
+  });
+/** One reader per search, kept, so that Back finds the list as long as it was (`usePaged`). */
+const readers = new Map<string, ReturnType<typeof readerFor>>();
+function reader(find: Find) {
+  const key = JSON.stringify(find);
+  return readers.get(key) ?? readers.set(key, readerFor(find)).get(key)!;
+}
 
-const readDecisions = (filter: string, limit: number, after?: string) =>
-  decisionsApi.page({ limit, after, status: filter ? (filter.split(",") as DecisionStatus[]) : undefined });
+/** The whole search stays in the address, like the status filter. */
+function keep(status: ReadonlySet<string>, find: Find) {
+  const search = new URLSearchParams(Object.entries({ status: [...status].join(","), ...find }).filter(([, v]) => v));
+  window.history.replaceState(null, "", window.location.pathname + (search.size > 0 ? `?${search}` : ""));
+}
 
 export default function DecisionsPage() {
   const [failed, setError] = useState<ApiError | null>(null);
   const [meetings, setMeetings] = useState<Meeting[] | null>(null);
-  const [active, setActive] = useFilter(DECISION_STATUSES);
-  const canEdit = useCanEdit();
-  // The decision as it was when "Correct" was pressed, so a reload behind the form cannot
-  // quietly hand it a newer version to overwrite.
-  const [editing, setEditing] = useState<Editing | null>(null);
-  const [announcement, setAnnouncement] = useSaid();
-  /** Added, without the outcome that was chosen for it. */
-  const [half, setHalf] = useState<string | null>(null);
+  const [active, setStatuses] = useFilter(DECISION_STATUSES);
+  const [find, setFind] = useState(ALL);
+  const [typed, setTyped] = useState("");
+  const [members, setMembers] = useState<BoardMember[] | null>(null);
+  const [topics, setTopics] = useState<string[]>([]);
 
-  const list = usePaged(readDecisions, [...active].sort().join(","));
-  const { partial, load: loadDecisions } = list;
+  useEffect(() => {
+    const asked = new URLSearchParams(window.location.search);
+    const found = { q: asked.get("q") ?? "", topic: asked.get("topic") ?? "", meeting_id: asked.get("meeting_id") ?? "" };
+    if (!Object.values(found).some(Boolean)) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the address lives outside React.
+    setFind(found);
+    setTyped(found.q);
+  }, []);
+  function search(status: Set<DecisionStatus>, next: Find) {
+    setStatuses(status);
+    setFind(next);
+    keep(status, next);
+  }
+  // The words are sent once the reader stops typing.
+  useEffect(() => {
+    const q = typed.trim();
+    if (q === find.q) return;
+    const wait = setTimeout(() => {
+      setFind({ ...find, q });
+      keep(active, { ...find, q });
+    }, 300);
+    return () => clearTimeout(wait);
+  }, [typed, find, active]);
+  const searching = Object.values(find).some(Boolean);
+  const filtered = searching || active.size > 0;
+
+  const list = usePaged(reader(find), [...active].sort().join(","));
+  const { load: loadDecisions } = list;
+  /** The list does not hold every decision. */
+  const partial = list.partial || searching;
   const error = failed ?? list.error;
-  const decisions = meetings && (list.page?.items ?? null);
-  const loadMeetings = useCallback(() => meetingsApi.list().then(setMeetings).catch((e) => setError(asApiError(e))), []);
-  useEffect(() => void loadMeetings(), [loadMeetings]);
+  const decisions = meetings && members && (list.page?.items ?? null);
+  const loadLists = useCallback(() => {
+    // Without these only the topic filter, the owners and the positions are missing.
+    decisionsApi.topics().then(setTopics, () => setTopics([]));
+    boardMembersApi.list({ active: "all" }).then(setMembers, () => setMembers([]));
+    return meetingsApi.list().then(setMeetings).catch((e) => setError(asApiError(e)));
+  }, []);
+  useEffect(() => void loadLists(), [loadLists]);
   useEffect(() => void loadDecisions(), [loadDecisions]);
   /** Every decision by name, read only when the page does not hold them all. */
   const [index, setIndex] = useState<DecisionBrief[] | null>(null);
@@ -94,8 +112,8 @@ export default function DecisionsPage() {
   }, [partial, saves]);
   const load = useCallback(() => {
     setSaves((n) => n + 1);
-    return Promise.all([loadMeetings(), loadDecisions()]);
-  }, [loadMeetings, loadDecisions]);
+    return Promise.all([loadLists(), loadDecisions()]);
+  }, [loadLists, loadDecisions]);
   useSaved(load);
   const linked = useLinked(decisions, partial, decisionsApi.get);
   const names = partial ? index : decisions;
@@ -103,25 +121,7 @@ export default function DecisionsPage() {
   // The quotes push the list down when they arrive, so a link lands only after them.
   usePlace(decisions !== null && memory !== undefined && !linked.waiting);
 
-  const openMeetings = openMeetingsOf(meetings ?? []);
-  const mayCorrect = (d: Decision) =>
-    canEdit && d.status === "proposed" && openMeetings.some((m) => m.id === d.meeting_id);
-
-  async function save(values: Record<string, string | null>, reason: string) {
-    if (!editing) return;
-    let half: string | null = null;
-    if (editing.to === "add") half = await addDecision(values);
-    else {
-      const { id, version: expected_version } = editing.was;
-      if (editing.to === "correct") await decisionsApi.correct(id, { expected_version, reason, ...values } as DecisionCorrection);
-      else if (editing.to === "settle") await decisionsApi.settle(id, values.new_status as DecisionOutcome, expected_version);
-      else await decisionsApi.replace(id, { expected_version, ...values } as DecisionReplacement);
-    }
-    await load(); // before the form closes, or the next click sends a version that is gone
-    setEditing(null);
-    setHalf(half);
-    if (!half) setAnnouncement(FORM[editing.to].done);
-  }
+  const { add, movesFor, dialog, announcement, half, openMeetings, canEdit } = useDecisionWork(meetings, members, load);
 
   const meetingById = useMemo(() => new Map((meetings ?? []).map((m) => [m.id, m])), [meetings]);
 
@@ -147,17 +147,30 @@ export default function DecisionsPage() {
         title="Decisions"
         description="What the board decided, who stood where, and what they said."
         actions={canEdit && (
-          <Button disabled={!meetings} onClick={() => setEditing({ to: "add" })}>
+          <Button disabled={!meetings || !members} onClick={add}>
             Add decision
           </Button>
         )}
       />
       <Said>{announcement}</Said>
 
-      <div className="mt-6 flex flex-wrap items-center gap-2 empty:hidden">
-        <StatusFilter statuses={DECISION_STATUSES} label={DECISION_STATUS_LABEL} tone={DECISION_STATUS_TONE} counts={list.last && counts} active={active} onChange={setActive} />
-        {active.size > 0 && (
-          <Button size="sm" variant="ghost" onClick={() => setActive(new Set())}>Clear</Button>
+      <div className="mt-6 flex flex-wrap items-center gap-2">
+        <Input type="search" aria-label="Search decisions" placeholder="Search decisions" value={typed} maxLength={200} onChange={(e) => setTyped(e.target.value)} className="w-full sm:w-64" />
+        {(topics.length > 0 || find.topic) && (
+          <select aria-label="Topic" value={find.topic} onChange={(e) => search(active, { ...find, topic: e.target.value })} className={cn(control, "w-full sm:w-52")}>
+            <option value="">All topics</option>
+            {topics.map((t) => <option key={t} value={t}>{t}</option>)}
+          </select>
+        )}
+        {meetings && meetings.length > 0 && (
+          <select aria-label="Meeting" value={find.meeting_id} onChange={(e) => search(active, { ...find, meeting_id: e.target.value })} className={cn(control, "w-full sm:w-52")}>
+            <option value="">All meetings</option>
+            {meetings.map((m) => <option key={m.id} value={m.id}>{m.title}</option>)}
+          </select>
+        )}
+        <StatusFilter statuses={DECISION_STATUSES} label={DECISION_STATUS_LABEL} tone={DECISION_STATUS_TONE} counts={list.last && counts} active={active} onChange={(next) => search(next, find)} />
+        {filtered && (
+          <Button size="sm" variant="ghost" onClick={() => { setTyped(""); search(new Set(), ALL); }}>Clear</Button>
         )}
       </div>
 
@@ -175,8 +188,8 @@ export default function DecisionsPage() {
         ) : visible === null ? (
           <ListLoading what="decisions" />
         ) : visible.length === 0 ? (
-          <EmptyList title={active.size > 0 ? "No decisions match these filters." : "No decisions yet."}>
-            {active.size === 0 && (canEdit ? "Add one, or approve one the AI suggests from your meeting notes." : "They appear here once the board records one.")}
+          <EmptyList title={filtered ? "No decisions match these filters." : "No decisions yet."}>
+            {!filtered && (canEdit ? "Add one, or approve one the AI suggests from your meeting notes." : "They appear here once the board records one.")}
           </EmptyList>
         ) : (
           <Card>
@@ -188,20 +201,10 @@ export default function DecisionsPage() {
                     decision={d}
                     all={names ?? decisions ?? []}
                     memory={memory ?? null}
+                    members={members ?? []}
                     meetingTitle={meetingById.get(d.meeting_id)?.title}
                     meetingDate={meetingById.get(d.meeting_id)?.scheduled_start}
-                    onCorrect={mayCorrect(d) ? () => setEditing({ to: "correct", was: d }) : undefined}
-                    onSettle={canEdit && d.status === "proposed" ? () => setEditing({ to: "settle", was: d }) : undefined}
-                    onReplace={
-                      canEdit && d.status === "approved" && !d.superseded_by_id && openMeetings.length > 0
-                        ? () => setEditing({ to: "replace", was: d })
-                        : undefined
-                    }
-                    onRevisit={
-                      canEdit && d.status === "deferred" && !d.superseded_by_id && openMeetings.length > 0
-                        ? () => setEditing({ to: "revisit", was: d })
-                        : undefined
-                    }
+                    {...movesFor(d)}
                   />
                 </li>
               ))}
@@ -211,7 +214,7 @@ export default function DecisionsPage() {
         {!error && list.page && (
           <ShowMore shown={list.page.items.length} total={list.page.total} busy={list.busy} error={list.moreError} onMore={list.more} />
         )}
-        {active.size === 0 && left.decisions.length > 0 && (
+        {!filtered && left.decisions.length > 0 && (
           <Card className="mt-6 px-5 pt-5 pb-2 sm:px-6">
             <h2 className="text-lg font-semibold text-foreground">Named in your documents, not recorded here</h2>
             <Unrecorded left={left} closed={(meeting) => !openMeetings.some((m) => m.title === meeting)} />
@@ -219,31 +222,7 @@ export default function DecisionsPage() {
         )}
       </div>
 
-      {editing && (
-        <RecordDialog
-          title={FORM[editing.to].title}
-          description={FORM[editing.to].description}
-          about={"was" in editing ? editing.was.title : undefined}
-          record={"was" in editing ? editing.was.id : undefined}
-          correcting={editing.to === "correct"}
-          saveLabel={{ add: "Add decision", settle: "Record outcome", replace: "Replace decision", revisit: "Take up again", correct: undefined }[editing.to]}
-          fields={fieldsFor(editing, openMeetings)}
-          onSave={save}
-          onStale={load}
-          onClose={() => setEditing(null)}
-        />
-      )}
+      {dialog}
     </div>
   );
-}
-
-function fieldsFor(editing: Editing, openMeetings: Meeting[]): RecordField[] {
-  if (editing.to === "settle") return outcomeFields;
-  if (editing.to === "correct") return decisionFields(editing.was);
-  const isNew = editing.to !== "add";
-  return [
-    meetingField(openMeetings),
-    ...decisionFields(editing.to === "revisit" ? editing.was : null, isNew ? "new_title" : "title", isNew ? "New decision" : "Decision"),
-    ...(isNew ? [] : [settledField]),
-  ];
 }

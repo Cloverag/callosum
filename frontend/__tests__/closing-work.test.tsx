@@ -55,7 +55,7 @@ it("records the outcome of a proposed decision, choosing nothing for the reader"
   const server = start({ "POST /api/decisions/x1/transition": [200, {}] });
   const { dialog, type, save } = await form(DecisionsPage, "Adopt the plan", "x1", "Record outcome");
   expect(save()).toBeDisabled();
-  expect(dialog.getAllByRole("option").map((o) => o.textContent)).toEqual(["Choose…", "Passed", "Not passed", "Deferred"]);
+  expect(dialog.getAllByRole("option").map((o) => o.textContent)).toEqual(["Choose…", "Passed", "Not passed", "Deferred", "Withdrawn"]);
   type("What did the board decide?", "approved");
   fireEvent.click(save());
   await screen.findByText("Outcome recorded.");
@@ -70,7 +70,7 @@ it("replaces an approved decision at an open meeting", async () => {
   fireEvent.click(save());
   await screen.findByText("Replacement proposed.");
   expect(posts(server)).toEqual([
-    ["/api/decisions/x2/supersede", { expected_version: 1, meeting_id: "m1", new_title: "Hire a part-time CFO", rationale: null }],
+    ["/api/decisions/x2/supersede", { expected_version: 1, meeting_id: "m1", new_title: "Hire a part-time CFO", rationale: null, topic: null, requested_approval: null, owner_board_member_id: null, effective_date: null }],
   ]);
 });
 
@@ -82,7 +82,7 @@ it("does not call a decision replaced while its replacement is only proposed", a
   ]] });
   render(<DecisionsPage />);
   await screen.findByText("Old plan");
-  expect(card("old").getByRole("link")).toHaveTextContent("Replacement proposed: “New plan”");
+  expect(card("old").getByRole("link", { name: "Replacement proposed: “New plan”" })).toBeInTheDocument();
   expect(card("old").queryByRole("button", { name: "Replace" })).toBeNull();
 });
 
@@ -121,7 +121,7 @@ it("takes a deferred decision up again as a new one, and adds no work to a rejec
   fireEvent.click(save()); // the old words are the starting point
   await screen.findByText("Decision taken up again.");
   expect(posts(server)).toEqual([
-    ["/api/decisions/d/supersede", { expected_version: 1, meeting_id: "m1", new_title: "Open in Berlin", rationale: "Too early." }],
+    ["/api/decisions/d/supersede", { expected_version: 1, meeting_id: "m1", new_title: "Open in Berlin", rationale: "Too early.", topic: null, requested_approval: null, owner_board_member_id: null, effective_date: null }],
   ]);
   cleanup();
   render(<CommitmentsPage />);
