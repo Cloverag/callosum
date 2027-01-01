@@ -132,6 +132,41 @@ test("a founder adds a board member and sees who can sign in", async ({ page }) 
   await expect(page.getByRole("button", { name: "Bring back: Bo Lind" })).toBeVisible();
 });
 
+test("somebody invited joins with the address they were invited at, and nobody else does", async ({ page, browser, baseURL }) => {
+  await page.goto("/people");
+  await page.getByRole("button", { name: "Invite someone" }).click();
+  const form = page.getByRole("dialog", { name: "Invite someone" });
+  await form.getByLabel("Name").fill("Cy Moss");
+  await form.getByLabel("Email they sign in with").fill("cy@example.com");
+  await form.getByLabel("Role").selectOption("director");
+  await form.getByRole("button", { name: "Make the link" }).click();
+  const link = await page.getByLabel("Invitation link").inputValue();
+  expect(link.startsWith(`${baseURL}/join#`)).toBe(true);
+  await page.getByRole("button", { name: "Done" }).click();
+  await expect(page.getByRole("button", { name: "Withdraw: Cy Moss" })).toBeVisible();
+
+  const signInAs = async (email: string) => {
+    const guest = await (await browser.newContext()).newPage();
+    await guest.goto(link);
+    await expect(guest.getByText("c…@example.com")).toBeVisible();
+    await guest.getByRole("button", { name: "Sign in and join" }).click();
+    await guest.getByLabel("Email").fill(email);
+    await guest.getByRole("button", { name: "Sign in" }).click();
+    return guest;
+  };
+  const stranger = await signInAs("eve@example.com");
+  await expect(stranger.getByRole("alert").filter({ hasText: "different email address" })).toBeVisible();
+
+  const cy = await signInAs("cy@example.com");
+  await cy.waitForURL("**/dashboard");
+  await cy.goto("/settings");
+  await expect(cy.getByText("Cy Moss").first()).toBeVisible();
+
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Change Cy Moss's role" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Withdraw: Cy Moss" })).toBeHidden();
+});
+
 test("a fact reaches the memory only once somebody approves it", async ({ page }) => {
   await page.goto("/memory");
   // A graph database that has just started takes seconds over its first question.

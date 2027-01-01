@@ -78,9 +78,6 @@ export const authApi = {
    */
   context: () => authFetch<AuthContext>("/context"),
 
-  /** The signed-in account, which exists before any workspace is chosen. */
-  me: () => authFetch<{ principal_id: string }>("/me"),
-
   /** Starts a workspace with the caller as its founder. It still has to be selected. */
   createWorkspace: (name: string) =>
     sessionFetch<{ workspace_id: string }>("/workspaces", {

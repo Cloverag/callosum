@@ -1,7 +1,7 @@
 # P6.5-B and P6.5-E: what both maintainers decide first
 
-**Status:** proposed, 2026-12-27. Nothing here is built. Both maintainers must agree
-(`ROADMAP.md`, P6.5). Answer each numbered question with the recommendation or with something else.
+**Status:** B was accepted with every recommended answer on 2027-01-01 and is built (ADR-021). E is
+proposed, and nothing of it is built. Both maintainers must agree (`ROADMAP.md`, P6.5). Answer each numbered question with the recommendation or with something else.
 
 ## B. Join by invitation
 

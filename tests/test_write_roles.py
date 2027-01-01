@@ -28,6 +28,8 @@ EXEMPT = {
     ("POST", "/auth/logout"): "own session",
     ("POST", "/auth/workspace"): "own session",
     ("POST", "/auth/demo/select"): "own session",
+    ("POST", "/auth/invitation"): "a read, by somebody with no account yet",
+    ("POST", "/auth/invitation/accept"): "own session",
     ("POST", "/api/ask"): "a read",
     ("POST", "/workspaces"): "the caller becomes its founder",
     ("POST", "/api/membership"): "membership has its own approval rules",

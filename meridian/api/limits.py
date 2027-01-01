@@ -3,7 +3,7 @@
 Not a substitute for an edge limiter. One process, one dict, enough to stop a
 browser from hammering `POST /auth/demo/select` on the 2-core demo host.
 
-Two routes are limited by default: demo sign-in, and `POST /api/ask`, where every call
+Three things are limited by default: demo sign-in, opening an invitation, and `POST /api/ask`, where every call
 costs a model request (`MERIDIAN_ASK_LIMIT_PER_MINUTE`, default 10, `0` turns it off).
 
 Other authenticated domain routes are not limited here by default: the gated suite
@@ -28,6 +28,10 @@ from meridian.api.deps import DEMO_PROVIDER
 #: Public impersonation is the one unauthenticated write that must not be free.
 _DEMO_SELECT = "/auth/demo/select"
 _DEMO_PER_MINUTE = 30
+
+#: Opening an invitation needs no session either. Its secret cannot be guessed; this is for the noise.
+_INVITATION = "/auth/invitation"
+_INVITATION_PER_MINUTE = 30
 
 _ASK = "/api/ask"
 _ASK_PER_MINUTE = 10
@@ -138,6 +142,9 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         if path == _DEMO_SELECT or path.rstrip("/") == _DEMO_SELECT:
             if not allow(f"demo:{ip}", limit=_DEMO_PER_MINUTE, window_s=60.0):
                 return _too_many(request, "demo_select")
+
+        if path.startswith(_INVITATION) and not allow(f"invitation:{ip}", limit=_INVITATION_PER_MINUTE, window_s=60.0):
+            return _too_many(request, "invitation")
 
         if path == _ASK and not _may_ask(request):
             return _too_many(request, "ask")

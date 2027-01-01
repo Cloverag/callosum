@@ -575,16 +575,16 @@ text opens to whoever is cleared for the document and for every passage of it (A
 ## P6.5 — Ready for a first founder
 
 Added 2026-12-27 at Devguru's direction, after P0 to P6 were compared with the PRD. It sits between
-P6 and P7 and is not one of the 13 counted phases. A, C, D and F are built; B and E wait for both
+P6 and P7 and is not one of the 13 counted phases. A, B, C, D and F are built; E waits for both
 maintainers, who answer [the questions here](docs/proposals/2026-12-27-p6-5-invitations-and-usage-numbers.md).
-Built is not accepted: the exit below needs B.
+Built is not accepted.
 
 **Goal:** A founder can start alone, with their own files and their own board.
 
 | Checkpoint | Work | Before P6.5 |
 |---|---|---|
 | **P6.5-A** (built) | Upload a file (PDF, DOCX, TXT, Markdown, VTT) on the Documents page | The page takes pasted text only; the engine already reads these formats from the command line |
-| **P6.5-B** | Join by invitation | A new person has to be added to the database by hand, and IDs are copied between people. **Changes ADR-011, so both maintainers must agree first** |
+| **P6.5-B** (built) | Join by invitation (ADR-021, which amends ADR-011; both maintainers agreed). We invite the first founder of each company from the command line until the pilot | A new person had to be added to the database by hand, and IDs were copied between people |
 | **P6.5-C** (built) | Company profile: stage, industry, time zone, how often the board meets | Only a name is stored |
 | **P6.5-D** (built) | User profile a person can edit: name, job title, time zone; the company's name in Settings | Shown, not editable; Settings shows only the workspace ID |
 | **P6.5-E** | Basic usage numbers (PRD §14): who opened a pack, preparation time, whether an answer helped. Never board content | Publishes are recorded, reads are not. **What is recorded about a person, and how they are told, is for both maintainers to decide first** |
@@ -623,8 +623,8 @@ Meridian is pitched with a live demo, so it can run beside P7. Nothing below is 
 The design must also allow 20 to 30 people by adding server processes, without a rewrite.
 
 **Already there:** the server answers requests side by side, database connections are reused, each company sees
-only its own records, and two people who edit one record get a warning instead of a lost change. On the branch
-`perf/flame-graphs`, not merged yet: no database connection is held while the AI works (24 questions at once,
+only its own records, and two people who edit one record get a warning instead of a lost change. Since
+#348, no database connection is held while the AI works (24 questions at once,
 all answered, with a made-up slow model).
 
 | Checkpoint | Work | Today |

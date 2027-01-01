@@ -35,6 +35,8 @@ PROVIDER = "auth_provider"
 SUBJECT = "auth_subject"
 WORKSPACE_ID = "workspace_id"
 CREATED_AT = "auth_created_at"
+#: The secret of an invitation somebody said yes to, kept while the login provider signs them in.
+INVITATION = "invitation"
 
 #: Maximum session lifetime (24 hours in seconds).
 MAX_SESSION_LIFETIME_SECONDS = 86400.0

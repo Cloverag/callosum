@@ -70,6 +70,8 @@ AGGREGATE_TYPES = frozenset(
         # What a company and a person say about themselves (P6.5, migration 0038).
         "company",
         "person",
+        # A link that lets one person join (P6.5-B, migration 0039).
+        "invitation",
     }
 )
 

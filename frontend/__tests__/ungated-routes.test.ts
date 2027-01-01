@@ -13,7 +13,7 @@ const src = readFileSync(
 );
 
 describe("ungated routes", () => {
-  it("includes the demo selector and the privacy notice", () => {
-    expect(src).toMatch(/UNGATED_ROUTES = new Set\(\["\/demo", "\/privacy"\]\)/);
+  it("lets through the demo selector, the privacy notice and an invitation, and nothing else", () => {
+    expect(src).toMatch(/UNGATED_ROUTES = new Set\(\["\/demo", "\/privacy", "\/join"\]\)/);
   });
 });

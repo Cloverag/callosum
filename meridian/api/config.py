@@ -36,9 +36,9 @@ class ApiSettings(BaseSettings):
     #: redirect URI exactly — providers reject a mismatch, which is the point.
     oidc_redirect_url: str = "http://localhost:8000/auth/callback"
 
-    #: Scopes requested at login. `openid` is mandatory; `profile` and `email` are
-    #: requested for display only. **Neither is used to identify anyone** — that is
-    #: `sub`, per ADR-010, because email is mutable and reassignable.
+    #: Scopes requested at login. `openid` is mandatory. `email` is compared with the address
+    #: an invitation was made for (ADR-021), and `profile` is for display. **Neither is used to
+    #: identify anyone** — that is `sub`, per ADR-010, because email is mutable and reassignable.
     oidc_scopes: str = "openid profile email"
 
     # --- Session (ADR-009) -------------------------------------------------

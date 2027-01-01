@@ -242,7 +242,7 @@ Check `docker logs callosum-keycloak` for `Unrecognized field`. An invalid realm
 startup entirely. Post-logout URIs, for instance, are a client **attribute**
 (`post.logout.redirect.uris`), not a top-level field.
 
-**Login returns 403 "Your identity is not provisioned for this workspace."**
+**Login returns 403 "You have no account here yet."**
 Either you signed in as `stranger` — in which case this is the demo working — or
 `seed_demo_identities.py` has not been run.
 

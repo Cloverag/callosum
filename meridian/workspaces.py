@@ -712,6 +712,10 @@ def revoke_membership(
             raise ApprovalNotAuthorizedError("only a founder or an admin may remove another member")
         _assert_clearance_floor(active, principal_id, None)
 
+        # A link they have not used yet would be a way back in.
+        email = conn.execute("SELECT email FROM principal WHERE id = %s", (principal_id,)).fetchone()["email"]
+        close_invitations(conn, workspace_id=workspace_id, actor_principal_id=actor_principal_id, email=email or "")
+
         # Before the UPDATE — see the docstring above for why self-revocation
         # requires this order. Uses `current["role"]`, read moments ago, rather
         # than a post-update row: the role does not change on revoke, only
@@ -1054,6 +1058,31 @@ def list_people(*, workspace_id: str, actor_principal_id: str) -> list[Person]:
             (workspace_id,),
         ).fetchall()
     return [Person(**r | {"principal_id": str(r["principal_id"])}) for r in rows]
+
+
+def close_invitations(
+    conn, *, workspace_id: str, actor_principal_id: str, invitation_id: str | None = None, email: str = ""
+) -> int:
+    """Withdraws one open invitation, or every one for an address, in the caller's transaction."""
+    closed = conn.execute(
+        """
+        UPDATE invitation SET status = 'withdrawn', closed_at = now(), closed_by = %s
+         WHERE workspace_id = %s AND status = 'open' AND (id = %s::uuid OR email = lower(btrim(%s)))
+        RETURNING id
+        """,
+        (actor_principal_id, workspace_id, invitation_id, email),
+    ).fetchall()
+    for row in closed:
+        audit.record_audit_event(
+            conn,
+            aggregate_type="invitation",
+            aggregate_id=row["id"],
+            action="status_changed",
+            actor_principal_id=actor_principal_id,
+            payload={"status": "withdrawn"},
+            workspace_id=workspace_id,
+        )
+    return len(closed)
 
 
 def assert_approver(conn, actor_principal_id: str, workspace_id: str, what: str) -> None:

@@ -72,6 +72,9 @@ export function AppShell({ children }: { children: ReactNode }) {
     return () => mq.removeEventListener("change", onChange);
   }, []);
 
+  // Whoever opens an invitation is not in any company yet: there is nothing to navigate or ask.
+  if (pathname === "/join") return children;
+
   return (
     <div data-ask={askOpen || undefined} className="flex h-dvh overflow-hidden bg-surface text-foreground lg:bg-cover">
       <a

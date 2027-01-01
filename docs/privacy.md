@@ -27,6 +27,8 @@ The operator of this demo is the repository owner of
   in v1.
 - The public demo is read-only, so it takes no files. On any other installation, a file you upload is
   read for its text and then dropped: only the text you save is stored.
+- On any other installation, an invitation keeps the name and email address of the person invited, also
+  after it is used or withdrawn: it is the record of who let whom in. The link itself is not kept.
 - Membership and approval actions may write append-only `audit_event` rows
   under the same retention intent.
 

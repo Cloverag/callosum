@@ -23,8 +23,11 @@ import {
 } from "@/lib/board-members";
 import { serverMessage } from "@/lib/error-text";
 import type { ApiError } from "@/lib/http";
+import { inviteLink, invitationsApi, type Invitation } from "@/lib/invitations";
 import { ACCESS_ROLES, peopleApi, type AccessRequest, type Person } from "@/lib/people";
 import { zoneLabel } from "@/lib/profile";
+import { formatDate } from "@/lib/utils";
+import { InviteLink } from "./invite-link";
 
 type Form = {
   title: string;
@@ -53,6 +56,9 @@ export default function PeoplePage() {
   const [members, setMembers] = useState<BoardMember[] | null>(null);
   const [people, setPeople] = useState<Person[] | null>(null);
   const [requests, setRequests] = useState<AccessRequest[]>([]);
+  const [invited, setInvited] = useState<Invitation[]>([]);
+  /** The link that was just made: the server never says it again. */
+  const [made, setMade] = useState<{ name: string; email: string; link: string } | null>(null);
   const [membersError, setMembersError] = useState<ApiError | null>(null);
   const [peopleError, setPeopleError] = useState<ApiError | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
@@ -63,10 +69,11 @@ export default function PeoplePage() {
   const load = useCallback(async () => {
     const board = boardMembersApi.list({ active: "all" }).then(setMembers).catch((e) => setMembersError(asApiError(e)));
     const access = seesAccess
-      ? Promise.all([peopleApi.list(), peopleApi.requests()])
-          .then(([ps, rs]) => {
+      ? Promise.all([peopleApi.list(), peopleApi.requests(), invitationsApi.list()])
+          .then(([ps, rs, is]) => {
             setPeople(ps);
             setRequests(rs);
+            setInvited(is);
           })
           .catch((e) => setPeopleError(asApiError(e)))
       : null;
@@ -123,20 +130,35 @@ export default function PeoplePage() {
     });
   }
 
-  function giveAccess(to?: Person) {
+  async function makeLink(to: { name: string; email: string; role: string }) {
+    const { invitation, secret } = await invitationsApi.create(to);
+    setMade({ name: invitation.name, email: invitation.email, link: inviteLink(secret) });
+  }
+
+  function invite() {
     setForm({
-      title: to ? `Change ${to.name}'s role` : "Give someone access",
-      record: to?.principal_id,
-      description: to
-        ? "It takes effect at once."
-        : "Ask them to sign in. Their account ID is on the screen that asks for a workspace. Then send them the workspace ID.",
-      saveLabel: to ? "Change role" : "Give access",
-      done: to ? "Role changed." : "Access given.",
+      title: "Invite someone",
+      description: "You get a link to send them. They join when they open it and sign in with this email address.",
+      saveLabel: "Make the link",
+      done: "Invitation made.",
       fields: [
-        ...(to ? [] : [{ name: "principal_id", label: "Account ID", required: true }]),
-        { name: "role", label: "Role", kind: "select", required: true, value: to?.role, options: ACCESS_ROLES },
+        { name: "name", label: "Name", required: true, maxLength: 120 },
+        { name: "email", label: "Email they sign in with", kind: "email", required: true },
+        { name: "role", label: "Role", kind: "select", required: true, options: ACCESS_ROLES },
       ],
-      save: (values) => peopleApi.grant(to?.principal_id ?? values.principal_id!, values.role!),
+      save: (values) => makeLink({ name: values.name!, email: values.email!, role: values.role! }),
+    });
+  }
+
+  function changeRole(to: Person) {
+    setForm({
+      title: `Change ${to.name}'s role`,
+      record: to.principal_id,
+      description: "It takes effect at once.",
+      saveLabel: "Change role",
+      done: "Role changed.",
+      fields: [{ name: "role", label: "Role", kind: "select", required: true, value: to.role, options: ACCESS_ROLES }],
+      save: (values) => peopleApi.grant(to.principal_id, values.role!),
     });
   }
 
@@ -228,11 +250,11 @@ export default function PeoplePage() {
             <div className="min-w-0">
               <h2 className="text-lg font-semibold text-foreground">Who can sign in</h2>
               <details className="mt-1 text-sm text-muted-foreground">
-                <summary className="w-fit cursor-pointer py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">Workspace ID, to send to someone new</summary>
+                <summary className="w-fit cursor-pointer py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">Workspace ID, for signing in on a new device</summary>
                 <span className="break-all text-foreground">{context?.workspace_id}</span>
               </details>
             </div>
-            {canEdit && !peopleError && <Button variant="secondary" disabled={!people} onClick={() => giveAccess()}>Give access</Button>}
+            {canEdit && !peopleError && <Button variant="secondary" disabled={!people} onClick={invite}>Invite someone</Button>}
           </div>
           <div className="mt-3">
             {peopleError ? (
@@ -266,11 +288,35 @@ export default function PeoplePage() {
                     </Row>
                   );
                 })}
+                {invited.map((i) => (
+                  <Row
+                    key={i.id}
+                    margin={i.problem ? <Badge tone="warning">Link stopped working</Badge> : <Badge>Invited</Badge>}
+                    name={i.name}
+                    detail={`${i.email}, ${roleName(i.role)}. ${
+                      i.problem === "expired" ? "The link is more than 7 days old."
+                      : i.problem === "sender" ? "Whoever sent it may no longer invite."
+                      : `The link works until ${formatDate(i.expires_at)}.`}`}
+                  >
+                    {canEdit && (
+                      <>
+                        <Button size="sm" variant="secondary" disabled={busy} aria-label={`New link for ${i.name}`}
+                          onClick={() => run(() => makeLink(i), "New link made. The old one no longer works.")}>
+                          New link
+                        </Button>
+                        <Button size="sm" variant="ghost" disabled={busy} aria-label={`Withdraw: ${i.name}`}
+                          onClick={() => run(() => invitationsApi.withdraw(i.id), "Invitation withdrawn.")}>
+                          Withdraw
+                        </Button>
+                      </>
+                    )}
+                  </Row>
+                ))}
                 {people.map((p) => (
                   <Row key={p.principal_id} margin={<span>{roleName(p.role)}</span>} name={p.name} detail={[p.job_title, p.time_zone && zoneLabel(p.time_zone)].filter(Boolean).join(", ")}>
                     {canEdit && (
                       <>
-                        <Button size="sm" variant="secondary" disabled={busy} onClick={() => giveAccess(p)} aria-label={`Change ${p.name}'s role`}>
+                        <Button size="sm" variant="secondary" disabled={busy} onClick={() => changeRole(p)} aria-label={`Change ${p.name}'s role`}>
                           Change role
                         </Button>
                         <Button size="sm" variant="ghost" disabled={busy} onClick={() => removeAccess(p)} aria-label={`Remove ${p.name}'s access`}>
@@ -286,6 +332,7 @@ export default function PeoplePage() {
         </>
       )}
 
+      {made && !form && <InviteLink {...made} onClose={() => setMade(null)} />}
       {form && (
         <RecordDialog
           title={form.title}

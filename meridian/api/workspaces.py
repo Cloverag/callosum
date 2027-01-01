@@ -19,7 +19,7 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Response, status
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
-from meridian import profiles
+from meridian import invitations, profiles
 from meridian import workspaces as domain
 from meridian.api.deps import CurrentMember, CurrentPrincipal, CurrentSession
 
@@ -170,6 +170,44 @@ def revoke_membership(principal_id: uuid.UUID, principal: CurrentMember) -> doma
 
 #: One line of a profile: never blank, and short enough to show in a list.
 Line = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120, pattern=r"^[^\r\n]*$")]
+
+
+class InvitationCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: Line
+    email: Annotated[str, StringConstraints(strip_whitespace=True, min_length=3, max_length=254)]
+    role: str
+
+
+class InvitationMade(BaseModel):
+    invitation: invitations.Invitation
+    #: The end of the link. This answer is the only time it is ever shown.
+    secret: str
+
+
+@router.post("/api/invitations", status_code=status.HTTP_201_CREATED)
+def invite(payload: InvitationCreate, principal: CurrentPrincipal, response: Response) -> InvitationMade:
+    """Makes a link that lets one person join. Founders and admins only. Nothing is sent."""
+    response.headers["Cache-Control"] = "no-store"
+    invitation, secret = invitations.invite(
+        payload.name, payload.email, payload.role,
+        workspace_id=principal.workspace_id, actor_principal_id=str(principal.id),
+    )
+    return InvitationMade(invitation=invitation, secret=secret)
+
+
+@router.get("/api/invitations")
+def list_invitations(principal: CurrentPrincipal) -> list[invitations.Invitation]:
+    """Who was invited and has not joined. Founders and admins only."""
+    return invitations.list_invitations(workspace_id=principal.workspace_id, actor_principal_id=str(principal.id))
+
+
+@router.post("/api/invitations/{invitation_id}/withdraw")
+def withdraw_invitation(invitation_id: uuid.UUID, principal: CurrentPrincipal) -> dict[str, str]:
+    """Stops a link from working."""
+    invitations.withdraw(str(invitation_id), workspace_id=principal.workspace_id, actor_principal_id=str(principal.id))
+    return {"status": "withdrawn"}
 
 
 class CompanyPatch(BaseModel):

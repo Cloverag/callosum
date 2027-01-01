@@ -35,7 +35,7 @@ compliant product”.
 | CC6 Access | Postgres RLS ENABLE+FORCE; app role `NOSUPERUSER NOBYPASSRLS` | ADR-002/003, `0004_app_role` | met |
 | CC6 Access | Client cannot send `workspace_id` or `clearance` | `tests/test_openapi_input_guard.py`, ADR-013 | met |
 | CC6 Access | Pre-retrieval SQL/Cypher sensitivity filter, fail-closed | `src/callosum/retrieve.py` | met |
-| CC6 Access | Unknown OIDC subject refused, never auto-provisioned | ADR-011 | met |
+| CC6 Access | Unknown OIDC subject refused; a person is created only by an invitation for their verified email | ADR-011, ADR-021 | met |
 | CC6 Access | Dev auto-auth is an allowlist, fail-closed by default | `#192`, `deps.DEV_AUTH_ENVIRONMENTS` | met |
 | CC6 Access | Per-object `acl_grant` is unused in retrieval | `AGENTS.md`, `#213` H5 | partial |
 | CC7 Logging | Append-only `audit_event`; app cannot UPDATE/DELETE | `meridian/audit.py`, `0016_audit_event` | met |

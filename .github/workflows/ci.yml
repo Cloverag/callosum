@@ -214,6 +214,11 @@ jobs:
       MERIDIAN_DEV_AUTO_AUTH: "true"
       MERIDIAN_SESSION_SECRET: only-for-this-throwaway-job
       MERIDIAN_SESSION_HTTPS_ONLY: "false"
+      # `frontend/e2e/provider.py` answers here.
+      MERIDIAN_OIDC_ISSUER: http://localhost:11601
+      MERIDIAN_OIDC_CLIENT_ID: e2e
+      MERIDIAN_OIDC_CLIENT_SECRET: only-for-this-throwaway-job
+      MERIDIAN_OIDC_REDIRECT_URL: http://localhost:3000/auth/callback
 
     services:
       postgres:
@@ -274,6 +279,7 @@ jobs:
       - name: Start the API
         run: |
           python frontend/e2e/model.py &
+          python frontend/e2e/provider.py &
           uvicorn meridian.api.main:app --port 8000 --timeout-keep-alive 600 > api.log 2>&1 &
           curl --retry 30 --retry-delay 1 --retry-connrefused --silent --show-error --fail http://localhost:8000/health
 
