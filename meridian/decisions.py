@@ -945,6 +945,13 @@ def record_stance(
         board_members.assert_may_act_for(
             conn, full_name=person_name.strip(), actor_principal_id=actor_principal_id
         )
+        # A position is kept under the name, so one of two namesakes would overwrite the other's.
+        if conn.execute(
+            "SELECT count(*) AS n FROM board_member WHERE full_name = %s AND active", (person_name.strip(),)
+        ).fetchone()["n"] > 1:
+            raise DecisionValidationError(
+                f"Two people on the board are called {person_name.strip()}. Add an initial to one of them first."
+            )
 
         # Read the prior stance before the upsert overwrites it. The audit event is
         # only worth writing if it records what changed, and after `ON CONFLICT DO

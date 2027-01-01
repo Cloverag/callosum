@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 const SAVED = "meridian:saved";
 
@@ -15,4 +15,11 @@ export function onSaved(reload: () => unknown) {
 /** `reload` must be stable. */
 export function useSaved(reload: () => unknown) {
   useEffect(() => onSaved(reload), [reload]);
+}
+
+/** How many such saves there were, for a page whose effect reads everything: as a dependency it reads again. */
+export function useSaves(): number {
+  const [saves, setSaves] = useState(0);
+  useSaved(useCallback(() => setSaves((n) => n + 1), []));
+  return saves;
 }

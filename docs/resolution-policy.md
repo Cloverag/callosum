@@ -50,7 +50,8 @@ beside the record. No screen or API lists the audit trail yet.
   `Idempotency-Key` as the same task. It is tried five times (after 1, 5, 30 and 120 minutes). A refusal
   of the first try fails at once.
 - A task that got no good answer is marked unclear, because it may have been made. Sending it again uses
-  the same key. No second task can be made for that work meanwhile.
+  the same key. No second task can be made for that work meanwhile. Somebody who looked there and did not
+  find it can say so, and then a new one can be sent.
 - An e-mail that may or may not have left is marked unclear and is never repeated without a person.
 - "Delivered" means the mail server or the other system accepted it, not that anybody read it.
 

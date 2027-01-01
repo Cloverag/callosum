@@ -103,10 +103,9 @@ it("never saves over a change it has not shown", async () => {
   fireEvent.click(save());
   expect(await dialog.findByRole("alert")).toHaveTextContent(/Someone else changed this/);
   await waitFor(() => expect(reads()).toBe(before + 1));
-  // The list behind the form is fresh now. Pressing Save again must still be refused.
-  fireEvent.click(save());
-  await waitFor(() => expect(sent(server, "PATCH")).toHaveLength(2));
-  expect(sent(server, "PATCH").map(([, body]) => body.expected_version)).toEqual([1, 1]);
+  // The list behind the form is fresh now, so a second Save must not be possible.
+  expect(save()).toBeDisabled();
+  expect(sent(server, "PATCH").map(([, body]) => body.expected_version)).toEqual([1]);
 });
 
 it("shows where a decision came from and what it said before", async () => {

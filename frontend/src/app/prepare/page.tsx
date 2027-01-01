@@ -14,6 +14,7 @@ import { LoadFailed, asApiError } from "@/components/ui/load-failed";
 import { ApiError } from "@/lib/http";
 import { serverMessage } from "@/lib/error-text";
 import { formatDay } from "@/lib/utils";
+import { useSaves } from "@/lib/saved";
 import { formatDayFull } from "@/lib/calendar";
 import { meetingsApi, type Meeting } from "@/lib/meetings";
 import { COMMITMENT_STATUS_LABEL, COMMITMENT_STATUS_TONE, commitmentsApi, isOverdue, todayLocal, type CommitmentBrief as Commitment } from "@/lib/commitments";
@@ -58,6 +59,7 @@ export default function PreparePage() {
   const [none, setNone] = useState(false);
   const [error, setError] = useState<ApiError | null>(null);
 
+  const saves = useSaves();
   useEffect(() => {
     let stale = false;
 
@@ -86,7 +88,9 @@ export default function PreparePage() {
         packsApi.review(meeting.id).catch(() => null),
       ]);
 
-      if (!stale) setData({ meeting, commitments, decisions, agenda, packs, members, review });
+      if (stale) return;
+      setNone(false);
+      setData({ meeting, commitments, decisions, agenda, packs, members, review });
     })().catch((e) => {
       if (!stale) setError(asApiError(e));
     });
@@ -94,7 +98,7 @@ export default function PreparePage() {
     return () => {
       stale = true;
     };
-  }, []);
+  }, [saves]);
 
   return (
     <div className="page">

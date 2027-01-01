@@ -124,6 +124,9 @@ export function Deliveries({ commitment, channels, reachable, canSend, onChanged
               {canSend && d.status === "waiting" && (
                 <Button size="sm" variant="ghost" className="ml-2" loading={busy === d.id} onClick={() => run(d.id, () => deliveriesApi.cancel(d.id))}>Cancel sending</Button>
               )}
+              {canSend && d.kind === "task" && d.status === "unclear" && (
+                <Button size="sm" variant="ghost" className="ml-2" loading={busy === d.id} onClick={() => run(d.id, () => deliveriesApi.cancel(d.id))}>I looked, it is not there</Button>
+              )}
               {open && (d.status === "failed" || d.status === "unclear") && (
                 <Button size="sm" variant="ghost" className="ml-2" loading={busy === d.id} onClick={() => (d.status === "unclear" ? setAgain(d) : run(d.id, () => deliveriesApi.retry(d.id)))}>Send again</Button>
               )}

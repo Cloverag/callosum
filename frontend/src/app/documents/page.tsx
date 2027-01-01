@@ -66,6 +66,13 @@ export default function DocumentsPage() {
 
   useEffect(load, [load]);
   useSaved(load);
+  // While the AI is still reading one. A turn that fails is tried again.
+  const isReading = !!documents?.some((d) => d.extraction === "pending");
+  useEffect(() => {
+    if (!isReading) return;
+    const again = setInterval(load, 5000);
+    return () => clearInterval(again);
+  }, [isReading, load]);
 
   const onIngested = useCallback((doc: Document, supersededId: string | null) => {
     change((p) => {
@@ -182,13 +189,11 @@ function DocumentList({ documents, onAdd, onRevise, onRetry, expanded, onToggle 
   useEffect(() => {
     if (!canEdit) return;
     let live = true;
-    factsApi.list().then(({ facts }) => {
-      if (live) setWaiting(facts.reduce<Record<string, number>>((all, f) => ({ ...all, [f.document_id]: (all[f.document_id] ?? 0) + 1 }), {}));
-    }, () => {});
+    factsApi.list().then((queue) => live && setWaiting(queue.by_document), () => {});
     return () => {
       live = false;
     };
-  }, [canEdit]);
+  }, [canEdit, documents]);
   if (documents === null) return <ListLoading what="documents" />;
   if (documents.length === 0) {
     return (

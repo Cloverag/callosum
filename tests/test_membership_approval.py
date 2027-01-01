@@ -719,6 +719,23 @@ class TestRejection:
         finally:
             _cleanup([founder, requester, target], [ws])
 
+    @pytest.mark.parametrize("act", ["remove", "grant"])
+    def test_deciding_about_a_person_closes_what_waits_for_them(self, restore_client, act):
+        """Signed later, the request would bring back somebody who was removed, or a role they no longer have."""
+        client_f, founder, requester, _, target, ws, request_id = _pending(f"rej_{act}")
+        try:
+            _member(target, ws, "observer")
+            if act == "remove":
+                for _ in range(2):  # pressed twice: one removal, one event
+                    assert client_f.post(f"/api/membership/{target}/revoke").status_code == 200
+                assert [e["action"] for e in _events(ws, "membership")] == ["status_changed"]
+            else:
+                assert client_f.post("/api/membership", json={"principal_id": target, "role": "observer"}).status_code in (200, 201)
+            assert client_f.post(f"/api/membership/requests/{request_id}/approve").status_code == 409
+            assert [e["action"] for e in _events(ws, "membership_request")] == ["created", "rejected"]
+        finally:
+            _cleanup([founder, requester, target], [ws])
+
     def test_a_non_approver_cannot_reject(self, restore_client):
         client_f, founder, requester, _, target, ws, request_id = _pending("rej_notadmin")
         other, other_sub = _principal(role="director")

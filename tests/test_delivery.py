@@ -342,10 +342,22 @@ def test_a_task_that_may_be_there_cannot_be_cancelled_into_a_second_one(company,
     assert delivery.cancel(made.id, **company.who()).status == "unclear"
     with pytest.raises(delivery.DeliveryLockedError):
         company.confirm(work, "task")
+    # A person who looked settles it, also when whoever confirmed it has left.
+    _admin("UPDATE membership SET active = false WHERE principal_id = %s", (company.founder,))
+    other = company.who(actor=company.person("admin", 4))
+    with pytest.raises(delivery.DeliveryLockedError, match="may no longer"):
+        delivery.retry(made.id, **other)
+    assert delivery.cancel(made.id, **other).status == "cancelled"
+    _admin("UPDATE membership SET active = true WHERE principal_id = %s", (company.founder,))
+    assert company.confirm(work, "task").status == "waiting"
     # Refused at the first try: it is not there, and may be sent anew.
     first = company.confirm(refused, "task")
     delivery.send(first.id, company.ws)
     assert company.row(first.id)[0] == "failed"
+    delivery.retry(first.id, **company.who())
+    hook.script = [(401, {})]
+    delivery.send(first.id, company.ws)
+    assert company.row(first.id)[0] == "failed"  # two clear refusals are not a doubt
     assert company.confirm(refused, "task").status == "waiting"
 
 

@@ -280,13 +280,15 @@ export type MeetingChanges = {
  * `title` is never emitted as `null` — it is `NOT NULL` in the schema, so an empty
  * title is a validation error for the form to catch, not a clear instruction.
  */
+const sameMoment = (a: string | null, b: string | null) => a === b || (a !== null && b !== null && Date.parse(a) === Date.parse(b));
+
 export function changesBetween(before: Meeting, after: MeetingChanges): MeetingChanges {
   const changes: MeetingChanges = {};
   if (after.title !== undefined && after.title !== before.title) changes.title = after.title;
-  if (after.scheduled_start !== undefined && after.scheduled_start !== before.scheduled_start) {
+  if (after.scheduled_start !== undefined && !sameMoment(after.scheduled_start, before.scheduled_start)) {
     changes.scheduled_start = after.scheduled_start;
   }
-  if (after.scheduled_end !== undefined && after.scheduled_end !== before.scheduled_end) {
+  if (after.scheduled_end !== undefined && !sameMoment(after.scheduled_end, before.scheduled_end)) {
     changes.scheduled_end = after.scheduled_end;
   }
   if (after.location !== undefined && after.location !== before.location) {

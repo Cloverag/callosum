@@ -127,6 +127,24 @@ def test_record_stance_and_upsert():
         _cleanup(ws)
 
 
+def test_a_namesake_cannot_overwrite_a_position():
+    from meridian import board_members
+
+    ws = _new_workspace()
+    try:
+        m = meetings.create_meeting("Names", workspace_id=ws)
+        dec = decisions.create_decision(m.id, "Expand to EU", workspace_id=ws)
+        board_members.create_member("J Smith", "director", workspace_id=ws)
+        decisions.record_stance(dec.id, "J Smith", STANCE_OPPOSED, workspace_id=ws)
+        board_members.create_member("J Smith", "director", workspace_id=ws)
+        with pytest.raises(decisions.DecisionValidationError, match="Add an initial"):
+            decisions.record_stance(dec.id, "J Smith", STANCE_SUPPORTED, workspace_id=ws)
+        assert [s.stance for s in decisions.get_decision(dec.id, workspace_id=ws).stances] == [STANCE_OPPOSED]
+    finally:
+        _admin("DELETE FROM board_member WHERE workspace_id = %s", (ws,))
+        _cleanup(ws)
+
+
 def test_record_stance_writes_an_audit_event_carrying_the_previous_stance():
     """The audit trail must show what a stance changed *from*, not only its new value.
 

@@ -147,6 +147,7 @@ def test_the_queue_lists_names_first_and_counts_what_it_withholds(b):
     body = response.json()
     assert [f["id"] for f in body["facts"]] == [b.raj, b.rajesh, b.edge]
     assert (body["total"], body["withheld"]) == (3, 1)
+    assert body["by_document"] == {body["facts"][0]["document_id"]: 3}
     assert SECRET not in response.text and b.secret not in response.text
     # The passage is only the title, so the model's names are not in it; a quote always is.
     assert [f["in_text"] for f in body["facts"]] == [False, False, True]

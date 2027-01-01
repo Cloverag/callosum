@@ -128,7 +128,7 @@ const RECORDS: Record<string, unknown> = {
     { id: "e2", name_a: "Sequoia", type_a: "ORG", name_b: "Sequoia Capital", type_b: "ORG", similarity: 0.8, quote_a: "c", quote_b: "d", sensitivity: 1, status: "pending", created_at: T },
   ],
   "/api/facts": {
-    total: 3, withheld: 1,
+    total: 3, withheld: 1, by_document: { d1: 3 },
     facts: [
       { id: "f1", kind: "add_entity", source: "Pat Lee", type: "Person", target: null, attributes: { role: "CFO" }, quote: null, in_text: false, line: null, document_id: "d1", document_title: "Board deck", created_at: T },
       { id: "f2", kind: "add_relationship", source: "Pat Lee", type: "ASSIGNED_TO", target: "Plan B", attributes: {}, quote: "Pat takes Plan B.", in_text: true, line: null, document_id: "d1", document_title: "Board deck", created_at: T },
@@ -206,7 +206,7 @@ export function serve({ fail = [], hang = [], empty = false, writes = {} }: Swit
     const record = pack ?? meeting ?? document ?? RECORDS[path];
     if (record === undefined) return refusal(404);
     if (empty && path === "/api/graph") return reply(200, EMPTY_GRAPH);
-    if (empty && path === "/api/facts") return reply(200, { facts: [], total: 0, withheld: 0 });
+    if (empty && path === "/api/facts") return reply(200, { facts: [], total: 0, withheld: 0, by_document: {} });
     if (empty && path === "/api/notes") return reply(200, { notes: [], withheld: 0 });
     let found = empty && Array.isArray(record) ? [] : record;
     const taken = new URL(String(input), "http://x").searchParams.get("meeting_id");

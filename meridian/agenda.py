@@ -14,7 +14,8 @@ Design contract:
     checks to transaction commit, enabling seamless swaps and re-keying.
   - Parent meeting status is locked inside the same SQL transaction via `SELECT ... FOR NO KEY UPDATE`, preventing
     race conditions during status transitions.
-  - Every update/delete/reorder is protected by version-guarded optimistic concurrency.
+  - Every update and delete is protected by version-guarded optimistic concurrency. A reorder is not: the last
+    one wins (see `api/agenda.py`).
 """
 
 import uuid

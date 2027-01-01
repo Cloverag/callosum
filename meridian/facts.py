@@ -83,6 +83,8 @@ class FactQueue:
     facts: list[Fact]
     total: int
     withheld: int
+    #: How many of `total` each document has.
+    by_document: dict[str, int]
 
 
 def list_facts(*, clearance: int, workspace_id: str) -> FactQueue:
@@ -99,10 +101,12 @@ def list_facts(*, clearance: int, workspace_id: str) -> FactQueue:
                  WHERE p.status = 'pending'
             ), counts AS (
                 SELECT count(*) FILTER (WHERE readable) AS total,
-                       count(*) FILTER (WHERE NOT readable) AS withheld
+                       count(*) FILTER (WHERE NOT readable) AS withheld,
+                       (SELECT coalesce(jsonb_object_agg(id, n), '{{}}') FROM (
+                           SELECT document_id AS id, count(*) AS n FROM waiting WHERE readable GROUP BY 1) each) AS by_document
                   FROM waiting
             )
-            SELECT counts.total, counts.withheld, w.*
+            SELECT counts.total, counts.withheld, counts.by_document, w.*
               FROM counts
               LEFT JOIN (SELECT * FROM waiting WHERE readable
                           ORDER BY ingested_at, document_id, kind, ordinal, created_at, id
@@ -115,6 +119,7 @@ def list_facts(*, clearance: int, workspace_id: str) -> FactQueue:
         facts=[_fact(r) for r in rows if r["id"] is not None],
         total=rows[0]["total"],
         withheld=rows[0]["withheld"],
+        by_document=rows[0]["by_document"],
     )
 
 

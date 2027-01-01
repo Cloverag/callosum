@@ -92,6 +92,8 @@ export function RecordDialog({
     return () => void (here.current = false);
   }, []);
   const [failed, setFailed] = useState<React.ReactNode>(null);
+  /** The page behind has read their version by now, so a second Save would pass and undo it. */
+  const [stale, setStale] = useState(false);
   /** The one the server would not take. */
   const [refused, setRefused] = useState<string | null>(null);
   /** Fields the reader has been in and left. Nobody is told off at the first letter. */
@@ -119,7 +121,10 @@ export function RecordDialog({
       forget();
     } catch (e) {
       const error = asApiError(e);
-      if (error.isStale) onStale?.();
+      if (error.isStale) {
+        setStale(true);
+        onStale?.();
+      }
       setFailed(
         error.isStale
           ? "Someone else changed this while you were editing. Close this and open it again to see their version."
@@ -167,7 +172,7 @@ export function RecordDialog({
       footer={
         <>
           <DialogCancel />
-          <Button variant={danger ? "danger" : "primary"} onClick={save} disabled={needed.length > 0 || badEmail || filling} loading={busy}>
+          <Button variant={danger ? "danger" : "primary"} onClick={save} disabled={needed.length > 0 || badEmail || filling || stale} loading={busy}>
             {saveLabel}
           </Button>
         </>

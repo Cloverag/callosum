@@ -455,3 +455,12 @@ class TestWhatTheRuntimeRoleMayNotDo:
         assert {r["proname"]: r["app"] for r in rows} == {
             "usable_invitation": False, "look_at_invitation": True, "accept_invitation": True}
         assert all(not r["everybody"] and r["prosecdef"] and r["proconfig"] == ["search_path=public, pg_temp"] for r in rows)
+
+
+def test_two_open_invitations_cannot_carry_one_name(company):
+    c = company()
+    first = address()
+    c.invite(first, name="Sam Lee")
+    again = c.client.post("/api/invitations", json={"name": " sam lee", "email": address(), "role": "director"})
+    assert again.status_code == 409 and "already invited" in again.text
+    c.invite(first, name="Sam Lee")  # the same person once more

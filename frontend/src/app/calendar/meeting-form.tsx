@@ -6,6 +6,7 @@ import { Dialog, DialogCancel } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { dayKey } from "@/lib/calendar";
+import { formatDate } from "@/lib/utils";
 import {
   MEETING_STATUSES,
   MEETING_STATUS_LABEL,
@@ -106,12 +107,21 @@ export function MeetingForm({
 
   /** A meeting that has no day yet can be renamed without one, until it is scheduled. */
   const mayWait = base !== null && !base.scheduled_start && status !== "scheduled";
-  const backwards = start !== "" && end !== "" && end <= start;
+  /** What the inputs say, for a meeting as it is on record. */
+  const shown = (m: Meeting) => [m.scheduled_start ? toDateInput(m.scheduled_start) : "", m.scheduled_start ? toTimeInput(m.scheduled_start) : "09:00", m.scheduled_end ? toTimeInput(m.scheduled_end) : "10:00"];
+  const moved = base === null || shown(base).join() !== [date, start, end].join();
+  /** Seen from another time zone it can run past midnight, which the one date field does not show. */
+  const overnight = !!base?.scheduled_start && !!base.scheduled_end && toDateInput(base.scheduled_start) !== toDateInput(base.scheduled_end);
+  const nextDay = overnight && end !== "" && end <= start;
+  const backwards = moved && !nextDay && start !== "" && end !== "" && end <= start;
   const needed = [title.trim() === "" && "title", date === "" && !mayWait && "date", start === "" && "start", end === "" && "end"].filter((n) => n !== false);
 
   /** Local date + time inputs to the ISO instant the API stores. */
-  function isoAt(time: string): string | null {
-    return date === "" ? null : new Date(`${date}T${time}`).toISOString();
+  function isoAt(time: string, later = false): string | null {
+    if (date === "") return null;
+    const at = new Date(`${date}T${time}`);
+    if (later) at.setDate(at.getDate() + 1);
+    return at.toISOString();
   }
 
   // Only where the clocks differ on that day: two zones can agree in winter and not in summer.
@@ -139,8 +149,7 @@ export function MeetingForm({
         // left empty, because the API reads `null` as "clear this".
         const changes = changesBetween(base, {
           title,
-          scheduled_start: isoAt(start),
-          scheduled_end: isoAt(end),
+          ...(moved && { scheduled_start: isoAt(start), scheduled_end: isoAt(end, nextDay) }),
           location: location.trim() === "" ? null : location,
         });
         current = base;
@@ -224,6 +233,10 @@ export function MeetingForm({
             <div className="flex gap-2">
               <dt className="w-24 shrink-0 text-muted-foreground">Their title</dt>
               <dd className="min-w-0 break-words text-foreground">{conflict.theirs.title}</dd>
+            </div>
+            <div className="flex gap-2">
+              <dt className="w-24 shrink-0 text-muted-foreground">Their time</dt>
+              <dd className="min-w-0 break-words text-foreground">{conflict.theirs.scheduled_start ? `${formatDate(conflict.theirs.scheduled_start)}, ${timeIn(deviceZone(), new Date(conflict.theirs.scheduled_start))}` : "No day yet"}</dd>
             </div>
             <div className="flex gap-2">
               <dt className="w-24 shrink-0 text-muted-foreground">Their location</dt>

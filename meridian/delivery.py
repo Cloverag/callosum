@@ -306,7 +306,7 @@ def _mine(conn, delivery_id, clearance: int) -> dict:
 
 
 def retry(delivery_id: str, *, clearance: int, workspace_id: str, actor_principal_id: str) -> Delivery:
-    """A person says send again. `attempts` keeps counting, so a used-up delivery gets one more try."""
+    """A person says send again. A refused one starts afresh; an unclear one keeps counting and gets one more try."""
     with store.pg(workspace_id) as conn:
         row = _mine(conn, delivery_id, clearance)
         if row["status"] not in ("failed", "unclear"):
@@ -315,8 +315,8 @@ def retry(delivery_id: str, *, clearance: int, workspace_id: str, actor_principa
             raise DeliveryLockedError(why)
         try:
             conn.execute(
-                "UPDATE delivery SET status = 'waiting', next_try_at = now(), last_error = NULL, finished_at = NULL"
-                " WHERE id = %s",
+                "UPDATE delivery SET status = 'waiting', next_try_at = now(), last_error = NULL, finished_at = NULL,"
+                " attempts = CASE WHEN status = 'failed' THEN 0 ELSE attempts END WHERE id = %s",
                 (row["id"],),
             )
         except psycopg.errors.UniqueViolation as exc:
@@ -326,8 +326,12 @@ def retry(delivery_id: str, *, clearance: int, workspace_id: str, actor_principa
 
 
 def cancel(delivery_id: str, *, clearance: int, workspace_id: str, actor_principal_id: str) -> Delivery:
+    """Calls off what waits. An unclear task is settled this way too, by somebody who looked and did not find it."""
     with store.pg(workspace_id) as conn:
         row = _mine(conn, delivery_id, clearance)
+        if row["status"] == "unclear" and row["kind"] == "task":
+            _close(conn, row, workspace_id, "cancelled", "Somebody looked, and it was not there.", actor=actor_principal_id)
+            return _read(conn, row["id"])
         if row["status"] != "waiting":
             raise DeliveryLockedError("Only a waiting sending can be cancelled.")
         _close(conn, row, workspace_id, "cancelled", actor=actor_principal_id)
@@ -339,8 +343,8 @@ def cancel(delivery_id: str, *, clearance: int, workspace_id: str, actor_princip
 
 def _close(conn, row, workspace_id, status, error=None, *, external_id=None, external_url=None, wait=0, actor=None):
     # A task that was tried before may be there although no answer came. As `unclear` it keeps its key, and no
-    # second one can be made beside it.
-    if row["kind"] == "task" and (status == "cancelled" and row["attempts"] > 0 or status == "failed" and row["attempts"] > 1):
+    # second one can be made beside it, until a person settles it (`cancel`).
+    if row["kind"] == "task" and row["status"] != "unclear" and (status == "cancelled" and row["attempts"] > 0 or status == "failed" and row["attempts"] > 1):
         status, error = "unclear", f"{error} {_LATE}" if error else _LATE
     conn.execute(
         """

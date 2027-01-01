@@ -114,7 +114,7 @@ it("adds documents to the newest pack, which the server lists first", async () =
 
 it("says who is speaking where a quote stands, so a wrong name is seen before it is approved", async () => {
   const fact = { id: "a", kind: "add_relationship", source: "Marcus", type: "APPROVED", target: "Reject Model B", attributes: {}, quote: "We're not doing Model B.", speaker: "RAJ", in_text: true, line: null, document_id: "d", document_title: "Doc", created_at: "2026-01-01T00:00:00Z" } as unknown as Fact;
-  jest.spyOn(factsApi, "list").mockResolvedValue({ facts: [fact, { ...fact, id: "b", quote: "Costs rise.", speaker: null }], total: 2, withheld: 0 });
+  jest.spyOn(factsApi, "list").mockResolvedValue({ facts: [fact, { ...fact, id: "b", quote: "Costs rise.", speaker: null }], total: 2, withheld: 0, by_document: {} });
   render(<SessionGate><FactsPage /></SessionGate>);
   expect((await screen.findAllByText(/^Under/)).map((e) => e.textContent)).toEqual(["Under “RAJ:” in the transcript"]);
 });
@@ -122,8 +122,8 @@ it("says who is speaking where a quote stands, so a wrong name is seen before it
 it("still counts a fact that waits after somebody else decided one", async () => {
   const fact = (id: string) => ({ id, kind: "add_entity", source: `Name ${id}`, type: "Person", target: null, attributes: {}, quote: null, in_text: true, line: null, document_id: "d", document_title: "Doc", created_at: "2026-01-01T00:00:00Z" }) as unknown as Fact;
   jest.spyOn(factsApi, "list")
-    .mockResolvedValueOnce({ facts: [fact("a"), fact("b"), fact("c")], total: 3, withheld: 0 })
-    .mockResolvedValue({ facts: [fact("c")], total: 1, withheld: 0 });
+    .mockResolvedValueOnce({ facts: [fact("a"), fact("b"), fact("c")], total: 3, withheld: 0, by_document: {} })
+    .mockResolvedValue({ facts: [fact("c")], total: 1, withheld: 0, by_document: {} });
   jest.spyOn(factsApi, "decide").mockResolvedValueOnce(undefined as never).mockRejectedValueOnce(new ApiError(409, "conflict", "Decided already."));
   const { container } = render(<SessionGate><FactsPage /></SessionGate>);
   const approveFirst = async () => {

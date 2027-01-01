@@ -570,6 +570,7 @@ def grant_membership(
             return _row_to_request(request_row)
 
         _assert_clearance_floor(active, principal_id, role)
+        _close_requests(conn, principal_id, workspace_id, actor_principal_id)
         row = _upsert_membership(conn, principal_id, role, workspace_id)
 
         audit.record_audit_event(
@@ -710,9 +711,14 @@ def revoke_membership(
             )
         if actor.role not in _APPROVER_ROLES and str(principal_id) != str(actor_principal_id):
             raise ApprovalNotAuthorizedError("only a founder or an admin may remove another member")
+        if not current["active"]:
+            return _row_to_membership(conn.execute(
+                "SELECT * FROM membership WHERE principal_id = %s AND workspace_id = %s", (principal_id, workspace_id)
+            ).fetchone())
         _assert_clearance_floor(active, principal_id, None)
 
-        # A link they have not used yet would be a way back in.
+        # A request that still waits, or a link they have not used yet, would be a way back in.
+        _close_requests(conn, principal_id, workspace_id, actor_principal_id)
         email = conn.execute("SELECT email FROM principal WHERE id = %s", (principal_id,)).fetchone()["email"]
         close_invitations(conn, workspace_id=workspace_id, actor_principal_id=actor_principal_id, email=email or "")
 
@@ -1058,6 +1064,23 @@ def list_people(*, workspace_id: str, actor_principal_id: str) -> list[Person]:
             (workspace_id,),
         ).fetchall()
     return [Person(**r | {"principal_id": str(r["principal_id"])}) for r in rows]
+
+
+def _close_requests(conn, principal_id: str, workspace_id: str, actor_principal_id: str) -> None:
+    """Rejects what waits for this person: signed later, it would undo what is being decided about them now."""
+    for row in conn.execute(
+        """
+        UPDATE membership_request SET status = 'rejected', decided_by = %s, decided_at = now()
+         WHERE principal_id = %s AND workspace_id = %s AND status = 'pending'
+        RETURNING id, role, requested_by
+        """,
+        (actor_principal_id, principal_id, workspace_id),
+    ).fetchall():
+        audit.record_audit_event(
+            conn, aggregate_type="membership_request", aggregate_id=str(row["id"]), action="rejected",
+            actor_principal_id=actor_principal_id, workspace_id=workspace_id,
+            payload={"role": row["role"], "principal_id": str(principal_id), "requested_by": str(row["requested_by"])},
+        )
 
 
 def close_invitations(

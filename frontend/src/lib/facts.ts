@@ -25,7 +25,13 @@ export type Fact = {
 };
 
 /** The first page of the queue, everything waiting, and a count of what the reader may not see. */
-export type FactQueue = { facts: Fact[]; total: number; withheld: number };
+export type FactQueue = {
+  facts: Fact[];
+  total: number;
+  withheld: number;
+  /** How many of `total` each document has. */
+  by_document: Record<string, number>;
+};
 
 export type RejectedFact = Fact & { reason: string | null; decided_by: string | null; decided_at: string | null };
 

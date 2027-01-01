@@ -17,6 +17,7 @@ import { joinAliases, nodeTypeLabel } from "@/lib/graph";
 import { useMemory } from "@/lib/use-memory";
 import type { ApiError } from "@/lib/http";
 import { formatDate } from "@/lib/utils";
+import { announceSaved } from "@/lib/saved";
 
 /** Pairs of names that look alike. A person says whether each pair is one thing or two. */
 export default function DuplicateNamesPage() {
@@ -42,6 +43,7 @@ export default function DuplicateNamesPage() {
       // Only once the server has said so.
       setConflicts((prev) => (prev ?? []).filter((c) => c.id !== id));
       setAnnouncement(action === "approve" ? "Names merged." : "Both names kept.");
+      announceSaved(); // "Already joined" below is read from the memory
       // The button that had focus has gone with its pair.
       queueRef.current?.focus();
       // The next pair slides under the pointer. A second click meant for this one must not decide that one.

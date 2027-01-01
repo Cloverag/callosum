@@ -727,7 +727,7 @@ the pull request of its phase is listed here, then fixed in one branch of its ow
 | 8 | No calendar file for a meeting or a due date | Not asked for by any phase. Left out |
 | 9 | The mail channel needs STARTTLS or a plain connection. Port 465 (TLS from the first byte) is not supported | **Fixed** |
 
-**First deep audit, 2027-01-02.** Four readers, each with an area of its own. No reader saw what they may not see.
+**First deep audit, 2027-01-02.** Four readers, each with an area of its own. They found nothing that showed somebody what they may not see.
 
 | # | Found | State |
 |---|---|---|
@@ -739,8 +739,26 @@ the pull request of its phase is listed here, then fixed in one branch of its ow
 | 15 | A server that answers one byte at a time held up every other company's messages | **Fixed**, a minute at most |
 | 16 | Drafted minutes carried the day in Greenwich, not the company's | **Fixed** |
 | 17 | An empty line copied from `.env.example` stopped the API from starting; the hourly limit could be passed by sending at once; what waited when a channel was switched off waited for good; a title could read differently in the mail than in the preview; work changed by a colleague's update was not listed | **Fixed** |
-| 19 | The commitments list could go empty when the filter was changed within four seconds of a send; buttons were offered that the server always refuses; a rejected fact did not show in the open list of rejected ones; the keyboard lost its place after "Not yet" | **Fixed** |
 | 18 | Nine rules had no test that fails without them | **Tests added** |
+| 19 | The commitments list could go empty when the filter was changed within four seconds of a send; buttons were offered that the server always refuses; a rejected fact did not show in the open list of rejected ones; the keyboard lost its place after "Not yet" | **Fixed** |
+
+**Second deep audit, 2027-01-02.** Four new readers: the older half of the product, the first audit's
+fixes, the older screens, and how facts reach the memory. Nearly every finding came with a test that failed.
+
+| # | Found | State |
+|---|---|---|
+| 20 | Renaming a meeting could move it back to the day it had before somebody else moved it | **Fixed.** Only what was changed is sent, and the conflict box shows the time |
+| 21 | After "Someone else changed this", a second Save overwrote their version of the company profile | **Fixed** in the form that every record uses |
+| 22 | One of two board members with the same name could overwrite the other's position | **Fixed.** Refused until one of them has an initial |
+| 23 | A task marked unclear could get stuck for good when the person who confirmed it had left. The fix of 12 caused this | **Fixed.** Somebody who looked can say it is not there. Two clear refusals are no longer a doubt |
+| 24 | A name shared by an open and a hidden thing showed a reader that the hidden one exists, on the memory page | **Fixed.** Such a name needs a passage the reader may see |
+| 25 | When an approval broke off halfway, the fact could then be rejected although the memory already told it | **Fixed.** It must be approved to finish |
+| 26 | Removing somebody left a waiting request for them, and signing it let them back in | **Fixed.** Removing them or giving them a role closes it |
+| 27 | A meeting that runs past midnight where the reader is could not be edited | **Fixed** |
+| 28 | Two open invitations could carry one name; the number of facts to approve was wrong past 50; six pages did not read again after the assistant saved; a new document stayed "being read"; removing somebody twice was recorded twice; a waiting fact did not say that its document was replaced | **Fixed** |
+| 29 | One approved relationship is written to every thing of that name, whatever its type | For both maintainers. The code is in the frozen engine, and a change needs the measured baseline before and after |
+| 30 | A document filed at too low a level cannot be withdrawn in the product, nor an approved fact. Nothing is deleted, by decision | For both maintainers: how to close a document to readers without deleting it |
+| 31 | A board member who is renamed while a decision is open can be given a second position on it, because positions are kept by name | Open. The fix is to keep them by person |
 
 ## P9 — Product quality gates and operations
 

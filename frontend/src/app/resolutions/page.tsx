@@ -10,6 +10,7 @@ import { Said, useSaid } from "@/components/ui/said";
 import { ListLoading } from "@/components/ui/list-loading";
 import { LoadFailed, asApiError } from "@/components/ui/load-failed";
 import { useFilter } from "@/lib/use-filter";
+import { useSaved } from "@/lib/saved";
 import { StatusFilter } from "@/components/ui/status-filter";
 import { Card } from "@/components/ui/card";
 import { EmptyList } from "@/components/ui/empty-list";
@@ -97,6 +98,7 @@ export default function ResolutionsPage() {
     ]);
   }, []);
   useEffect(() => void load(), [load]);
+  useSaved(load);
   usePlace(resolutions !== null);
 
   const activeMembers = (members ?? []).filter((m) => m.active);
