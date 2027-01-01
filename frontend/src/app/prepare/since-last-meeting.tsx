@@ -40,7 +40,7 @@ export function FromTheRecord({ commitment: c }: { commitment: PackReview["open_
 
 /** What happened to commitments since the board last met. Nothing when it has not met before. */
 export function SinceLastMeeting({ review }: { review: PackReview }) {
-  const [shown, more] = useFirst(review.changed_commitments);
+  const [shown, more] = useFirst(review.changed_commitments ?? []);
   if (!review.changed_since) return null;
   const hidden = review.changed_commitments_withheld;
   return (
