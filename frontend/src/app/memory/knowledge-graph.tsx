@@ -180,10 +180,10 @@ export function KnowledgeGraph({
   // A chosen name is shown with what it is joined to and nothing else, or its lines cross forty strangers.
   const shownNodes = useMemo(() => (selected && neighbours ? view.nodes.filter((n) => neighbours.has(n.id)) : view.nodes), [selected, neighbours, view.nodes]);
   const shownEdges = useMemo(() => (selected ? view.edges.filter((e) => e.source === selected || e.target === selected) : view.edges), [selected, view.edges]);
-  const layout = useForceLayout(view.nodes, view.edges, refit, mode === "force");
+  const layout = useForceLayout(view.nodes, view.edges);
 
-  // `useForceLayout` frames the graph once, so a pane that changes size later (a phone turned,
-  // the assistant opened) has to be framed again. Debounced, or a drag would do it every frame.
+  // Framing happens when the layout or the choice changes, so a pane that changes size later (a phone
+  // turned, the assistant opened) has to be framed again. Debounced, or a drag would do it every frame.
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [narrowPane, setNarrowPane] = useState(false);
   useEffect(() => {
@@ -209,15 +209,18 @@ export function KnowledgeGraph({
     [mode, selected, shownNodes, shownEdges]
   );
 
+  /** The map of every name, asked for before its layout is worked out. */
+  const waiting = !ranked && !layout.ready;
+
   // Framed again once React Flow has measured the names, which takes it a moment. Hidden until then.
   const [framed, setFramed] = useState(false);
   useEffect(() => {
     const t = setTimeout(() => {
       refit();
-      setFramed(true);
+      setFramed(!waiting);
     }, 120);
     return () => clearTimeout(t);
-  }, [mode, ranked, refit]);
+  }, [mode, ranked, waiting, refit]);
 
   // React Flow owns the nodes and measures them through `onNodesChange`; the layouts write only
   // `position`. Dropping its changes leaves every node unmeasured, and the graph off screen.
@@ -308,7 +311,7 @@ export function KnowledgeGraph({
   return (
     <div
       ref={containerRef}
-      className={cn("h-full w-full transition-opacity duration-(--duration-state)", !framed && "opacity-0")}
+      className={cn("h-full w-full transition-opacity duration-(--duration-state)", (!framed || waiting) && "opacity-0")}
       // React Flow marks a node on Enter and does not call `onNodeClick`.
       onKeyDown={(e) => {
         const id = (e.target as HTMLElement).closest<HTMLElement>(".react-flow__node")?.dataset.id;

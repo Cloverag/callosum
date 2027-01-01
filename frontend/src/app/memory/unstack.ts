@@ -9,12 +9,16 @@ export function unstack(nodes: { x?: number; y?: number }[]) {
   for (let round = 0, moved = true; moved && round < 200; round++) {
     moved = false;
     for (let i = 0; i < nodes.length; i++) {
+      const a = nodes[i];
       for (let j = i + 1; j < nodes.length; j++) {
-        const [a, b] = [nodes[i], nodes[j]];
+        // No array is made here: tens of thousands of pairs a round, and most are far apart.
+        const b = nodes[j];
         const dx = b.x! - a.x!;
+        const ox = BOX.w - Math.abs(dx);
+        if (ox <= 0.5) continue;
         const dy = (b.y! - a.y!) * FLAT;
-        const [ox, oy] = [BOX.w - Math.abs(dx), BOX.h - Math.abs(dy)];
-        if (ox <= 0.5 || oy <= 0.5) continue;
+        const oy = BOX.h - Math.abs(dy);
+        if (oy <= 0.5) continue;
         moved = true;
         if (ox < oy) {
           const push = (ox / 2) * (dx < 0 ? -1 : 1);
