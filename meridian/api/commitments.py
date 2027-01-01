@@ -17,11 +17,13 @@ withheld is not.
 
 import datetime as dt
 import uuid
+from typing import Annotated
 
-from fastapi import APIRouter, status
+from fastapi import APIRouter, Query, status
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from meridian import commitments as domain
+from meridian import paging
 from meridian.api.deps import CurrentPrincipal
 from meridian.corrections import History
 
@@ -73,6 +75,23 @@ class CommitmentUpdateRecord(BaseModel):
 router = APIRouter(prefix="/api/commitments", tags=["commitments"])
 
 
+@router.get("/page")
+def page_commitments(
+    principal: CurrentPrincipal,
+    today: dt.date,
+    limit: Annotated[int, Query(ge=1, le=paging.MOST)] = 50,
+    after: str | None = None,
+    status: Annotated[list[str] | None, Query()] = None,
+    open_only: bool = False,
+    overdue_only: bool = False,
+) -> dict:
+    """The commitments page by page, soonest due first. `today` is the reader's day, for what is overdue."""
+    return domain.page_commitments(
+        limit=limit, today=today, after=after, statuses=status, open_only=open_only, overdue_only=overdue_only,
+        workspace_id=principal.workspace_id, clearance=principal.clearance,
+    )
+
+
 @router.get("")
 def list_commitments(
     principal: CurrentPrincipal,
@@ -80,6 +99,8 @@ def list_commitments(
     owner_board_member_id: uuid.UUID | None = None,
     status: str | None = None,
     open_only: bool = False,
+    brief: bool = False,
+    meeting_id: uuid.UUID | None = None,
 ) -> list[domain.Commitment]:
     """Commitments in the caller's workspace, soonest due first, then newest.
 
@@ -87,6 +108,17 @@ def list_commitments(
     thing on the list. `frontend/src/lib/commitments.ts` implements the same order, and
     a test below pins the two together rather than trusting the comment.
     """
+    if brief:
+        return paging.brief_json(domain.list_commitments(
+            workspace_id=principal.workspace_id,
+            clearance=principal.clearance,
+            decision_id=str(decision_id) if decision_id else None,
+            owner_board_member_id=str(owner_board_member_id) if owner_board_member_id else None,
+            status=status,
+            open_only=open_only,
+            brief=True,
+            meeting_id=str(meeting_id) if meeting_id else None,
+        ))
     return domain.list_commitments(
         workspace_id=principal.workspace_id,
         clearance=principal.clearance,
@@ -94,6 +126,7 @@ def list_commitments(
         owner_board_member_id=str(owner_board_member_id) if owner_board_member_id else None,
         status=status,
         open_only=open_only,
+        meeting_id=str(meeting_id) if meeting_id else None,
     )
 
 

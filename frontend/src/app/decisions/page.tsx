@@ -20,6 +20,7 @@ import {
   DECISION_STATUS_LABEL,
   decisionsApi,
   type Decision,
+  type DecisionBrief,
   type DecisionCorrection,
   type DecisionOutcome,
   type DecisionReplacement,
@@ -32,6 +33,8 @@ import { Unrecorded } from "@/components/unrecorded";
 import { announceSaved, useSaved } from "@/lib/saved";
 import { useMemory } from "@/lib/use-memory";
 import { placed, usePlace } from "@/lib/use-place";
+import { useLinked, usePaged } from "@/lib/paged";
+import { ShowMore } from "@/components/ui/show-more";
 import { DecisionCard } from "./decision-card";
 
 /** What the open form is for, and the decision it is about. */
@@ -61,9 +64,11 @@ const FORM = {
   },
 };
 
+const readDecisions = (filter: string, limit: number, after?: string) =>
+  decisionsApi.page({ limit, after, status: filter ? (filter.split(",") as DecisionStatus[]) : undefined });
+
 export default function DecisionsPage() {
-  const [decisions, setDecisions] = useState<Decision[] | null>(null);
-  const [error, setError] = useState<ApiError | null>(null);
+  const [failed, setError] = useState<ApiError | null>(null);
   const [meetings, setMeetings] = useState<Meeting[] | null>(null);
   const [active, setActive] = useFilter(DECISION_STATUSES);
   const canEdit = useCanEdit();
@@ -74,21 +79,29 @@ export default function DecisionsPage() {
   /** Added, without the outcome that was chosen for it. */
   const [half, setHalf] = useState<string | null>(null);
 
-  const load = useCallback(
-    () =>
-      Promise.all([meetingsApi.list(), decisionsApi.list()])
-        .then(([ms, all]) => {
-          setMeetings(ms);
-          setDecisions(all);
-        })
-        .catch((e) => setError(asApiError(e))),
-    [],
-  );
-  useEffect(() => void load(), [load]);
+  const list = usePaged(readDecisions, [...active].sort().join(","));
+  const { partial, load: loadDecisions } = list;
+  const error = failed ?? list.error;
+  const decisions = meetings && (list.page?.items ?? null);
+  const loadMeetings = useCallback(() => meetingsApi.list().then(setMeetings).catch((e) => setError(asApiError(e))), []);
+  useEffect(() => void loadMeetings(), [loadMeetings]);
+  useEffect(() => void loadDecisions(), [loadDecisions]);
+  /** Every decision by name, read only when the page does not hold them all. */
+  const [index, setIndex] = useState<DecisionBrief[] | null>(null);
+  const [saves, setSaves] = useState(0);
+  useEffect(() => {
+    if (partial) decisionsApi.brief().then(setIndex, () => setIndex(null));
+  }, [partial, saves]);
+  const load = useCallback(() => {
+    setSaves((n) => n + 1);
+    return Promise.all([loadMeetings(), loadDecisions()]);
+  }, [loadMeetings, loadDecisions]);
   useSaved(load);
+  const linked = useLinked(decisions, partial, decisionsApi.get);
+  const names = partial ? index : decisions;
   const memory = useMemory();
   // The quotes push the list down when they arrive, so a link lands only after them.
-  usePlace(decisions !== null && memory !== undefined);
+  usePlace(decisions !== null && memory !== undefined && !linked.waiting);
 
   const openMeetings = openMeetingsOf(meetings ?? []);
   const mayCorrect = (d: Decision) =>
@@ -112,23 +125,21 @@ export default function DecisionsPage() {
 
   const meetingById = useMemo(() => new Map((meetings ?? []).map((m) => [m.id, m])), [meetings]);
 
-  // Of every decision, not of what the filter leaves.
-  const counts = useMemo(() => {
-    const c = new Map<DecisionStatus, number>();
-    for (const d of decisions ?? []) c.set(d.status, (c.get(d.status) ?? 0) + 1);
-    return c;
-  }, [decisions]);
+  // Of every decision, not of what the filter leaves or of what is loaded.
+  const tally = list.last?.counts;
+  const counts = useMemo(() => new Map(Object.entries(tally ?? {}) as [DecisionStatus, number][]), [tally]);
 
   // The memory can hold a decision that this list does not, and a reader who sees both asks why.
-  const left = { ...unrecorded(decisions ? memory ?? null : null, null, decisions?.map((d) => d.title) ?? [], []), work: [] };
+  const left = { ...unrecorded(names ? memory ?? null : null, null, names?.map((d) => d.title) ?? [], []), work: [] };
 
   const visible = useMemo(() => {
     if (!decisions) return null;
     // What still needs an outcome first; the sort is stable, so the server's order holds within each group.
-    return decisions
+    const extra = linked.record && !decisions.some((d) => d.id === linked.record!.id) ? [linked.record] : [];
+    return [...decisions, ...extra]
       .filter((d) => active.size === 0 || active.has(d.status))
       .sort((a, b) => Number(b.status === "proposed") - Number(a.status === "proposed"));
-  }, [decisions, active]);
+  }, [decisions, active, linked.record]);
 
   return (
     <div className="page">
@@ -144,7 +155,7 @@ export default function DecisionsPage() {
       <Said>{announcement}</Said>
 
       <div className="mt-6 flex flex-wrap items-center gap-2 empty:hidden">
-        <StatusFilter statuses={DECISION_STATUSES} label={DECISION_STATUS_LABEL} tone={DECISION_STATUS_TONE} counts={decisions && counts} active={active} onChange={setActive} />
+        <StatusFilter statuses={DECISION_STATUSES} label={DECISION_STATUS_LABEL} tone={DECISION_STATUS_TONE} counts={list.last && counts} active={active} onChange={setActive} />
         {active.size > 0 && (
           <Button size="sm" variant="ghost" onClick={() => setActive(new Set())}>Clear</Button>
         )}
@@ -175,7 +186,7 @@ export default function DecisionsPage() {
                 <li key={d.id} id={d.id} className={placed}>
                   <DecisionCard
                     decision={d}
-                    all={decisions ?? []}
+                    all={names ?? decisions ?? []}
                     memory={memory ?? null}
                     meetingTitle={meetingById.get(d.meeting_id)?.title}
                     meetingDate={meetingById.get(d.meeting_id)?.scheduled_start}
@@ -196,6 +207,9 @@ export default function DecisionsPage() {
               ))}
             </ul>
           </Card>
+        )}
+        {!error && list.page?.next && (
+          <ShowMore shown={list.page.items.length} total={list.page.total} busy={list.busy} error={list.moreError} onMore={list.more} />
         )}
         {active.size === 0 && left.decisions.length > 0 && (
           <Card className="mt-6 px-5 pt-5 pb-2 sm:px-6">

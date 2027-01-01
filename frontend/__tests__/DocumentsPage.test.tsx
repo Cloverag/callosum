@@ -19,6 +19,7 @@ jest.mock("../src/lib/documents", () => {
     ...actual,
     documentsApi: {
       list: jest.fn(),
+      page: jest.fn(),
       get: jest.fn(),
       intake: jest.fn(),
       quarantine: jest.fn(),
@@ -63,6 +64,11 @@ const QUARANTINED: QuarantineItem = {
 beforeEach(() => {
   jest.clearAllMocks();
   api.list.mockResolvedValue([DOC]);
+  // The list fits on one page, so the page says what the list says.
+  api.page.mockImplementation(async () => {
+    const items = await api.list();
+    return { items, total: items.length, next: null };
+  });
   api.quarantine.mockResolvedValue([]);
   api.versions.mockResolvedValue({ revisions: [DOC], withheld: 0, current_id: DOC.id });
 });

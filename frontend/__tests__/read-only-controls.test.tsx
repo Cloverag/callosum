@@ -9,6 +9,7 @@ import DecisionsPage from "../src/app/decisions/page";
 import FactsPage from "../src/app/facts/page";
 import PacksPage from "../src/app/packs/page";
 import PreparePage from "../src/app/prepare/page";
+import { onePage } from "../test-support/server";
 
 /** Members the server would refuse must not be offered the control; editors must keep it. */
 
@@ -34,6 +35,7 @@ function open(Page: ComponentType, can_edit: boolean | undefined) {
     const path = String(input).split("?")[0];
     const body = path === "/auth/context"
       ? { principal_id: "p", name: "Pat", role: "member", clearance: 1, workspace_id: "w", can_edit }
+      : path.endsWith("/page") ? onePage((DATA[path.replace(/\/page$/, "")] ?? []) as [], String(input))
       : DATA[path] ?? [];
     return { ok: true, status: 200, json: async () => body } as Response;
   });

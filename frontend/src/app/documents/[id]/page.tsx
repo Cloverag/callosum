@@ -58,13 +58,13 @@ function DocumentView({ id }: { id: string }) {
 
   useEffect(() => {
     let live = true;
-    // Only the list decides whether there is a page. The rest is said to be missing where it belongs.
+    // Only the document decides whether there is a page. The rest is said to be missing where it belongs.
     Promise.all([
-      documentsApi.list(), orNull(graphApi.get()), orNull(packsApi.list()),
-      canEdit ? orNull(factsApi.list()) : null, orNull(documentsApi.quarantine()), orNull(decisionsApi.list()), orNull(documentsApi.text(id)),
+      documentsApi.get(id), orNull(graphApi.get()), orNull(packsApi.list({ document_id: id })),
+      canEdit ? orNull(factsApi.list()) : null, orNull(documentsApi.quarantine()), orNull(decisionsApi.brief()), orNull(documentsApi.text(id)),
     ]).then(
-      ([all, memory, packs, queue, leftOut, decisions, text]) => live && setData({
-        doc: all.find((d) => d.id === id),
+      ([doc, memory, packs, queue, leftOut, decisions, text]) => live && setData({
+        doc: doc ?? undefined,
         text,
         memory,
         packs: packs?.filter((p) => p.items.some((i) => i.document_id === id)) ?? null,

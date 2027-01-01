@@ -113,7 +113,7 @@ export class ApiError extends Error {
   }
 }
 
-type Params = Record<string, string | undefined>;
+type Params = Record<string, string | number | string[] | undefined>;
 
 function query(params?: Params): string {
   if (!params) return "";
@@ -121,7 +121,8 @@ function query(params?: Params): string {
   for (const [key, value] of Object.entries(params)) {
     // Undefined means "no filter", not "filter by nothing" — sending an empty string
     // would ask the API to match on it.
-    if (value !== undefined) search.set(key, value);
+    // A list is sent as the key repeated, which is how the API reads one.
+    for (const one of value === undefined ? [] : [value].flat()) search.append(key, String(one));
   }
   const encoded = search.toString();
   return encoded ? `?${encoded}` : "";

@@ -1,4 +1,4 @@
-import { apiGet, apiPost, apiPostFile } from "@/lib/http";
+import { ApiError, apiGet, apiPost, apiPostFile } from "@/lib/http";
 import { readableTitle } from "@/lib/utils";
 
 /**
@@ -115,6 +115,8 @@ export type Document = {
  *
  * Mirrors `DocumentChainResponse` in `meridian/api/documents.py`.
  */
+export type DocumentPage = { items: Document[]; total: number; next: string | null };
+
 export type DocumentChain = {
   /** Readable revisions, oldest first. */
   revisions: Document[];
@@ -248,8 +250,30 @@ export const documentsApi = {
   readFile: (file: File, kind: FileKind) =>
     apiPostFile<{ text: string; pages_without_text: number[]; has_pictures: boolean }>("/documents/read-file", file, { kind }),
 
-  async list(opts?: { doc_type?: DocType }): Promise<Document[]> {
-    return (await apiGet<Document[]>("/documents", { doc_type: opts?.doc_type })).map(named);
+  async list(opts?: { doc_type?: DocType; published_in_meeting?: string }): Promise<Document[]> {
+    return (await apiGet<Document[]>("/documents", opts)).map(named);
+  },
+
+  /** One page of the same list, newest first. */
+  async page(opts: { limit: number; after?: string }): Promise<DocumentPage> {
+    const page = await apiGet<DocumentPage>("/documents/page", opts);
+    return { ...page, items: page.items.map(named) };
+  },
+
+  /** Every readable document, by name only. */
+  async names(): Promise<Pick<Document, "id" | "title">[]> {
+    const all = await apiGet<Pick<Document, "id" | "title">[]>("/documents", { brief: "true" });
+    return all.map((d) => ({ ...d, title: readableTitle(d.title) }));
+  },
+
+  /** One document, or `null` when there is none this reader may see, or the address is no id at all. */
+  async get(id: string): Promise<Document | null> {
+    try {
+      return named(await apiGet<Document>(`/documents/${encodeURIComponent(id)}`));
+    } catch (error) {
+      if (error instanceof ApiError && (error.status === 404 || error.status === 422)) return null;
+      throw error;
+    }
   },
 
   /** The document's own words. 404 unless the caller may read all of it (ADR-020). */

@@ -43,7 +43,7 @@ export function ResolutionCard({
   /** `null` until the directory has loaded, or if it could not be. */
   members: BoardMember[] | null;
   /** The decision it carries out, where the reader may see it. */
-  decision?: Decision;
+  decision?: Pick<Decision, "id" | "title" | "status">;
   /** The approved facts, where they could be read. */
   memory?: GraphView | null;
   /** What this reader may do with it now, most likely first. */

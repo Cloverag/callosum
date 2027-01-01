@@ -26,7 +26,7 @@ import psycopg
 
 from callosum import store
 from callosum.store import DEFAULT_WORKSPACE_ID
-from meridian import audit, board_members, corrections
+from meridian import audit, board_members, corrections, paging
 from meridian.meetings import MeetingNotFound
 
 PROPOSED = "proposed"
@@ -328,9 +328,15 @@ def list_decisions(
     workspace_id: str = DEFAULT_WORKSPACE_ID,
     clearance: int = 0,
     status: str | None = None,
+    brief: bool = False,
 ) -> list[Decision]:
-    """Decisions for one meeting, or for the whole workspace when none is named."""
-    query = "SELECT * FROM decision WHERE sensitivity <= %s"
+    """Decisions for one meeting, or for the whole workspace when none is named.
+
+    `brief` gives the same records in the same order as rows without rationale and stances, for a
+    page that only names or counts them.
+    """
+    columns = "id, meeting_id, title, status, superseded_by_id, created_at" if brief else "*"
+    query = f"SELECT {columns} FROM decision WHERE sensitivity <= %s"
     params: list = [clearance]
 
     if meeting_id is not None:
@@ -339,7 +345,7 @@ def list_decisions(
 
     # Whose stances to read, in the same trip. Only by what never changes on a decision: one that
     # changed status between the two statements must not come back with no stances.
-    theirs = (f"IN (SELECT id{query.removeprefix('SELECT *')})", tuple(params))
+    theirs = (f"IN (SELECT id{query.removeprefix(f'SELECT {columns}')})", tuple(params))
 
     if status is not None:
         if status not in DECISION_STATUSES:
@@ -347,11 +353,61 @@ def list_decisions(
         query += " AND status = %s"
         params.append(status)
 
-    query += " ORDER BY created_at ASC"
+    query += " ORDER BY created_at ASC, id"  # a tie in time keeps one order, as in the pages
 
+    if brief:
+        return store.read(workspace_id, (query, params))[0].fetchall()
     found, stances = store.read(workspace_id, (query, params), _stances_statement(*theirs, clearance))
     stances_map = _stances_by_decision(stances.fetchall())
     return [_row_to_decision(r, stances=stances_map.get(str(r["id"]), ([], 0))) for r in found.fetchall()]
+
+
+def page_decisions(
+    *,
+    limit: int,
+    after: str | None = None,
+    statuses: list[str] | None = None,
+    workspace_id: str = DEFAULT_WORKSPACE_ID,
+    clearance: int = 0,
+) -> dict:
+    """One page in the order the board reads them: what still needs an outcome first, then newest.
+
+    `counts` is by status over every decision this reader may see, whatever the filter; `total` is
+    how many the filter leaves. `next` is None on the last page.
+    """
+    wanted = sorted(set(statuses or []))
+    if unknown := [s for s in wanted if s not in DECISION_STATUSES]:
+        raise DecisionValidationError(f"unknown decision status: {unknown[0]!r}")
+    query = "SELECT *, (status = 'proposed') AS open FROM decision WHERE sensitivity <= %s"
+    params: list = [clearance]
+    if wanted:
+        query += " AND status = ANY(%s)"
+        params.append(wanted)
+    if after:
+        flag, made, last = paging.read_cursor(after, int, paging.moment, paging.record_id, error=DecisionValidationError)
+        query += (" AND ((status = 'proposed') < %s OR ((status = 'proposed') = %s"
+                  " AND (created_at < %s OR (created_at = %s AND id > %s))))")
+        params += [bool(flag), bool(flag), made, made, last]
+    query += " ORDER BY (status = 'proposed') DESC, created_at DESC, id LIMIT %s"
+    found, counted = store.read(
+        workspace_id,
+        (query, [*params, limit + 1]),
+        ("SELECT status, count(*) AS n FROM decision WHERE sensitivity <= %s GROUP BY status", (clearance,)),
+    )
+    rows = found.fetchall()
+    counts = {r["status"]: r["n"] for r in counted.fetchall()}
+    more, rows = len(rows) > limit, rows[:limit]
+    # By the ids that were picked: one that changed status meanwhile still has its stances.
+    stances = _stances_by_decision(store.read(
+        workspace_id, _stances_statement("= ANY(%s)", ([r["id"] for r in rows],), clearance)
+    )[0].fetchall()) if rows else {}
+    last = rows[-1] if rows else None
+    return {
+        "items": [_row_to_decision(r, stances=stances.get(str(r["id"]), ([], 0))) for r in rows],
+        "total": sum(n for s, n in counts.items() if not wanted or s in wanted),
+        "counts": counts,
+        "next": f"{int(last['open'])}|{last['created_at'].isoformat()}|{last['id']}" if more else None,
+    }
 
 
 def update_decision(

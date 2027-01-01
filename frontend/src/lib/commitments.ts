@@ -59,7 +59,7 @@ export const COMMITMENT_STATUS_TONE: Record<CommitmentStatus, BadgeTone> = {
 };
 
 /** What a list says about it. Late work says so first, wherever it is shown. */
-export const commitmentState = (c: Commitment): { label: string; tone: BadgeTone } =>
+export const commitmentState = (c: Pick<Commitment, "status" | "due_date">): { label: string; tone: BadgeTone } =>
   isOverdue(c, todayLocal()) ? { label: "Overdue", tone: "danger" } : { label: COMMITMENT_STATUS_LABEL[c.status], tone: COMMITMENT_STATUS_TONE[c.status] };
 
 export const COMMITMENT_STATUSES = Object.keys(
@@ -137,8 +137,14 @@ export type Commitment = {
 
 // --- Derived helpers -------------------------------------------------------
 
+/** A commitment without detail and trail (`?brief=true`): what a short line shows. */
+export type CommitmentBrief = Pick<Commitment, "id" | "decision_id" | "resolution_id" | "owner_board_member_id" | "title" | "status" | "due_date" | "version">;
+
+/** One page, soonest due first. `counts` and `overdue` are over everything the reader may see. */
+export type CommitmentPage = { items: Commitment[]; total: number; counts: Partial<Record<CommitmentStatus, number>>; overdue: number; next: string | null };
+
 /** Mirrors `Commitment.is_open`. */
-export function isOpen(c: Commitment): boolean {
+export function isOpen(c: Pick<Commitment, "status">): boolean {
   return OPEN_STATUSES.includes(c.status);
 }
 
@@ -153,7 +159,7 @@ export function isOpen(c: Commitment): boolean {
  * Closed work is never overdue. It may have been *delivered* late, but an overdue
  * list that includes finished work is not an overdue list.
  */
-export function isOverdue(c: Commitment, today: string): boolean {
+export function isOverdue(c: Pick<Commitment, "status" | "due_date">, today: string): boolean {
   if (!c.due_date || !isOpen(c)) return false;
   // Both are YYYY-MM-DD, so a string compare is a date compare — and avoids the
   // timezone shift that parsing a bare date into a Date would introduce.
@@ -205,6 +211,23 @@ export const commitmentsApi = {
       status: opts?.status,
       open_only: opts?.open_only ? "true" : undefined,
     });
+  },
+
+  /** The same records in the same order, for a list that only names them. */
+  async brief(opts?: { open_only?: boolean; meeting_id?: string }): Promise<CommitmentBrief[]> {
+    return apiGet<CommitmentBrief[]>("/commitments", { open_only: opts?.open_only ? "true" : undefined, meeting_id: opts?.meeting_id, brief: "true" });
+  },
+
+  async page(opts: { limit: number; today: string; after?: string; status?: CommitmentStatus[]; open_only?: boolean; overdue_only?: boolean }): Promise<CommitmentPage> {
+    return apiGet<CommitmentPage>("/commitments/page", {
+      ...opts,
+      open_only: opts.open_only ? "true" : undefined,
+      overdue_only: opts.overdue_only ? "true" : undefined,
+    });
+  },
+
+  async get(id: string): Promise<Commitment> {
+    return apiGet<Commitment>(`/commitments/${encodeURIComponent(id)}`);
   },
 
   /** Adds an `open` commitment by hand, on the decision it came from. */

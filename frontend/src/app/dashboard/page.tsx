@@ -14,12 +14,12 @@ import { apiClient, type EntityConflict } from "@/lib/api";
 import { sentence, unrecorded } from "@/lib/graph";
 import { useMemory } from "@/lib/use-memory";
 import { insightsApi, type DashboardInsights } from "@/lib/insights";
-import { commitmentsApi, isOverdue, todayLocal, type Commitment } from "@/lib/commitments";
+import { commitmentsApi, todayLocal, type CommitmentPage } from "@/lib/commitments";
 import { boardMembersApi, nameOf, type BoardMember } from "@/lib/board-members";
 import { factsApi, type FactQueue } from "@/lib/facts";
 import { peopleApi } from "@/lib/people";
 import { useCanEdit, useSession } from "@/components/session-gate";
-import { awaitsOutcome, decisionsApi, type Decision } from "@/lib/decisions";
+import { awaitsOutcome, decisionsApi, type DecisionBrief } from "@/lib/decisions";
 import { useSaved } from "@/lib/saved";
 import { addDays, formatDayFull, startOfDay } from "@/lib/calendar";
 import type { MemoLine } from "@/components/memo";
@@ -38,14 +38,15 @@ export default function DashboardPage() {
   const [errors, setErrors] = useState<Partial<Record<Source, ApiError>>>({});
   const [conflicts, setConflicts] = useState<EntityConflict[] | null>(null);
   const [insights, setInsights] = useState<DashboardInsights | null>(null);
-  const [decisions, setDecisions] = useState<Decision[] | null>(null);
+  const [decisions, setDecisions] = useState<DecisionBrief[] | null>(null);
   const [queue, setQueue] = useState<FactQueue | null>(null);
   const facts = queue?.total ?? null;
   const [requests, setRequests] = useState<number | null>(null);
 
-  const [late, setLate] = useState<Commitment[] | null>(null);
+  /** How many are overdue, and the one that has waited longest. */
+  const [late, setLate] = useState<CommitmentPage | null>(null);
   const [members, setMembers] = useState<BoardMember[]>([]);
-  const overdue = late?.length ?? null;
+  const overdue = late?.total ?? null;
   const canEdit = useCanEdit();
   const memory = useMemory();
   const role = useSession()?.context.role;
@@ -55,12 +56,9 @@ export default function DashboardPage() {
     const failed = (source: Source) => (e: unknown) =>
       setErrors((prev) => ({ ...prev, [source]: asApiError(e) }));
     meetingsApi.list().then(setMeetings).catch(failed("Meetings"));
-    commitmentsApi
-      .list()
-      .then((all) => setLate(all.filter((c) => isOverdue(c, todayLocal())).sort((a, b) => a.due_date!.localeCompare(b.due_date!))))
-      .catch(failed("Commitments"));
+    commitmentsApi.page({ limit: 1, today: todayLocal(), overdue_only: true }).then(setLate).catch(failed("Commitments"));
     boardMembersApi.list({ active: "all" }).then(setMembers).catch(() => {}); // an owner without a name is left out, not made up
-    decisionsApi.list().then(setDecisions).catch(failed("Decisions"));
+    decisionsApi.brief().then(setDecisions).catch(failed("Decisions"));
     // Routed into `errors` like the meetings load, not into an empty array.
     // This call returned 500 for four days while the page showed "2 name conflicts
     // awaiting your review" from a client-side fallback — the daily brief and the
@@ -116,11 +114,11 @@ export default function DashboardPage() {
   /** What each count holds, by name. A number says how much; this says what. */
   const first: FirstOf = useMemo(() => {
     const more = (n: number) => (n > 1 ? `, and ${n - 1} more` : "");
-    const [work] = late ?? [];
+    const work = late?.items[0];
     const owner = work && nameOf(work.owner_board_member_id, members);
     const days = work && Math.round((Date.parse(todayLocal()) - Date.parse(work.due_date!)) / 86_400_000);
     // Not late yet: the board settles it when it meets.
-    const meetingLater = (d: Decision) => {
+    const meetingLater = (d: DecisionBrief) => {
       const m = upcoming.find(({ id }) => id === d.meeting_id);
       return m ? `, at ${m.title}` : "";
     };
@@ -131,7 +129,7 @@ export default function DashboardPage() {
     const forgotten = past[0] && decisions ? unrecorded(memory ?? null, past[0].title, decisions.map((d) => d.title), []).decisions.length : 0;
     const next = upcoming.filter((m) => m.status === "draft" || m.status === "scheduled");
     return {
-      ...(work && { overdue: { what: `${work.title}${owner ? `, ${owner}` : ""}, ${days} ${days === 1 ? "day" : "days"} late${more(late!.length)}`, href: `/commitments#${work.id}` } }),
+      ...(work && { overdue: { what: `${work.title}${owner ? `, ${owner}` : ""}, ${days} ${days === 1 ? "day" : "days"} late${more(late!.total)}`, href: `/commitments#${work.id}` } }),
       ...(waiting[0] && { decisions: { what: waiting[0].title + (waiting.length === 1 ? meetingLater(waiting[0]) : more(waiting.length)), href: `/decisions#${waiting[0].id}` } }),
       ...(fact && { facts: { what: (fact.target ? sentence(fact.source, fact.type, fact.target) : fact.source) + more(queue!.total), href: "/facts" } }),
       ...(pair && { conflicts: { what: `${pair.name_a} and ${pair.name_b}${more(conflicts!.length)}`, href: "/entity-conflicts" } }),

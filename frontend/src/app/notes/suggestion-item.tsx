@@ -9,7 +9,7 @@ import { Entry } from "@/components/ui/entry";
 import { Input } from "@/components/ui/input";
 import { Passage } from "@/components/ui/passage";
 import type { BoardMember } from "@/lib/board-members";
-import { STANCE_LABEL, takesWork, type Decision } from "@/lib/decisions";
+import { STANCE_LABEL, takesWork, type DecisionBrief } from "@/lib/decisions";
 import { SENSITIVITY_LABEL, type Sensitivity } from "@/lib/documents";
 import { serverMessage } from "@/lib/error-text";
 import type { ApiError } from "@/lib/http";
@@ -41,7 +41,7 @@ export function SuggestionItem({
   /** The notes' level, which what is approved keeps. */
   sensitivity: Sensitivity;
   /** Decisions of the same meeting. */
-  decisions: Decision[];
+  decisions: DecisionBrief[];
   members: BoardMember[];
   /** The meeting is over: what the board decided there no longer changes, but there is still work to give out. */
   closed?: boolean;

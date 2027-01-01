@@ -25,8 +25,8 @@ import {
   type Vote,
 } from "@/lib/resolutions";
 import { boardMembersApi, type BoardMember } from "@/lib/board-members";
-import { commitmentsApi, type Commitment } from "@/lib/commitments";
-import { DECISION_LOCKED_MEETING_STATUSES, decisionsApi, takesWork, type Decision } from "@/lib/decisions";
+import { commitmentsApi, type CommitmentBrief } from "@/lib/commitments";
+import { DECISION_LOCKED_MEETING_STATUSES, decisionsApi, takesWork, type DecisionBrief } from "@/lib/decisions";
 import { meetingsApi } from "@/lib/meetings";
 import { loadFailedText } from "@/lib/error-text";
 import type { ApiError } from "@/lib/http";
@@ -36,7 +36,7 @@ import { ResolutionCard } from "./resolution-card";
 /** What the open form is for, and the resolution it is about. */
 type Editing = { to: "draft" } | { to: "edit" | "vote" | "settle" | "amend" | "commit"; was: Resolution };
 
-type Writable = { decisions: Decision[]; dead: Set<string>; commitments: Commitment[]; all: Decision[] };
+type Writable = { decisions: DecisionBrief[]; dead: Set<string>; commitments: CommitmentBrief[]; all: DecisionBrief[] };
 
 const FORM = {
   draft: { title: "Draft a resolution", description: "Whoever can read the decision can read this.", done: "Resolution drafted." },
@@ -82,7 +82,7 @@ export default function ResolutionsPage() {
       resolutionsApi.list().then(setResolutions).catch((e) => setError(asApiError(e))),
       // Including people who have left: their votes are still on record.
       boardMembersApi.list({ active: "all" }).then(setMembers).catch((e) => setMembersError(asApiError(e))),
-      Promise.all([decisionsApi.list(), meetingsApi.list(), commitmentsApi.list()])
+      Promise.all([decisionsApi.brief(), meetingsApi.list(), commitmentsApi.brief()])
         .then(([decisions, meetings, commitments]) => {
           const closed = new Set(meetings.filter((m) => DECISION_LOCKED_MEETING_STATUSES.has(m.status)).map((m) => m.id));
           setWritable({

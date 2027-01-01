@@ -19,6 +19,8 @@ import { useSaved } from "@/lib/saved";
 import type { ApiError } from "@/lib/http";
 import { serverMessage } from "@/lib/error-text";
 import { factsApi } from "@/lib/facts";
+import { usePaged } from "@/lib/paged";
+import { ShowMore } from "@/components/ui/show-more";
 import { useMemory } from "@/lib/use-memory";
 import { cn, formatDate } from "@/lib/utils";
 import { documentsApi, DOC_TYPE_LABEL, type Document, type QuarantineItem } from "@/lib/documents";
@@ -40,11 +42,14 @@ const panel =
 
 const TABS = { documents: "Documents", quarantine: "Left out" } as const;
 
+const readDocuments = (_: string, limit: number, after?: string) => documentsApi.page({ limit, after });
+
 export default function DocumentsPage() {
   const canEdit = useCanEdit();
-  const [documents, setDocuments] = useState<Document[] | null>(null);
+  const list = usePaged(readDocuments);
+  const { load: loadDocuments, change, partial, error } = list;
+  const documents = list.page?.items ?? null;
   const [quarantine, setQuarantine] = useState<QuarantineItem[] | null>(null);
-  const [error, setError] = useState<ApiError | null>(null);
   const [quarantineError, setQuarantineError] = useState<ApiError | null>(null);
   const [retryError, setRetryError] = useState<ApiError | null>(null);
   const [intakeOpen, setIntakeOpen] = useState(false);
@@ -64,23 +69,28 @@ export default function DocumentsPage() {
   }, []);
 
   const load = useCallback(() => {
-    documentsApi.list().then(setDocuments).catch((e) => setError(asApiError(e)));
+    void loadDocuments();
     loadQuarantine();
-  }, [loadQuarantine]);
+  }, [loadDocuments, loadQuarantine]);
 
   useEffect(load, [load]);
   useSaved(load);
 
   const onIngested = useCallback((doc: Document, supersededId: string | null) => {
-    setDocuments((prev) => {
-      const next = prev ? [doc, ...prev] : [doc];
+    change((p) => {
+      const next = [doc, ...p.items];
       // What the server just did to the older version, so its badge is right without asking again.
-      return supersededId
-        ? next.map((d) => (d.id === supersededId ? { ...d, superseded_by_id: doc.id } : d))
-        : next;
+      return { ...p, total: p.total + 1, items: supersededId ? next.map((d) => (d.id === supersededId ? { ...d, superseded_by_id: doc.id } : d)) : next };
     });
     loadQuarantine();
-  }, [loadQuarantine]);
+  }, [change, loadQuarantine]);
+
+  /** Names of the documents further down, for what was left out of them. */
+  const [names, setNames] = useState<Pick<Document, "id" | "title">[]>([]);
+  const needsNames = partial && !!quarantine?.length;
+  useEffect(() => {
+    if (needsNames) documentsApi.names().then(setNames, () => {});
+  }, [needsNames, quarantine]);
 
   const closeDialog = useCallback(() => {
     setIntakeOpen(false);
@@ -96,13 +106,13 @@ export default function DocumentsPage() {
     setRetryError(null);
     try {
       await documentsApi.retry(doc.id);
-      setDocuments((prev) => prev && prev.map((d) => (d.id === doc.id ? { ...d, extraction: "pending" } : d)));
+      change((p) => ({ ...p, items: p.items.map((d) => (d.id === doc.id ? { ...d, extraction: "pending" } : d)) }));
     } catch (e) {
       setRetryError(asApiError(e));
     }
   }
 
-  const counts = { documents: documents?.length, quarantine: quarantine?.length };
+  const counts = { documents: list.page?.total, quarantine: quarantine?.length };
 
   return (
     <div className="page">
@@ -147,12 +157,15 @@ export default function DocumentsPage() {
               onToggle={(id) => setExpanded((prev) => (prev === id ? null : id))}
             />
           )}
+          {!error && list.page?.next && (
+            <ShowMore shown={list.page.items.length} total={list.page.total} busy={list.busy} error={list.moreError} onMore={list.more} />
+          )}
         </Tabs.Panel>
         <Tabs.Panel value="quarantine" className={panel}>
           {quarantineError ? (
             <LoadFailed what="What was left out" error={quarantineError} />
           ) : (
-            <QuarantineList items={quarantine} titleOf={(id) => documents?.find((d) => d.id === id)?.title} />
+            <QuarantineList items={quarantine} titleOf={(id) => (documents?.find((d) => d.id === id) ?? names.find((d) => d.id === id))?.title} />
           )}
         </Tabs.Panel>
       </Tabs.Root>

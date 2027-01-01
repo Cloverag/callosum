@@ -42,7 +42,7 @@ import psycopg
 from callosum import extract, graph, ingest, llm, store
 from callosum.config import settings
 from callosum.store import DEFAULT_WORKSPACE_ID
-from meridian import audit
+from meridian import audit, paging
 
 log = logging.getLogger(__name__)
 
@@ -177,6 +177,10 @@ def _document_id(workspace_id: uuid.UUID, content_hash: str) -> uuid.UUID:
 
 class DocumentError(Exception):
     """Base for document domain errors."""
+
+
+class DocumentPageValidationError(DocumentError):
+    """A page cursor nobody was given; mapped to 422 by its name."""
 
 
 class DocumentNotFound(DocumentError):
@@ -341,6 +345,8 @@ def list_documents(
     workspace_id: str = DEFAULT_WORKSPACE_ID,
     clearance: int,
     doc_type: str | None = None,
+    published_in_meeting: str | None = None,
+    brief: bool = False,
 ) -> list[Document]:
     """Documents the caller may read, newest ingestion first.
 
@@ -361,17 +367,47 @@ def list_documents(
     Do not "unify" this with `version_chain`'s count. They are on opposite sides of
     ADR-018 deliberately, and the table in that record is where a surface changes sides.
     """
-    query = _DOCUMENT_SELECT + " WHERE d.sensitivity <= %s"
-    params: list[Any] = [clearance, clearance]
+    # `brief`: id and title only, as rows, for naming records that point at a document.
+    query = ("SELECT d.id, d.title FROM document d" if brief else _DOCUMENT_SELECT) + " WHERE d.sensitivity <= %s"
+    params: list[Any] = [clearance] if brief else [clearance, clearance]
 
     if doc_type is not None:
         query += " AND d.doc_type = %s"
         params.append(doc_type)
 
+    # Only what the published packs of one meeting hold: its page names those and no others.
+    if published_in_meeting is not None:
+        query += (" AND d.id IN (SELECT i.document_id FROM board_pack_item i JOIN board_pack p ON p.id = i.board_pack_id"
+                  " WHERE p.meeting_id = %s AND p.status = 'published')")
+        params.append(uuid.UUID(str(published_in_meeting)))
+
     query += " ORDER BY d.ingested_at DESC, d.id"
 
     rows = store.read(workspace_id, (query, params))[0].fetchall()
-    return [_row_to_document(r) for r in rows]
+    return rows if brief else [_row_to_document(r) for r in rows]
+
+
+def page_documents(*, limit: int, after: str | None = None, workspace_id: str = DEFAULT_WORKSPACE_ID, clearance: int) -> dict:
+    """One page of `list_documents`, in its order. `total` counts what this reader may read; `next` is None at the end."""
+    query = _DOCUMENT_SELECT + " WHERE d.sensitivity <= %s"
+    params: list[Any] = [clearance, clearance]
+    if after:
+        added, last = paging.read_cursor(after, paging.moment, paging.record_id, error=DocumentPageValidationError)
+        query += " AND (d.ingested_at < %s OR (d.ingested_at = %s AND d.id > %s))"
+        params += [added, added, last]
+    query += " ORDER BY d.ingested_at DESC, d.id LIMIT %s"
+    found, counted = store.read(
+        workspace_id,
+        (query, [*params, limit + 1]),
+        ("SELECT count(*) AS n FROM document WHERE sensitivity <= %s", (clearance,)),
+    )
+    rows = found.fetchall()
+    more, rows = len(rows) > limit, rows[:limit]
+    return {
+        "items": [_row_to_document(r) for r in rows],
+        "total": counted.fetchone()["n"],
+        "next": f"{rows[-1]['ingested_at'].isoformat()}|{rows[-1]['id']}" if more else None,
+    }
 
 
 def get_document(

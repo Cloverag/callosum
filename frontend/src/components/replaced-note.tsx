@@ -4,7 +4,7 @@ import type { Decision } from "@/lib/decisions";
 import { replacedBy, type GraphView } from "@/lib/graph";
 
 /** An approved decision that a later one reversed still says "Approved". The documents know better, so the reader is told. */
-export function ReplacedNote({ decision, all, memory }: { decision: Decision; all: Decision[]; memory: GraphView | null }) {
+export function ReplacedNote({ decision, all, memory }: { decision: Pick<Decision, "title" | "status">; all: Pick<Decision, "id" | "title">[]; memory: GraphView | null }) {
   const later = decision.status === "approved" ? replacedBy(memory, decision.title) : undefined;
   if (!later) return null;
   const record = all.find((d) => d.title === later.sourceLabel);

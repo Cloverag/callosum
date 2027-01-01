@@ -227,6 +227,16 @@ def list_minutes(
     return [_row_to_minutes(r) for r in rows]
 
 
+def list_minutes_briefs(meeting_id: str | None = None, *, workspace_id: str = DEFAULT_WORKSPACE_ID) -> list[dict]:
+    """Which meetings have minutes and where they stand, in `list_minutes` order. No body."""
+    meeting_uuid = uuid.UUID(str(meeting_id)) if meeting_id is not None else None
+    return store.read(workspace_id, (
+        "SELECT id, meeting_id, status, version_no FROM minutes WHERE %s::uuid IS NULL OR meeting_id = %s"
+        " ORDER BY version_no DESC, created_at DESC",
+        (meeting_uuid, meeting_uuid),
+    ))[0].fetchall()
+
+
 def update_minutes(
     minutes_id: str,
     *,

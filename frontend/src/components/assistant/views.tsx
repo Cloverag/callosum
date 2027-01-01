@@ -20,7 +20,7 @@ import { CopyReminder } from "@/components/copy-reminder";
 import { boardMembersApi, nameOf } from "@/lib/board-members";
 import { formatDayFull, formatTime, startOfDay } from "@/lib/calendar";
 import { matching, topicOf, type ViewId } from "@/lib/commands";
-import { COMMITMENT_TRANSITIONS, COMMITMENT_STATUS_LABEL, COMMITMENT_STATUS_TONE, commitmentState, commitmentsApi, isOverdue, todayLocal, type Commitment, type CommitmentProgress } from "@/lib/commitments";
+import { COMMITMENT_TRANSITIONS, COMMITMENT_STATUS_LABEL, COMMITMENT_STATUS_TONE, commitmentState, commitmentsApi, isOverdue, todayLocal, type CommitmentBrief, type CommitmentProgress } from "@/lib/commitments";
 import { awaitsOutcome, decisionsApi, stanceLabel, type Decision, type DecisionOutcome } from "@/lib/decisions";
 import { documentsApi } from "@/lib/documents";
 import { SaveFailed } from "@/components/ui/save-failed";
@@ -74,12 +74,12 @@ const Rows = ({ children }: { children: ReactNode }) => (
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
-const readCommitments = () => Promise.all([commitmentsApi.list({ open_only: true }), boardMembersApi.list({ active: "all" })]);
+const readCommitments = () => Promise.all([commitmentsApi.brief({ open_only: true }), boardMembersApi.list({ active: "all" })]);
 
 function Commitments({ about: done, lateOnly = false, owner: whose }: { about?: string; lateOnly?: boolean; /** Only what this person took on. */ owner?: string }) {
   const read = useLive(readCommitments);
   const canEdit = useCanEdit();
-  const [updating, setUpdating] = useState<Commitment | null>(null);
+  const [updating, setUpdating] = useState<CommitmentBrief | null>(null);
   const [everyone, members] = read.data ?? [[], []];
   const called = (whole: boolean) => members.filter(({ full_name }) => (whole ? [full_name.toLowerCase()] : full_name.toLowerCase().split(" ")).includes(whose?.toLowerCase() ?? ""));
   // The whole name is that person. A first name can be two people's.
@@ -310,12 +310,12 @@ function NextMeeting() {
 }
 
 const readNeeds = async (canEdit: boolean) => {
-  const [commitments, decisions, facts, { next }, meetings] = await Promise.all([
-    commitmentsApi.list({ open_only: true }), decisionsApi.list(), canEdit ? factsApi.list() : null, readNext(), meetingsApi.list(),
+  const [late, proposed, facts, { next }, meetings] = await Promise.all([
+    commitmentsApi.page({ limit: 1, today: todayLocal(), overdue_only: true }), decisionsApi.brief({ status: "proposed" }), canEdit ? factsApi.list() : null, readNext(), meetingsApi.list(),
   ]);
   return {
-    late: commitments.filter((c) => isOverdue(c, todayLocal())).length,
-    waiting: decisions.filter((d) => awaitsOutcome(d, meetings)).length,
+    late: late.total,
+    waiting: proposed.filter((d) => awaitsOutcome(d, meetings)).length,
     facts: facts?.total ?? 0,
     unclosed: canEdit ? meetings.filter(isPast) : [],
     next,
@@ -518,7 +518,7 @@ export function Matches({ question: asked, after, title = "Here is what is on re
 const readDecided = () => Promise.all([decisionsApi.list(), graphApi.get().catch(() => null)]);
 
 const readOutcome = async () => {
-  const [[decisions, graph], commitments, members] = await Promise.all([readDecided(), commitmentsApi.list(), boardMembersApi.list({ active: "all" }).catch(() => [])]);
+  const [[decisions, graph], commitments, members] = await Promise.all([readDecided(), commitmentsApi.brief(), boardMembersApi.list({ active: "all" }).catch(() => [])]);
   return { decisions, graph, commitments, members };
 };
 
@@ -560,7 +560,7 @@ function Outcome({ about }: { about: string }) {
 const opponentsFirst = (d: Decision): Decision => ({ ...d, stances: [...d.stances].sort((a, b) => Number(b.stance === "OPPOSED") - Number(a.stance === "OPPOSED")) });
 
 const readMet = async () => {
-  const [[decisions, graph], meetings, commitments] = await Promise.all([readDecided(), meetingsApi.list(), orNone(commitmentsApi.list())]);
+  const [[decisions, graph], meetings, commitments] = await Promise.all([readDecided(), meetingsApi.list(), orNone(commitmentsApi.brief())]);
   return { decisions, graph, meetings, commitments };
 };
 

@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { RecordDialog } from "@/components/record-dialog";
 import type { BoardMember } from "@/lib/board-members";
 import { commitmentsApi, type Commitment, type CommitmentCreate } from "@/lib/commitments";
-import { decisionsApi, type Decision, type DecisionCreate } from "@/lib/decisions";
+import { decisionsApi, type DecisionBrief, type DecisionCreate } from "@/lib/decisions";
 import { meetingsApi, type Meeting } from "@/lib/meetings";
 import { commitmentFields, decisionFields, meetingField, openMeetingsOf } from "@/lib/record-fields";
 import { announceSaved } from "@/lib/saved";
@@ -18,7 +18,7 @@ type Start = Partial<Commitment>;
  */
 export function AddCommitment({ members, decisions, start, onAdded, onStale, onClose }: {
   members: BoardMember[];
-  decisions: Decision[];
+  decisions: DecisionBrief[];
   /** What is known already. */
   start?: Start & { /** Named as the owner, and nobody on the board. */ stranger?: string };
   onAdded: () => Promise<void> | void;
@@ -26,7 +26,7 @@ export function AddCommitment({ members, decisions, start, onAdded, onStale, onC
   onClose: () => void;
 }) {
   const [all, setAll] = useState(decisions);
-  const [made, setMade] = useState<Decision | null>(null);
+  const [made, setMade] = useState<DecisionBrief | null>(null);
   /** What was typed before the decision was asked for. */
   const [held, setHeld] = useState<Start | null>(null);
   const [deciding, setDeciding] = useState(false);

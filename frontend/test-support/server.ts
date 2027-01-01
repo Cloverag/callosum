@@ -159,9 +159,23 @@ export type Switches = {
   writes?: Record<string, unknown>;
 };
 
+/** What `/page` answers when everything fits on one: counts, and what is overdue, from the records. */
+export function onePage(records: { status?: string; due_date?: string | null }[], url: string) {
+  const asked = new URL(url, "http://x").searchParams;
+  const open = (r: { status?: string }) => ["open", "in_progress", "blocked"].includes(r.status ?? "");
+  const late = records.filter((r) => open(r) && !!r.due_date && r.due_date < (asked.get("today") ?? ""));
+  const counts: Record<string, number> = {};
+  for (const r of records) if (r.status) counts[r.status] = (counts[r.status] ?? 0) + 1;
+  const items = asked.get("overdue_only") ? late : records;
+  return { items: items.slice(0, Number(asked.get("limit"))), total: items.length, counts, overdue: late.length, next: null };
+}
+
 export function serve({ fail = [], hang = [], empty = false, writes = {} }: Switches = {}) {
   const server = jest.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-    const path = String(input).split("?")[0];
+    const asked = String(input).split("?")[0];
+    // A list's pages are its records, all on one page; one document is one of the list.
+    const paged = /^\/api\/(decisions|commitments|documents)\/page$/.exec(asked)?.[1];
+    const path = paged ? `/api/${paged}` : asked;
     const method = init?.method ?? "GET";
     if (method !== "GET") {
       const write = `${method} ${path}`;
@@ -171,12 +185,19 @@ export function serve({ fail = [], hang = [], empty = false, writes = {} }: Swit
     if (fail.includes(path)) return refusal(500);
     const pack = (RECORDS["/api/packs"] as { id: string }[]).find((p) => path === `/api/packs/${p.id}`);
     const meeting = (RECORDS["/api/meetings"] as { id: string }[]).find((m) => path === `/api/meetings/${m.id}`);
-    const record = pack ?? meeting ?? RECORDS[path];
+    const document = (RECORDS["/api/documents"] as { id: string }[]).find((d) => path === `/api/documents/${d.id}`);
+    const record = pack ?? meeting ?? document ?? RECORDS[path];
     if (record === undefined) return refusal(404);
     if (empty && path === "/api/graph") return reply(200, EMPTY_GRAPH);
     if (empty && path === "/api/facts") return reply(200, { facts: [], total: 0, withheld: 0 });
     if (empty && path === "/api/notes") return reply(200, { notes: [], withheld: 0 });
-    return reply(200, empty && Array.isArray(record) ? [] : record);
+    let found = empty && Array.isArray(record) ? [] : record;
+    const taken = new URL(String(input), "http://x").searchParams.get("meeting_id");
+    if (path === "/api/commitments" && taken && Array.isArray(found)) {
+      const theirs = (RECORDS["/api/decisions"] as { id: string; meeting_id: string }[]).filter((d) => d.meeting_id === taken).map((d) => d.id);
+      found = (found as { decision_id: string }[]).filter((c) => theirs.includes(c.decision_id));
+    }
+    return reply(200, paged ? onePage(found as { status?: string; due_date?: string }[], String(input)) : found);
   });
   forgetReads(); // one that hangs in one test must not be waited for in the next
   global.fetch = server as unknown as typeof fetch;

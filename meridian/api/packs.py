@@ -56,6 +56,7 @@ from fastapi import APIRouter, status
 from pydantic import BaseModel, ConfigDict
 
 from meridian import packs as domain
+from meridian import paging
 from meridian.api.deps import CurrentPrincipal
 
 
@@ -117,14 +118,21 @@ def list_packs(
     principal: CurrentPrincipal,
     meeting_id: uuid.UUID | None = None,
     status: str | None = None,
+    document_id: uuid.UUID | None = None,
+    brief: bool = False,
 ) -> list[domain.BoardPack]:
     """Board packs, `version_no DESC, created_at DESC`: one meeting's, or the workspace's.
 
     The packs page shows every meeting's packs, and asking once per meeting made it slower
     with every meeting held.
     """
+    if brief:
+        return paging.brief_json(domain.list_pack_briefs(
+            meeting_id, workspace_id=principal.workspace_id, status=status,
+        ))
     return domain.list_packs(
         meeting_id,
+        document_id=document_id,
         workspace_id=principal.workspace_id,
         status=status,
         clearance=principal.clearance,

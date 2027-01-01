@@ -9,7 +9,7 @@ import { RecordDialog } from "@/components/record-dialog";
 import { asApiError } from "@/components/ui/load-failed";
 import { boardMembersApi, type BoardMember } from "@/lib/board-members";
 import type { FormId } from "@/lib/commands";
-import { addDecision, decisionsApi, takesWork, type Decision } from "@/lib/decisions";
+import { addDecision, decisionsApi, takesWork, type DecisionBrief } from "@/lib/decisions";
 import { graphApi, relation, sidesOn } from "@/lib/graph";
 import { loadFailedText } from "@/lib/error-text";
 import { meetingsApi, type Meeting } from "@/lib/meetings";
@@ -34,14 +34,14 @@ export function AssistantForm({ form, title, rest, onSaved, onClose, onBlocked }
   return <NeedsLists form={form} title={title} onSaved={onSaved} onClose={onClose} onBlocked={onBlocked} />;
 }
 
-type Lists = { meetings: Meeting[]; decisions: Decision[]; members: BoardMember[]; /** The meeting a document says this decision was made in. */ madeIn?: string; /** Who took a side on it, in the documents. */ said?: string };
+type Lists = { meetings: Meeting[]; decisions: DecisionBrief[]; members: BoardMember[]; /** The meeting a document says this decision was made in. */ madeIn?: string; /** Who took a side on it, in the documents. */ said?: string };
 
 function NeedsLists({ form, title, onSaved, onClose, onBlocked }: Props) {
   const [lists, setLists] = useState<Lists | null>(null);
 
   useEffect(() => {
     let live = true;
-    Promise.all([meetingsApi.list(), decisionsApi.list(), boardMembersApi.list(), form === "decision" && title ? graphApi.get().catch(() => null) : null]).then(
+    Promise.all([meetingsApi.list(), decisionsApi.brief(), boardMembersApi.list(), form === "decision" && title ? graphApi.get().catch(() => null) : null]).then(
       ([meetings, decisions, members, graph]) => {
         if (!live) return;
         if (form === "commitment" && !decisions.some(takesWork) && openMeetingsOf(meetings).length === 0) onBlocked("A commitment belongs to a decision, a decision belongs to a meeting, and every meeting has ended. Schedule one first.");

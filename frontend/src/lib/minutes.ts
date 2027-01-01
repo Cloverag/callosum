@@ -149,6 +149,11 @@ export const minutesApi = {
     return apiGet<Minutes[]>("/minutes", opts);
   },
 
+  /** Which meetings have minutes and where they stand, without the text. */
+  async brief(): Promise<Pick<Minutes, "id" | "meeting_id" | "status" | "version_no">[]> {
+    return apiGet("/minutes", { brief: "true" });
+  },
+
   async create(meeting_id: string, body: string): Promise<Minutes> {
     return apiPost<Minutes>("/minutes", { meeting_id, body });
   },

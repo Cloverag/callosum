@@ -1,7 +1,7 @@
 import type { ComponentType } from "react";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
-import { serve, stubBrowser } from "../test-support/server";
+import { onePage, serve, stubBrowser } from "../test-support/server";
 import { AppShell } from "../src/components/app-shell";
 import { SessionGate } from "../src/components/session-gate";
 import { MeetingForm } from "../src/app/calendar/meeting-form";
@@ -28,9 +28,11 @@ function start(answers: Answers = {}) {
   const server = serve();
   const ordinary = server.getMockImplementation()!;
   server.mockImplementation(async (input, init) => {
-    const key = `${init?.method ?? "GET"} ${String(input).split("?")[0]}`;
+    const asked = `${init?.method ?? "GET"} ${String(input).split("?")[0]}`;
+    const key = asked.replace(/\/page$/, "");
     if (!(key in answers)) return ordinary(input, init);
-    const [status, body] = answers[key] as [number, unknown];
+    const [status, records] = answers[key] as [number, unknown];
+    const body = key === asked ? records : onePage(records as [], String(input));
     return { ok: status < 400, status, statusText: "", json: async () => body } as Response;
   });
   return server as unknown as jest.Mock;

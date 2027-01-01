@@ -96,7 +96,7 @@ it("never saves over a change it has not shown", async () => {
     init?.method === "PATCH"
       ? { ok: false, status: 409, statusText: "", json: async () => ({ error: { code: "stale_resource", detail: "expected version 1, current 2" } }) }
       : ordinary(input, init));
-  const reads = () => server.mock.calls.filter(([url, init]) => String(url) === "/api/decisions" && !init?.body).length;
+  const reads = () => server.mock.calls.filter(([url, init]) => String(url).startsWith("/api/decisions/page") && !init?.body).length;
   const before = reads();
   type("Decision", "Another plan");
   type("Why are you changing it?", "Wrong plan");

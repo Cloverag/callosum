@@ -353,6 +353,7 @@ def list_packs(
     workspace_id: str = DEFAULT_WORKSPACE_ID,
     status: str | None = None,
     clearance: int,
+    document_id: str | None = None,
 ) -> list[BoardPack]:
     """Board packs for one meeting, or for the whole workspace when none is named.
 
@@ -364,6 +365,12 @@ def list_packs(
     if meeting_id is not None:
         query += " AND meeting_id = %s"
         params.append(uuid.UUID(str(meeting_id)))
+
+    # Packs that show this reader this document: one it may not read names no pack.
+    if document_id is not None:
+        query += (" AND id IN (SELECT i.board_pack_id FROM board_pack_item i JOIN document d ON d.id = i.document_id"
+                  " WHERE d.id = %s AND d.sensitivity <= %s)")
+        params += [uuid.UUID(str(document_id)), clearance]
 
     # Whose items to read, in the same trip. A pack never moves meeting; its status can change.
     theirs = (f"IN (SELECT id{query.removeprefix('SELECT *')})", tuple(params))
@@ -379,6 +386,20 @@ def list_packs(
     found, items = store.read(workspace_id, (query, params), _items_statement(*theirs, clearance))
     items_map = _visible_by_pack(items.fetchall())
     return [_row_to_board_pack(r, items_map.get(str(r["id"]), _NO_ITEMS)) for r in found.fetchall()]
+
+
+def list_pack_briefs(
+    meeting_id: str | None = None, *, workspace_id: str = DEFAULT_WORKSPACE_ID, status: str | None = None
+) -> list[dict]:
+    """Which meetings have a pack and where it stands, in `list_packs` order. No title, no items."""
+    if status is not None and status not in PACK_STATUSES:
+        raise BoardPackValidationError(f"unknown board pack status: {status!r}")
+    meeting = uuid.UUID(str(meeting_id)) if meeting_id is not None else None
+    return store.read(workspace_id, (
+        "SELECT id, meeting_id, status FROM board_pack WHERE (%s::uuid IS NULL OR meeting_id = %s)"
+        " AND (%s::text IS NULL OR status = %s) ORDER BY version_no DESC, created_at DESC",
+        (meeting, meeting, status, status),
+    ))[0].fetchall()
 
 
 def update_pack(

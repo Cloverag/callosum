@@ -6,7 +6,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/vendor/skeleton";
 import { formatTime, startOfDay } from "@/lib/calendar";
-import { decisionState, type Decision } from "@/lib/decisions";
+import { decisionState, type DecisionBrief } from "@/lib/decisions";
 import { scheduledOnly, type Meeting, type ScheduledMeeting } from "@/lib/meetings";
 import { cn, formatDate } from "@/lib/utils";
 
@@ -30,7 +30,7 @@ const link = "break-words max-sm:inline-block max-sm:py-1.5 underline-offset-4 h
 /** The board's meetings in order, what each one decided, and where today falls between them. */
 export function BoardTimeline({ meetings, decisions, inMemory = {}, replaced = [] }: {
   meetings: Meeting[] | null;
-  decisions: Decision[] | null;
+  decisions: DecisionBrief[] | null;
   /** Titles a later decision replaced, as the memory has it. */
   replaced?: string[];
   /** What the approved facts say each meeting decided, by title: more than the board has recorded, sometimes. */
