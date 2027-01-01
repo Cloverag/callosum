@@ -57,9 +57,11 @@ _PERSON = "name, job_title, time_zone"
 
 def read(*, workspace_id: str, principal_id: str) -> tuple[Company, PersonProfile]:
     """The company, and the person asking."""
-    with store.pg(workspace_id) as conn:
-        company = conn.execute(f"SELECT {_COMPANY} FROM workspace WHERE id = %s", (workspace_id,)).fetchone()
-        person = conn.execute(f"SELECT {_PERSON} FROM principal WHERE id = %s", (principal_id,)).fetchone()
+    company, person = (found.fetchone() for found in store.read(
+        workspace_id,
+        (f"SELECT {_COMPANY} FROM workspace WHERE id = %s", (workspace_id,)),
+        (f"SELECT {_PERSON} FROM principal WHERE id = %s", (principal_id,)),
+    ))
     return Company(**company), PersonProfile(**person)
 
 

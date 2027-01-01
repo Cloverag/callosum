@@ -131,3 +131,41 @@ def test_a_column_added_while_it_is_open_breaks_nothing(admin):
                 conn.execute(f"SELECT * FROM {table}").fetchall()
     finally:
         admin.execute(f"DROP TABLE {table}")
+
+
+def test_a_one_trip_read_shows_each_company_only_its_own(two, admin):
+    a, b = two
+    rows = [store.read(ws, (SEEN, ()))[0].fetchone() for ws in (a, b, a)]
+    assert len({r["pid"] for r in rows}) == 1, "the connection was not used again"
+    assert [r["titles"] for r in rows] == [[a], [b], [a]]
+    admin.execute("SELECT pg_terminate_backend(%s, 5000)", (rows[0]["pid"],))
+    assert store.read(b, (SEEN, ()))[0].fetchone()["titles"] == [b]
+    with store.pg(a) as conn:  # the same connection, back to transactions
+        assert conn.execute(SEEN).fetchone()["titles"] == [a] and not conn.autocommit
+
+
+def test_a_one_trip_read_cannot_write_and_its_connection_is_not_used_again(two):
+    a, _ = two
+    before = _seen(a)["pid"]
+    with pytest.raises(psycopg.errors.ReadOnlySqlTransaction):
+        store.read(a, ("DELETE FROM document", ()))
+    assert _seen(a) == _seen(a) | {"titles": [a]} and _seen(a)["pid"] != before
+
+
+def test_a_company_that_cannot_be_set_reads_nothing(two, monkeypatch):
+    a, b = two
+    _seen(a)  # a connection still set to `a` is waiting
+    sent = []
+    real = psycopg.Connection.execute
+
+    def execute(conn, query, params=None, **kw):
+        if "app.workspace_id" in str(query):
+            query = query.replace("app.workspace_id", "no_such_setting")
+        cur = real(conn, query, params, **kw)
+        sent.append(cur)
+        return cur
+
+    monkeypatch.setattr(psycopg.Connection, "execute", execute)
+    with pytest.raises(psycopg.errors.UndefinedObject):
+        store.read(b, (SEEN, ()))
+    assert sent[-1].rowcount == -1, "the query ran although the workspace was not set"

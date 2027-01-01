@@ -370,8 +370,7 @@ def list_documents(
 
     query += " ORDER BY d.ingested_at DESC, d.id"
 
-    with store.pg(workspace_id) as conn:
-        rows = conn.execute(query, params).fetchall()
+    rows = store.read(workspace_id, (query, params))[0].fetchall()
     return [_row_to_document(r) for r in rows]
 
 
@@ -382,11 +381,10 @@ def get_document(
     clearance: int,
 ) -> Document:
     """One document, or `DocumentNotFound` if absent or above clearance."""
-    with store.pg(workspace_id) as conn:
-        row = conn.execute(
-            _DOCUMENT_SELECT + " WHERE d.id = %s AND d.sensitivity <= %s",
-            (clearance, uuid.UUID(str(document_id)), clearance),
-        ).fetchone()
+    row = store.read(workspace_id, (
+        _DOCUMENT_SELECT + " WHERE d.id = %s AND d.sensitivity <= %s",
+        (clearance, uuid.UUID(str(document_id)), clearance),
+    ))[0].fetchone()
 
     if row is None:
         raise DocumentNotFound(str(document_id))
@@ -399,16 +397,15 @@ def read_text(document_id: str, *, workspace_id: str, clearance: int) -> str:
     One passage above the caller's clearance refuses all of it: the text is a single
     string, and cutting a hole in it would show where the withheld part stands.
     """
-    with store.pg(workspace_id) as conn:
-        row = conn.execute(
-            """
+    row = store.read(workspace_id, (
+        """
             SELECT raw_text FROM document d
              WHERE d.id = %(id)s AND d.sensitivity <= %(c)s
                AND NOT EXISTS (SELECT 1 FROM chunk c
                                 WHERE c.document_id = d.id AND c.sensitivity > %(c)s)
             """,
-            {"id": uuid.UUID(str(document_id)), "c": clearance},
-        ).fetchone()
+        {"id": uuid.UUID(str(document_id)), "c": clearance},
+    ))[0].fetchone()
     if row is None:
         raise DocumentNotFound(str(document_id))
     return row["raw_text"]
@@ -1062,9 +1059,8 @@ def list_quarantine(
     """
     ws_uuid = uuid.UUID(str(workspace_id))
 
-    with store.pg(str(ws_uuid)) as conn:
-        rows = conn.execute(
-            """
+    rows = store.read(str(ws_uuid), (
+        """
             SELECT ef.id, ef.workspace_id, ef.document_id, ef.chunk_id,
                    ef.source, ef.relation, ef.target, ef.quote, ef.confidence,
                    ef.reason, ef.detail, ef.provider, ef.extractor_model, ef.created_at
@@ -1076,10 +1072,10 @@ def list_quarantine(
               AND d.sensitivity <= %s
             ORDER BY ef.created_at DESC
             """,
-            (ws_uuid, clearance),
-        ).fetchall()
+        (ws_uuid, clearance),
+    ))[0].fetchall()
 
-        return [_row_to_quarantine(r) for r in rows]
+    return [_row_to_quarantine(r) for r in rows]
 
 
 

@@ -192,10 +192,10 @@ def create_meeting(
 
 def get_meeting(meeting_id: str, *, workspace_id: str = DEFAULT_WORKSPACE_ID) -> Meeting:
     """Fetch one meeting. Raises MeetingNotFound if it is not visible in this workspace."""
-    with store.pg(workspace_id) as conn:
-        row = conn.execute(
-            "SELECT * FROM meeting WHERE id = %s", (uuid.UUID(str(meeting_id)),)
-        ).fetchone()
+    row = store.read(workspace_id, (
+        "SELECT * FROM meeting WHERE id = %s",
+        (uuid.UUID(str(meeting_id)),),
+    ))[0].fetchone()
     if row is None:
         raise MeetingNotFound(str(meeting_id))
     return _row_to_meeting(row)
@@ -215,8 +215,7 @@ def list_meetings(
         query += " WHERE status = %s"
         params.append(status)
     query += " ORDER BY scheduled_start NULLS LAST, created_at"
-    with store.pg(workspace_id) as conn:
-        rows = conn.execute(query, params).fetchall()
+    rows = store.read(workspace_id, (query, params))[0].fetchall()
     return [_row_to_meeting(r) for r in rows]
 
 

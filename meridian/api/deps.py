@@ -208,6 +208,16 @@ def current_workspace(
         ) from exc
 
 
+class _OneRead:
+    """What `resolve_principal_by_id` needs of a connection, for one query in one round trip."""
+
+    def __init__(self, workspace_id: str) -> None:
+        self.workspace_id = workspace_id
+
+    def execute(self, query: str, params: tuple):
+        return store.read(self.workspace_id, (query, params))[0]
+
+
 def current_member(
     current: Annotated[AuthenticatedSession, Depends(current_session)],
     workspace_id: Annotated[str, Depends(current_workspace)],
@@ -230,16 +240,15 @@ def current_member(
     `PrincipalNotFound`'s own conflation — distinguishing them would confirm which
     workspaces exist to someone who cannot see them.
     """
-    with store.pg(workspace_id) as conn:
-        try:
-            return resolve_principal_by_id(
-                conn, current.principal_id, workspace_id=workspace_id
-            )
-        except PrincipalNotFound as exc:
-            raise HTTPException(
-                status.HTTP_403_FORBIDDEN,
-                detail={"code": FORBIDDEN, "detail": "Not available to you."},
-            ) from exc
+    try:
+        return resolve_principal_by_id(
+            _OneRead(workspace_id), current.principal_id, workspace_id=workspace_id
+        )
+    except PrincipalNotFound as exc:
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN,
+            detail={"code": FORBIDDEN, "detail": "Not available to you."},
+        ) from exc
 
 
 def _refuse_write(role: str) -> HTTPException:

@@ -296,7 +296,6 @@ def list_audit_events(
     """
     params.extend([limit, offset])
 
-    with store.pg(workspace_id=workspace_id) as conn:
-        rows = conn.execute(sql, tuple(params)).fetchall()
+    rows = store.read(workspace_id, (sql, tuple(params)))[0].fetchall()
 
     return [_row_to_audit_event(r) for r in rows]

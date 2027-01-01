@@ -38,8 +38,9 @@ Middle of 30 reads (15 for the dashboard) and of 5 page loads, on Devguru's Wind
 
 | # | Task | Status | Result |
 |---|---|---|---|
-| T1 | Fewer trips to Postgres for one request (`store.pg`, `deps.py`, `identity.py`) | open | |
+| T1 | Fewer trips to Postgres for one request (`store.pg`, `deps.py`, `identity.py`) | done, reviewed | Trips per request with a signed-in session: a list 8 -> 2, `/auth/context` 9 -> 2; decisions, commitments, packs, resolutions 9 -> 6. One process each, old and new in turns, 200 requests, two runs, middle: meetings 16.0/15.9 -> 10.4/10.1 ms, auth/context 16.8/16.5 -> 10.1/9.6, documents 18.2/18.1 -> 12.5/12.1, decisions 18.3/17.8 -> 15.6/14.9, /health 4.4/4.2 -> 4.3/4.1 (unchanged). Quartiles about 1 ms each side. One trip (`SELECT 1`) is 0.90 ms here. How: `store.read()` sends the workspace and the SELECTs in one psycopg pipeline, used by the membership check, `profiles.read` and the one-statement reads. Floor: 2 trips (the membership check must answer before the page is asked for, ADR-012); now 2. A bare psycopg script doing the same 2 trips takes 3.7 to 3.9 ms, plus /health 4.1 = about 8; the API takes about 10. The other 2 ms (dependency steps on threads, the session cookie, building the JSON) were not split: —. Stays: one check and one page trip; the workspace set on every take; `store.pg` for writes and many-step reads (set, BEGIN, statements, COMMIT). |
 | T2 | `/api/graph`: the two Neo4j queries, the sources, and the slowest case | open | |
+| T2b | The lists with a second query (decisions, commitments, packs, resolutions, people, requests, attendees): 6 trips to 2 | open | |
 | T3 | A question: `candidate_entities`, `vector_search`, the vector sent as text | open | |
 | T4 | Memory page: arranging the dots must not hold up the browser | open | |
 | T5 | Other pages: script size, number of requests, repeated drawing | open | |
@@ -51,11 +52,23 @@ Middle of 30 reads (15 for the dashboard) and of 5 page loads, on Devguru's Wind
 
 | From | What | Evidence | Status |
 |---|---|---|---|
+| T1 | Two tests in `tests/test_decisions_api.py` fail on Windows: they read a `.ts` file without `encoding="utf-8"` | full gated run: 1727 passed, 2 failed; both pass with `PYTHONUTF8=1` | open; not from T1 |
+| T1 | Lists with a second query (decisions, commitments, packs, resolutions), and `list_people`, `list_pending_requests`, `list_attendees`, still use `store.pg`: 6 trips a request for the first four | counted with a proxy between the app and Postgres | now T2b |
+| T1 | The dev auto-login opens one more `store.pg` on every request (4 trips), so `scripts/latency.py` with it measures 3 takes, not 2 | `deps.current_session`; flame graph `after/t1-after-meetings.svg` | open; development only |
 
 ## Tried, and not kept
 
 | Task | What | Why not |
 |---|---|---|
+| T1 | Pipeline mode for all of `store.pg` (workspace, BEGIN and the caller's first statement together) | Errors would show up at a later line than the statement that caused them, for every writer. Not tried in code |
+| T1 | Sending `set_config` and `BEGIN` as one text to save a trip on every write | Needs psycopg's own BEGIN to be got round, and `conn.commit()` in the middle of a block would change meaning. Not tried in code |
 
 ## Handover notes
+
+- T1: a one-statement read uses `store.read(workspace_id, (sql, params))[0]`. Postgres refuses a write there. Writes stay in `store.pg`.
+- A test that replaces `store.pg` to catch or fake the database does not catch `store.read`.
+- Count trips, not only ms: a hosted database is farther away. The counter is `perf/trips.py` in the scratchpad (signed cookie, dev auto-login off).
+- `perf/t1time.py` times two APIs in turns (old on 8011, from a worktree of `b94e986` that you add yourself, as HOW.md says).
+- On Windows run the tests with `PYTHONUTF8=1`.
+- `ruff` is not installed on this machine. One `latency.py` run was 5 times slow for no reason found; run it twice.
 

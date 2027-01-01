@@ -84,10 +84,9 @@ class FactQueue:
 
 def list_facts(*, clearance: int, workspace_id: str) -> FactQueue:
     """The facts waiting for a person, oldest document first."""
-    with store.pg(workspace_id) as conn:
-        # One statement, so the list and the counts describe the same moment (#240).
-        rows = conn.execute(
-            f"""
+    # One statement, so the list and the counts describe the same moment (#240).
+    rows = store.read(workspace_id, (
+        f"""
             WITH waiting AS (
                 SELECT p.id, p.kind, p.payload, p.quote, p.created_at, c.text,
                        p.quote_start - c.start_char AS quote_at,
@@ -107,8 +106,8 @@ def list_facts(*, clearance: int, workspace_id: str) -> FactQueue:
                           LIMIT %(page)s) w ON true
              ORDER BY w.ingested_at, w.document_id, w.kind, w.ordinal, w.created_at, w.id
             """,
-            {"c": clearance, "page": PAGE},
-        ).fetchall()
+        {"c": clearance, "page": PAGE},
+    ))[0].fetchall()
     return FactQueue(
         facts=[_fact(r) for r in rows if r["id"] is not None],
         total=rows[0]["total"],
