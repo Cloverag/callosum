@@ -20,6 +20,7 @@ from typing import Any
 
 import psycopg
 from neo4j import Driver
+from pgvector import Vector
 from pydantic import BaseModel, Field
 
 from callosum import store
@@ -474,7 +475,9 @@ def vector_search(
     failed: nobody counted, and 0 would claim that nothing was withheld.
     """
     try:
-        vector = embed([query], input_type="query")[0]
+        # As a `Vector` it crosses in binary: a list was written out as 1,024 numbers in text, once for the
+        # search and twice for the count.
+        vector = Vector(embed([query], input_type="query")[0])
     except RuntimeError as exc:
         # A persistent embedding failure (bge-m3 NaN, see llm.embed) must not take down
         # the whole query. Degrade to the words, and make it visible rather than silent.
@@ -492,33 +495,36 @@ def vector_search(
     # clearance on a mostly confidential corpus, could get few or no hits. Iterative
     # scan keeps walking the index until LIMIT is met; strict_order keeps the ranking
     # exact (#249 finding 17; pgvector >= 0.8, pinned in docker-compose and CI).
-    conn.execute("SET LOCAL hnsw.iterative_scan = strict_order")
+    # One round trip for the three, not one each.
+    with conn.pipeline():
+        conn.execute("SET LOCAL hnsw.iterative_scan = strict_order")
 
-    asked = {"vector": vector, "words": words.replace("\0", " "), "k": k, "top": principal.clearance, "head": HEAD}
-    hits = conn.execute(
-        _FOUND + """
-        SELECT found.*, c.text, d.title, left(d.raw_text, %(head)s) AS head, d.superseded_by_id IS NOT NULL AS replaced
-        FROM found
-        JOIN chunk c ON c.id = found.id
-        JOIN document d ON d.id = c.document_id
-        ORDER BY near, said
-        """,
-        asked,
-    ).fetchall()
+        asked = {"vector": vector, "words": words.replace("\0", " "), "k": k, "top": principal.clearance, "head": HEAD}
+        found = conn.execute(
+            _FOUND + """
+            SELECT found.*, c.text, d.title, left(d.raw_text, %(head)s) AS head, d.superseded_by_id IS NOT NULL AS replaced
+            FROM found
+            JOIN chunk c ON c.id = found.id
+            JOIN document d ON d.id = c.document_id
+            ORDER BY near, said
+            """,
+            asked,
+        )
 
-    # By meaning only. Counted by words as well, the number would tell a reader who guesses a word
-    # whether a document above their clearance holds it.
-    blocked = conn.execute(
-        """
-        SELECT count(*) AS n FROM (
-            SELECT c.sensitivity FROM chunk c
-            ORDER BY c.embedding <=> %s::vector
-            LIMIT %s
-        ) t
-        WHERE %s::vector IS NOT NULL AND t.sensitivity > %s
-        """,
-        (vector, best or k, vector, principal.clearance),
-    ).fetchone()
+        # By meaning only. Counted by words as well, the number would tell a reader who guesses a word
+        # whether a document above their clearance holds it.
+        blocked = conn.execute(
+            """
+            SELECT count(*) AS n FROM (
+                SELECT c.sensitivity FROM chunk c
+                ORDER BY c.embedding <=> %s::vector
+                LIMIT %s
+            ) t
+            WHERE %s::vector IS NOT NULL AND t.sensitivity > %s
+            """,
+            (vector, best or k, vector, principal.clearance),
+        )
+    hits, blocked = found.fetchall(), blocked.fetchone()
 
     evidence = [
         Evidence(
