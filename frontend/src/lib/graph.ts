@@ -124,7 +124,16 @@ const rejecting = (title: string) => title.replace(/^Reject /, "rejecting ");
 export const sentence = (from: string, type: string, to: string) => TOOK_SIDES.has(type) && to.startsWith("Reject ") ? `${from} ${relation(type)} ${rejecting(to)}` :
   `${TITLE_FIRST.has(type) ? `“${from}”` : from.charAt(0).toUpperCase() + from.slice(1)} ${relation(type)} ${TITLE_LAST.has(type) ? `“${to}”` : to}`;
 
-const flat = (s: string) => s.toLowerCase().replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/\s+/g, " ").trim();
+/** Remembered: every card of a page compares its title with every name in the memory. */
+const flattened = new Map<string, string>();
+const flat = (s: string) => {
+  let f = flattened.get(s);
+  if (f === undefined) {
+    if (flattened.size > 10_000) flattened.clear();
+    flattened.set(s, (f = s.toLowerCase().replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/\s+/g, " ").trim()));
+  }
+  return f;
+};
 
 /** Every approved connection of one decision that keeps its words. Matched by its whole title, never by a part of it. */
 export const proofsOf = (view: GraphView | null, title: string): GraphEdgeData[] =>
@@ -157,7 +166,10 @@ export function saidOtherwise(view: GraphView | null | undefined, title: string,
 }
 
 /** Who took a side on these decisions, in their documents. */
-export const sidesOn = (view: GraphView | null, titles: string[]) => (view?.edges ?? []).filter((e) => SIDE[e.relation] && e.quote && titles.some((t) => flat(t) === flat(e.targetLabel)));
+export const sidesOn = (view: GraphView | null, titles: string[]) => {
+  const wanted = new Set(titles.map(flat));
+  return (view?.edges ?? []).filter((e) => SIDE[e.relation] && e.quote && wanted.has(flat(e.targetLabel)));
+};
 
 const WORK = new Set(["OWNS", "ASSIGNED_TO"]);
 
@@ -166,8 +178,8 @@ export function unrecorded(view: GraphView | null, meetingTitle: string | null, 
   const made = (view?.edges ?? []).filter((e) => e.relation === "MADE_IN" && (meetingTitle === null || flat(e.targetLabel) === flat(meetingTitle)));
   const from = new Set(made.map((e) => e.documentId));
   const type = new Map(view?.nodes.map((n) => [n.id, n.type]));
-  const known = (list: string[], title: string) => list.some((t) => flat(t) === flat(title));
-  const missing = made.filter((e) => !known(decisions, e.sourceLabel));
+  const [decided, taken] = [new Set(decisions.map(flat)), new Set(commitments.map(flat))];
+  const missing = made.filter((e) => !decided.has(flat(e.sourceLabel)));
   return {
     decisions: missing,
     sides: sidesOn(view, missing.map((e) => e.sourceLabel)),
@@ -175,7 +187,7 @@ export function unrecorded(view: GraphView | null, meetingTitle: string | null, 
       const ends = [[edge.source, edge.sourceLabel], [edge.target, edge.targetLabel]];
       const task = ends.find(([id]) => type.get(id) === "ActionItem")?.[1];
       const owner = ends.find(([id]) => type.get(id) === "Person")?.[1];
-      return task && owner && !known(commitments, task) ? [{ edge, task, owner }] : [];
+      return task && owner && !taken.has(flat(task)) ? [{ edge, task, owner }] : [];
     }),
   };
 }
