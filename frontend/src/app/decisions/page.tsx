@@ -208,7 +208,7 @@ export default function DecisionsPage() {
             </ul>
           </Card>
         )}
-        {!error && list.page?.next && (
+        {!error && list.page && (
           <ShowMore shown={list.page.items.length} total={list.page.total} busy={list.busy} error={list.moreError} onMore={list.more} />
         )}
         {active.size === 0 && left.decisions.length > 0 && (

@@ -12,6 +12,7 @@ Neither store can do that alone, and it is the whole argument of the project.
 """
 
 import json
+import os
 import time
 import uuid
 from contextlib import contextmanager
@@ -47,8 +48,9 @@ CONNECT_SECONDS = 10
 
 
 def waiting_at_most(dsn: str) -> dict[str, int]:
-    """What to pass to `psycopg.connect` besides the DSN. A DSN with its own `connect_timeout` keeps it."""
-    return {} if "connect_timeout" in dsn else {"connect_timeout": CONNECT_SECONDS}
+    """What to pass to `psycopg.connect` besides the DSN. A DSN with its own `connect_timeout`, or PGCONNECT_TIMEOUT, keeps it."""
+    told = "connect_timeout" in dsn or "PGCONNECT_TIMEOUT" in os.environ
+    return {} if told else {"connect_timeout": CONNECT_SECONDS}
 
 
 @contextmanager

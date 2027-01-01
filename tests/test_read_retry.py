@@ -37,3 +37,11 @@ def test_only_a_lost_connection_is_tried_again(monkeypatch, error, runs):
     with pytest.raises(error):
         store.read(None, ("SELECT 1", None))
     assert len(ran) == runs
+
+
+def test_the_wait_for_a_connection_is_ours_only_if_nobody_chose_one(monkeypatch):
+    monkeypatch.delenv("PGCONNECT_TIMEOUT", raising=False)
+    assert store.waiting_at_most("postgresql://x/y") == {"connect_timeout": store.CONNECT_SECONDS}
+    assert store.waiting_at_most("postgresql://x/y?connect_timeout=3") == {}
+    monkeypatch.setenv("PGCONNECT_TIMEOUT", "3")
+    assert store.waiting_at_most("postgresql://x/y") == {}

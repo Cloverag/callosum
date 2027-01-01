@@ -28,6 +28,16 @@ export async function readPages<T extends { id: string }, P extends Page<T>>(rea
 }
 
 /**
+ * How much was loaded at each place in the history, so that Back finds the page as long as it was (`use-return.ts`).
+ * A browser without the Navigation API cannot tell its places apart, and remembers none.
+ */
+const reached = new Map<string, number>();
+const place = (of: string) => {
+  const key = (window as { navigation?: { currentEntry?: { key: string } | null } }).navigation?.currentEntry?.key;
+  return key ? `${key}|${of}` : null;
+};
+
+/**
  * The first page of a list, and more on request. While the whole list fits in what is loaded, the page
  * filters it itself and `filter` is not sent: nothing is asked for again. Once it does not fit, the
  * server filters, or records further down would silently be missing. `read` must not change between renders.
@@ -40,25 +50,28 @@ export function usePaged<T extends { id: string }, P extends Page<T>>(read: (fil
   const [busy, setBusy] = useState(false);
   const of = partial ? filter : "";
   /** How far the reader has gone, so a reload after a save does not take records away. */
-  const wanted = useRef({ of, n: PAGE });
+  const wanted = useRef<{ of: string | null; n: number }>({ of: null, n: PAGE });
   /** Only the newest request may change what is shown. */
   const turn = useRef(0);
   const landed = useRef(0);
 
   // "Show more" reads what is shown again with it: joined to an older answer, it would bring back what a save just changed.
   const fetchUpTo = useCallback((further: number) => {
-    if (wanted.current.of !== of) wanted.current = { of, n: PAGE };
+    if (wanted.current.of !== of) wanted.current = { of, n: reached.get(place(of) ?? "") ?? PAGE };
     const n = (wanted.current.n += further);
     const mine = ++turn.current;
     return readPages((limit, after) => read(of, limit, after), n).then(
       (page) => {
         if (mine !== turn.current) return;
         landed.current = mine;
+        const here = place(of);
+        if (here && n > PAGE) reached.set(here, n);
         setGot({ ...page, of });
         if (!of) setPartial(page.next !== null);
         setBusy(false);
         setError(null);
         setMoreError(null);
+        return page.items;
       },
       (e) => {
         if (mine !== turn.current) return;

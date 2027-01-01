@@ -77,14 +77,18 @@ export default function CommitmentsPage() {
   }
 
   /** Its due date can put it further down than what is loaded; named after the `#`, it is read and shown. */
-  const goTo = (id: string) => { if (commitments && commitments.length >= PAGE) window.location.hash = id; };
+  function goTo(id: string) {
+    if (!commitments || commitments.length < PAGE) return;
+    window.history.replaceState(null, "", `#${id}`); // no step of its own for Back
+    window.dispatchEvent(new HashChangeEvent("hashchange"));
+  }
 
   async function save(values: Record<string, string | null>, reason: string) {
     if (!was) return;
     await commitmentsApi.correct(was.id, { expected_version: was.version, reason, ...values } as CommitmentCorrection);
-    await load(); // before the form closes, or the next click sends a version that is gone
+    const now = await load(); // before the form closes, or the next click sends a version that is gone
     setEditing(null);
-    goTo(was.id);
+    if (now?.every((c) => c.id !== was.id)) goTo(was.id);
     setAnnouncement("Correction saved.");
   }
 
@@ -197,7 +201,7 @@ export default function CommitmentsPage() {
             </ul>
           </Card>
         )}
-        {!error && list.page?.next && (
+        {!error && list.page && (
           <ShowMore shown={list.page.items.length} total={list.page.total} busy={list.busy} error={list.moreError} onMore={list.more} />
         )}
       </div>

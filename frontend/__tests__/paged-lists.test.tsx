@@ -64,7 +64,8 @@ it("says how much is shown, brings the rest on request, and names a record that 
   fireEvent.click(screen.getByRole("button", { name: "Show more" }));
   await waitFor(() => expect(title(52)).toBeInTheDocument());
   expect(screen.getAllByRole("heading", { name: /^Decision \d+$/ })).toHaveLength(52);
-  expect(screen.queryByText(/^Showing /)).toBeNull();
+  expect(screen.queryByRole("button", { name: "Show more" })).toBeNull();
+  await waitFor(() => expect(screen.getByText("Showing 52 of 52")).toHaveFocus());
 });
 
 it("has the server filter a list that is not all loaded", async () => {
@@ -158,6 +159,24 @@ describe("a page that changes while more is on its way", () => {
     await letGo(0); // the older answer, last
     expect(list().page?.items[0].id).toBe("new");
     expect(list().page?.items).toHaveLength(100);
+  });
+
+  it("is as long as it was when the reader comes back to it, and not on a new visit", async () => {
+    const visit = (key: string) => void ((window as { navigation?: unknown }).navigation = { currentEntry: { key } });
+    visit("first");
+    const { read, letGo, list } = await open();
+    act(() => void list().more());
+    await letGo(0);
+    const again = async (key: string) => {
+      visit(key);
+      const { result } = renderHook(() => usePaged(read));
+      act(() => void result.current.load());
+      await letGo(0);
+      return result.current.page?.items.length;
+    };
+    expect(await again("second")).toBe(50);
+    expect(await again("first")).toBe(100);
+    delete (window as { navigation?: unknown }).navigation;
   });
 
   it("says that more could not be read, and stops saying it once a read works", async () => {

@@ -16,6 +16,7 @@ from __future__ import annotations
 import html
 import importlib
 import json
+import os
 import pathlib
 import sys
 import threading
@@ -78,6 +79,7 @@ def made_up_model() -> None:
 
 
 def of_api(url: str, repeats: int, *, question: bool = False) -> Stacks:
+    os.environ["MERIDIAN_ASK_LIMIT_PER_MINUTE"] = "0"  # it asks far more than a person may
     from fastapi.testclient import TestClient
 
     from meridian.api.main import app

@@ -157,7 +157,7 @@ export default function DocumentsPage() {
               onToggle={(id) => setExpanded((prev) => (prev === id ? null : id))}
             />
           )}
-          {!error && list.page?.next && (
+          {!error && list.page && (
             <ShowMore shown={list.page.items.length} total={list.page.total} busy={list.busy} error={list.moreError} onMore={list.more} />
           )}
         </Tabs.Panel>
