@@ -44,9 +44,50 @@ Middle of 30 reads (15 for the dashboard) and of 5 page loads, on Devguru's Wind
 | T3 | A question: `candidate_entities`, `vector_search`, the vector sent as text | done, reviewed | Our part of a question, model replies made up. Old and new in turns, vectors worked out first, 200 questions, middle (quartiles): 100.3 (66-148) -> 61.7 (44-94) ms; same question, old minus new 32 (18-55). The laptop was busy, so ms are rough. With the real embedding call it was 435 -> 362, too noisy to trust. Counts: Postgres trips 11 -> 7, bytes sent to Postgres 88,806 -> 37,228, flame samples for 100 questions 10,270 -> 7,266, ranking 28.7 -> 13.8 ms (120 saved inputs). How: the vector goes as `Vector` (binary); the two searches' statements go in one pipeline; `locate` keeps the compiled pattern of a quote. Same output: 120 open questions at clearance 1 and 4, 19,724 passages and 29,558 facts, no difference (scores too); `eval_golden search open` same totals. Floor: a bare script sending the same 9 Postgres statements and 2 Neo4j queries took 59 (45-91) ms, the new code 91 (65-123), same question in turns, 24 (6-48) apart: mostly the search for fact quotes in the passages (regex) and building the reply. The embedding call comes on top: about 36 ms in a row, about 150 ms after 7 s of rest. Stays: the embedding (one, two if the planner rewrites the question), Neo4j's two queries, 7 trips (4 would be the least; not tried: the other 3 are the workspace set, BEGIN, COMMIT). |
 | T4 | Memory page: arranging the dots must not hold up the browser | open | |
 | T5 | Other pages: script size, number of requests, repeated drawing | open | |
-| T6 | A big company: 5,000 passages, 300 meetings, 1,000 decisions; what grows, and why | open | |
+| T6 | A big company: 5,000 passages, 300 meetings, 1,000 decisions; what grows, and why | done, reviewed | Pack review: 187 -> 22 ms, 11 -> 3 trips. Open commitments: 158 -> 86 ms. Same output. No new index (none helped enough). The long lists and keyword search are written below. See "T6 details". |
 | T7 | Starting the API, and the memory it uses | open | |
+| T6b | Search by words: weigh passages before sorting them (found by T6) | done, reviewed | `retrieve.py`, `held`. 5,000 passages, questions made of common words, 80 searches in turns, run twice: middle 104 -> 56 and 104 -> 61 ms, slowest 1,088 and 916 -> 130. Same rows in 560 searches on both databases. No gain in the small company (3.3 -> 3.2 ms), nor for questions whose words are rare |
 | T8 | Audit of all changes: bugs, leaks between companies, lost tests | open | |
+
+### T6 details
+
+Data: database `callosum_big` (container `cal-perf-pg`), two made-up companies, each with about 5,000
+passages, 1,000 documents, 300 meetings, 1,000 decisions, 1,500 commitments, 4,500 updates, 100 packs,
+3,000 waiting facts, 20,000 audit events. Made by SQL (`perf-t6/seed.sql` in the scratchpad). Neo4j was not
+filled, so `/api/graph` at this size is not measured: —. Other agents were working, so ms are rough.
+
+Old and new API in turns, 60 requests each, middle (quartiles):
+
+| Read | Before | After | Trips | Rows Postgres returned | Rows it read |
+|---|---:|---:|---:|---:|---:|
+| `/api/meetings/{id}/pack-review` | 187 (147-216) ms | 22 (21-25) ms | 11 -> 3 | 4,925 -> 417 | 8,661 -> 2,665 |
+| the same, another meeting | 172 (136-206) ms | 18 (16-21) ms | — | — | — |
+| `/api/commitments?open_only=true` | 158 (129-210) ms | 86 (78-104) ms | 2 -> 2 | 4,902 -> 1,213 | 7,505 -> 6,004 |
+| `/api/commitments` (not changed) | 247 (222-284) ms | 238 (196-271) ms | 2 | 5,997 | 7,505 |
+| `/health` | 4.5 ms | 4.5 ms | 0 | | |
+
+- Flame graphs (`perf-t6/before`, `after`): pack review spent 75% in `list_commitments`, 25% building
+  update records nobody saw; now most of it is waiting for its trips. Open commitments: building update
+  records 28% -> 15%.
+- Pack review asked for every update of every commitment and showed none. It now asks for the open ones
+  only, with the owner's name, in one statement; the pack's three reads go in one trip.
+- A commitments list filtered by status or owner now reads records and their updates in one statement, so
+  only the shown ones are read, and both come from the same moment. The unfiltered list is as it was.
+- Same output: 242 reads (both companies, clearance 0 to 4, every filter, pack reviews with old, hidden
+  and missing documents) are equal; the HTTP replies in the timing are byte for byte the same.
+- Floor, pack review: the queries with their rows fetched take 9.3 ms, the whole function 10.7, `/health`
+  4.5; the API takes about 20. It takes 3 trips: membership check, latest pack, the pack's 3 reads. 2 would
+  mean every statement looking up "the latest pack" itself, and two could then name different packs.
+- Floor, open commitments: queries with rows fetched 40 ms, with the records built 58 ms; the API takes 86
+  (the rest is writing 909 KB of JSON and the web framework; not split: —). Postgres still reads all
+  updates to join (4.7 ms of SQL).
+
+Reads that grow with the company and were left: they send everything, so the page needs all of it.
+ms / bytes of one request: decisions 206 / 2.6 MB, commitments 233 / 3.4 MB, resolutions 71 / 631 KB,
+minutes 31 / 575 KB, notes 55 / 452 KB, packs 53 / 359 KB, documents 44 / 322 KB, quarantine 40 / 207 KB,
+facts 34 / 17 KB (page of 50), meetings 24 / 131 KB. Decisions: queries with rows fetched 95 ms, with the
+records built 161. Commitments: 102 and 158. SQL itself is 21 ms and 7 ms of those. Reads of one record
+stayed at 10 to 20 ms.
 
 ## Found on the way
 
@@ -63,6 +104,12 @@ Middle of 30 reads (15 for the dashboard) and of 5 page loads, on Devguru's Wind
 | T3 | `candidate_entities` asks for a withheld count and throws it away; the count sorts every passage | `retrieve.vector_search`; about 1 ms at 112 passages, not measured at 5,000 | open; for T6 |
 | T3 | The embedding call takes about 36 ms in a row and about 150 ms after 7 s of rest | `perf/t3/emb2.py`, `emb3.py`; Ollama or the laptop slowing down, cause not split: — | open |
 | T3 | T3's timing runs added rows to `query_log` of the perf database: 3,135 without a person and about 210 with the dev login | counted after the runs; not deleted | open; delete or leave, the main session decides |
+| T6 | Keyword search is slow mainly because of a sort on disk, not only because there is no index. In `retrieve._FOUND`, `held` counts with a window before `ts_rank` is worked out, so the sort carries each passage's word list. Change: work out `ts_rank` inside a subquery ending `OFFSET 0`, and count outside it | `callosum_big`, 5,112 passages, made-up words, middle of 7 runs of the search statement: 596 -> 98 ms, 118 -> 69, 88 -> 66 for three questions; the same rows; the 27 MB, 13 MB and 9 MB disk sorts are gone. `perf-t6/ex4.py` | open; `retrieve.py` was another agent's |
+| T6 | Both vector searches measure the distance to every passage of the company; the HNSW index is not used. This is T3's withheld count too | `callosum_big`: withheld count 23 ms, `Index Scan using ix_chunk_workspace` then a top-N sort. An approximate index could drop results under a filter: not tried | open |
+| T6 | The meeting page asks for all commitments, all decisions and all meetings to show one meeting; the meetings page asks for all decisions and all minutes for counts | `app/meetings/[id]/page.tsx` lines 90, 404, 474; `app/meetings/page.tsx` 121-122; at this size 3.4 MB and 2.6 MB a read | open; `frontend/` |
+| T6 | No list has pages. Decisions, commitments, documents and the rest grow without end | sizes in "T6 details" | open; needs the page and the API changed together, the owners decide |
+| T6 | `/history` takes 7 trips and a document's versions 7 to 9 (one row a step). They grow with the chain, not with the company | `perf-t6/new.json` | open; not changed |
+| T6 | `test_migration_immutability.py` writes two migration files back with LF, so Windows shows them as changed | after a test run `git status` listed them, with no content change | open |
 
 ## Tried, and not kept
 
@@ -72,6 +119,9 @@ Middle of 30 reads (15 for the dashboard) and of 5 page loads, on Devguru's Wind
 | T1 | Sending `set_config` and `BEGIN` as one text to save a trip on every write | Needs psycopg's own BEGIN to be got round, and `conn.commit()` in the middle of a block would change meaning. Not tried in code |
 | T2 | Reading the sources from Postgres while Neo4j works | It needs the chunk ids Neo4j chooses; reading every readable chunk instead grows with the corpus. Not tried in code |
 | T2 | Both queries as one Cypher statement | Saves at most one round trip (a trivial query is about 3 ms) and gives up running them at once. Not tried in code |
+| T6 | Index on `note_suggestion (result_id)` for `/history` | At 1,000 suggestions a company: 0.39 -> 0.16 ms of about 19, inside the noise. It would cost one index write for each approval and some disk. Tried on `callosum_big`, dropped |
+| T6 | Decision stances read once instead of joined to themselves | 13.7 -> 8.0 ms of SQL in a 206 ms request, inside the noise. Not put in the code |
+| T6 | `/api/facts`: read the passage text only for the 50 shown | 13.5 -> 12.3 ms of SQL, inside the noise. Not put in the code |
 | T2b | The people and access-request lists in one trip with the check that the reader may see them (15 to 11 ms) | Taken out in review: the rows were fetched before the check was looked at. The rule is check first. They stay at 6 trips |
 | T3 | One kept HTTP connection to Ollama for embeddings | In a row it was 47 -> 36 ms, but after 7 s of rest 166 -> 151, inside the spread; questions in real use come far apart |
 | T3 | Neo4j's graph search at the same time as the passage search | Could save at most about 10 ms of about 60 and adds a thread to a frozen file. Not tried in code |
@@ -90,3 +140,6 @@ Middle of 30 reads (15 for the dashboard) and of 5 page loads, on Devguru's Wind
 - T3: `vector_search` is one pipeline; read its cursors after the `with`. `ingest.py` also changed (pattern cache), a frozen file that was not on the T3 list.
 - T3: gated tests were not run (shared databases). Run `test_engine_evidence`, `test_keyword_search`, `test_candidate_rbac_integration`, `test_graph_tenant_isolation` and the ask tests.
 - T3: `flame.py ask` repeats one question, so the embedding comes from memory; `perf/t3/flame_q.py` uses 100 different ones.
+- T6: `prep.pack_review` has its own query for open commitments; a new open status must be added there too.
+- T6: one new test, `tests/test_commitment_filtered_list.py` (no database). The README test counts need +1. Gated tests were not run: run `test_prep_*` and the commitment tests.
+- T6: `perf-t6/routes.py` gives ms, trips, bytes and rows read for every GET route (`COUNT=1` for trips), `dump.py` compares old and new. `callosum_big` is left in place.

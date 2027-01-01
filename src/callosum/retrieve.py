@@ -437,9 +437,11 @@ _FOUND = """
                   FROM unnest(to_tsvector('english', regexp_replace(normalize(%(words)s, NFC), '[^[:alnum:]]+', ' ', 'g')))) w
          WHERE from_start <= 32 OR from_end <= 32
     ), held AS (
-        SELECT c.id, ts_rank(c.search, word, 1) AS weight, count(*) OVER (PARTITION BY word::text) AS holders
-          FROM asked JOIN chunk c ON c.search @@ word
-         WHERE c.sensitivity <= %(top)s
+        SELECT id, weight, count(*) OVER (PARTITION BY word::text) AS holders
+          FROM (SELECT c.id, ts_rank(c.search, word, 1) AS weight, word
+                  FROM asked JOIN chunk c ON c.search @@ word
+                 WHERE c.sensitivity <= %(top)s
+                OFFSET 0) m  -- weighed before they are sorted, or each passage's word list is sorted along
     ), readable AS MATERIALIZED (
         SELECT count(*) AS n FROM chunk WHERE sensitivity <= %(top)s
     ), scored AS (

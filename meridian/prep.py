@@ -11,7 +11,7 @@ from datetime import date, datetime, timezone
 
 from callosum import store
 from callosum.store import DEFAULT_WORKSPACE_ID
-from meridian import agenda, commitments, meetings
+from meridian import agenda, meetings
 
 
 # ---------------------------------------------------------------------------
@@ -103,34 +103,45 @@ def pack_review(
     `today` is the reader's calendar day: UTC's is already tomorrow on an American evening.
     """
     m_uuid = uuid.UUID(str(meeting_id))
-    meetings.get_meeting(str(m_uuid), workspace_id=workspace_id)  # 404 if not here
+    # Open commitments without their update trails: `commitments.list_commitments` would read
+    # every update of every commitment, and this page shows none.
+    meeting, latest, work = store.read(
+        workspace_id,
+        ("SELECT 1 FROM meeting WHERE id = %s", (m_uuid,)),
+        ("""
+            SELECT id, version_no, status
+              FROM board_pack
+             WHERE meeting_id = %s
+             ORDER BY version_no DESC, created_at DESC
+             LIMIT 1
+        """, (m_uuid,)),
+        ("""
+            SELECT c.id, c.title, c.status, c.due_date, c.sensitivity, b.full_name AS owner_name
+              FROM commitment c
+              LEFT JOIN board_member b ON b.id = c.owner_board_member_id
+             WHERE c.sensitivity <= 4 AND c.status IN ('open', 'in_progress', 'blocked')
+             ORDER BY c.due_date ASC NULLS LAST, c.created_at DESC
+        """, ()),
+    )
+    if meeting.fetchone() is None:
+        raise meetings.MeetingNotFound(str(m_uuid))
+    pack = latest.fetchone()
+    # All of it in one statement, split here, so the list and the count describe the same moment.
+    all_open = work.fetchall()
+    open_work = [c for c in all_open if c["sensitivity"] <= clearance]
 
     stale: list[StaleItem] = []
     stale_withheld = 0
     missing: list[MissingDocument] = []
     missing_withheld = 0
     unlinked: list[UnlinkedAgendaItem] = []
-    # All of it in one read, split here, so the list and the count describe the same moment.
-    all_open = commitments.list_commitments(workspace_id=workspace_id, open_only=True, clearance=4)
-    open_work = [c for c in all_open if c.sensitivity <= clearance]
 
-    with store.pg(workspace_id) as conn:
-        pack = conn.execute(
-            """
-            SELECT id, version_no, status
-              FROM board_pack
-             WHERE meeting_id = %s
-             ORDER BY version_no DESC, created_at DESC
-             LIMIT 1
-            """,
-            (m_uuid,),
-        ).fetchone()
-
-        if pack is not None:
+    if pack is not None:
+        outdated, assigned, without = store.read(
+            workspace_id,
             # Successor columns are nulled in SQL when the successor is above clearance,
             # so a hidden revision's id and title never reach this process.
-            for r in conn.execute(
-                """
+            ("""
                 SELECT bpi.id AS item_id, d.id AS document_id, d.title, d.revision,
                        CASE WHEN s.sensitivity <= %(c)s THEN s.id END AS successor_id,
                        CASE WHEN s.sensitivity <= %(c)s THEN s.title END AS successor_title,
@@ -140,30 +151,12 @@ def pack_review(
                   JOIN document s ON s.id = d.superseded_by_id AND s.workspace_id = d.workspace_id
                  WHERE bpi.board_pack_id = %(pack)s AND d.sensitivity <= %(c)s
                  ORDER BY bpi.position
-                """,
-                {"c": clearance, "pack": pack["id"]},
-            ).fetchall():
-                if r["successor_id"] is None:
-                    stale_withheld += 1
-                    continue
-                stale.append(
-                    StaleItem(
-                        item_id=str(r["item_id"]),
-                        document_id=str(r["document_id"]),
-                        title=r["title"],
-                        revision=r["revision"],
-                        successor_id=str(r["successor_id"]),
-                        successor_title=r["successor_title"],
-                        successor_revision=r["successor_revision"],
-                    )
-                )
-
+            """, {"c": clearance, "pack": pack["id"]}),
             # `covered`: the pack's documents plus every revision they replaced. Superseding
             # leaves the old revision assigned to the meeting, so without this the review
             # would ask for the outdated one back. It starts only from items the caller can
             # read: a vanished row must not reveal that a hidden successor is in the pack.
-            for r in conn.execute(
-                """
+            ("""
                 WITH RECURSIVE covered AS (
                     SELECT p.id
                       FROM board_pack_item bpi
@@ -180,18 +173,8 @@ def pack_review(
                   JOIN document d ON d.id = md.document_id AND d.workspace_id = md.workspace_id
                  WHERE md.meeting_id = %(m)s
                  ORDER BY md.assigned_at, d.id
-                """,
-                {"c": clearance, "m": m_uuid, "pack": pack["id"]},
-            ).fetchall():
-                if r["document_id"] is None:
-                    missing_withheld += 1
-                elif not r["in_pack"]:
-                    missing.append(MissingDocument(document_id=str(r["document_id"]), title=r["title"]))
-
-            unlinked = [
-                UnlinkedAgendaItem(agenda_item_id=str(r["id"]), title=agenda._readable(r, clearance)["title"], position=r["position"])
-                for r in conn.execute(
-                    agenda._ITEM_SELECT + """
+            """, {"c": clearance, "m": m_uuid, "pack": pack["id"]}),
+            (agenda._ITEM_SELECT + """
                      WHERE a.meeting_id = %(m)s
                        AND NOT EXISTS (
                            SELECT 1 FROM board_pack_item bpi
@@ -200,18 +183,32 @@ def pack_review(
                               AND bpi.agenda_item_id = a.id
                               AND d.sensitivity <= %(c)s)
                      ORDER BY a.position
-                    """,
-                    {"c": clearance, "m": m_uuid, "pack": pack["id"]},
-                ).fetchall()
-            ]
-
-        owner_names = {
-            str(r["id"]): r["full_name"]
-            for r in conn.execute(
-                "SELECT id, full_name FROM board_member WHERE id = ANY(%s)",
-                ([uuid.UUID(c.owner_board_member_id) for c in open_work],),
-            ).fetchall()
-        }
+            """, {"c": clearance, "m": m_uuid, "pack": pack["id"]}),
+        )
+        for r in outdated.fetchall():
+            if r["successor_id"] is None:
+                stale_withheld += 1
+                continue
+            stale.append(
+                StaleItem(
+                    item_id=str(r["item_id"]),
+                    document_id=str(r["document_id"]),
+                    title=r["title"],
+                    revision=r["revision"],
+                    successor_id=str(r["successor_id"]),
+                    successor_title=r["successor_title"],
+                    successor_revision=r["successor_revision"],
+                )
+            )
+        for r in assigned.fetchall():
+            if r["document_id"] is None:
+                missing_withheld += 1
+            elif not r["in_pack"]:
+                missing.append(MissingDocument(document_id=str(r["document_id"]), title=r["title"]))
+        unlinked = [
+            UnlinkedAgendaItem(agenda_item_id=str(r["id"]), title=agenda._readable(r, clearance)["title"], position=r["position"])
+            for r in without.fetchall()
+        ]
 
     today = today or datetime.now(timezone.utc).date()
     return PackReview(
@@ -226,12 +223,12 @@ def pack_review(
         agenda_without_document=unlinked,
         open_commitments=[
             OpenCommitment(
-                id=c.id,
-                title=c.title,
-                status=c.status,
-                owner_name=owner_names.get(c.owner_board_member_id),
-                due_date=c.due_date,
-                overdue=c.is_overdue(today=today),
+                id=str(c["id"]),
+                title=c["title"],
+                status=c["status"],
+                owner_name=c["owner_name"],
+                due_date=c["due_date"],
+                overdue=c["due_date"] is not None and c["due_date"] < today,
             )
             for c in open_work
         ],

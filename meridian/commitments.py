@@ -444,11 +444,33 @@ def list_commitments(
 
     # NULLS LAST so undated work sorts after dated work rather than ahead of it —
     # a commitment with no deadline is not the most urgent thing on the list.
-    query += " ORDER BY due_date ASC NULLS LAST, created_at DESC"
+    order = "due_date ASC NULLS LAST, created_at DESC"
 
-    found, trails = store.read(workspace_id, (query, params), _updates_statement(*theirs))
-    updates = _updates_by_commitment(trails.fetchall())
-    return [_row_to_commitment(r, updates=updates.get(str(r["id"]), [])) for r in found.fetchall()]
+    if owner_board_member_id is None and status is None and not open_only:
+        found, trails = store.read(workspace_id, (f"{query} ORDER BY {order}", params), _updates_statement(*theirs))
+        updates = _updates_by_commitment(trails.fetchall())
+        return [_row_to_commitment(r, updates=updates.get(str(r["id"]), [])) for r in found.fetchall()]
+
+    # Owner and status can change, so here one statement reads the records and their trails
+    # together: only the trails that are shown, and from the same moment.
+    rows = store.read(workspace_id, (f"""
+        SELECT c.*, u.id AS u_id, u.note AS u_note, u.new_status AS u_new_status,
+               u.author_board_member_id AS u_author, u.created_at AS u_created_at
+          FROM ({query}) c
+          LEFT JOIN commitment_update u ON u.commitment_id = c.id
+         ORDER BY {order}, c.id, u.created_at
+    """, params))[0].fetchall()
+    found_rows: dict[uuid.UUID, dict] = {}
+    trail: dict[uuid.UUID, list[CommitmentUpdate]] = {}
+    for r in rows:
+        found_rows.setdefault(r["id"], r)
+        if r["u_id"] is not None:
+            trail.setdefault(r["id"], []).append(_row_to_update({
+                "id": r["u_id"], "commitment_id": r["id"], "note": r["u_note"], "new_status": r["u_new_status"],
+                "author_board_member_id": r["u_author"], "created_at": r["u_created_at"],
+                "workspace_id": r["workspace_id"],
+            }))
+    return [_row_to_commitment(r, updates=trail.get(i, [])) for i, r in found_rows.items()]
 
 
 def update_commitment(
