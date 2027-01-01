@@ -193,6 +193,9 @@ it("asks before rejecting a suggestion, and sends the reason when one is typed",
   const server = open([{ ...NOTE, suggestions: [waiting] }], { [`POST ${path}`]: { ...waiting, status: "rejected" } });
   fireEvent.click(await screen.findByRole("button", { name: "Reject" }));
   expect(button("Not yet")).toHaveFocus();
+  fireEvent.click(button("Not yet"));
+  expect(screen.getByRole("button", { name: "Reject" }).closest("li")).toHaveFocus();
+  fireEvent.click(screen.getByRole("button", { name: "Reject" }));
   expect(server.mock.calls.filter(([url]) => url === path)).toEqual([]);
   pick("Why? (optional)", "Said in jest");
   fireEvent.click(button("Yes, reject"));

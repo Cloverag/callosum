@@ -37,6 +37,8 @@ export default function FactsPage() {
   const [announcement, setAnnouncement] = useSaid();
   /** Left where they stand until the reader moves on: a list that closes up puts the next Approve under the same click. */
   const [decided, setDecided] = useState<Record<string, "approve" | "reject">>({});
+  /** How many were rejected here, so that the list of them is read again. */
+  const [rejections, setRejections] = useState(0);
   const listRef = useRef<HTMLDivElement>(null);
 
   const load = useCallback(() => factsApi.list().then(setQueue).catch((e) => setError(asApiError(e))), []);
@@ -52,6 +54,7 @@ export default function FactsPage() {
     try {
       await factsApi.decide(fact.id, action, reason);
       const settled = { ...decided, [fact.id]: action };
+      if (action === "reject") setRejections((n) => n + 1);
       setAnnouncement(`${action === "approve" ? "Approved" : "Rejected"}: ${nameOf(fact)}.`);
       // The next ones, once all of these are done.
       if (queue && waitingIn(queue, settled) > 0 && queue.facts.every((f) => settled[f.id])) {
@@ -132,6 +135,7 @@ export default function FactsPage() {
       </div>
 
       <Rejected
+        rejections={rejections}
         onReturned={(fact) => {
           // It is waiting again, so it no longer stands in the list as rejected.
           setDecided((was) => Object.fromEntries(Object.entries(was).filter(([id]) => id !== fact.id)));
@@ -144,25 +148,28 @@ export default function FactsPage() {
 }
 
 /** What somebody turned down. Closed, and not read, until asked for. */
-function Rejected({ onReturned }: { onReturned: (fact: Fact) => void }) {
+function Rejected(props: { rejections: number; onReturned: (fact: Fact) => void }) {
   const [open, setOpen] = useState(false);
   return (
     <details className="mt-8" onToggle={(e) => setOpen(e.currentTarget.open)}>
       <summary className="cursor-pointer py-1 text-lg font-semibold text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">Rejected</summary>
-      {open && <RejectedList onReturned={onReturned} />}
+      {open && <RejectedList {...props} />}
     </details>
   );
 }
 
-function RejectedList({ onReturned }: { onReturned: (fact: Fact) => void }) {
+function RejectedList({ rejections, onReturned }: { rejections: number; onReturned: (fact: Fact) => void }) {
   const canEdit = useCanEdit();
   const [list, setList] = useState<Awaited<ReturnType<typeof factsApi.rejected>> | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [failed, setFailed] = useState<{ id: string; error: ApiError } | null>(null);
   const here = useRef<HTMLDivElement>(null);
-  const load = useCallback(() => factsApi.rejected().then(setList, (e) => setError(asApiError(e))), []);
-  useEffect(() => void load(), [load]);
+  const load = useCallback(() => factsApi.rejected().then((got) => {
+    setList(got);
+    setError(null);
+  }, (e) => setError(asApiError(e))), []);
+  useEffect(() => void load(), [load, rejections]);
   useSaved(load);
 
   async function putBack(fact: Fact) {

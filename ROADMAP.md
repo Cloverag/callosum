@@ -739,6 +739,7 @@ the pull request of its phase is listed here, then fixed in one branch of its ow
 | 15 | A server that answers one byte at a time held up every other company's messages | **Fixed**, a minute at most |
 | 16 | Drafted minutes carried the day in Greenwich, not the company's | **Fixed** |
 | 17 | An empty line copied from `.env.example` stopped the API from starting; the hourly limit could be passed by sending at once; what waited when a channel was switched off waited for good; a title could read differently in the mail than in the preview; work changed by a colleague's update was not listed | **Fixed** |
+| 19 | The commitments list could go empty when the filter was changed within four seconds of a send; buttons were offered that the server always refuses; a rejected fact did not show in the open list of rejected ones; the keyboard lost its place after "Not yet" | **Fixed** |
 | 18 | Nine rules had no test that fails without them | **Tests added** |
 
 ## P9 — Product quality gates and operations

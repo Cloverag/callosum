@@ -52,12 +52,25 @@ it("lists what was rejected only when opened, with who and why, and puts one bac
   expect(posts(server)).toEqual([["/api/facts/f9/return", undefined]]);
 });
 
+it("shows a rejection in the open list of rejected facts at once, also after that list could not be read", async () => {
+  const answers: Record<string, [number, unknown]> = { "GET /api/facts/rejected": [500, {}], "POST /api/facts/f1/reject": [204, null] };
+  open(<FactsPage />, answers);
+  const details = (await screen.findByText("Rejected")).closest("details")!;
+  details.open = true;
+  fireEvent(details, new Event("toggle"));
+  expect(await within(details).findByText(/could not be loaded/i)).toBeInTheDocument();
+  answers["GET /api/facts/rejected"] = [200, { facts: [rejected], total: 1, withheld: 0 }];
+  fireEvent.click(screen.getByRole("button", { name: "Reject: Pat Lee" }));
+  fireEvent.click(screen.getByRole("button", { name: "Yes, reject: Pat Lee" }));
+  expect(await within(details).findByText("Rejected by Sam Roy. Why: Not a real company")).toBeInTheDocument();
+});
+
 it("lists this meeting's resolutions and links each decision to its own page", async () => {
   const resolution = (id: string, decision_id: string, title: string) => ({ id, decision_id, title, status: "adopted", votes: [] });
-  open(<MeetingViewPage />, { "GET /api/resolutions": [200, [resolution("r1", "x1", "Resolved to adopt"), resolution("r2", "elsewhere", "Of another meeting")]] });
+  const server = open(<MeetingViewPage />, { "GET /api/resolutions": [200, [resolution("r1", "x1", "Resolved to adopt")]] });
   const list = within(await screen.findByRole("region", { name: "Resolutions" }));
   expect(await list.findByRole("link", { name: "Resolved to adopt" })).toHaveAttribute("href", "/resolutions#r1");
   expect(list.getByText("Adopted")).toBeInTheDocument();
-  expect(screen.queryByText("Of another meeting")).toBeNull();
+  expect(server.mock.calls.map(([url]) => url)).toContain("/api/resolutions?meeting_id=m1");
   expect(screen.getByRole("link", { name: "Adopt the plan" })).toHaveAttribute("href", "/decisions/x1");
 });

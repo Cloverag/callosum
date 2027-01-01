@@ -56,9 +56,12 @@ export function usePaged<T extends { id: string }, P extends Page<T>>(read: (fil
   /** Only the newest request may change what is shown. */
   const turn = useRef(0);
   const landed = useRef(0);
+  const now = useRef<{ of: string; run: (further: number) => Promise<T[] | void> } | null>(null);
 
   // "Show more" reads what is shown again with it: joined to an older answer, it would bring back what a save just changed.
-  const fetchUpTo = useCallback((further: number) => {
+  const fetchUpTo = useCallback((further: number): Promise<T[] | void> => {
+    // A save or a timer may still hold the reader of a filter that was left meanwhile. What is on screen is read again.
+    if (now.current && now.current.of !== of) return now.current.run(further);
     if (wanted.current.of !== of) wanted.current = { of, n: placesOf(read).get(place(of) ?? "") ?? PAGE };
     const n = (wanted.current.n += further);
     const mine = ++turn.current;
@@ -86,6 +89,9 @@ export function usePaged<T extends { id: string }, P extends Page<T>>(read: (fil
       },
     );
   }, [read, of]);
+  useEffect(() => {
+    now.current = { of, run: fetchUpTo };
+  }, [of, fetchUpTo]);
   const load = useCallback(() => fetchUpTo(0), [fetchUpTo]);
 
   const page = got?.of === of ? got : null;

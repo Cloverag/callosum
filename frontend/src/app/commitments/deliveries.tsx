@@ -30,8 +30,10 @@ function state(d: Delivery): string {
  * The e-mails and external tasks of one commitment: what happened to each, and, for an editor, sending one.
  * Sending always goes through the words first.
  */
-export function Deliveries({ commitment, channels, canSend, onChanged }: {
+export function Deliveries({ commitment, channels, reachable, canSend, onChanged }: {
   commitment: Commitment;
+  /** The owner is on the board and has a contact e-mail. */
+  reachable: boolean;
   /** `null` until known, and then nothing is offered. */
   channels: Channels | null;
   /** An editor, on open work. */
@@ -45,10 +47,10 @@ export function Deliveries({ commitment, channels, canSend, onChanged }: {
 
   const taskName = channels?.task_name ?? "Tasks";
   const open = canSend && isOpen(commitment);
-  // A second reminder on its way, or a second task, is refused, so it is not offered.
+  // What the server would refuse is not offered: a second one on its way, nobody to write to, restricted work elsewhere.
   const offered = !open || !channels ? [] : ([
-    channels.reminder && !commitment.deliveries.some((d) => d.kind === "reminder" && (d.status === "waiting" || d.status === "sending")) && ["reminder", "Send a reminder"],
-    channels.task && !commitment.deliveries.some((d) => d.kind === "task" && LIVE.includes(d.status)) && ["task", `Send to ${taskName}`],
+    channels.reminder && reachable && !commitment.deliveries.some((d) => d.kind === "reminder" && (d.status === "waiting" || d.status === "sending")) && ["reminder", "Send a reminder"],
+    channels.task && commitment.sensitivity === 0 && !commitment.deliveries.some((d) => d.kind === "task" && LIVE.includes(d.status)) && ["task", `Send to ${taskName}`],
   ].filter(Boolean) as [DeliveryKind, string][]);
 
   async function run(what: string, call: () => Promise<unknown>) {

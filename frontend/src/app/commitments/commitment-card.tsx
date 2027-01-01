@@ -51,6 +51,7 @@ export function CommitmentCard({
 }) {
   const overdue = isOverdue(commitment, today);
   const owner = nameOf(commitment.owner_board_member_id, members ?? []);
+  const reachable = !!members?.some((m) => m.id === commitment.owner_board_member_id && m.active && m.contact_email);
   const latest = commitment.updates.at(-1);
   const earlier = commitment.updates.slice(0, -1).reverse();
   const update = (u: CommitmentUpdate) => (
@@ -82,7 +83,7 @@ export function CommitmentCard({
       }
       actions={
         <>
-          {onUpdate && !channels?.reminder && overdue && owner && commitment.due_date && <CopyReminder title={commitment.title} decision={commitment.decision_title} owner={owner} due={commitment.due_date} />}
+          {onUpdate && !(channels?.reminder && reachable) && overdue && owner && commitment.due_date && <CopyReminder title={commitment.title} decision={commitment.decision_title} owner={owner} due={commitment.due_date} />}
           {onUpdate && <Button size="sm" variant="secondary" onClick={onUpdate} aria-label={`Record update: ${commitment.title}`}>Record update</Button>}
           {onCorrect && <Button size="sm" variant="ghost" onClick={onCorrect} aria-label={`Correct: ${commitment.title}`}>Correct</Button>}
           <RecordHistory
@@ -146,7 +147,7 @@ export function CommitmentCard({
           </ol>
         </details>
       )}
-      <Deliveries commitment={commitment} channels={channels} canSend={!!onUpdate} onChanged={onChanged} />
+      <Deliveries commitment={commitment} channels={channels} reachable={reachable} canSend={!!onUpdate} onChanged={onChanged} />
     </Entry>
   );
 }

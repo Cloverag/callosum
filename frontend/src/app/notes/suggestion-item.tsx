@@ -61,6 +61,10 @@ export function SuggestionItem({
   const [busy, setBusy] = useState<"approve" | "reject" | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
   const row = useRef<HTMLLIElement>(null);
+  const notYet = () => {
+    setRejecting(false);
+    row.current?.focus(); // the button that had focus goes
+  };
 
   // A position can only be added while its decision is still open.
   const offered = s.kind === "position" ? decisions.filter((d) => d.status === "proposed") : decisions.filter(takesWork);
@@ -254,13 +258,13 @@ export function SuggestionItem({
             onKeyDown={(e) => {
               if (e.key !== "Escape" || busy) return;
               e.preventDefault();
-              setRejecting(false);
+              notYet();
             }}
           >
             <p className="w-full text-sm text-foreground">Reject it? It is not recorded.</p>
             <ReasonField value={reason} onChange={setReason} disabled={busy !== null} onEnter={() => send("reject")} />
             <span className="flex w-full gap-2">
-              <Button size="sm" variant="secondary" autoFocus disabled={busy !== null} onClick={() => setRejecting(false)}>Not yet</Button>
+              <Button size="sm" variant="secondary" autoFocus disabled={busy !== null} onClick={notYet}>Not yet</Button>
               <Button size="sm" variant="danger" loading={busy === "reject"} onClick={() => send("reject")}>Yes, reject</Button>
             </span>
           </div>
