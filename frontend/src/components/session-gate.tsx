@@ -109,11 +109,13 @@ export function useCanEdit(): boolean {
  * `/privacy` is the public notice for that same unsigned visitor. Gating it
  * would send them to Sign in, which is the opposite of a privacy page.
  *
+ * `/join` is where an invitation leads. Whoever opens it usually has no account yet.
+ *
  * Rendering these outside the provider is safe: `useSession()` is typed
  * `Session | null` and its consumers (`Header`, `AssistantRail`) already handle the
  * null case, because that is the context default.
  */
-const UNGATED_ROUTES = new Set(["/demo", "/privacy"]);
+const UNGATED_ROUTES = new Set(["/demo", "/privacy", "/join"]);
 
 export function SessionGate({ children, initial = null }: { children: ReactNode; initial?: AuthContext | null }) {
   const [state, setState] = useState<State>(initial ? { phase: "ready", context: initial } : { phase: "checking" });
@@ -146,6 +148,13 @@ export function SessionGate({ children, initial = null }: { children: ReactNode;
    * from inside `children`, and nothing tells this component that it did.
    */
   const phase = useRef(state.phase);
+  // Somebody who came by an invitation never typed the ID, and would be asked for it tomorrow.
+  const joined = state.phase === "ready" ? state.context.workspace_id : null;
+  useEffect(() => {
+    try {
+      if (joined) window.localStorage.setItem(WORKSPACE_STORAGE_KEY, joined);
+    } catch { /* storage is blocked: they type it */ }
+  }, [joined]);
   // eslint-disable-next-line react-hooks/refs -- pre-existing, left as-is: latest-phase ref read by the pathname effect.
   phase.current = state.phase;
   useEffect(() => {
@@ -343,12 +352,6 @@ function ChooseWorkspace({ onSelected, stale }: { onSelected: () => void; stale?
   const [error, setError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [name, setName] = useState("");
-  // What a founder needs to give this person access. Not worth an error if it cannot be read.
-  const [account, setAccount] = useState<string | null>(null);
-
-  useEffect(() => {
-    authApi.me().then((me) => setAccount(me.principal_id)).catch(() => {});
-  }, []);
 
   useEffect(() => {
     try {
@@ -373,9 +376,6 @@ function ChooseWorkspace({ onSelected, stale }: { onSelected: () => void; stale?
         setCreating(false);
       }
       await authApi.selectWorkspace(workspaceId);
-      try {
-        window.localStorage.setItem(WORKSPACE_STORAGE_KEY, workspaceId);
-      } catch { /* storage is blocked: they type it again next time */ }
       onSelected();
     } catch (e) {
       // The server's own message is shown rather than a friendlier invention. It
@@ -441,10 +441,8 @@ function ChooseWorkspace({ onSelected, stale }: { onSelected: () => void; stale?
       >
         {creating ? "Use an existing workspace" : "Create a new workspace"}
       </Button>
-      {account && !creating && (
-        <p className="mt-4 text-xs text-muted-foreground">
-          To join one, send its founder your account ID: <span className="break-all text-foreground">{account}</span>
-        </p>
+      {!creating && (
+        <p className="mt-4 text-xs text-muted-foreground">To join one for the first time, ask its founder for an invitation link.</p>
       )}
     </form>
   );

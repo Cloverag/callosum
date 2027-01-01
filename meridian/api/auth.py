@@ -10,7 +10,8 @@ The flow, and where each ADR lands:
     GET /auth/callback  <- provider returns a code
                            authlib exchanges it and VALIDATES the id_token
                            `sub` -> principal_id            (ADR-010)
-                           unprovisioned subject -> 403      (ADR-011)
+                           unprovisioned subject -> 403      (ADR-011), unless they
+                           came by an invitation             (ADR-021)
                            identity written to the session   (ADR-009)
     POST /auth/logout   -> clear the session
     GET  /auth/me       -> who the session says you are
@@ -26,16 +27,16 @@ stops. Clearance comes from a membership, per request, once a workspace exists.
 
 import asyncio
 import time
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Annotated, Any
 
 from fastapi import APIRouter, HTTPException, Request, status
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse, RedirectResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, StringConstraints
 
 from callosum import store
 from callosum.identity import IdentityNotProvisioned, PrincipalNotFound, resolve_identity
-from meridian import profiles
+from meridian import invitations, profiles
 from meridian.api import deps
 from meridian.api import session as sess
 from meridian.api.config import ApiSettings, api_settings
@@ -109,7 +110,48 @@ async def login(request: Request):
     """
     client = _client(request)
     settings = api_settings()
-    return await client.authorize_redirect(request, settings.oidc_redirect_url)
+    # Somebody joining may be signed in to the provider with another address than the invited one.
+    # Without this it would answer with that account every time, and never ask.
+    fresh = {"prompt": "login"} if request.session.get(sess.INVITATION) else {}
+    return await client.authorize_redirect(request, settings.oidc_redirect_url, **fresh)
+
+
+class InvitationSecret(BaseModel):
+    """In the body, never in an address: addresses are logged."""
+
+    secret: Annotated[str, StringConstraints(min_length=20, max_length=200)]
+
+
+@router.post("/invitation")
+def look_at_invitation(link: InvitationSecret) -> invitations.Offer:
+    """What an invitation offers, for somebody who has not signed in. Changes nothing."""
+    return invitations.look(link.secret)
+
+
+@router.post("/invitation/accept")
+def accept_invitation(link: InvitationSecret, request: Request) -> invitations.Offer:
+    """Keeps the invitation for the sign-in that follows. Nobody joins before `/auth/callback`."""
+    offer = invitations.look(link.secret)
+    request.session[sess.INVITATION] = link.secret
+    return offer
+
+
+async def _join(request: Request, secret: str, claims: dict[str, Any], issuer: str, subject: str) -> RedirectResponse:
+    """Uses an invitation for the login that was just validated. This, and no login alone, makes a person (ADR-021)."""
+    # Only `true` will do: an address nobody verified is one anybody can claim.
+    if claims.get("email_verified") is not True or not isinstance(claims.get("email"), str):
+        outcome = "unverified"
+    else:
+        done = await run_in_threadpool(
+            invitations.accept, secret, provider=issuer, subject=subject, email=claims["email"]
+        )
+        outcome = done.outcome
+        if done.principal_id and done.workspace_id:
+            sess.establish(request.session, principal_id=done.principal_id, provider=issuer, subject=subject)
+            # Not a guess (ADR-012): they pressed a button that named this company.
+            sess.select_workspace(request.session, done.workspace_id)
+            return RedirectResponse(url="/", status_code=status.HTTP_303_SEE_OTHER)
+    return RedirectResponse(url=f"/join?problem={outcome}", status_code=status.HTTP_303_SEE_OTHER)
 
 
 @router.get("/callback")
@@ -143,6 +185,9 @@ async def callback(request: Request):
             status.HTTP_400_BAD_REQUEST, detail="Identity provider returned no subject claim."
         )
 
+    if secret := request.session.pop(sess.INVITATION, None):
+        return await _join(request, secret, claims, issuer, subject)
+
     # The issuer is taken from the VALIDATED token, not from configuration, so the
     # (provider, subject) pair stored is the one the provider actually asserted.
     def _resolve() -> str:
@@ -157,12 +202,12 @@ async def callback(request: Request):
     try:
         principal_id = await run_in_threadpool(_resolve)
     except IdentityNotProvisioned as exc:
-        # ADR-011. The provider authenticated them; this system has no record of
-        # them, and login does not create one. Safe to be specific: they proved
+        # ADR-011 and ADR-021. The provider authenticated them; this system has no record
+        # of them, and a login without an invitation does not create one. Safe to be specific: they proved
         # control of this subject, so they learn only about their own account.
         raise HTTPException(
             status.HTTP_403_FORBIDDEN,
-            detail="Your identity is not provisioned for this workspace. Ask an administrator.",
+            detail="You have no account here yet. Ask the company's founder for an invitation link.",
         ) from exc
 
     sess.establish(request.session, principal_id=str(principal_id), provider=issuer, subject=subject)

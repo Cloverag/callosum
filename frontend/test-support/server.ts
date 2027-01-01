@@ -105,6 +105,10 @@ const RECORDS: Record<string, unknown> = {
   },
   "/api/board-members": [{ ...base, id: "b1", principal_id: null, full_name: "Pat Lee", organization: null, role: "director", contact_email: null, voting: "voting", active: true }],
   "/api/membership": [{ principal_id: "p", name: "Pat Lee", role: "founder" }, { principal_id: "p2", name: "Sam Roy", role: "director" }],
+  "/api/invitations": [
+    { id: "i1", name: "Ada Park", email: "ada@example.com", role: "director", invited_by: "p", created_at: T, expires_at: tomorrowAt(10), problem: null },
+    { id: "i2", name: "Old Link", email: "old@example.com", role: "observer", invited_by: "p", created_at: T, expires_at: T, problem: "expired" },
+  ],
   "/api/membership/requests": [{ id: "q9", workspace_id: W, principal_id: "p7", role: "investor", status: "pending", requested_by: "p2", decided_by: null, decided_at: null, decision_reason: null }],
   "/api/conflicts": [
     { id: "e1", name_a: "Raj Patel", type_a: "PERSON", name_b: "Rajesh Patel", type_b: "PERSON", similarity: 0.9, quote_a: "a", quote_b: "b", sensitivity: 1, status: "pending", created_at: T },

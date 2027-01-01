@@ -296,15 +296,9 @@ describe("people", () => {
     fireEvent.click(screen.getByRole("button", { name: "Remove Sam Roy's access" }));
     fireEvent.click(await screen.findByRole("button", { name: "Remove access" }));
     await screen.findByText("Access removed.");
-    fireEvent.click(screen.getByRole("button", { name: "Give access" }));
-    fireEvent.change(await screen.findByLabelText("Account ID"), { target: { value: "p8" } });
-    fireEvent.change(screen.getByLabelText("Role"), { target: { value: "observer" } });
-    fireEvent.click(screen.getByRole("button", { name: /^(Save|(Add|Record|Replace|Give|Change|Take|Mark|Finalise|Remove)\b.*)$/ }));
-    await screen.findByText("Access given.");
     expect(posts(server)).toEqual([
       ["/api/membership/requests/q9/approve", undefined],
       ["/api/membership/p2/revoke", undefined],
-      ["/api/membership", { principal_id: "p8", role: "observer" }],
     ]);
   });
 
@@ -346,12 +340,11 @@ describe("people", () => {
 it("creates a workspace once, even when opening it fails the first time", async () => {
   const server = start({
     "GET /auth/context": [409, { error: { code: "workspace_not_selected", detail: "Choose a workspace." } }],
-    "GET /auth/me": [200, { principal_id: "acc-1" }],
     "POST /workspaces": [201, { workspace_id: "w-new" }],
     "POST /auth/workspace": [500, { error: { code: "internal", detail: "x" } }],
   });
   render(<SessionGate><p>in</p></SessionGate>);
-  expect(await screen.findByText("acc-1")).toBeInTheDocument();
+  expect(await screen.findByText(/ask its founder for an invitation link/)).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Create a new workspace" }));
   fireEvent.change(screen.getByLabelText("Company name"), { target: { value: "Harbor Ltd" } });
   fireEvent.click(screen.getByRole("button", { name: "Create" }));
@@ -368,7 +361,6 @@ it("signs in where the browser keeps nothing", async () => {
   try {
     const server = start({
       "GET /auth/context": [409, { error: { code: "workspace_not_selected", detail: "Choose a workspace." } }],
-      "GET /auth/me": [200, { principal_id: "acc-1" }],
       "POST /auth/workspace": [200, {}],
     });
     render(<SessionGate><p>in</p></SessionGate>);

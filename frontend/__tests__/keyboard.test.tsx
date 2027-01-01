@@ -66,8 +66,8 @@ describe("navigation", () => {
   it("gives every page of the app a way to reach it", () => {
     const app = join(__dirname, "../src/app");
     const pages = readdirSync(app, { withFileTypes: true }).filter((d) => d.isDirectory() && existsSync(join(app, d.name, "page.tsx"))).map((d) => `/${d.name}`);
-    // The public demo has its own address, and the privacy notice is linked from Settings and the sign-in page.
-    expect(PAGES.map((p) => p.href).sort()).toEqual(pages.filter((p) => !["/demo", "/privacy"].includes(p)).sort());
+    // The public demo has its own address, an invitation is opened from its link, and the privacy notice is linked from Settings and the sign-in page.
+    expect(PAGES.map((p) => p.href).sort()).toEqual(pages.filter((p) => !["/demo", "/join", "/privacy"].includes(p)).sort());
   });
 
   it("mobile: the drawer takes focus, Escape closes it, and focus goes back to the menu button", async () => {

@@ -24,6 +24,7 @@ import NotFound from "../src/app/not-found";
 import PeoplePage from "../src/app/people/page";
 import PacksPage from "../src/app/packs/page";
 import PreparePage from "../src/app/prepare/page";
+import JoinPage from "../src/app/join/page";
 import PrivacyPage from "../src/app/privacy/page";
 import ResolutionsPage from "../src/app/resolutions/page";
 import SettingsPage from "../src/app/settings/page";
@@ -102,6 +103,16 @@ describe("every page", () => {
     serve();
     await open(Page, "/dashboard");
     expect(await violations()).toEqual([]);
+  });
+
+  it("the page an invitation opens, before and after it is read", async () => {
+    window.history.replaceState(null, "", "/join#secret");
+    serve({ writes: { "POST /auth/invitation": { company: "Aster Ltd", invited_by: "Pat Lee", name: "Ada Park", email_hint: "a…@example.com", role: "director", expires_at: "2027-01-08T10:00:00Z" } } });
+    render(<JoinPage />); // it has no menu round it
+    await screen.findByRole("heading", { name: "Join Aster Ltd" });
+    expect(screen.getAllByRole("main")).toHaveLength(1);
+    expect(await violations()).toEqual([]);
+    window.history.replaceState(null, "", "/");
   });
 
   it("the demo page", async () => {

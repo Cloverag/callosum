@@ -136,7 +136,8 @@ in the table, and `principal_identity` rows for people who were never invited. M
 what grants clearance in this system; an identity with no membership is not a lesser user,
 it is a record nobody asked for. Provisioning is an administrative act and stays one.
 **Status:** Accepted (P3, owner-approved 2026-07-29). Built — unknown subjects are
-refused; the demo IdP user `stranger` exists specifically to prove that.
+refused; the demo IdP user `stranger` exists specifically to prove that. **Amended by
+ADR-021:** an invitation may create a person. A login alone still never does.
 
 ## ADR-012 — Workspace is selected explicitly and re-validated on every request
 **Decision:** where a principal holds more than one membership, an explicit selection step
@@ -388,3 +389,24 @@ The discriminator is whether a reader will *act on what is shown as if it were t
 **Consequences:** The filter is in the SQL, before anything is read. The response is `no-store`. Reading a document is **not** recorded in the audit trail, as with every other read. Lowering a document's sensitivity stays impossible (ADR-017), so filing it at the right level matters more than before.
 
 **Status:** Accepted by Devguru, 2026-12-26.
+
+## ADR-021 — A person is created by an invitation, never by a login alone
+
+**Decision:** A founder or an admin invites one email address to one role and sends the link themselves. Whoever opens it, presses Join and signs in with that address, verified by the login provider, joins. The person, their login and their membership are written together or not at all. Everybody else who signs in without an account is refused as before (ADR-011).
+
+**Origin:** P6.5-B. A new person had to be added to the database by hand, and IDs were copied between people.
+
+**Alternatives:** (a) whoever holds the link may use it; (b) open sign-up; (c) link a new login to an existing person with the same email.
+
+**Why:** (a) lets a forwarded link put a stranger on a board. (b) is what ADR-011 refused. (c) is what ADR-010 refused: addresses are given to new people, and the second holder would open every company of the first. They are told to sign in the old way instead.
+
+**Consequences:**
+- The link holds 256 random bits, after the `#`, which a browser does not send, so it is in no server log. The database has only its hash, and the runtime role cannot read that.
+- The runtime role still cannot insert people or logins. `accept_invitation()` (`0039`) does, and takes the role, the company and the name from the invitation.
+- A link works once, for 7 days. It stops when it is withdrawn or replaced, when its sender may no longer invite (ADR-019), and when the person's access is removed.
+- It never changes the role of somebody who already has access.
+- The login provider must send `email` and `email_verified: true`. One that does not cannot be used for invitations.
+- An operator invites the first founder of a new company: `python -m meridian.invitations`. That link works only while the company has nobody.
+- Landing in the company after joining is not a guess (ADR-012): the button named it.
+
+**Status:** Accepted by both maintainers: Devguru, 2027-01-01, who reports Raghav's agreement. Built.
