@@ -110,8 +110,9 @@ def downgrade() -> None:
         """
         DO $$ BEGIN
             IF EXISTS (SELECT 1 FROM decision_no_work) OR EXISTS (SELECT 1 FROM delivery)
-               OR EXISTS (SELECT 1 FROM commitment_update WHERE written_by IS NOT NULL) THEN
-                RAISE EXCEPTION 'exceptions, sends or named updates exist; downgrading would delete them';
+               OR EXISTS (SELECT 1 FROM commitment_update WHERE written_by IS NOT NULL)
+               OR EXISTS (SELECT 1 FROM workspace WHERE reminder_days <> 7) THEN
+                RAISE EXCEPTION 'exceptions, sends, named updates or a changed number of days exist; downgrading would delete them';
             END IF;
         END $$;
         """
