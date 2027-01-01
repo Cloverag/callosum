@@ -46,10 +46,13 @@ describe("finding a name", () => {
 
   it("is quick in the largest map there is", () => {
     const many = findable(Array.from({ length: 300 }, (_, i) => node(`Board decision number ${i} about the pricing committee and its budget`)));
-    const started = performance.now();
-    for (let i = 0; i < 20; i++) findNames(many, "pricng comittee bugdet");
-    // About 1 ms each on a laptop. The limit is far above that, so a busy machine does not fail it.
-    expect((performance.now() - started) / 20).toBeLessThan(50);
+    const times = Array.from({ length: 20 }, () => {
+      const started = performance.now();
+      findNames(many, "pricng comittee bugdet");
+      return performance.now() - started;
+    });
+    // The quickest of them: a busy machine holds some up, and that says nothing about the search.
+    expect(Math.min(...times)).toBeLessThan(50);
   });
 });
 

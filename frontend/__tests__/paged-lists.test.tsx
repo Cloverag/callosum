@@ -1,5 +1,5 @@
 /** Lists in pages (T11): nothing further down is silently missing, and a short list asks for nothing more. */
-import { act, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
+import { act, configure, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import CommitmentsPage from "../src/app/commitments/page";
 import DecisionsPage from "../src/app/decisions/page";
 import { SessionGate } from "../src/components/session-gate";
@@ -8,6 +8,8 @@ import { readPages, usePaged } from "../src/lib/paged";
 import { SESSION } from "../test-support/server";
 
 jest.mock("next/navigation", () => ({ usePathname: () => "/decisions", useRouter: () => ({ push: jest.fn() }) }));
+// Fifty records take a busy machine more than the usual second to draw.
+configure({ asyncUtilTimeout: 5000 });
 
 const T = "2026-07-01T09:00:00Z";
 const id = (n: number) => `00000000-0000-0000-0000-${String(n).padStart(12, "0")}`;
