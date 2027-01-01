@@ -55,6 +55,24 @@ describe("/memory reads the live graph", () => {
     expect(screen.queryByText(/Sample data/)).not.toBeInTheDocument();
   });
 
+  it("finds a misspelt word in the list, and says that it is a guess", async () => {
+    get.mockResolvedValue(response());
+    render(<MemoryPage />);
+    const field = await screen.findByRole("searchbox");
+    const facts = () => screen.queryAllByText(/^(Ana signed the lease\.|It frobnicated\.)$/).map((e) => e.textContent);
+    fireEvent.change(field, { target: { value: "frobnicated" } });
+    expect(facts()).toEqual(["It frobnicated."]);
+    expect(screen.queryByText(/closest/)).not.toBeInTheDocument();
+    fireEvent.change(field, { target: { value: "frobincated" } });
+    expect(facts()).toEqual(["It frobnicated."]);
+    expect(screen.getByRole("status")).toHaveTextContent("Nothing says “frobincated”. This fact is the closest to it.");
+    fireEvent.change(field, { target: { value: "xylophone" } });
+    expect(facts()).toEqual([]);
+    expect(screen.getByRole("status")).toHaveTextContent("No approved fact says “xylophone”.");
+    fireEvent.change(field, { target: { value: "?!" } });
+    expect(facts()).toEqual([]);
+  });
+
   it("reports a failed load instead of an empty graph", async () => {
     get.mockRejectedValue(new ApiError(503, "service_unavailable", "Not available right now."));
     render(<MemoryPage />);

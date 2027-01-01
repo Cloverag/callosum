@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { ChevronDown, Search } from "lucide-react";
 import { useCanEdit } from "@/components/session-gate";
@@ -16,6 +16,7 @@ import { Segmented } from "@/components/ui/segmented";
 import { Skeleton } from "@/components/vendor/skeleton";
 import { documentsApi } from "@/lib/documents";
 import { factsApi } from "@/lib/facts";
+import { isLike, wordsOf } from "@/lib/find-name";
 import { graphApi, joinAliases, relation, sayingFirst, sentence, type GraphEdgeData, type GraphView } from "@/lib/graph";
 import { entityTypeDistribution, relationTypeDistribution } from "@/lib/graph-stats";
 import type { ApiError } from "@/lib/http";
@@ -285,12 +286,21 @@ export default function MemoryPage() {
 function WordList({ edges }: { edges: GraphEdgeData[] }) {
   const [query, setQuery] = useState("");
   const asked = query.trim().toLowerCase();
-  const found = asked ? edges.filter((e) => `${sentence(e.sourceLabel, e.relation, e.targetLabel)} ${e.quote}`.toLowerCase().includes(asked)) : edges;
+  const said = useMemo(() => edges.map((e) => `${sentence(e.sourceLabel, e.relation, e.targetLabel)} ${e.quote}`), [edges]);
+  const words = useMemo(() => said.map((s) => [...new Set(wordsOf(s))]), [said]);
+  const exact = useMemo(() => edges.filter((_, i) => said[i].toLowerCase().includes(asked)), [edges, said, asked]);
+  // A misspelt word is guessed at only when nothing holds the letters as typed.
+  const near = useMemo(
+    () => (exact.length || !wordsOf(asked).length ? [] : edges.filter((_, i) => isLike(words[i], asked))),
+    [exact, edges, words, asked]
+  );
+  const found = near.length ? near : exact;
   const groups = new Map<string, GraphEdgeData[]>();
   for (const e of found) groups.set(e.documentId, [...(groups.get(e.documentId) ?? []), e]);
   return (
     <div className="mt-4 space-y-4">
       <Input icon={<Search />} type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Find a name or a word" aria-label="Find a name or a word in the memory" className="max-w-md" />
+      {near.length > 0 && <p role="status" className="text-sm text-muted-foreground">Nothing says “{query.trim()}”. {near.length === 1 ? "This fact is" : `These ${near.length} facts are`} the closest to it.</p>}
       {found.length === 0 && <p role="status" className="text-sm text-muted-foreground">{asked ? <>No approved fact says “{query.trim()}”. Only facts are searched here, so a <Link href="/documents" className="text-accent-emphasis">document</Link> may still say it.</> : "Nothing on record fits this filter."}</p>}
       {[...groups].map(([id, own], i) => (
         // A new key while searching, so every group that holds the word is open.

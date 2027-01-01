@@ -1,7 +1,7 @@
 import type { GraphNodeData } from "@/lib/graph";
 
 /**
- * Finds a name on the memory map although it is half typed or misspelt. Runs in the browser over the
+ * Finds a name on the memory map, or a fact in its list, although it is half typed or misspelt. Runs in the browser over the
  * names the server already let this reader see, so it costs no request and can show nothing more.
  */
 
@@ -9,7 +9,7 @@ export type Findable = { node: GraphNodeData; /** Its name, then its other names
 
 /** Capitals and accents do not count: "zoe" finds "Zoë". */
 const plain = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
-const wordsOf = (s: string) => plain(s).match(/[\p{L}\p{N}]+/gu) ?? [];
+export const wordsOf = (s: string) => plain(s).match(/[\p{L}\p{N}]+/gu) ?? [];
 
 /** Done once for each graph, not for each letter typed. */
 export const findable = (nodes: GraphNodeData[]): Findable[] =>
@@ -43,6 +43,9 @@ function fit(asked: string, word: string): number {
   const wrong = slips(asked, word, most);
   return wrong === Infinity ? 0 : 0.6 - 0.1 * wrong;
 }
+
+/** Whether every typed word is among these words, or is like one of them. */
+export const isLike = (words: string[], query: string) => wordsOf(query).every((a) => words.some((w) => fit(a, w) > 0));
 
 /** The names that hold every typed word, best first. Equal ones: the better connected, then by name. */
 export function findNames(all: Findable[], query: string, most = 5): GraphNodeData[] {
