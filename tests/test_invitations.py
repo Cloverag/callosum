@@ -389,6 +389,20 @@ class TestTheFirstFounder:
         invitations.invite_first_founder(name, "Eve", address())
         assert len(_admin_fetch("SELECT 1 FROM workspace WHERE name = %s", (name,))) == 2
 
+    @pytest.mark.parametrize("terminal", [True, False])
+    def test_the_command_shows_the_link_to_a_person_and_never_to_a_log(self, monkeypatch, capsys, terminal):
+        made = []
+        monkeypatch.setattr(invitations, "invite_first_founder", lambda *who: made.append(who) or "s3cret")
+        monkeypatch.setattr("sys.argv", ["invitations", "Aster", "Ada", "ada@example.com", "--site", "https://x.example/"])
+        monkeypatch.setattr("sys.stdout.isatty", lambda: terminal)
+        if terminal:
+            invitations.main()
+            assert "https://x.example/join#s3cret" in capsys.readouterr().out
+        else:
+            with pytest.raises(SystemExit):
+                invitations.main()
+            assert made == [] and "s3cret" not in "".join(capsys.readouterr())
+
     def test_an_operators_link_is_dead_once_somebody_is_there(self, company):
         c = company()
         secret, digest = invitations._new_secret()

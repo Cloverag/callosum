@@ -15,6 +15,7 @@ An operator invites the first founder of a new company from the command line:
 import argparse
 import hashlib
 import secrets
+import sys
 from dataclasses import dataclass
 from datetime import datetime
 
@@ -259,6 +260,9 @@ def main() -> None:
     parser.add_argument("email")
     parser.add_argument("--site", default="http://localhost:3000", help="the address people open Meridian at")
     asked = parser.parse_args()
+    if not sys.stdout.isatty():
+        # Before anything is made: a link that went into a file or a log would let its reader in.
+        parser.error("run this at a terminal: it shows the link once, and a log would keep it")
     try:
         secret = invite_first_founder(asked.company, asked.name, asked.email)
     except InvitationError as exc:
