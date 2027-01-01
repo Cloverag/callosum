@@ -22,6 +22,7 @@ import type { ApiError } from "@/lib/http";
 import { insightsOf } from "@/lib/insights";
 import { provenanceOf } from "@/lib/provenance";
 import { EvidencePanel } from "./evidence-panel";
+import { FindName } from "./find-name";
 import { GraphQualityPanel } from "./graph-quality";
 import type { GraphFocus, LayoutMode } from "./knowledge-graph";
 import { MemoryGrowth } from "./memory-growth";
@@ -68,6 +69,8 @@ export default function MemoryPage() {
   // Only one of these narrows the graph at a time.
   const [selected, setSelected] = useState<string | null>(null);
   const [focus, setFocus] = useState<GraphFocus | null>(null);
+  /** Goes up with each name that is searched for, so that the map goes to it again if it was moved away. */
+  const [searched, setSearched] = useState(0);
   const [checking, setChecking] = useState(false);
   const panel = useRef<HTMLDivElement>(null);
   const roomy = useSyncExternalStore(watchRoom, () => window.matchMedia?.(ROOM).matches ?? false, () => false);
@@ -171,6 +174,9 @@ export default function MemoryPage() {
               <span>{names(view.nodes.length)}, {connections(view.edges.length)}</span>
               {withheldBadge}
             </div>
+            {shown !== "list" && (
+              <FindName view={view} onFind={(id) => { select(id); setSearched((n) => n + 1); }} />
+            )}
             <label className="flex min-w-0 max-w-full items-center gap-2">
               Show
               <select
@@ -217,7 +223,7 @@ export default function MemoryPage() {
           className="mt-4 overflow-hidden @4xl:grid @4xl:h-[max(34rem,calc(100dvh-18rem),var(--tall))] @4xl:grid-cols-[minmax(0,1fr)_21rem] @4xl:grid-rows-[minmax(0,1fr)]">
           <div className="h-[28rem] @4xl:h-full">
             {view && KnowledgeGraph ? (
-              <KnowledgeGraph view={view} selected={selected} onSelect={select} focus={focus} home={richest(view)} mode={shown === "hierarchy" ? "hierarchy" : "force"} />
+              <KnowledgeGraph view={view} selected={selected} onSelect={select} focus={focus} home={richest(view)} searched={searched} mode={shown === "hierarchy" ? "hierarchy" : "force"} />
             ) : (
               <Skeleton className="h-full w-full rounded-none" />
             )}

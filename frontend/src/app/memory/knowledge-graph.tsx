@@ -34,6 +34,13 @@ const FIT = { padding: "8%", minZoom: 0.85, maxZoom: 1.1 } as const;
 /** Every name at once, still at a size that can be read: a large memory is moved around. */
 const FIT_ALL = { padding: { top: "8%", right: "5%", bottom: "5%", left: "64px" }, minZoom: 0.85, maxZoom: 1.1 } as const;
 
+/** How long the map glides to what was chosen: the stylesheet's own time, and none for who asked for no motion. */
+function glide() {
+  if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return 0;
+  const time = getComputedStyle(document.documentElement).getPropertyValue("--duration-entrance");
+  return (parseFloat(time) || 0) * (time.trim().endsWith("ms") ? 1 : 1000); // the build writes 400ms as .4s
+}
+
 export type LayoutMode = "force" | "hierarchy";
 
 type NodePayload = { node: GraphNodeData; state: "normal" | "focus" | "dim" } & Record<
@@ -106,6 +113,7 @@ export function KnowledgeGraph({
   focus = null,
   mode,
   home,
+  searched,
 }: {
   view: GraphView;
   onSelect: (id: string | null) => void;
@@ -114,6 +122,8 @@ export function KnowledgeGraph({
   mode: LayoutMode;
   /** The name the map opened on, and the way back to it. */
   home?: string | null;
+  /** Changes when a name was searched for: the map goes to it, even if it is the one already chosen. */
+  searched?: number;
 }) {
   /** Which edges the active filter is about — drives both lighting and labels. */
   const focusEdges = useMemo(() => {
@@ -169,9 +179,9 @@ export function KnowledgeGraph({
 
   // What is chosen, with all it is joined to; or everything.
   const wanted = useRef<Set<string> | null>(null);
-  const refit = useCallback(() => {
+  const refit = useCallback((duration = 0) => {
     const nodes = wanted.current && [...wanted.current].map((id) => ({ id }));
-    rf.current?.fitView(nodes ? { ...FIT, nodes } : FIT_ALL);
+    rf.current?.fitView(nodes ? { ...FIT, nodes, duration } : { ...FIT_ALL, duration });
   }, []);
   useEffect(() => {
     wanted.current = neighbours;
@@ -214,13 +224,15 @@ export function KnowledgeGraph({
 
   // Framed again once React Flow has measured the names, which takes it a moment. Hidden until then.
   const [framed, setFramed] = useState(false);
+  const wasFramed = useRef(false);
   useEffect(() => {
     const t = setTimeout(() => {
-      refit();
+      refit(wasFramed.current ? glide() : 0);
+      wasFramed.current = !waiting;
       setFramed(!waiting);
     }, 120);
     return () => clearTimeout(t);
-  }, [mode, ranked, waiting, refit]);
+  }, [mode, ranked, waiting, searched, refit]);
 
   // React Flow owns the nodes and measures them through `onNodesChange`; the layouts write only
   // `position`. Dropping its changes leaves every node unmeasured, and the graph off screen.
