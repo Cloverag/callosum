@@ -87,6 +87,11 @@ def test_work_of_a_replaced_decision_says_so_unless_the_decision_is_above_the_re
     assert _mine(_client(b, 0)) == {"Old work": ["decision_replaced"]}
     _admin("UPDATE decision SET sensitivity = 3 WHERE id = %s", (d.id,))
     assert _mine(_client(b, 0)) == {}
+    other = _new(b, "Second")
+    _add(b, other, "Early work")
+    assert "Early work" not in _mine(_client(b))
+    _move(b, other, "rejected")
+    assert _mine(_client(b))["Early work"] == ["decision_dropped"]
 
 
 def test_every_commitment_names_its_decision_writer_and_sends(b):

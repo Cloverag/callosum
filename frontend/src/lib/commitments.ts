@@ -141,7 +141,16 @@ export type Commitment = {
 };
 
 /** Why open work of the caller's own is listed by `mine`. */
-export type MineReason = "overdue" | "due_soon" | "blocked" | "changed" | "decision_replaced";
+export type MineReason = "overdue" | "due_soon" | "blocked" | "changed" | "decision_replaced" | "decision_dropped";
+
+/** What the state of its decision means for work that is still open. A passed one needs no word. */
+export const DECISION_NOTE: Partial<Record<DecisionStatus, string>> = {
+  proposed: "Its decision has not passed yet",
+  deferred: "Its decision was deferred",
+  superseded: "Its decision was replaced",
+  rejected: "Its decision was turned down",
+  withdrawn: "Its decision was withdrawn",
+};
 
 export type MyCommitment = Pick<Commitment, "id" | "title" | "status" | "due_date" | "decision_id" | "decision_title"> & { reasons: MineReason[] };
 

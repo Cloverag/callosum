@@ -131,6 +131,16 @@ it("says who decided what without the AI", async () => {
   expect(server.mock.calls.map(([url]) => String(url))).not.toContain("/api/ask");
 });
 
+it("keeps what the record says beside an answer that found nothing in the documents", async () => {
+  const server = await open();
+  const ordinary = server.getMockImplementation()!;
+  const nothing = { text: "No source answers that.", abstained: true, withheld: 0, graph_facts: [], evidence: [] };
+  server.mockImplementation((input, init) => (String(input) === "/api/ask" ? Promise.resolve({ ok: true, status: 200, json: async () => nothing } as Response) : ordinary(input, init)));
+  await say("Why did we hire a CFO?");
+  expect(await panel().findByText("No source answers that.")).toBeInTheDocument();
+  expect(await panel().findByRole("link", { name: "Hire a CFO" })).toBeInTheDocument();
+});
+
 it("drops an answer that lands after Stop", async () => {
   const server = await open();
   const ordinary = server.getMockImplementation()!;

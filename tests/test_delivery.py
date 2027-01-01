@@ -339,6 +339,26 @@ def test_the_worker_finds_due_rows_and_a_crash_sends_the_task_again(company, cha
     assert len(hook.got) == 1 and company.row(made.id)[:2] == ("delivered", 2)
 
 
+def test_port_465_speaks_tls_from_the_first_byte(company, channels, mail, monkeypatch):
+    _mail_on(channels)
+    monkeypatch.setenv("MERIDIAN_SMTP_PORT", "465")
+    api_settings.cache_clear()
+    asked = []
+
+    class Tls(FakeSMTP):
+        def __init__(self, host, port, timeout=None, context=None):
+            asked.append((port, context is not None))
+            super().__init__(host, port, timeout)
+
+        def starttls(self, context=None):
+            raise AssertionError("it is encrypted already")
+
+    monkeypatch.setattr(smtplib, "SMTP_SSL", Tls)
+    made = company.confirm(company.work(), "reminder")
+    delivery.send(made.id, company.ws)
+    assert asked == [(465, True)] and company.row(made.id)[0] == "delivered"
+
+
 @pytest.mark.parametrize("step, error, status", [
     ("connect", OSError("refused"), "waiting"),
     ("send", smtplib.SMTPDataError(451, b"try later"), "waiting"),

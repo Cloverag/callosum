@@ -718,14 +718,14 @@ the pull request of its phase is listed here, then fixed in one branch of its ow
 | # | Issue | State |
 |---|---|---|
 | 1 | Approving several facts at once (FR-DEC-04). The rules say one at a time, because each approval writes to the memory | For both maintainers |
-| 2 | `/api/ask` answers from documents and approved facts, not from the decision records. A question about a decision that is in no document finds nothing | Open |
-| 3 | The meeting page reads every resolution of the company to show those of one meeting | Open |
+| 2 | `/api/ask` answers from documents and approved facts, not from the decision records. A question about a decision that is in no document finds nothing | **Fixed.** The assistant already found such records by their words, without the AI, and hid them once the AI said it had nothing. They now stay. The AI itself still does not read them, which would change the frozen engine |
+| 3 | The meeting page reads every resolution of the company to show those of one meeting | **Fixed**, the list takes a meeting |
 | 4 | The search over decisions reads all of them: 0.3 s for 5,000 on a laptop | Noted in the code. An index past a thousand |
-| 5 | Work can hang on a decision the board has not passed yet, and nothing on the work says so | Open |
+| 5 | Work can hang on a decision the board has not passed yet, and nothing on the work says so | **Fixed.** Open work says when its decision has not passed, was deferred, turned down, withdrawn or replaced |
 | 6 | A director cannot report progress on their own work: only editors write | For both maintainers, it widens who may write |
-| 7 | The assistant's form for an outcome has no effective date, and a decision added from the assistant or from a commitment has no owner field | Open |
+| 7 | The assistant's form for an outcome has no effective date, and a decision added from the assistant or from a commitment has no owner field | **Fixed** |
 | 8 | No calendar file for a meeting or a due date | Not asked for by any phase. Left out |
-| 9 | The mail channel needs STARTTLS or a plain connection. Port 465 (TLS from the first byte) is not supported | Open |
+| 9 | The mail channel needs STARTTLS or a plain connection. Port 465 (TLS from the first byte) is not supported | **Fixed** |
 
 ## P9 — Product quality gates and operations
 

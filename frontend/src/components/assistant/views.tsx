@@ -30,7 +30,7 @@ import { graphApi, joinAliases, nodeTypeLabel, proofsOf, replacedBy, unrecorded,
 import type { ApiError } from "@/lib/http";
 import { isPast, meetingsApi, scheduledOnly } from "@/lib/meetings";
 import { nextQuestions } from "@/lib/next-questions";
-import { outcomeFields, progressFields } from "@/lib/record-fields";
+import { progressFields, settleFields } from "@/lib/record-fields";
 import { announceSaved, useSaved } from "@/lib/saved";
 import { cn, formatDate, formatDay } from "@/lib/utils";
 import { DecideFact } from "@/app/facts/decide-fact";
@@ -197,9 +197,9 @@ function Decisions() {
           record={settling.id}
           saveLabel="Record outcome"
           description="This cannot be undone. An approved decision can only be replaced by a new one."
-          fields={outcomeFields}
+          fields={settleFields}
           onSave={async (values) => {
-            await decisionsApi.settle(settling.id, values.new_status as DecisionOutcome, settling.version);
+            await decisionsApi.settle(settling.id, values.new_status as DecisionOutcome, settling.version, values.new_status === "approved" ? values.effective_date ?? undefined : undefined);
             setSettling(null);
             announceSaved();
           }}

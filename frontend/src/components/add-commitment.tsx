@@ -48,7 +48,7 @@ export function AddCommitment({ members, decisions, start, onAdded, onStale, onC
         title="Add the decision first"
         saveLabel="Add decision"
         description="It is recorded as proposed, and everyone in this workspace can read it. Then you are back at your commitment."
-        fields={[meetingField(meetings, meetings.length === 1 ? meetings[0].id : undefined), ...decisionFields()]}
+        fields={[meetingField(meetings, meetings.length === 1 ? meetings[0].id : undefined), ...decisionFields(null, "title", "Decision", members)]}
         onSave={async (values) => {
           const decision = await decisionsApi.create(values as DecisionCreate);
           setAll([decision, ...all]);

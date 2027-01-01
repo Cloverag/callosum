@@ -415,8 +415,11 @@ def _mail(row: dict) -> _Outcome:
         message["Subject"] = row["subject"]
         message["Message-ID"] = f"<{row['id']}@meridian>"
         message.set_content(row["body"])
-        smtp = smtplib.SMTP(s.smtp_host, s.smtp_port, timeout=TIMEOUT)
-        if s.smtp_starttls:
+        if s.smtp_port == 465:  # TLS from the first byte, by convention
+            smtp = smtplib.SMTP_SSL(s.smtp_host, s.smtp_port, timeout=TIMEOUT, context=ssl.create_default_context())
+        else:
+            smtp = smtplib.SMTP(s.smtp_host, s.smtp_port, timeout=TIMEOUT)
+        if s.smtp_starttls and s.smtp_port != 465:
             smtp.starttls(context=ssl.create_default_context())
         if s.smtp_username:
             smtp.login(s.smtp_username, s.smtp_password)

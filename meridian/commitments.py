@@ -681,6 +681,7 @@ def my_commitments(
             ("blocked", r["status"] == BLOCKED),
             ("changed", r["changed"]),
             ("decision_replaced", r["decision_status"] == "superseded"),
+            ("decision_dropped", r["decision_status"] in ("rejected", "withdrawn")),
         ) if holds]
         if reasons:
             items.append({

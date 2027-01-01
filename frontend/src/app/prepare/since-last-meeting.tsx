@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Card } from "@/components/ui/card";
+import { DECISION_NOTE } from "@/lib/commitments";
 import type { Change, PackReview } from "@/lib/packs";
 import { formatDate, formatDay } from "@/lib/utils";
 
@@ -26,7 +27,7 @@ export function FromTheRecord({ commitment: c }: { commitment: PackReview["open_
       {c.decision_title && (
         <p className="mt-0.5 text-xs text-muted-foreground">
           From the decision <Link href={`/decisions/${c.decision_id}`} className={link}>{c.decision_title}</Link>
-          {c.decision_status === "superseded" && <span className="font-medium text-warning-emphasis">. Its decision was replaced</span>}
+          {DECISION_NOTE[c.decision_status!] && <span className="font-medium text-warning-emphasis">. {DECISION_NOTE[c.decision_status!]}</span>}
         </p>
       )}
       {c.last_update_at && (

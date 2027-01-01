@@ -611,6 +611,9 @@ def test_list_filters_by_decision_and_status():
         by_decision = resolutions.list_resolutions(decision_id=dec_a.id, workspace_id=ws)
         assert [r.id for r in by_decision] == [r_a.id]
 
+        by_meeting = resolutions.list_resolutions(meeting_id=dec_a.meeting_id, workspace_id=ws)
+        assert [r.id for r in by_meeting] == [r_a.id] and dec_a.meeting_id != dec_b.meeting_id
+
         adopted = resolutions.list_resolutions(status=ADOPTED, workspace_id=ws)
         assert [r.id for r in adopted] == [r_a.id]
 

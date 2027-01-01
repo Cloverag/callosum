@@ -11,7 +11,7 @@ function why(reason: MyCommitment["reasons"][number], due: string | null) {
     const days = Math.round((Date.parse(due!) - Date.parse(todayLocal())) / 86_400_000);
     return days === 0 ? "Due today" : `Due in ${days} ${days === 1 ? "day" : "days"}`;
   }
-  return { overdue: "Overdue", blocked: "Blocked", changed: "Changed by somebody else", decision_replaced: "Its decision was replaced" }[reason];
+  return { overdue: "Overdue", blocked: "Blocked", changed: "Changed by somebody else", decision_replaced: "Its decision was replaced", decision_dropped: "Its decision was turned down or withdrawn" }[reason];
 }
 
 /** The reader's own open work that wants a look. With none, nothing is drawn. */

@@ -14,6 +14,7 @@ import {
   COMMITMENT_STATUS_LABEL,
   COMMITMENT_STATUS_TONE,
   commitmentsApi,
+  DECISION_NOTE,
   isOpen,
   isOverdue,
   type Commitment,
@@ -111,8 +112,8 @@ export function CommitmentCard({
             <p className="mt-3 text-sm text-muted-foreground">
               From the decision{" "}
               <Link href={`/decisions/${commitment.decision_id}`} className="break-words text-accent-emphasis underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">{commitment.decision_title}</Link>
-              {commitment.decision_status === "superseded" && isOpen(commitment) && (
-                <span className="mt-1 block font-medium text-warning-emphasis">Its decision was replaced</span>
+              {isOpen(commitment) && DECISION_NOTE[commitment.decision_status!] && (
+                <span className="mt-1 block font-medium text-warning-emphasis">{DECISION_NOTE[commitment.decision_status!]}</span>
               )}
             </p>
           )}

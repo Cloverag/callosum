@@ -384,15 +384,19 @@ def list_resolutions(
     workspace_id: str = DEFAULT_WORKSPACE_ID,
     clearance: int = 0,
     decision_id: str | None = None,
+    meeting_id: str | None = None,
     status: str | None = None,
 ) -> list[Resolution]:
-    """Returns resolutions, newest first, optionally filtered by decision or status."""
+    """Returns resolutions, newest first, optionally filtered by decision, its meeting, or status."""
     query = f"SELECT * FROM resolution WHERE {_READABLE}"
     params: list = [clearance]
 
     if decision_id is not None:
         query += " AND decision_id = %s"
         params.append(uuid.UUID(str(decision_id)))
+    if meeting_id is not None:
+        query += " AND decision_id IN (SELECT id FROM decision WHERE meeting_id = %s)"
+        params.append(uuid.UUID(str(meeting_id)))
 
     # Whose votes to read, in the same trip. Only by what never changes on a resolution: one that
     # changed status between the two statements must not come back with no votes.

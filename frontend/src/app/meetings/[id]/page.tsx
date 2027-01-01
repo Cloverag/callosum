@@ -90,7 +90,7 @@ function MeetingView({ id }: { id: string }) {
     void Promise.allSettled([
       agendaApi.list(id), readPack(id), readRecorded(id), graphApi.get(), packsApi.review(id),
       notesApi.list(id), meetingsApi.material(id), boardMembersApi.list(),
-      meetingsApi.attendees(id), boardMembersApi.list({ active: "all" }), readResolutions(),
+      meetingsApi.attendees(id), boardMembersApi.list({ active: "all" }), readResolutions(id),
     ]);
   }, [id]);
   const [changed, setChanged] = useState<Meeting | null>(null);
@@ -405,8 +405,7 @@ function Documents({ rows }: { rows: PackRow[] }) {
 
 const readRecorded = (meetingId: string) =>
   Promise.all([decisionsApi.list({ meeting_id: meetingId }), minutesApi.list({ meeting_id: meetingId })]);
-/** Every resolution: the API has no filter by meeting, so the meeting's decisions pick them out. */
-const readResolutions = () => resolutionsApi.list();
+const readResolutions = (meetingId: string) => resolutionsApi.list({ meeting_id: meetingId });
 /** Every commitment's title, and only when memory names work here: one recorded elsewhere counts. Unread, no work is named. */
 const readTitles = (wanted: string) =>
   wanted ? commitmentsApi.brief().then((all) => all.map((c) => c.title), () => null) : Promise.resolve(null);
@@ -418,7 +417,7 @@ function Recorded({ meeting }: { meeting: Meeting }) {
   const memory = read ?? null;
   const [decisions, versions] = data ?? [[], []];
   const resolutions = useRead(readResolutions, meeting.id);
-  const ours = resolutions.data?.filter((r) => decisions.some((d) => d.id === r.decision_id));
+  const ours = resolutions.data;
   const taken = decisions.map((d) => d.title);
   const { data: titles } = useRead(readTitles, data && unrecorded(memory, meeting.title, taken, []).work.length ? "yes" : "");
   // Unread commitments could make recorded work look forgotten, so then no work is named.

@@ -176,7 +176,8 @@ function CarriedOut({ record, members, canEdit, reload }: { record: DecisionReco
   const [said, say] = useSaid();
   // One above the reader's clearance is still work, and cancelled work is none.
   const bare = d.status === "approved" && !no_work && withheld === 0 && commitments.every((c) => c.status === "cancelled");
-  const left = d.status === "superseded" ? commitments.filter(isOpen).length : 0;
+  const ended = { superseded: "replaced", rejected: "turned down", withdrawn: "withdrawn" }[d.status as string];
+  const left = ended ? commitments.filter(isOpen).length : 0;
   const done = async (words: string) => {
     await reload();
     setForm(null);
@@ -187,7 +188,7 @@ function CarriedOut({ record, members, canEdit, reload }: { record: DecisionReco
     <Section title="Carried out by">
       <Said>{said}</Said>
       {left > 0 && (
-        <p className="mb-3 text-sm text-warning-emphasis">This decision was replaced, and {left} {left === 1 ? "commitment of it is" : "commitments of it are"} still open.</p>
+        <p className="mb-3 text-sm text-warning-emphasis">This decision was {ended}, and {left} {left === 1 ? "commitment of it is" : "commitments of it are"} still open.</p>
       )}
       {resolutions.length === 0 && commitments.length === 0 && withheld === 0 && !no_work && (
         <p className={quiet}>No resolutions or commitments yet.</p>

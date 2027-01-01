@@ -206,10 +206,12 @@ export function supersededBy(r: Resolution, all: Resolution[]): Resolution | nul
 export const resolutionsApi = {
   async list(opts?: {
     decision_id?: string;
+    meeting_id?: string;
     status?: ResolutionStatus;
   }): Promise<Resolution[]> {
     return apiGet<Resolution[]>("/resolutions", {
       decision_id: opts?.decision_id,
+      meeting_id: opts?.meeting_id,
       status: opts?.status,
     });
   },

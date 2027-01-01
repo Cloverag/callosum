@@ -479,7 +479,13 @@ function ReplyBody({ turn: { said, after, reply }, say, reopen }: { turn: Assist
         </div>
       );
     case "answer":
-      return <Answer answer={reply.answer} asked={after ? `${after} ${said}` : said} />;
+      return (
+        <div className="space-y-6">
+          <Answer answer={reply.answer} asked={after ? `${after} ${said}` : said} />
+          {/* The AI reads documents and approved facts. What only the board's own record says is still worth showing. */}
+          {reply.answer.abstained && <Matches question={said} after={after} title="This is on record:" />}
+        </div>
+      );
     case "error":
       return (
         <div className="space-y-4">
