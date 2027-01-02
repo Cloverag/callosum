@@ -199,28 +199,35 @@ method and the experiments that failed.
 
 P3 (sign-in, tenancy and accessibility) and P5 (meetings, agendas and packs) were accepted on
 2026-12-23. **P6** (meeting notes, suggestions and corrections) is built and not yet accepted: the
-quality of its suggestions does not meet the bar we set yet (two of three runs suggested a skipped item as a decision). Accessibility is checked by automated tests, not yet by a person. Live meeting capture, email, e-signature and task tools are later phases; see the
-[roadmap](ROADMAP.md).
+quality of its suggestions does not meet the bar we set yet (two of three runs suggested a skipped item as a decision).
+**P7** (the whole record of a decision, and minutes drafted from it) and **P8** (work for every passed decision, and
+reminders and tasks that a person confirms before they leave) are built and merged, and not yet accepted: that takes a maintainer
+who did not build them. Both ways of sending are off until somebody sets them up.
+
+What was found while building them, by five deep audits and by four AI testers using the app in a browser, is listed with
+what was done about it in the [roadmap](ROADMAP.md) (P8.5). No real founder or director has tried it yet. Accessibility is checked by automated
+tests, not by a person. Live meeting capture and e-signature are later phases.
 
 <details open>
 <summary><b>Size and test results, pinned to one commit</b></summary>
 
 | | |
 |---|---|
-| Backend tests | **1218** passing, gated suite (0 failed, 5 llm-deselected) |
-| Frontend tests | **371** passing, 30 suites |
-| API | **83 operations** across 65 paths, 14 tags (health is untagged) |
-| Migrations | 31, head `0031_membership_request`, forward and reverse tested |
-| Architecture decisions | 19 ADRs |
-| Commits | 818 (`git rev-list --count 72ab9e3`) |
+| Backend tests | **1984** passing, gated suite (0 failed, 5 llm-deselected) |
+| Frontend tests | **1068** passing, 84 suites |
+| Browser test | **26** passing, the built app against real databases, with a stand-in for the model |
+| API | **131 operations** across 109 paths, 18 tags (health is untagged) |
+| Migrations | 45, head `0045_raise_document_level`, forward and reverse tested |
+| Architecture decisions | 21 ADRs |
+| Commits | 1007 (`git rev-list --count ff1ea9f`) |
 
-Measured on `72ab9e3` (master, 2026-12-22, after the audit fixes #317 to #322 landed). Both test figures are a **real run**: CI run
-[51089683945](https://github.com/Cloverag/callosum/actions/runs/51089683945), the gated
-backend tier against Postgres 16 and Neo4j service containers (1218 passed, 5
-llm-deselected, 0 failed), and Jest (371 tests, 30 suites) with a clean Next 16.5.1 build.
+Measured on `ff1ea9f` (master, 2027-01-02, after P7, P8 and P8.5 landed). The test figures are a **real run**: CI run
+[53298145451](https://github.com/Cloverag/callosum/actions/runs/53298145451), the gated
+backend tier against Postgres 16 and Neo4j service containers (1984 passed, 5
+llm-deselected, 0 failed), and Jest (1068 tests, 84 suites) with a clean Next 16.5.1 build.
 Since #290 the frontend job also runs ESLint. The API figure is counted from
 `app.openapi()`, which reports tags; migrations from `meridian/migrations/versions/`.
-Commits, migrations and ADRs derive at `72ab9e3`, and `tests/test_readme_pin.py` checks
+Commits, migrations and ADRs derive at `ff1ea9f`, and `tests/test_readme_pin.py` checks
 them against that pin. The ungated collection count was not
 re-measured at this pin and is not quoted. The evaluation was not re-run after the engine
 changes in #317 and #319; targeted tests cover them.
@@ -322,8 +329,8 @@ port 8000.
 
 ```bash
 callosum eval-mechanism                                   # deterministic gate, no LLM
-CALLOSUM_RUN_INTEGRATION=1 python -m pytest               # 1218 tests, real stores
-cd frontend && npx jest && npm run build                  # 371 tests, 30 suites
+CALLOSUM_RUN_INTEGRATION=1 python -m pytest               # 1984 tests, real stores
+cd frontend && npx jest && npm run build                  # 1068 tests, 84 suites
 ```
 
 The second line needs the containers running. Without `CALLOSUM_RUN_INTEGRATION=1`, only
@@ -347,15 +354,12 @@ the tests that need no database run.
 - **Observed-tier numbers are a single run of a single model.** Multi-run stability has not
   been characterised.
 - **Open items from the #249 audit.** These are not fixed yet, and the reasons are given here:
-  - **No connection pool.** `store.pg()` still opens a fresh Postgres connection on every
-    call, so one request opens two to four of them. A pool belongs in `store.py`, which is frozen,
-    and it needs a new dependency.
   - **A name shared by two entity types gets the edge twice.** `apply_relationship` matches endpoints by
-    name alone. It now refuses to mark an edge approved when it wrote nothing, but if one
-    name exists under two types, both nodes still get the edge.
-  - **The vector-search change needs an evaluation run.** It touches frozen
-    `retrieve.py`; `scripts/eval.sh` has to be run and compared before it is treated as
-    measured.
+    name alone. The review page now asks which one it is, and turns the other down. If a person
+    approves both, both still get the edge.
+  - **The first evaluation was not run again after search changed.** `scripts/eval.sh` has to be run and
+    compared before the table under "What was measured" says anything about today's search. What changed was
+    measured on a second made-up company instead: see [the research log](docs/findings.md).
   - **A stance names a board member, not who typed it.** Since `0044` it belongs to the board seat,
     so a renamed member keeps one. Who recorded it is in the audit trail only. Somebody who is not
     on the board is still kept by name.
@@ -366,11 +370,11 @@ the tests that need no database run.
 |---|---|
 | `src/callosum/` | the memory engine, **frozen** at `eval-baseline-v3` |
 | `meridian/` | the product: domain modules, FastAPI, Alembic migrations |
-| `frontend/` | Next.js application, 20 pages including `/demo` and `/privacy` |
+| `frontend/` | Next.js application, 22 pages including `/demo` and `/privacy` |
 | `eval/` | gold questions, results, the deterministic gate log |
 | `docs/TECHNICAL_OVERVIEW.md` | the full engineering write-up |
 | `docs/findings.md` | the research log, with every experiment including the failures |
-| `docs/ARCHITECTURE_DECISIONS.md` | 20 decision records, 001 to 020 |
+| `docs/ARCHITECTURE_DECISIONS.md` | 21 decision records, 001 to 021 |
 | `docs/compliance/` | control matrix, processors, incident one-pager, GitHub settings checklist |
 | `docs/privacy.md` | public demo privacy notice (also `/privacy`) |
 | `ROADMAP.md` | phase gates and what is deliberately deferred |

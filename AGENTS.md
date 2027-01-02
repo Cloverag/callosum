@@ -19,7 +19,8 @@ The repository is a Python 3.12 CLI application **and** a FastAPI product API wi
 Next.js frontend. The research track (R0–R13) is closed and frozen at `eval-baseline-v3`;
 the product track has P0–P5 accepted, the last two (P3 and P5) on 2026-12-23
 (`docs/reviews/2026-12-23-p3-gate-packet.md`, `docs/reviews/2026-12-22-p5-gate-packet.md`).
-P6 is built and waits for its quality measurement and a signature. Evaluation has a deterministic seeded graph,
+P6, P7 and P8 are built and merged, and none is accepted: P6 misses its quality bar, and each needs the signature of a
+maintainer who did not build it. Evaluation has a deterministic seeded graph,
 while normal ingestion/extraction remains model-driven. See `ROADMAP.md` and `phase.md`
 for authoritative status — not this paragraph, which is a summary and will age.
 
@@ -57,9 +58,9 @@ memory layer in that lifecycle: raw source retention, source-backed graph propos
 human approval, hybrid graph/vector retrieval, and pre-retrieval RBAC. The `meridian/`
 package adds the product domain on top: workspaces and membership, meetings, agenda,
 board packs, minutes, decisions, resolutions, commitments, documents and an audit trail,
-served by FastAPI and consumed by the Next.js app in `frontend/`. It does **not** yet
-provide live meeting capture, external sends (email, calendar, e-signature, task tools)
-or cross-module integrations; those are P6–P10.
+served by FastAPI and consumed by the Next.js app in `frontend/`. It sends an e-mail reminder or a task only after a
+person confirms the exact words, and both are off until configured (`delivery`, P8). It does **not** yet
+provide live meeting capture, calendar or e-signature connections, or cross-module integrations; those are later phases.
 
 Product priorities from the original research are:
 

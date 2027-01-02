@@ -4,27 +4,27 @@ Where the project is, at a glance. Detail lives in [ROADMAP.md](./ROADMAP.md), t
 
 Legend: ✅ done/frozen · 🟩 in progress · ⬜ not started
 
-## Current snapshot — figures of 2026-12-22, status of 2026-12-27
+## Current snapshot — figures and status of 2027-01-02
 
 The dated tables later in this file are **records of the date they name**. They are not
-live counts. Measured on `master` at `72ab9e3`, after the audit fixes #317 to #322 landed;
-CI run 51089683945. The previous snapshot was `7306cd5` (2026-12-11): 1145 backend tests,
-357 frontend tests, 82 operations.
+live counts. Measured on `master` at `ff1ea9f`, after P7, P8 and P8.5 landed;
+CI run 53298145451. The previous snapshot was `72ab9e3` (2026-12-22): 1218 backend tests,
+371 frontend tests, 83 operations.
 
 | | |
 |---|---|
 | Product track | **6 / 13** accepted (P0 to P5). P3 and P5 accepted 2026-12-23: [P3 packet](./docs/reviews/2026-12-23-p3-gate-packet.md), [P5 packet](./docs/reviews/2026-12-22-p5-gate-packet.md). P6 is built and not accepted: the bar for its AI suggestions is not met (two of three runs failed on one item), and a maintainer who did not build it signs. |
 | P6.5 | Ready for a first founder, not a counted phase. File upload, invitations, company and personal profiles and the default privacy level are built; usage numbers [wait for both maintainers](./docs/proposals/2026-12-27-p6-5-invitations-and-usage-numbers.md) |
-| P7 | Built 2027-01-02 (`0040`), not accepted: decision page with evidence, search, minutes drafted from the records, reasons and a way back for rejected facts, database locks on settled records |
-| P8 | Built 2027-01-02 (`0041`), not accepted: work or a reason for every passed decision, own work on the dashboard, reminders and tasks a person confirms (off until set up), what changed since the last meeting, `docs/resolution-policy.md` |
-| P8.5 | What was found while building P7 and P8, by three deep audits, and by trying it with real systems, with what was done: [ROADMAP](./ROADMAP.md) P8.5. Not a counted phase |
+| P7 | Built and merged 2027-01-02 (#350, `0040`), not accepted, a maintainer who did not build it signs the [packet](./docs/reviews/2027-01-02-p7-gate-packet.md): decision page with evidence, search, minutes drafted from the records, reasons and a way back for rejected facts, database locks on settled records |
+| P8 | Built and merged 2027-01-02 (#351, `0041`), not accepted, signed the same way ([packet](./docs/reviews/2027-01-02-p8-gate-packet.md)): work or a reason for every passed decision, own work on the dashboard, reminders and tasks a person confirms (off until set up), what changed since the last meeting, `docs/resolution-policy.md` |
+| P8.5 | What was found while building P7 and P8, by five deep audits, by trying it with real systems, and by four AI testers in a browser, with what was done: [ROADMAP](./ROADMAP.md) P8.5. Merged 2027-01-02 (#352). Not a counted phase |
 | Public demo | [callosum-demo.vercel.app/demo](https://callosum-demo.vercel.app/demo) |
-| Backend | gated **1218 passed** / 5 llm-deselected / 0 failed (CI run 51089683945); ungated collection not re-measured at this pin |
-| Frontend | **371** tests, 30 suites, Next **16.5.1**; ESLint runs in CI since #290 |
-| API | **83 operations** / 65 paths / 14 tags (`POST /api/ask` in; `/auth/demo/*` out of schema) |
-| Migrations | 31, head `0031_membership_request` |
-| ADRs | 19 numbered, 001–019, no gaps |
-| Commits on `72ab9e3` | **818** (`git rev-list --count 72ab9e3`) |
+| Backend | gated **1984 passed** / 5 llm-deselected / 0 failed (CI run 53298145451); ungated collection not re-measured at this pin |
+| Frontend | **1068** tests, 84 suites, Next **16.5.1**; ESLint runs in CI since #290. Browser test: **26** steps passed in the same run |
+| API | **131 operations** / 109 paths / 18 tags (`POST /api/ask` in; `/auth/demo/*` out of schema) |
+| Migrations | 45, head `0045_raise_document_level` |
+| ADRs | 21 numbered, 001–021, no gaps |
+| Commits on `ff1ea9f` | **1007** (`git rev-list --count ff1ea9f`) |
 | Gold set | `eval/gold.jsonl` is **52** items; README ablation table is still the **29-item** 2026-07-20 run (#203) |
 
 `/entity-conflicts` is no longer mock-backed. `graph` and `assistant` read `GET /api/graph`
