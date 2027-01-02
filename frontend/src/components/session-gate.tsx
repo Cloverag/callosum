@@ -462,6 +462,8 @@ function ChooseWorkspace({ onSelected, onSignOut, stale, instead }: { onSelected
         setCreating(false);
       }
       await authApi.selectWorkspace(workspaceId);
+      // Not the one the link names, so not its page either.
+      if (companyNamed() && companyNamed() !== workspaceId.toLowerCase()) return window.location.replace("/dashboard");
       onSelected();
     } catch (e) {
       // The server's own message is shown rather than a friendlier invention. It

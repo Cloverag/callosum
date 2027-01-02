@@ -136,7 +136,7 @@ function Commitments({ about: done, lateOnly = false, owner: whose }: { about?: 
                     <Badge tone={COMMITMENT_STATUS_TONE[c.status]}>{COMMITMENT_STATUS_LABEL[c.status]}</Badge>
                     {mayReport(c.owner_board_member_id) && (
                       <span className="flex flex-wrap gap-2">
-                        {canEdit && overdue && owner && c.due_date && !meant && <CopyReminder title={c.title} owner={owner} due={c.due_date} />}
+                        {canEdit && overdue && owner && c.due_date && !meant && <CopyReminder title={c.title} owner={owner} due={c.due_date} restricted={c.sensitivity > 0} />}
                         <Button size="sm" variant={meant ? "primary" : "secondary"} onClick={() => setUpdating(c)} aria-label={`${mayFinish ? "Record as done" : "Record update"}: ${c.title}`}>{mayFinish ? "Record as done" : "Record update"}</Button>
                       </span>
                     )}

@@ -323,6 +323,12 @@ def retry(delivery_id: str, *, clearance: int, workspace_id: str, actor_principa
             raise DeliveryLockedError("Only a failed or unclear sending can be sent again.")
         if why := _why_not(conn, row, workspace_id):
             raise DeliveryLockedError(why)
+        # One that never arrived is sent with words that are still true, or not at all. An unclear one may have
+        # arrived, and keeps its words with its key.
+        if row["status"] == "failed" and _words(conn, row["commitment_id"], row["kind"], clearance, workspace_id) != Words(
+            row["recipient"], row["subject"], row["body"]
+        ):
+            raise DeliveryLockedError("The work has changed since, and so would the words. Send a new one, to read them first.")
         try:
             conn.execute(
                 "UPDATE delivery SET status = 'waiting', next_try_at = now(), last_error = NULL, finished_at = NULL,"

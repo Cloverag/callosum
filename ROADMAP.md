@@ -834,6 +834,22 @@ should after a document was closed (73 and 74).
 | 83 | Smaller ones: facts turned down stayed ticked; a finished meeting did not show new work until a reload; the first steps of a new company vanished after one; "Add pricing to the board" opened People | **Fixed.** |
 | 84 | An answer that is being written holds one of the threads that answer requests. Sending had the same flaw | Sending is **fixed**. Answers: P6.6, it takes about 40 at once |
 
+**Fifth deep audit, 2027-01-02.** Four new readers: the fixes of the fourth, the screens nobody had read, every route and what it joins,
+and speed. They also found that two of the new tests could not have worked; CI said the same.
+
+| # | What | Where it stands |
+|---|---|---|
+| 85 | Recording somebody's position again, on a decision that more people can read, opened a position that had been closed | **Fixed.** It keeps the higher of the two levels |
+| 86 | When the answer to "Send this" was lost, the page said "not sent". A second press could send the same reminder twice | **Fixed.** It says that it may have been sent, and looks |
+| 87 | "Send again" on a failed sending used the old words, also when the date or the owner had changed since | **Fixed.** It is refused, and a new one shows the words first |
+| 88 | "Keep my changes" on a meeting could ask the same question for ever, or call a save failed that had worked | **Fixed.** |
+| 89 | A pair of names that somebody else had settled stayed on the page, with "the pair is still waiting" | **Fixed.** |
+| 90 | "Copy reminder" put the title of restricted work into a message, which the e-mail never does | **Fixed.** It names nothing then |
+| 91 | A director's home page loaded every decision of the company to count the open ones | **Fixed.** It asks for the open ones |
+| 92 | A question whose answer cites nothing read the whole record twice | **Fixed.** Once |
+| 93 | Twenty names approved one by one compared all names twenty times, side by side | **Fixed.** One comparison at a time for each company, and one more for what came meanwhile |
+| 94 | Smaller ones in the fixes of the fourth audit: choosing a third company hung; a director whose seat was not known yet still read "All clear"; "Nothing was closed" was not always true | **Fixed.** |
+
 ## P9 — Product quality gates and operations
 
 **Goal:** Establish production-scale test and operating discipline.

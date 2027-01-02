@@ -473,23 +473,22 @@ function Turn({ turn, say, reopen, next }: { turn: AssistantTurn; say: (text: st
 
 function ReplyBody({ turn: { said, after, reply }, say, reopen }: { turn: AssistantTurn; say: (text: string) => void; reopen: () => void }) {
   const again = <Button size="sm" variant="secondary" onClick={() => say(said)}>Ask again</Button>;
+  if (reply.kind === "waiting" || reply.kind === "answer") {
+    const done = reply.kind === "answer" ? reply.answer : null;
+    const so = reply.kind === "waiting" ? reply.so : null;
+    // The AI reads documents and approved facts. What only the board's own record says is still worth showing.
+    const onRecord = done ? done.abstained || citedIn(done).size === 0 : !so?.text;
+    return (
+      <div className="space-y-6">
+        {done ? <Answer answer={done} asked={after ? `${after} ${said}` : said} />
+          : so!.text ? <Unfinished so={so!}><Doing what={doing(so!)} /></Unfinished>
+          : <Doing what={doing(so!)} />}
+        {/* Out of sight and not away while the words arrive: it would read the whole record again after them. */}
+        {(onRecord || so) && <div hidden={!onRecord}><Matches question={said} after={after} title={done ? "This is on record:" : "While you wait, this is on record:"} /></div>}
+      </div>
+    );
+  }
   switch (reply.kind) {
-    case "waiting":
-      if (reply.so.text) return <Unfinished so={reply.so}><Doing what={doing(reply.so)} /></Unfinished>;
-      return (
-        <div className="space-y-6">
-          <Doing what={doing(reply.so)} />
-          <Matches question={said} after={after} title="While you wait, this is on record:" />
-        </div>
-      );
-    case "answer":
-      return (
-        <div className="space-y-6">
-          <Answer answer={reply.answer} asked={after ? `${after} ${said}` : said} />
-          {/* The AI reads documents and approved facts. What only the board's own record says is still worth showing. */}
-          {(reply.answer.abstained || citedIn(reply.answer).size === 0) && <Matches question={said} after={after} title="This is on record:" />}
-        </div>
-      );
     case "error":
       return (
         <div className="space-y-4">

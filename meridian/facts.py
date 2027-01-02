@@ -14,6 +14,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+import threading
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -24,6 +25,7 @@ from neo4j.exceptions import DriverError, Neo4jError
 
 from callosum import conflicts, extract, graph, ingest, store
 from meridian import audit
+from meridian.graph import shared_driver
 
 log = logging.getLogger(__name__)
 
@@ -405,7 +407,8 @@ def reject_fact(
     something the memory goes on telling.
     """
     try:
-        with store.neo(wait=2.0) as driver, store.pg(workspace_id) as conn:
+        driver = shared_driver()
+        with store.pg(workspace_id) as conn:
             reason = (reason or "").strip() or None
             fact = _waiting(conn, fact_id, clearance)
             if graph.GraphGateway(driver).holds(
@@ -446,14 +449,33 @@ def return_fact(fact_id: str, *, clearance: int, workspace_id: str, actor_princi
         _audit_fact(conn, fact, "status_changed", actor_principal_id, workspace_id, from_status="rejected")
 
 
+#: The companies whose names are being compared, and whether to do it once more after that.
+_scans: dict[str, bool] = {}
+_scans_lock = threading.Lock()
+
+
 def scan_for_duplicates(workspace_id: str) -> None:
     """Queue look-alike names for `/entity-conflicts`. A failure is logged, never raised.
+
+    One at a time for each company: twenty names approved one by one would compare all of them twenty times,
+    side by side. What is approved during a comparison is seen by one more after it.
 
     shortcut: compares every pair of names after each approved one; past a few thousand
     names, compare only the new one.
     """
-    try:
-        with store.neo(wait=2.0) as driver, store.pg(workspace_id) as conn:
-            conflicts.detect_conflicts(conn, driver, workspace_id=workspace_id)
-    except Exception:  # noqa: BLE001 - the approval stands; the next one scans again
-        log.exception("could not look for duplicate names in workspace %s", workspace_id)
+    with _scans_lock:
+        if workspace_id in _scans:
+            _scans[workspace_id] = True
+            return
+        _scans[workspace_id] = False
+    while True:
+        try:
+            with store.neo(wait=2.0) as driver, store.pg(workspace_id) as conn:
+                conflicts.detect_conflicts(conn, driver, workspace_id=workspace_id)
+        except Exception:  # noqa: BLE001 - the approval stands; the next one scans again
+            log.exception("could not look for duplicate names in workspace %s", workspace_id)
+        with _scans_lock:
+            if not _scans[workspace_id]:
+                del _scans[workspace_id]
+                return
+            _scans[workspace_id] = False

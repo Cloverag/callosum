@@ -302,3 +302,23 @@ def test_a_graph_that_goes_down_halfway_keeps_what_was_approved_and_says_what_wa
     assert got.status_code == 200 and got.json()["approved"] == [b.raj]
     assert {n["id"] for n in got.json()["left"]} == {b.rajesh, b.edge} and len(calls) == 2
     assert {f["id"] for f in b.exec.get("/api/facts").json()["facts"]} == {b.rajesh, b.edge}
+
+
+def test_names_are_compared_once_at_a_time_and_once_more_for_what_came_meanwhile(monkeypatch):
+    from contextlib import nullcontext
+
+    runs, more = [], [3]
+
+    def compare(_conn, _driver, workspace_id):
+        runs.append(workspace_id)
+        if workspace_id == "w" and len(runs) == 1:
+            for _ in range(more[0]):
+                facts.scan_for_duplicates("w")  # approved while the first is running
+            facts.scan_for_duplicates("other")
+            raise RuntimeError("and a failure does not stop the next")
+
+    monkeypatch.setattr(facts.store, "neo", lambda wait: nullcontext())
+    monkeypatch.setattr(facts.store, "pg", lambda ws: nullcontext())
+    monkeypatch.setattr(facts.conflicts, "detect_conflicts", compare)
+    facts.scan_for_duplicates("w")
+    assert runs == ["w", "other", "w"] and facts._scans == {}

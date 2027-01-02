@@ -55,6 +55,33 @@ it("shows the exact words and sends nothing until Send this", async () => {
   await waitFor(() => expect(writes(server)).toContainEqual(["/api/deliveries", { commitment_id: "c1", kind: "reminder", ...WORDS }]));
 });
 
+it("does not say a reminder was not sent when it cannot know", async () => {
+  const server = open();
+  const ordinary = server.getMockImplementation()!;
+  server.mockImplementation(async (input, init) => {
+    if (String(input) === "/api/deliveries") throw new TypeError("the network is gone");
+    return ordinary(input, init);
+  });
+  fireEvent.click(await screen.findByRole("button", { name: "Send a reminder: Send the forecast" }));
+  const reads = () => server.mock.calls.filter(([url]) => String(url).startsWith("/api/commitments/page")).length;
+  const before = reads();
+  fireEvent.click(await screen.findByRole("button", { name: "Send this" }));
+  expect(await screen.findByText(/this may have been sent/)).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Send this" })).not.toBeInTheDocument();
+  await waitFor(() => expect(reads()).toBeGreaterThan(before));
+});
+
+it("copies a reminder that names nothing when the work is restricted", async () => {
+  const writeText = jest.fn().mockResolvedValue(undefined);
+  Object.assign(navigator, { clipboard: { writeText } });
+  open({ channels: OFF, record: commitment({ sensitivity: 3 }) });
+  const copy = await screen.findByRole("button", { name: /^Copy reminder/ });
+  await act(async () => fireEvent.click(copy));
+  const [[words]] = writeText.mock.calls;
+  expect(words).toMatch(/one of yours was due on/);
+  expect(words).not.toMatch(/forecast|Adopt/);
+});
+
 it("says who wrote an update, links the decision, and says it was replaced", async () => {
   open({ record: commitment({ decision_status: "superseded" }) });
   expect(await screen.findByRole("link", { name: "Adopt the plan" })).toHaveAttribute("href", "/decisions/x1");

@@ -49,8 +49,14 @@ export default function DuplicateNamesPage() {
       // The next pair slides under the pointer. A second click meant for this one must not decide that one.
       await new Promise((done) => setTimeout(done, 700));
     } catch (e) {
+      const error = asApiError(e);
+      if (error.status === 404) {
+        setConflicts((prev) => (prev ?? []).filter((c) => c.id !== id));
+        setAnnouncement("Somebody settled that pair already.");
+        queueRef.current?.focus();
+      }
       // Not the load error: the list is still here and still true.
-      setWriteError(asApiError(e));
+      else setWriteError(error);
     } finally {
       setProcessingId(null);
     }

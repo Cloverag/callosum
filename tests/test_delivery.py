@@ -362,6 +362,18 @@ def test_a_task_that_may_be_there_cannot_be_cancelled_into_a_second_one(company,
     assert company.confirm(refused, "task").status == "waiting"
 
 
+def test_a_failed_one_is_not_sent_again_with_words_that_are_out_of_date(company, channels, hook):
+    _hook_on(channels, company, hook)
+    work = company.work()
+    made = company.confirm(work, "task")
+    hook.script = [(400, {})]
+    delivery.send(made.id, company.ws)
+    _admin("UPDATE commitment SET due_date = current_date + 90 WHERE id = %s", (work,))
+    with pytest.raises(delivery.DeliveryLockedError, match="has changed since"):
+        delivery.retry(made.id, **company.who())
+    assert company.confirm(work, "task").status == "waiting"  # with the new words
+
+
 def test_a_server_that_never_finishes_holds_nobody_up(company, channels, hook, mail, monkeypatch):
     _hook_on(channels, company, hook)
     monkeypatch.setattr(delivery, "AT_MOST", 0.2)

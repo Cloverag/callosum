@@ -163,7 +163,9 @@ def test_a_decision_in_force_can_get_another_replacement_while_the_first_is_put_
     with pytest.raises(decisions.DecisionLockedError):
         _again(b, old, "A third")
     _move(b, other, "approved")
-    assert _stand(b, old, off) == [("superseded", other.id), ("deferred", None)]
+    assert _stand(b, old, off) == [("superseded", other.id), ("deferred", other.id)]
+    with pytest.raises(decisions.DecisionLockedError):
+        _again(b, off, "Later, after all")  # or it would be in force beside the other
 
 
 def test_withdrawn_is_only_from_proposed_and_is_final(b):

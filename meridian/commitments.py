@@ -506,7 +506,7 @@ def list_commitments(
     `open_only` selects outstanding work (`open`, `in_progress`, `blocked`) — the
     question a board actually asks, which no single status answers.
     """
-    columns = "id, decision_id, resolution_id, owner_board_member_id, title, status, due_date, version" if brief else _COLUMNS
+    columns = "id, decision_id, resolution_id, owner_board_member_id, title, status, due_date, sensitivity, version" if brief else _COLUMNS
     query = f"SELECT {columns} FROM commitment WHERE sensitivity <= %s"
     named = [] if brief else [clearance, clearance]  # what the columns themselves take
     params: list = [*named, clearance]

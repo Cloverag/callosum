@@ -49,6 +49,7 @@ export default function DashboardPage() {
   const [requests, setRequests] = useState<number | null>(null);
 
   /** What waits for this director's own say: a vote, or a position on a decision. */
+  /** Only what is still open. */
   const [asked, setAsked] = useState<{ decisions: Decision[]; resolutions: Resolution[] } | null>(null);
 
   /** How many are overdue, and the one that has waited longest. */
@@ -66,7 +67,7 @@ export default function DashboardPage() {
       setErrors((prev) => ({ ...prev, [source]: asApiError(e) }));
     meetingsApi.list().then(setMeetings).catch(failed("Meetings"));
     commitmentsApi.page({ limit: 1, today: todayLocal(), overdue_only: true }).then(setLate).catch(failed("Commitments"));
-    boardMembersApi.list({ active: "all" }).then(setMembers).catch(() => {}); // an owner without a name is left out, not made up
+    boardMembersApi.list({ active: "all" }).then(setMembers).catch(role === "director" ? failed("Your votes") : () => {}); // an owner without a name is left out, not made up
     decisionsApi.brief().then(setDecisions).catch(failed("Decisions"));
     // Routed into `errors` like the meetings load, not into an empty array.
     // This call returned 500 for four days while the page showed "2 name conflicts
@@ -76,7 +77,7 @@ export default function DashboardPage() {
     apiClient.getPendingConflicts().then(setConflicts).catch(failed("Duplicate names"));
     insightsApi.get().then(setInsights).catch(failed("Memory"));
     commitmentsApi.mine(todayLocal()).then((got) => setMine(got.items)).catch(failed("Your commitments"));
-    if (role === "director") Promise.all([decisionsApi.list(), resolutionsApi.list()]).then(([d, r]) => setAsked({ decisions: d, resolutions: r })).catch(failed("Your votes"));
+    if (role === "director") Promise.all([decisionsApi.page({ status: ["proposed"], limit: 500 }), resolutionsApi.list({ status: "draft" })]).then(([d, r]) => setAsked({ decisions: d.items, resolutions: r })).catch(failed("Your votes"));
     if (canEdit) decisionsApi.withoutWork().then(setBare).catch(failed("Work for decisions"));
     if (canEdit) factsApi.list().then(setQueue).catch(failed("Facts to approve"));
     if (seesAccess) peopleApi.requests().then((list) => setRequests(list.length)).catch(failed("Access requests"));
@@ -112,22 +113,22 @@ export default function DashboardPage() {
   const packMissing = canEdit && nearId !== undefined && packed?.id === nearId && !packed.any;
 
   const mySay = useMemo(() => {
-    if (role !== "director" || !seat || !asked || !meetings) return null;
+    if (role !== "director" || !seat || !asked || !meetings || !decisions) return null;
     const open = (meetingId?: string) => meetings.some((m) => m.id === meetingId && !DECISION_LOCKED_MEETING_STATUSES.has(m.status));
     return {
-      positions: asked.decisions.filter((d) => d.status === "proposed" && open(d.meeting_id) && !d.stances.some((s) => s.board_member_id === seat.id)),
-      votes: seat.voting !== "voting" ? [] : asked.resolutions.filter((r) => r.status === "draft" && !r.votes.some((v) => v.board_member_id === seat.id) && open(asked.decisions.find((d) => d.id === r.decision_id)?.meeting_id)),
+      positions: asked.decisions.filter((d) => open(d.meeting_id) && !d.stances.some((s) => s.board_member_id === seat.id)),
+      votes: seat.voting !== "voting" ? [] : asked.resolutions.filter((r) => !r.votes.some((v) => v.board_member_id === seat.id) && open(decisions.find((d) => d.id === r.decision_id)?.meeting_id)),
     };
-  }, [role, seat, asked, meetings]);
+  }, [role, seat, asked, meetings, decisions]);
 
   const counts: ActionCounts | null = useMemo(() => {
     // Not gated on `insights`: a graph outage must not hide the work that is waiting.
     // One list that fails takes only its own row with it.
     if ((!meetings && !errors.Meetings) || (!conflicts && !errors["Duplicate names"])) return null;
-    const asksMe = role === "director" && seat;
-    if (asksMe && !asked && !errors["Your votes"]) return null; // or "All clear" would be said before it is known
+    const asksMe = role === "director" && (members === null || seat); // whether they have a seat is not known yet
+    if (asksMe && !mySay && !errors["Your votes"] && !errors.Decisions && !errors.Meetings) return null; // or "All clear" would be said before it is known
     return {
-      votes: asksMe && seat.voting === "voting" ? (mySay?.votes.length ?? null) : undefined,
+      votes: asksMe && (!seat || seat.voting === "voting") ? (mySay?.votes.length ?? null) : undefined,
       positions: asksMe ? (mySay?.positions.length ?? null) : undefined,
       // Only an editor can chase, record an outcome or settle a name. A reader's own late work is listed above.
       overdue: canEdit ? overdue : undefined,
@@ -139,7 +140,7 @@ export default function DashboardPage() {
       meetings: meetings && upcoming.filter((m) => m.status === "draft" || m.status === "scheduled").length,
       unclosed: canEdit ? (meetings?.filter(isPast).length ?? null) : undefined,
     };
-  }, [meetings, conflicts, overdue, decisions, bare, upcoming, facts, requests, canEdit, seesAccess, errors, mySay, role, seat, asked]);
+  }, [meetings, conflicts, overdue, decisions, bare, upcoming, facts, requests, canEdit, seesAccess, errors, mySay, role, seat, members]);
 
   /** What a new company has not done yet. Only what is known to be missing: a list that failed is not an empty one. */
   const steps = useMemo(() => !canEdit ? [] : [

@@ -99,6 +99,13 @@ export function Deliveries({ commitment, channels, reachable, canSend, onChanged
       await onChanged();
     } catch (e) {
       const error = asApiError(e);
+      if (error.status === 0 || error.status >= 500) {
+        // It can have left before the answer was lost. What was sent is read again, and nobody is invited to press twice.
+        setWords(null);
+        setFailed("Meridian did not answer, so this may have been sent. Look here in a minute before you send it again.");
+        void onChanged();
+        return;
+      }
       // The words moved on: show the new ones, and let the reader decide again.
       const now = error.isConflict ? await deliveriesApi.preview(commitment.id, words.kind).catch(() => null) : null;
       if (now) setWords({ kind: words.kind, words: now });

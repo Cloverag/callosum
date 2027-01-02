@@ -25,8 +25,9 @@ function home(mySeat: object | null, page = <DashboardPage />, over: Record<stri
   const mine: Record<string, unknown> = {
     "/auth/context": { ...SESSION, role: "director", can_edit: false },
     "/api/board-members": mySeat ? [mySeat] : [],
-    "/api/decisions": [decision("x8", "Open in Leeds"), decision("x9", "Hire a CFO", [took])],
-    "/api/resolutions": [resolution("r8", "Resolved to open in Leeds"), resolution("r9", "Already voted", [took])],
+    "/api/decisions/page": { items: [decision("x8", "Open in Leeds"), decision("x9", "Hire a CFO", [took])], total: 2, next: null },
+    "/api/decisions": [decision("x7", "Settled, with a vote still open"), decision("x8", "Open in Leeds"), decision("x9", "Hire a CFO", [took])],
+    "/api/resolutions": [{ ...resolution("r8", "Resolved to open in Leeds"), decision_id: "x7" }, resolution("r9", "Already voted", [took])],
     ...over,
   };
   server.mockImplementation(async (url, init) => {
@@ -74,8 +75,8 @@ it("still opens the published pack while a newer version is being written", asyn
   await waitFor(() => expect(screen.getByRole("link", { name: "Read the board pack" })).toHaveAttribute("href", "/packs#p2"));
 });
 
-it("does not say all clear when the votes could not be read", async () => {
-  home(seat(SESSION.principal_id), undefined, { "/api/resolutions": null });
+it.each(["/api/resolutions", "/api/board-members"])("does not say all clear when %s could not be read", async (path) => {
+  home(seat(SESSION.principal_id), undefined, { [path]: null });
   expect(await screen.findByRole("link", { name: /Vote on resolutions.*—$/ })).toBeInTheDocument();
   expect(screen.queryByText("All clear")).not.toBeInTheDocument();
 });

@@ -1006,7 +1006,8 @@ def record_stance(
                SET person_name = EXCLUDED.person_name,
                    stance = EXCLUDED.stance,
                    comment = EXCLUDED.comment,
-                   sensitivity = EXCLUDED.sensitivity,
+                   -- What was closed stays closed: the form that records it again names no level.
+                   sensitivity = greatest(decision_stance.sensitivity, EXCLUDED.sensitivity),
                    updated_at = now()
             RETURNING *
             """,

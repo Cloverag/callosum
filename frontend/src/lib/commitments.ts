@@ -159,7 +159,7 @@ export type MyCommitments = { items: MyCommitment[]; reminder_days: number };
 // --- Derived helpers -------------------------------------------------------
 
 /** A commitment without detail and trail (`?brief=true`): what a short line shows. */
-export type CommitmentBrief = Pick<Commitment, "id" | "decision_id" | "resolution_id" | "owner_board_member_id" | "title" | "status" | "due_date" | "version">;
+export type CommitmentBrief = Pick<Commitment, "id" | "decision_id" | "resolution_id" | "owner_board_member_id" | "title" | "status" | "due_date" | "sensitivity" | "version">;
 
 /** One page, soonest due first. `counts` and `overdue` are over everything the reader may see. */
 export type CommitmentPage = { items: Commitment[]; total: number; counts: Partial<Record<CommitmentStatus, number>>; overdue: number; next: string | null };

@@ -1425,7 +1425,7 @@ def raise_level(
                     payload={"old_sensitivity": row["sensitivity"], "new_sensitivity": sensitivity},
                 )
     except (DriverError, Neo4jError, OSError) as exc:
-        raise graph.GraphStoreError("Institutional memory is not available right now. Nothing was closed. Try again later.") from exc
+        raise graph.GraphStoreError("Institutional memory is not available right now, so closing did not finish. Try again later.") from exc
     return get_document(str(doc_uuid), workspace_id=workspace_id, clearance=author_clearance)
 
 

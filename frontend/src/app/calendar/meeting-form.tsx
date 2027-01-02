@@ -130,7 +130,7 @@ export function MeetingForm({
   const companyTime = companyZone && starts && timeIn(companyZone, starts) !== timeIn(deviceZone(), starts) ? timeIn(companyZone, starts) : null;
 
   /** Saves against a known version, so "Keep my changes" can run the same save against theirs. */
-  async function save(againstVersion: number | null) {
+  async function save(againstVersion: number | null, theirs?: Meeting) {
     setSaving(true);
     setSaveError(null);
     try {
@@ -160,9 +160,10 @@ export function MeetingForm({
       }
       // Status is not a field of either request: it moves through the state machine, so it
       // is a second call and only when it differs. A new meeting always starts as a draft.
-      if (status !== current.status) {
+      // One that was not touched here is theirs to choose, and stays.
+      if (status !== (editing?.status ?? "draft") && status !== (theirs ?? current).status) {
         try {
-          await meetingsApi.transition(current.id, status, current.version);
+          await meetingsApi.transition(current.id, status, current === base ? (againstVersion ?? current.version) : current.version);
         } catch (error) {
           // The calendar behind this form must show the half that did save.
           if (current !== base) onSaved?.();
@@ -270,9 +271,8 @@ export function MeetingForm({
               type="button"
               disabled={saving}
               onClick={() => {
-                const against = conflict.current;
                 setConflict(null);
-                void save(against);
+                void save(conflict.current, conflict.theirs);
               }}
             >
               Keep my changes

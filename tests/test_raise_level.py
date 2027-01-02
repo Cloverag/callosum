@@ -31,6 +31,7 @@ from tests.test_graph_rbac_integration import SECRET, _get, scene  # noqa: F401 
 
 from callosum import store
 from meridian import commitments, documents
+from meridian.api import conflicts as conflicts_api
 
 pytestmark = pytest.mark.integration
 
@@ -41,12 +42,14 @@ WHY = "It names a salary"
 @pytest.fixture
 def b(restore_client):  # noqa: F811
     founder, me, ws = _signed_in("raise", "founder")
+    founder.app.include_router(conflicts_api.router)
     people = [me]
     made = SimpleNamespace(founder=founder, me=me, ws=ws)
 
     def joins(role):
         client, pid = _joins(ws, role)
         people.append(pid)
+        client.app.include_router(conflicts_api.router)
         return client
 
     made.joins = joins
@@ -169,16 +172,17 @@ def test_a_name_approved_as_the_same_closes_with_the_document_that_holds_it(b, c
     assert [(r["type"], r["quote"]) for r in high.json()["relationships"]] == [("ALIAS_OF", f"{names[closed]} was there.")]
 
 
+@pytest.mark.usefixtures("any_role_may_write")
 def test_a_question_written_down_while_the_document_closed_is_not_shown(b):
     """The comparison of names had read the old level, and saved it a moment after."""
     docs, question = _two_names(b)
     assert _raise(b.founder, docs[0]["id"], CONFIDENTIAL).status_code == 200
     _admin("UPDATE entity_conflict SET sensitivity = 1 WHERE id = %s", (question,))
     assert [c["id"] for c in b.founder.get("/api/conflicts").json()] == [question]
-    _admin("UPDATE membership SET clearance = 2 WHERE principal_id = %s", (b.me,))
-    assert b.founder.get("/api/conflicts").json() == []
+    low = b.joins("investor")
+    assert low.get("/api/conflicts").json() == []
     for action in ("approve", "reject"):
-        assert b.founder.post(f"/api/conflicts/{question}/{action}").status_code == 404
+        assert low.post(f"/api/conflicts/{question}/{action}").status_code == 404
 
 
 def test_it_is_never_opened_again(b):
@@ -212,7 +216,7 @@ def test_a_graph_that_is_down_changes_nothing(b, monkeypatch):
     with monkeypatch.context() as m:
         m.setattr(documents.graph.GraphGateway, "raise_chunk_level", down)
         answer = _raise(b.founder, doc["id"], CONFIDENTIAL)
-        assert answer.status_code == 503 and "Nothing was closed" in answer.text
+        assert answer.status_code == 503 and "did not finish" in answer.text
     assert _levels(b.ws) == {"Review": (1, [1], [1])}
     assert _raise(b.founder, doc["id"], CONFIDENTIAL).status_code == 200
 

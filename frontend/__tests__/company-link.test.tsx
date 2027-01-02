@@ -38,6 +38,17 @@ it.each([["asked from the browser", false], ["known to the server", true]])("ask
   await waitFor(() => expect(window.localStorage.getItem("meridian.workspace_id")).toBe(B));
 });
 
+it("does not hang when they choose a third one", async () => {
+  const C = B.replace(/b/g, "c");
+  open(`/decisions/x1?company=${B}`);
+  fireEvent.change(await screen.findByLabelText("Workspace ID"), { target: { value: C } });
+  const silent = jest.spyOn(console, "error").mockImplementation(() => {}); // jsdom cannot go to another page
+  fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+  await waitFor(() => expect(silent).toHaveBeenCalledWith(expect.objectContaining({ message: expect.stringContaining("navigation") })));
+  expect(chosen).toBe(C);
+  silent.mockRestore();
+});
+
 it("asks nothing when the link is about the company that is open", async () => {
   open(`/decisions/x1?company=${A}`);
   expect(await screen.findByText("The record")).toBeInTheDocument();

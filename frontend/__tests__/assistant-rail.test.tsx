@@ -7,8 +7,11 @@ const mockPost = jest.fn();
 jest.mock("../src/lib/http", () => ({
   ...jest.requireActual("../src/lib/http"),
   apiGet: jest.fn().mockResolvedValue([]),
-  // A server that answers in one piece: one line, the answer.
-  apiPostLines: async function* (path: string, body: unknown) { yield await mockPost(path, body); },
+  // A server that answers in one piece: one line, the answer. Or line by line, as promises.
+  apiPostLines: async function* (path: string, body: unknown) {
+    const got = await mockPost(path, body);
+    for (const line of Array.isArray(got) ? got : [got]) yield await line;
+  },
 }));
 let context = { principal_id: "p1", workspace_id: "w1", name: "Ana Ito" };
 jest.mock("../src/components/session-gate", () => ({ useSession: () => ({ context }), useCanEdit: () => true, useMayReport: () => () => true }));
@@ -86,6 +89,19 @@ describe("the assistant rail asks the live engine", () => {
     render(<AssistantRail open />);
     await ask();
     expect(screen.queryByText("Confidential plan")).not.toBeInTheDocument();
+  });
+
+  it("reads the record once for a question, however the answer arrives", async () => {
+    const read = jest.requireMock("../src/lib/http").apiGet as jest.Mock;
+    read.mockClear();
+    let finish: (reply: object) => void = () => {};
+    post.mockResolvedValue([{ type: "text", text: "The documents " }, new Promise((done) => { finish = done; })]);
+    render(<AssistantRail open />);
+    await ask();
+    expect(screen.getByText(/The documents/)).toBeInTheDocument();
+    await act(async () => finish(answer({ text: "The documents do not say.", evidence: [] })));
+    expect(screen.getByText("The documents do not say.")).toBeInTheDocument();
+    expect(read.mock.calls.filter(([path]) => path === "/documents")).toHaveLength(1);
   });
 
   it("renders the reply as text, never as markup", async () => {

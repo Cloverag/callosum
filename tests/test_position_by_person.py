@@ -158,3 +158,12 @@ def test_two_of_one_name_are_told_apart_and_a_hidden_one_is_not_hinted_at(b):
     assert told["OPPOSED"] == "Halberd" and told["SUPPORTED"] not in (None, "Halberd")
     _admin("UPDATE decision_stance SET sensitivity = 3 WHERE board_member_id = %s", (twin.id,))
     assert notes(1) == {"SUPPORTED": None}
+
+
+def test_recording_a_position_again_does_not_open_it(b):
+    d = _new(b)
+    _say(b, d, board_member_id=b.sam, sensitivity=3)
+    _say(b, d, stance="OPPOSED", board_member_id=b.sam)  # as the form does: it names no level
+    assert [s.stance for s in decisions.get_decision(d.id, workspace_id=b.ws, clearance=4).stances] == ["OPPOSED"]
+    low = decisions.get_decision(d.id, workspace_id=b.ws, clearance=1)
+    assert (low.stances, low.withheld_stances) == ([], 1)

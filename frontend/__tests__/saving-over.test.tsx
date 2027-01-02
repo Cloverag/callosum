@@ -42,6 +42,43 @@ it("renames a meeting that somebody else moved, and leaves it where they put it"
   expect(sent[1]).toEqual({ expected_version: 2, title: "Board, renamed" });
 });
 
+it("moves a meeting on only when that was chosen here, and against what is there now", async () => {
+  const draft = { ...(meeting(new Date(2027, 2, 1, 10), new Date(2027, 2, 1, 11)) as object), status: "draft" };
+  const theirs = (over: object) => ok({ ...draft, version: 2, ...over });
+  const moves: unknown[] = [];
+  const answers = (current: Response) => {
+    let refused = false;
+    global.fetch = jest.fn(async (url: unknown, init?: RequestInit) => {
+      if (!init?.method || init.method === "GET") return current;
+      if (String(url).includes("transition")) moves.push(JSON.parse(String(init.body)));
+      if (refused) return current;
+      refused = true;
+      return ok(stale, 409);
+    }) as unknown as typeof fetch;
+  };
+  // Only the status was changed, and somebody else renamed it.
+  answers(theirs({ title: "Renamed" }));
+  const onClose = jest.fn();
+  const first = render(<MeetingForm open editing={draft as never} onClose={onClose} />);
+  type("Status", "scheduled");
+  press("Save changes");
+  fireEvent.click(await screen.findByRole("button", { name: "Keep my changes" }));
+  await waitFor(() => expect(onClose).toHaveBeenCalled());
+  expect(moves.at(-1)).toMatchObject({ expected_version: 2, new_status: "scheduled" });
+  first.unmount();
+
+  // Only the place was changed, and somebody else scheduled it.
+  moves.length = 0;
+  onClose.mockClear();
+  answers(theirs({ status: "scheduled" }));
+  render(<MeetingForm open editing={draft as never} onClose={onClose} />);
+  type("Location (optional)", "Room 4");
+  press("Save changes");
+  fireEvent.click(await screen.findByRole("button", { name: "Keep my changes" }));
+  await waitFor(() => expect(onClose).toHaveBeenCalled());
+  expect(moves).toEqual([]);
+});
+
 it("edits a meeting that runs past midnight where the reader is", async () => {
   const sent = patches([ok(meeting(new Date(2027, 2, 1, 23), new Date(2027, 2, 2, 0, 30), 2))]);
   render(<MeetingForm open editing={meeting(new Date(2027, 2, 1, 23, 30), new Date(2027, 2, 2, 0, 30))} onClose={() => {}} />);

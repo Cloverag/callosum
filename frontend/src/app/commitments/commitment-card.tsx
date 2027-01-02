@@ -86,7 +86,7 @@ export function CommitmentCard({
       }
       actions={
         <>
-          {canSend && onUpdate && !(channels?.reminder && reachable) && overdue && owner && commitment.due_date && <CopyReminder title={commitment.title} decision={commitment.decision_title} owner={owner} due={commitment.due_date} />}
+          {canSend && onUpdate && !(channels?.reminder && reachable) && overdue && owner && commitment.due_date && <CopyReminder title={commitment.title} decision={commitment.decision_title} owner={owner} due={commitment.due_date} restricted={commitment.sensitivity > 0} />}
           {onUpdate && <Button size="sm" variant="secondary" onClick={onUpdate} aria-label={`Record update: ${commitment.title}`}>Record update</Button>}
           {onCorrect && <Button size="sm" variant="ghost" onClick={onCorrect} aria-label={`Correct: ${commitment.title}`}>Correct</Button>}
           <RecordHistory
