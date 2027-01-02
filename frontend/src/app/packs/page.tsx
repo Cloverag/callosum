@@ -24,6 +24,7 @@ import {
 import { documentsApi, type Document } from "@/lib/documents";
 import { byMeetingOrder, isPast, meetingsApi, type Meeting } from "@/lib/meetings";
 import { formatDate } from "@/lib/utils";
+import { useSaves } from "@/lib/saved";
 import { placed, usePlace } from "@/lib/use-place";
 import { PackCard } from "./pack-card";
 import { PackBuilder } from "./pack-builder";
@@ -52,6 +53,7 @@ export default function PacksPage() {
     });
   }
 
+  const saves = useSaves();
   useEffect(() => {
     let stale = false;
     Promise.all([meetingsApi.list(), documentsApi.list(), packsApi.list()])
@@ -67,7 +69,7 @@ export default function PacksPage() {
     return () => {
       stale = true;
     };
-  }, []);
+  }, [saves]);
 
   const packs = data?.packs ?? null;
   usePlace(packs !== null);
@@ -163,7 +165,7 @@ export default function PacksPage() {
 
       {creating && (
         <PackCreateDialog
-          meetings={meetings ?? []}
+          meetings={without}
           meeting={creating === true ? undefined : creating}
           onClose={() => setCreating(false)}
           onCreated={(created) => {

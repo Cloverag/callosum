@@ -43,7 +43,7 @@ import { MaterialList } from "../material-list";
 import { FromTheRecord, SinceLastMeeting } from "../../prepare/since-last-meeting";
 import { Attendance, wasHeld } from "./attendance";
 import { cn, formatDay } from "@/lib/utils";
-import { NotesPanel } from "../../notes/notes-panel";
+import { NOTES_LINE, NotesPanel } from "../../notes/notes-panel";
 
 type Read<T> = { data?: T; error?: ApiError };
 type PackRow = ReturnType<typeof resolveItems>[number];
@@ -90,7 +90,7 @@ function MeetingView({ id }: { id: string }) {
     void Promise.allSettled([
       agendaApi.list(id), readPack(id), readRecorded(id), graphApi.get(), packsApi.review(id),
       notesApi.list(id), meetingsApi.material(id), boardMembersApi.list(),
-      meetingsApi.attendees(id), boardMembersApi.list({ active: "all" }), readResolutions(),
+      meetingsApi.attendees(id), boardMembersApi.list({ active: "all" }), readResolutions(id),
     ]);
   }, [id]);
   const [changed, setChanged] = useState<Meeting | null>(null);
@@ -100,7 +100,7 @@ function MeetingView({ id }: { id: string }) {
   // Until the day itself, the thing to do with a meeting is to get ready for it.
   const mayPrepare = canEdit && !!meeting && (meeting.status === "draft" || (meeting.status === "scheduled" && isScheduled(meeting) && startOfDay(new Date(meeting.scheduled_start)) > new Date()));
 
-  const over = meeting?.status === "completed";
+  const over = meeting?.status === "completed" || meeting?.status === "cancelled";
   /** Its day has gone by and nobody closed it. What came out of it matters more now than what was planned. */
   const past = !!meeting && isPast(meeting);
 
@@ -146,8 +146,8 @@ function MeetingView({ id }: { id: string }) {
       {/* Before and during: what is on the table, and beside it what is still owed. Afterwards: what came out of it, first. */}
       {over ? (
         <>
-          <Card className="mt-8"><Recorded meeting={meeting} /></Card>
-          <Card className="mt-6"><LedTo meetingId={id} /></Card>
+          <Card className="mt-8"><Recorded key={`r${recorded}`} meeting={meeting} /></Card>
+          <Card className="mt-6"><LedTo key={`l${recorded}`} meetingId={id} /></Card>
           <Card className="mt-6"><AgendaAndPack meetingId={id} /></Card>
         </>
       ) : (
@@ -176,7 +176,7 @@ function MeetingView({ id }: { id: string }) {
               <div>
                 <h2 className="text-lg font-semibold text-foreground">Notes</h2>
                 <p className="mt-1 text-sm text-muted-foreground">
-                  The AI suggests what to record. Nothing is recorded until you approve it.
+                  {NOTES_LINE(canEdit)}
                 </p>
               </div>
               {addNotes}
@@ -188,8 +188,13 @@ function MeetingView({ id }: { id: string }) {
   );
 }
 
-/** The two moves made in the room. Neither can be undone, so each says what it closes first. */
+/** The moves of a meeting. None can be undone, so each says first what it closes. */
 const MOVES = {
+  draft: {
+    to: "scheduled",
+    label: "Schedule meeting",
+    warning: "Its date is set from then on, and it can be started. Meridian tells nobody about it.",
+  },
   scheduled: {
     to: "in_progress",
     label: "Start meeting",
@@ -208,6 +213,11 @@ const MOVES = {
     warning:
       "No more notes or decisions can be added once the meeting ends, so add your notes and review the suggestions first. You cannot undo this.",
   },
+  cancelled: {
+    to: "cancelled",
+    label: "Cancel meeting",
+    warning: "What is on record for it stays, and nothing can be added to it any more. Meridian tells nobody about it. You cannot undo this.",
+  },
 } as const;
 type Move = (typeof MOVES)[keyof typeof MOVES];
 
@@ -219,8 +229,13 @@ function StatusControl({ meeting, quiet, onChange }: { meeting: Meeting; /** Som
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<ReactNode>(null);
-  const move: Move | null = isPast(meeting) ? MOVES.past : meeting.status === "scheduled" || meeting.status === "in_progress" ? MOVES[meeting.status] : null;
-  if (!canEdit || !move) return null;
+  const move: Move | null = isPast(meeting) ? MOVES.past
+    : meeting.status === "scheduled" || meeting.status === "in_progress" || (meeting.status === "draft" && isScheduled(meeting)) ? MOVES[meeting.status] : null;
+  // Started or ended days early by a wrong click, it would stand on the record with a day that has not come.
+  const early = asked && asked.to !== "scheduled" && asked.to !== "cancelled" && isScheduled(meeting) && startOfDay(new Date(meeting.scheduled_start)) > new Date()
+    ? `It is planned for ${formatDayFull(new Date(meeting.scheduled_start))}, which has not come yet. ` : "";
+  const mayCancel = meeting.status !== "completed" && meeting.status !== "cancelled";
+  if (!canEdit || !mayCancel) return null;
 
   async function confirm() {
     if (!asked || !asking) return;
@@ -243,6 +258,10 @@ function StatusControl({ meeting, quiet, onChange }: { meeting: Meeting; /** Som
     }
   }
 
+  const ask = (to: Move) => {
+    setAsked(to);
+    setAsking(true);
+  };
   const close = () => {
     setAsking(false);
     setFailed(null);
@@ -250,26 +269,19 @@ function StatusControl({ meeting, quiet, onChange }: { meeting: Meeting; /** Som
 
   return (
     <>
+      <Button variant="ghost" onClick={() => ask(MOVES.cancelled)}>{MOVES.cancelled.label}</Button>
       {/* While the meeting runs, the main thing to do is take notes. */}
-      <Button
-        variant={meeting.status === "scheduled" && !quiet ? "primary" : "secondary"}
-        onClick={() => {
-          setAsked(move);
-          setAsking(true);
-        }}
-      >
-        {move.label}
-      </Button>
+      {move && <Button variant={meeting.status === "scheduled" && !quiet ? "primary" : "secondary"} onClick={() => ask(move)}>{move.label}</Button>}
       <Dialog
         open={asking}
         onClose={close}
         title={`${asked?.label}?`}
-        description={asked?.warning}
+        description={asked && early + asked.warning}
         failed={failed}
         footer={
           <>
-            <DialogCancel />
-            <Button onClick={confirm} loading={busy}>
+            <DialogCancel>{asked?.to === "cancelled" ? "Keep the meeting" : undefined}</DialogCancel>
+            <Button variant={asked?.to === "cancelled" ? "danger" : "primary"} onClick={confirm} loading={busy}>
               {asked?.label}
             </Button>
           </>
@@ -405,8 +417,7 @@ function Documents({ rows }: { rows: PackRow[] }) {
 
 const readRecorded = (meetingId: string) =>
   Promise.all([decisionsApi.list({ meeting_id: meetingId }), minutesApi.list({ meeting_id: meetingId })]);
-/** Every resolution: the API has no filter by meeting, so the meeting's decisions pick them out. */
-const readResolutions = () => resolutionsApi.list();
+const readResolutions = (meetingId: string) => resolutionsApi.list({ meeting_id: meetingId });
 /** Every commitment's title, and only when memory names work here: one recorded elsewhere counts. Unread, no work is named. */
 const readTitles = (wanted: string) =>
   wanted ? commitmentsApi.brief().then((all) => all.map((c) => c.title), () => null) : Promise.resolve(null);
@@ -414,11 +425,12 @@ const readTitles = (wanted: string) =>
 /** What came out of the meeting: each decision, who stood where, and the minutes in force. */
 function Recorded({ meeting }: { meeting: Meeting }) {
   const { data, error } = useRead(readRecorded, meeting.id);
+  const canEdit = useCanEdit();
   const read = useMemory();
   const memory = read ?? null;
   const [decisions, versions] = data ?? [[], []];
   const resolutions = useRead(readResolutions, meeting.id);
-  const ours = resolutions.data?.filter((r) => decisions.some((d) => d.id === r.decision_id));
+  const ours = resolutions.data;
   const taken = decisions.map((d) => d.title);
   const { data: titles } = useRead(readTitles, data && unrecorded(memory, meeting.title, taken, []).work.length ? "yes" : "");
   // Unread commitments could make recorded work look forgotten, so then no work is named.
@@ -440,7 +452,7 @@ function Recorded({ meeting }: { meeting: Meeting }) {
       ) : (
         <>
           {decisions.length === 0 ? (
-            <p className={inset}>No decision is recorded for this meeting.</p>
+            <p className={inset}>{canEdit ? "No decision is recorded for this meeting." : "No decision that you can read is recorded for this meeting."}</p>
           ) : (
             <ul className="divide-y divide-border">
               {decisions.map((d) => (
@@ -461,7 +473,7 @@ function Recorded({ meeting }: { meeting: Meeting }) {
             ) : !ours ? (
               <Reading what="resolutions" />
             ) : ours.length === 0 ? (
-              <p className={inset}>No resolution is recorded for these decisions.</p>
+              <p className={inset}>{canEdit ? "No resolution is recorded for these decisions." : "No resolution that you can read is recorded for these decisions."}</p>
             ) : (
               <ul className="divide-y divide-border">
                 {ours.map((r) => (
@@ -509,6 +521,7 @@ const readLedTo = async (meetingId: string) => {
 
 /** What a finished meeting set in motion, done or not. The open work of other meetings is not its business. */
 function LedTo({ meetingId }: { meetingId: string }) {
+  const canEdit = useCanEdit();
   const { data, error } = useRead(readLedTo, meetingId);
   return (
     <Panel id="actions-heading" title="What it led to">
@@ -517,7 +530,7 @@ function LedTo({ meetingId }: { meetingId: string }) {
       ) : !data ? (
         <Reading what="commitments" />
       ) : data.length === 0 ? (
-        <p className={inset}>No commitment on record comes from its decisions.</p>
+        <p className={inset}>{canEdit ? "No commitment on record comes from its decisions." : "No commitment that you can read comes from its decisions."}</p>
       ) : (
         <ul className="divide-y divide-border">
           {data.map((c) => (

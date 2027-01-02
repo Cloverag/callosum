@@ -240,3 +240,11 @@ def test_the_trail_is_tenant_isolated():
         assert _events(beta) == []
     finally:
         _cleanup(alpha, beta)
+
+
+@pytest.mark.parametrize("address", ["Ana <a@b.test>", "x@a.test, y@a.test", "x@a.test\r\nBcc: y@a.test", "mail(x)@a.test", "nobody"])
+def test_a_contact_address_that_no_mail_could_go_to_is_refused(address):
+    """It was kept, and whoever later wanted to send a reminder found out."""
+    with pytest.raises(board_members.BoardMemberValidationError, match="one address"):
+        board_members._validate("Ana", "director", "voting", address)
+    board_members._validate("Ana", "director", "voting", " ana.b+board@a.test ")

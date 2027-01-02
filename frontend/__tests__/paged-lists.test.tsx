@@ -218,3 +218,15 @@ it("shows a commitment just added, when its date puts it further down", async ()
   fireEvent.click(form.getByRole("button", { name: "Add commitment" }));
   expect(await screen.findByRole("heading", { name: "Work 51" })).toBeInTheDocument();
 });
+
+it("reads what is on screen when a save or a timer still holds the reader of a filter that was left", async () => {
+  const read = jest.fn(async (filter: string) => ({ items: [{ id: filter }], total: 1, next: null }));
+  const { result, rerender } = renderHook(({ filter }) => usePaged(read, filter, true), { initialProps: { filter: "old" } });
+  const { load } = result.current;
+  await act(async () => void (await load()));
+  rerender({ filter: "new" });
+  await act(async () => void (await result.current.load()));
+  await act(async () => void (await load()));
+  expect(read.mock.calls.map(([filter]) => filter)).toEqual(["old", "new", "new"]);
+  expect(result.current.page?.items).toEqual([{ id: "new" }]);
+});

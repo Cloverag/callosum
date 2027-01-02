@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import Link from "next/link";
 import { ReplacedNote } from "@/components/replaced-note";
 import { RecordDialog } from "@/components/record-dialog";
-import { useCanEdit } from "@/components/session-gate";
+import { useCanEdit, useMayReport, useSession } from "@/components/session-gate";
 import { DecisionBadge } from "@/components/decision-badge";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -19,21 +19,23 @@ import { RecordText } from "@/components/ui/record-text";
 import { CopyReminder } from "@/components/copy-reminder";
 import { boardMembersApi, nameOf } from "@/lib/board-members";
 import { formatDayFull, formatTime, startOfDay } from "@/lib/calendar";
-import { matching, topicOf, type ViewId } from "@/lib/commands";
+import { matching, ME, topicOf, type ViewId } from "@/lib/commands";
 import { COMMITMENT_TRANSITIONS, COMMITMENT_STATUS_LABEL, COMMITMENT_STATUS_TONE, commitmentState, commitmentsApi, isOverdue, todayLocal, type CommitmentBrief, type CommitmentProgress } from "@/lib/commitments";
-import { awaitsOutcome, decisionsApi, stanceLabel, type Decision, type DecisionOutcome } from "@/lib/decisions";
+import { awaitsOutcome, calledOn, decisionsApi, stanceLabel, type Decision, type DecisionOutcome } from "@/lib/decisions";
 import { documentsApi } from "@/lib/documents";
 import { SaveFailed } from "@/components/ui/save-failed";
 import { loadFailedText } from "@/lib/error-text";
 import { factsApi } from "@/lib/facts";
 import { graphApi, joinAliases, nodeTypeLabel, proofsOf, replacedBy, unrecorded, saidBy, sidesOn, sentence, type GraphView } from "@/lib/graph";
 import type { ApiError } from "@/lib/http";
-import { isPast, meetingsApi, scheduledOnly } from "@/lib/meetings";
+import { isPast, meetingsApi, scheduledOnly, type Meeting } from "@/lib/meetings";
+import { nextMeetingToPrepare } from "@/lib/prep";
 import { nextQuestions } from "@/lib/next-questions";
-import { outcomeFields, progressFields } from "@/lib/record-fields";
+import { progressFields, settleFields } from "@/lib/record-fields";
 import { announceSaved, useSaved } from "@/lib/saved";
 import { cn, formatDate, formatDay } from "@/lib/utils";
 import { DecideFact } from "@/app/facts/decide-fact";
+import { SameName } from "@/app/facts/same-name";
 import { Proof } from "@/app/memory/proof";
 
 /** Reads a list now, and again whenever something is saved. `read` must be stable. */
@@ -81,10 +83,13 @@ function Commitments({ about: done, lateOnly = false, owner: whose }: { about?: 
   const canEdit = useCanEdit();
   const [updating, setUpdating] = useState<CommitmentBrief | null>(null);
   const [everyone, members] = read.data ?? [[], []];
+  const mayReport = useMayReport(members);
+  const me = useSession()?.context.principal_id;
+  const mine = whose === ME;
   const called = (whole: boolean) => members.filter(({ full_name }) => (whole ? [full_name.toLowerCase()] : full_name.toLowerCase().split(" ")).includes(whose?.toLowerCase() ?? ""));
   // The whole name is that person. A first name can be two people's.
-  const people = called(true).length > 0 ? called(true) : called(false);
-  const unfinished = people.length > 0 ? everyone.filter((c) => people.some((m) => m.id === c.owner_board_member_id)) : everyone;
+  const people = mine ? members.filter((m) => me && m.principal_id === me) : called(true).length > 0 ? called(true) : called(false);
+  const unfinished = mine || people.length > 0 ? everyone.filter((c) => people.some((m) => m.id === c.owner_board_member_id)) : everyone;
   // Asked for what is late, and something is: only that.
   const isLate = unfinished.filter((c) => isOverdue(c, todayLocal()));
   const all = lateOnly && isLate.length > 0 ? isLate : unfinished;
@@ -97,7 +102,9 @@ function Commitments({ about: done, lateOnly = false, owner: whose }: { about?: 
   // Soonest first, so what is late leads. No date sorts last.
   const rows = meant ? [meant] : [...all].sort((a, b) => (a.due_date ?? "9999").localeCompare(b.due_date ?? "9999")).slice(0, MOST);
   const open = all === isLate ? `${plural(late, "commitment")} overdue.` : `${plural(all.length, "commitment")} still open${late ? `, and ${late} overdue` : ", none overdue"}.`;
-  const says = whose && people.length === 0 ? `I find nobody called ${whose} on the board. Everything still open:`
+  const says = mine && people.length === 0 ? "You have no seat on the board here, so no commitment can be in your name. Somebody who edits can add you under People."
+    : mine ? `You have ${all.length ? plural(all.length, "commitment") : "no commitment"} still open${late ? `, ${late} overdue` : ""}.`
+    : whose && people.length === 0 ? `I find nobody called ${whose} on the board. Everything still open:`
     : people.length > 0 ? `${people.length > 1 ? `More than one person is called ${whose}. ` : ""}${new Intl.ListFormat("en").format(people.map((m) => m.full_name))} ${people.length > 1 ? "together have" : "has"} ${all.length ? plural(all.length, "commitment") : "no commitment"} still open${late ? `, ${late} overdue` : ""}.`
     : all.length === 0 ? "Nothing is outstanding. Every commitment is done."
     : done === undefined ? open
@@ -127,9 +134,9 @@ function Commitments({ about: done, lateOnly = false, owner: whose }: { about?: 
                   </p>
                   <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
                     <Badge tone={COMMITMENT_STATUS_TONE[c.status]}>{COMMITMENT_STATUS_LABEL[c.status]}</Badge>
-                    {canEdit && (
+                    {mayReport(c.owner_board_member_id) && (
                       <span className="flex flex-wrap gap-2">
-                        {overdue && owner && c.due_date && !meant && <CopyReminder title={c.title} owner={owner} due={c.due_date} />}
+                        {canEdit && overdue && owner && c.due_date && !meant && <CopyReminder title={c.title} owner={owner} due={c.due_date} restricted={c.sensitivity > 0} />}
                         <Button size="sm" variant={meant ? "primary" : "secondary"} onClick={() => setUpdating(c)} aria-label={`${mayFinish ? "Record as done" : "Record update"}: ${c.title}`}>{mayFinish ? "Record as done" : "Record update"}</Button>
                       </span>
                     )}
@@ -147,7 +154,7 @@ function Commitments({ about: done, lateOnly = false, owner: whose }: { about?: 
           about={updating.title}
           record={updating.id}
           description="It is added to the trail and cannot be edited afterwards."
-          fields={progressFields(updating, updating === meant && mayFinish ? "completed" : undefined)}
+          fields={progressFields(updating, updating === meant && mayFinish ? "completed" : undefined, canEdit)}
           onSave={async (values) => {
             await commitmentsApi.update(updating.id, { expected_version: updating.version, ...values } as CommitmentProgress);
             setUpdating(null);
@@ -162,10 +169,10 @@ function Commitments({ about: done, lateOnly = false, owner: whose }: { about?: 
 }
 
 function Decisions() {
-  const read = useLive(readDecided);
+  const read = useLive(readToSettle);
   const canEdit = useCanEdit();
   const [settling, setSettling] = useState<Decision | null>(null);
-  const [all, graph] = read.data ?? [[], null];
+  const [[all, graph], meetings] = read.data ?? [[[], null], []];
   const waiting = all.filter((d) => d.status === "proposed").length;
   // What still needs an outcome first; the sort is stable, so newest first holds within each group.
   const rows = [...all].sort((a, b) => Number(b.status === "proposed") - Number(a.status === "proposed")).slice(0, MOST);
@@ -197,9 +204,9 @@ function Decisions() {
           record={settling.id}
           saveLabel="Record outcome"
           description="This cannot be undone. An approved decision can only be replaced by a new one."
-          fields={outcomeFields}
+          fields={settleFields(meetings.find((m) => m.id === settling.meeting_id))}
           onSave={async (values) => {
-            await decisionsApi.settle(settling.id, values.new_status as DecisionOutcome, settling.version);
+            await decisionsApi.settle(settling.id, values.new_status as DecisionOutcome, settling.version, values.new_status === "approved" ? values.effective_date ?? undefined : undefined);
             setSettling(null);
             announceSaved();
           }}
@@ -213,7 +220,7 @@ function Decisions() {
 
 const readFacts = () => factsApi.list();
 
-/** One at a time, as on the page: each is a judgement somebody signs. */
+/** One at a time here. Several are approved on the page. */
 /** Takes the focus once, when it appears. */
 function Landing({ children }: { children: ReactNode }) {
   const ref = useRef<HTMLParagraphElement>(null);
@@ -221,7 +228,7 @@ function Landing({ children }: { children: ReactNode }) {
   return <p ref={ref} tabIndex={-1} className="text-sm text-muted-foreground outline-none">{children}</p>;
 }
 
-function Facts() {
+export function Facts() {
   const read = useLive(readFacts);
   const canEdit = useCanEdit();
   const [busy, setBusy] = useState(false);
@@ -247,6 +254,20 @@ function Facts() {
     }
   }
 
+  async function keep() {
+    if (!fact) return;
+    setBusy(true);
+    setFailed(null);
+    try {
+      await factsApi.keepOnly(fact);
+    } catch (e) {
+      setFailed(asApiError(e));
+    } finally {
+      announceSaved(); // read again: this one still waits, and after a failure some of the others may be settled
+      setBusy(false);
+    }
+  }
+
   return (
     <View
       what="Facts"
@@ -268,6 +289,7 @@ function Facts() {
           {fact.quote && <Passage verified={fact.in_text} quote={fact.quote} className="mt-3" />}
           {fact.line && <SourceLine line={fact.line} words={fact.source} className="mt-3" />}
           {(fact.quote || fact.in_text) && <LinesAround key={fact.id} documentId={fact.document_id} words={fact.quote ?? fact.source} />}
+          <SameName fact={fact} busy={busy} onKeep={canEdit ? keep : undefined} />
           {canEdit && (
             <div className="mt-4"><DecideFact key={fact.id} name={name!} busy={busy} disabled={busy} onDecide={decide} /></div>
           )}
@@ -311,10 +333,13 @@ function NextMeeting() {
 
 const readNeeds = async (canEdit: boolean) => {
   const [late, proposed, facts, { next }, meetings] = await Promise.all([
-    commitmentsApi.page({ limit: 1, today: todayLocal(), overdue_only: true }), decisionsApi.brief({ status: "proposed" }), canEdit ? factsApi.list() : null, readNext(), meetingsApi.list(),
+    // Who only reads can chase nobody: what is late there is their own work.
+    canEdit ? commitmentsApi.page({ limit: 1, today: todayLocal(), overdue_only: true }).then((p) => p.total)
+      : commitmentsApi.mine(todayLocal()).then((m) => m.items.filter((c) => c.reasons.includes("overdue")).length),
+    canEdit ? decisionsApi.brief({ status: "proposed" }) : [], canEdit ? factsApi.list() : null, readNext(), meetingsApi.list(),
   ]);
   return {
-    late: late.total,
+    late,
     waiting: proposed.filter((d) => awaitsOutcome(d, meetings)).length,
     facts: facts?.total ?? 0,
     unclosed: canEdit ? meetings.filter(isPast) : [],
@@ -327,14 +352,15 @@ function Needs({ say }: { say: (text: string) => void }) {
   const read = useLive(useCallback(() => readNeeds(canEdit), [canEdit]));
   const n = read.data;
   const rows = n ? [
-    n.late && { text: `${plural(n.late, "commitment")} overdue`, ask: "Show overdue commitments", go: "Chase" },
+    n.late && (canEdit ? { text: `${plural(n.late, "commitment")} overdue`, ask: "Show overdue commitments", go: "Chase" }
+      : { text: `${plural(n.late, "commitment")} of yours overdue`, ask: "What am I on the hook for?", go: "See" }),
     n.waiting && { text: `${plural(n.waiting, "decision")} waiting for an outcome`, ask: "Show decisions", go: "Settle" },
     n.facts && { text: `${plural(n.facts, "fact")} to approve`, ask: "Approve facts", go: "Review" },
-    n.next && { text: `${n.next.title}, ${formatDate(n.next.scheduled_start)}`, ask: "Show the next meeting", go: "Prepare" },
+    n.next && { text: `${n.next.title}, ${formatDate(n.next.scheduled_start)}`, ask: "Show the next meeting", go: canEdit ? "Prepare" : "See" },
   ].filter((r) => !!r) : [];
   const unclosed = n?.unclosed ?? [];
   return (
-    <View what="What needs you" read={read} says={rows.length + unclosed.length === 0 ? "Nothing is waiting for you." : "This is waiting for you:"}>
+    <View what="What needs you" read={read} says={rows.length + unclosed.length === 0 ? "Nothing is waiting for you." : canEdit || n?.late ? "This is waiting for you:" : "This is coming up:"}>
       {rows.length + unclosed.length > 0 && (
         <Rows>
           {rows.map((r) => (
@@ -420,7 +446,7 @@ const readAll = async () => {
     graph,
     meetings,
     people: [...new Set([...members.map((m) => m.full_name), ...(graph?.nodes ?? []).filter((n) => n.type === "Person").map((n) => n.label)])],
-    decisions: decisions.map((d) => ({ d, title: d.title, words: `${d.title} ${d.rationale ?? ""}` })),
+    decisions: decisions.map((d) => ({ d, title: d.title, words: `${d.title} ${d.rationale ?? ""} ${d.requested_approval ?? ""} ${d.topic ?? ""}` })),
     // A merged name is a person's choice, not something the board said, and a quote that is only a name says nothing.
     proofs: (graph?.edges ?? []).filter((e) => e.quote.split(" ").length > 3 && e.relation !== "ALIAS_OF" && e.relation !== "ABOUT").map((edge) => ({ edge, words: `${sentence(edge.sourceLabel, edge.relation, edge.targetLabel)} ${edge.quote}` })),
     records: [
@@ -491,7 +517,7 @@ export function Matches({ question: asked, after, title = "Here is what is on re
       {(found || down) && (reason || !silent) && (reason || who || title || meant.length === 0) && (
         <p className="text-sm text-foreground">
           {reason ? `The reason on record: ${reason}`
-            : who ? (who.length ? `${sentence(new Intl.ListFormat("en").format(who.map((s) => s.person_name)), "OPPOSED", about.title)}.` : `Nobody is on record as opposing “${about.title}”.`)
+            : who ? (who.length ? `${sentence(new Intl.ListFormat("en").format(who.map(calledOn)), "OPPOSED", about.title)}.` : `Nobody is on record as opposing “${about.title}”.`)
             : meant.length > 0 ? title
             : found ? `${why ? "The record does not say why." : "The record does not answer that."} These use the same words:`
             : "No approved record uses these words."}
@@ -516,6 +542,8 @@ export function Matches({ question: asked, after, title = "Here is what is on re
 }
 
 const readDecided = () => Promise.all([decisionsApi.list(), graphApi.get().catch(() => null)]);
+
+const readToSettle = () => Promise.all([readDecided(), meetingsApi.list().catch(() => [])]);
 
 const readOutcome = async () => {
   const [[decisions, graph], commitments, members] = await Promise.all([readDecided(), commitmentsApi.brief(), boardMembersApi.list({ active: "all" }).catch(() => [])]);
@@ -567,10 +595,20 @@ const readMet = async () => {
 const shortName = (title: string) => title.toLowerCase().replace(/^(?:the |our )*(?:board )?/, "").replace(/ (?:board )?meeting$/, "").trim();
 const readMeetings = () => meetingsApi.list();
 
+/** The meeting a sentence names: by its title, or "the last" and "the next" one. */
+function meetingCalled(about: string, meetings: Meeting[]): Meeting | undefined {
+  const name = shortName(about);
+  const when = (m: Meeting) => Date.parse(m.scheduled_start ?? m.created_at);
+  return meetings.find((m) => shortName(m.title) === name)
+    ?? (/^(?:last|latest|previous|most recent)$/.test(name) ? meetings.filter((m) => m.status === "completed" || (m.status !== "cancelled" && m.scheduled_start && when(m) < Date.now())).sort((a, b) => when(b) - when(a))[0]
+      : /^(?:next|upcoming|coming)$/.test(name) ? nextMeetingToPrepare(meetings) ?? undefined
+        : undefined);
+}
+
 /** "Close Board Meeting 14": the way to where that is done. */
 function Run({ about }: { about: string }) {
   const read = useLive(readMeetings);
-  const m = read.data?.find((x) => shortName(x.title) === shortName(about));
+  const m = meetingCalled(about, read.data ?? []);
   return (
     <View what="Meetings" read={read} says={m ? `${m.title} is started, closed and changed on its own page.` : "I cannot tell which meeting you mean. Choose it on the Meetings page."} more={m ? undefined : { href: "/meetings", label: "All meetings" }}>
       {m && <Link href={`/meetings/${m.id}`} className={buttonVariants({ size: "sm" })}>Open {m.title}</Link>}
@@ -582,7 +620,7 @@ function Run({ about }: { about: string }) {
 function Met({ about }: { about: string }) {
   const read = useLive(readMet);
   const { decisions = [], graph = null, meetings = [], commitments = [] } = read.data ?? {};
-  const m = meetings.find((x) => shortName(x.title) === shortName(about));
+  const m = meetingCalled(about, meetings);
   const made = decisions.filter((d) => m && d.meeting_id === m.id);
   const left = unrecorded(m ? graph : null, m?.title ?? "", made.map((d) => d.title), commitments.map((c) => c.title));
   const named = countLeftOut(left);
@@ -616,7 +654,7 @@ function FromTheRecord({ ask }: { ask: "decided" | "opposed" | "reversed" }) {
   const proofs = (graph?.edges ?? []).filter((e) => e.relation === relation && e.quote && !told.has(e.targetLabel));
   // Two people can be against the same one.
   const n = found.length + new Set(proofs.map((e) => e.targetLabel)).size;
-  const against = new Intl.ListFormat("en").format(found[0]?.stances.filter((s) => s.stance === "OPPOSED").map((s) => s.person_name) ?? []);
+  const against = new Intl.ListFormat("en").format(found[0]?.stances.filter((s) => s.stance === "OPPOSED").map((s) => calledOn(s)) ?? []);
   const says = {
     decided: n ? `The board has passed ${plural(n, "decision")}.` : "No decision has passed yet.",
     opposed: n ? (n === 1 && against ? `${sentence(against, "OPPOSED", found[0].title)}.` : `${plural(n, "decision")} on record ${n === 1 ? "was" : "were"} opposed.`) : "Nobody is on record as opposing a decision.",
@@ -642,7 +680,7 @@ function DecisionAnswer({ decision: d, all, graph, opposed = false }: { decision
         <ul className="mt-4 space-y-4 border-t border-border pt-4">
           {d.stances.map((s) => {
             const { words, proof } = saidBy(proofs, s);
-            const who = <><span className="font-medium text-foreground">{s.person_name}</span>, {stanceLabel(s.stance, d.title).toLowerCase()}{proof && <>. <DocumentLink id={proof.documentId} at={proof.id}>See the source</DocumentLink></>}</>;
+            const who = <><span className="font-medium text-foreground">{calledOn(s)}</span>, {stanceLabel(s.stance, d.title).toLowerCase()}{proof && <>. <DocumentLink id={proof.documentId} at={proof.id}>See the source</DocumentLink></>}</>;
             return (
               <li key={s.id} className="flex gap-3">
                 <Monogram name={s.person_name} />

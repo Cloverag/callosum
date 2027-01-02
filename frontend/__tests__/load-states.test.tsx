@@ -3,7 +3,7 @@ import { serverMessage } from "../src/lib/error-text";
 import type { ComponentType } from "react";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
-import { serve } from "../test-support/server";
+import { SESSION, serve } from "../test-support/server";
 import { SessionGate } from "../src/components/session-gate";
 import CalendarPage from "../src/app/calendar/page";
 import CommitmentsPage from "../src/app/commitments/page";
@@ -177,10 +177,41 @@ describe("dashboard", () => {
     expect(await screen.findByRole("link", { name: /Answer access requests 1/ })).toHaveAttribute("href", "/people");
   });
 
-  it("says all clear when nothing is waiting", async () => {
+  it("gives a new company its first steps, and not All clear", async () => {
     serve({ empty: true });
     render(<DashboardPage />);
+    for (const [name, href] of [[/^Add a document.*Last quarter/, "/documents"], [/^Add your board/, "/people"], [/^Plan your next meeting/, "/calendar"]] as const)
+      expect(await screen.findByRole("link", { name })).toHaveAttribute("href", href);
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Your board’s record starts here");
+    expect(screen.queryByText("All clear")).not.toBeInTheDocument();
+  });
+
+  it("keeps the steps that are left once something else is waiting", async () => {
+    const server = serve({ empty: true });
+    const ordinary = server.getMockImplementation()!;
+    const ahead = new Date(Date.now() + 5 * 86_400_000).toISOString();
+    server.mockImplementation(async (url, init) => String(url) === "/api/meetings"
+      ? ({ ok: true, status: 200, statusText: "", json: async () => [{ id: "m9", title: "First board", status: "scheduled", scheduled_start: ahead, scheduled_end: ahead, created_at: ahead }] }) as Response : ordinary(url, init));
+    render(<DashboardPage />);
+    expect(await screen.findByRole("link", { name: /^Prepare meetings.*1$/ })).toBeInTheDocument();
+    for (const name of [/^Add a document.*Last quarter/, /^Add your board/]) expect(await screen.findByRole("link", { name })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /^Plan your next meeting/ })).not.toBeInTheDocument();
+  });
+
+  it("says all clear to a reader when nothing is waiting", async () => {
+    const server = serve({ empty: true });
+    const ordinary = server.getMockImplementation()!;
+    server.mockImplementation(async (url, init) => String(url) === "/auth/context"
+      ? ({ ok: true, status: 200, statusText: "", json: async () => ({ ...SESSION, role: "observer", can_edit: false }) }) as Response : ordinary(url, init));
+    render(<SessionGate><DashboardPage /></SessionGate>);
     expect(await screen.findByText("All clear")).toBeInTheDocument();
+  });
+
+  it("does not ask for a board or a meeting that it could not read", async () => {
+    serve({ empty: true, fail: ["/api/board-members"] });
+    render(<DashboardPage />);
+    expect(await screen.findByRole("link", { name: /^Plan your next meeting/ })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /^Add your board/ })).not.toBeInTheDocument();
   });
 
   it.each([["/api/decisions", "Record outcomes"], ["/api/facts", "Approve facts"], ["/api/conflicts", "Settle duplicate names"], ["/api/meetings", "Prepare meetings"]])("does not say all clear while %s is unknown", async (path, row) => {
@@ -225,7 +256,7 @@ describe("a write that fails says so, and keeps what was there", () => {
     await screen.findByText("Draft pack");
     fireEvent.click(screen.getByRole("button", { name: "New pack" }));
     const dialog = within(await screen.findByRole("dialog"));
-    fireEvent.change(dialog.getByLabelText("Meeting"), { target: { value: "m1" } });
+    fireEvent.change(dialog.getByLabelText("Meeting"), { target: { value: "m2" } }); // the one without a pack
     fireEvent.change(dialog.getByLabelText("Title"), { target: { value: "Pack" } });
     fireEvent.click(dialog.getByRole("button", { name: "Create pack" }));
     expect(await dialog.findByRole("alert")).toHaveTextContent("The server said no.");

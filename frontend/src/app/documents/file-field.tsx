@@ -44,6 +44,7 @@ export function FileField({ onRead, onBusy }: {
           `The text of ${file.name} is below. Check it before you add it: only the text is saved, not the file.`,
           bare.length === 1 && `Page ${pages} has little or no text: it may be a picture or a chart. Type in what matters.`,
           bare.length > 1 && `Pages ${pages} have little or no text: they may be pictures or charts. Type in what matters.`,
+          kind === "docx" && "Headers, footnotes and text boxes are not read.",
           has_pictures && "It has pictures or charts, which were not read. Type in what matters.",
         ].filter(Boolean).join(" "),
       });

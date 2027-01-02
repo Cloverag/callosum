@@ -312,7 +312,11 @@ def create_pack(
     meeting_uuid = uuid.UUID(str(meeting_id))
 
     with store.pg(workspace_id) as conn:
+        # As for minutes: two people who create one at once queue here, and the second sees the first one's.
+        conn.execute("SELECT 1 FROM meeting WHERE id = %s FOR NO KEY UPDATE", (meeting_uuid,))
         _assert_meeting_pre_meeting(conn, meeting_uuid)
+        if conn.execute("SELECT 1 FROM board_pack WHERE meeting_id = %s LIMIT 1", (meeting_uuid,)).fetchone():
+            raise BoardPackLockedError("This meeting already has a pack. Edit the draft, or make a new version of it.")
 
         row = conn.execute(
             """

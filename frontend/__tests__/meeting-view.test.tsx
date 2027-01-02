@@ -108,6 +108,23 @@ it("starts the meeting only after saying what that locks", async () => {
   expect(screen.getByRole("button", { name: "End meeting" })).toBeInTheDocument();
 });
 
+const AHEAD = { scheduled_start: "2099-01-12T10:00:00Z", scheduled_end: "2099-01-12T11:00:00Z" };
+
+it("schedules a draft that has its date", async () => {
+  const draft = { ...MEETING, ...AHEAD, status: "draft" };
+  const server = open({ "GET /api/meetings/m1": [200, draft], "POST /api/meetings/m1/transition": [200, { ...draft, status: "scheduled", version: 2 }] });
+  fireEvent.click(await screen.findByRole("button", { name: "Schedule meeting" }));
+  fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Schedule meeting" }));
+  expect(await screen.findByRole("button", { name: "Start meeting" })).toBeInTheDocument();
+  expect(moves(server)).toEqual([{ new_status: "scheduled", expected_version: 1 }]);
+});
+
+it("says that the day has not come before it starts a meeting early", async () => {
+  open({ "GET /api/meetings/m1": [200, { ...MEETING, ...AHEAD }] });
+  fireEvent.click(await screen.findByRole("button", { name: "Start meeting" }));
+  expect(within(await screen.findByRole("dialog")).getByText(/which has not come yet/)).toBeInTheDocument();
+});
+
 const STALE = [409, { error: { code: "stale_resource", detail: "expected version 1, current 2" } }];
 
 it("never turns a refused start into an offer to end the meeting", async () => {

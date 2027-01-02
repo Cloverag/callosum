@@ -15,10 +15,11 @@ import { Button } from "@/components/ui/button";
 import { asApiError } from "@/components/ui/load-failed";
 import { Passage } from "@/components/ui/passage";
 import { serverMessage } from "@/lib/error-text";
-import { assistantApi, citationsOf, doing, sourcesOf, type AssistantAnswer, type Writing } from "@/lib/assistant";
+import { assistantApi, citationsOf, citedIn, doing, sourcesOf, type AssistantAnswer, type Writing } from "@/lib/assistant";
 import { leansOnLast, readCommand, type Command, type FormId } from "@/lib/commands";
 import { announceSaved } from "@/lib/saved";
 import { useCanEdit, useSession } from "@/components/session-gate";
+import { DocumentLink } from "@/components/ui/document-link";
 
 const loadViews = () => import("@/components/assistant/views");
 const loadForms = () => import("@/components/assistant/forms");
@@ -200,7 +201,10 @@ function Rail({ open = false, onOpenChange, sayRef }: Props) {
           settle(t.id, { ...t.reply, closed: false });
           setForm({ turn: t.id, form: t.reply.form, title: t.reply.title, rest: t.reply.rest });
         }}
-        restart={() => setTurns([])}
+        restart={() => {
+          asking.current?.abort();
+          setTurns([]);
+        }}
         close={() => onOpenChange?.(false)}
       />
       {form && (
@@ -377,7 +381,7 @@ function Panel({ turns, input, setInput, waiting, canEdit, say, stop, reopen, re
             )}
           </div>
         </div>
-        <p role="status" className={cn("mt-2 text-center text-xs text-muted-foreground", waiting && input.trim() && "font-medium text-foreground")}>{waiting && input.trim() ? "Press stop to ask this now, or send it once the answer is in." : "AI can be wrong. Check the marked words."}</p>
+        <p role="status" className={cn("mt-2 text-center text-xs text-muted-foreground", waiting && input.trim() && "font-medium text-foreground")}>{waiting && input.trim() ? "Press stop to ask this now, or send it once the answer is in." : "AI can be wrong. Check its sources."}</p>
       </form>
     </>
   );
@@ -469,17 +473,22 @@ function Turn({ turn, say, reopen, next }: { turn: AssistantTurn; say: (text: st
 
 function ReplyBody({ turn: { said, after, reply }, say, reopen }: { turn: AssistantTurn; say: (text: string) => void; reopen: () => void }) {
   const again = <Button size="sm" variant="secondary" onClick={() => say(said)}>Ask again</Button>;
+  if (reply.kind === "waiting" || reply.kind === "answer") {
+    const done = reply.kind === "answer" ? reply.answer : null;
+    const so = reply.kind === "waiting" ? reply.so : null;
+    // The AI reads documents and approved facts. What only the board's own record says is still worth showing.
+    const onRecord = done ? done.abstained || citedIn(done).size === 0 : !so?.text;
+    return (
+      <div className="space-y-6">
+        {done ? <Answer answer={done} asked={after ? `${after} ${said}` : said} />
+          : so!.text ? <Unfinished so={so!}><Doing what={doing(so!)} /></Unfinished>
+          : <Doing what={doing(so!)} />}
+        {/* Out of sight and not away while the words arrive: it would read the whole record again after them. */}
+        {(onRecord || so) && <div hidden={!onRecord}><Matches question={said} after={after} title={done ? "This is on record:" : "While you wait, this is on record:"} /></div>}
+      </div>
+    );
+  }
   switch (reply.kind) {
-    case "waiting":
-      if (reply.so.text) return <Unfinished so={reply.so}><Doing what={doing(reply.so)} /></Unfinished>;
-      return (
-        <div className="space-y-6">
-          <Doing what={doing(reply.so)} />
-          <Matches question={said} after={after} title="While you wait, this is on record:" />
-        </div>
-      );
-    case "answer":
-      return <Answer answer={reply.answer} asked={after ? `${after} ${said}` : said} />;
     case "error":
       return (
         <div className="space-y-4">
@@ -574,6 +583,11 @@ function Answer({ answer, asked }: { answer: AssistantAnswer; asked: string }) {
         </p>
       )}
 
+      {/* The newer one is often found too, and the model does not always prefer it. */}
+      {sources.length > 0 && sources.every((s) => s.replaced) && (
+        <p role="note" className="text-sm text-warning-emphasis">This rests on a document that a newer version has replaced. Check the newer one before you rely on it.</p>
+      )}
+
       {citations.slice(0, MAX_CITATIONS).map((c) => (
         <Passage key={`${c.statement}${c.quote}`} verified quote={c.quote} source={<span className="break-words">{c.statement}</span>} />
       ))}
@@ -587,9 +601,9 @@ function Answer({ answer, asked }: { answer: AssistantAnswer; asked: string }) {
         <div>
           <p className="text-xs font-medium text-foreground">Sources</p>
           <ul className="mt-1.5 space-y-1">
-            {sources.map(({ title, replaced, numbers }) => (
+            {sources.map(({ id, title, replaced, numbers }) => (
               <li key={numbers[0]} className="text-xs break-words text-muted-foreground">
-                {numbers.map((n) => `[${n}]`).join("")} {title}
+                {numbers.map((n) => `[${n}]`).join("")} {id ? <DocumentLink id={id}>{title}</DocumentLink> : title}
                 {replaced && <span className="font-medium text-warning-emphasis"> (replaced by a newer version)</span>}
               </li>
             ))}

@@ -38,11 +38,12 @@ from datetime import datetime
 from typing import Any
 
 import psycopg
+from neo4j.exceptions import DriverError, Neo4jError
 
 from callosum import extract, graph, ingest, llm, store
 from callosum.config import settings
 from callosum.store import DEFAULT_WORKSPACE_ID
-from meridian import audit, paging
+from meridian import audit, corrections, paging
 
 log = logging.getLogger(__name__)
 
@@ -234,8 +235,9 @@ class DocumentAlreadySupersededError(DocumentError):
 
     `document` has no `version` column and therefore no `expected_version` and no stale
     check. That is deliberate rather than an omission: a document's mutable state is
-    exactly one nullable pointer, so "already superseded" IS the concurrency conflict.
-    Adding a version counter would model a lost-update problem this table cannot have.
+    one nullable pointer and a level that only goes up (`raise_level`), so "already
+    superseded" IS the concurrency conflict. Adding a version counter would model a
+    lost-update problem this table cannot have.
     """
 
 
@@ -540,18 +542,18 @@ def intake_document(
             "SELECT id, sensitivity FROM document WHERE workspace_id = %s AND content_hash = %s",
             (ws_uuid, hash_val),
         ).fetchone()
-        if existing:
-            _record_duplicate_refusal(
-                workspace_id=ws_uuid,
-                existing_id=existing["id"],
-                existing_sensitivity=existing["sensitivity"],
-                actor_principal_id=author_principal_id,
-                author_clearance=author_clearance,
-                content_hash=hash_val,
-            )
-            raise DuplicateDocumentError(
-                f"Document with content hash '{hash_val}' already exists in this workspace"
-            )
+    if existing:  # after the connection is given back: recording it takes one of its own
+        _record_duplicate_refusal(
+            workspace_id=ws_uuid,
+            existing_id=existing["id"],
+            existing_sensitivity=existing["sensitivity"],
+            actor_principal_id=author_principal_id,
+            author_clearance=author_clearance,
+            content_hash=hash_val,
+        )
+        raise DuplicateDocumentError(
+            f"Document with content hash '{hash_val}' already exists in this workspace"
+        )
 
     # Chunk text preserving exact character offsets.
     chunks = ingest.add_context(_chunk(clean_text), title=title, doc_type=doc_type.strip().lower(), text=clean_text)
@@ -1062,10 +1064,14 @@ def _audit_race_refusal(
 
 _FAILURE = """ef.id, ef.workspace_id, ef.document_id, ef.chunk_id, ef.source, ef.relation, ef.target, ef.quote,
     ef.confidence, ef.reason, ef.detail, ef.provider, ef.extractor_model, ef.created_at"""
+# A passage that could not be read, and then was: the row stays (never discarded), and there is nothing left to do about it.
 _READABLE_FAILURES = """
     FROM extraction_failure ef
     JOIN document d ON d.id = ef.document_id AND d.workspace_id = ef.workspace_id
-   WHERE ef.workspace_id = %s AND d.sensitivity <= %s"""
+   WHERE ef.workspace_id = %s AND d.sensitivity <= %s
+     AND NOT (ef.reason = 'extraction_error' AND CASE WHEN ef.prompt_version LIKE 'notes%%'
+              THEN EXISTS (SELECT 1 FROM meeting_note n WHERE n.document_id = d.id AND n.workspace_id = d.workspace_id AND n.status = 'done')
+              ELSE d.metadata->>'extraction' = 'done' END)"""
 
 
 def list_quarantine(
@@ -1250,16 +1256,16 @@ def supersede_document(
             """
             UPDATE document
                SET superseded_by_id = %s
-             WHERE id = %s AND superseded_by_id IS NULL
+             WHERE id = %s AND superseded_by_id IS NULL AND sensitivity <= %s
             RETURNING id
             """,
-            (new_uuid, old_uuid),
+            (new_uuid, old_uuid, sensitivity),
         ).fetchone()
 
         if linked is None:
             raise DocumentAlreadySupersededError(
-                f"Document {old_document_id} was superseded by someone else while this revision "
-                "was being filed, so it was not filed. Revise the current revision instead."
+                f"Document {old_document_id} was superseded or closed further by someone else while this "
+                "revision was being filed, so it was not filed. Open the document again and start from there."
             )
 
         conn.execute(
@@ -1312,6 +1318,156 @@ def supersede_document(
         new_doc.id, workspace_id=str(ws_uuid), clearance=author_clearance
     )
     return current_new, updated_old
+
+
+@dataclass(frozen=True)
+class WrittenFrom:
+    """A record a person made from a document, which keeps a level of its own."""
+
+    kind: str
+    id: str
+    title: str
+
+
+@dataclass(frozen=True)
+class LevelHistory:
+    #: Who raised the level, when, from what and why. Oldest first.
+    raised: list[corrections.Correction]
+    #: What more people can read than the document itself. Its words may repeat what was closed.
+    written_from: list[WrittenFrom]
+    #: How many more of those are above this reader.
+    withheld: int
+
+
+def raise_level(
+    document_id: str,
+    sensitivity: int,
+    reason: str,
+    *,
+    author_clearance: int,
+    workspace_id: str,
+    actor_principal_id: str,
+) -> Document:
+    """Close a document to more people. Founders and admins only, with a reason, and never the other way.
+
+    Its passages close with it, in both stores, and so do the facts they prove, which have no level of their
+    own. So does every newer version below the new level, because a version is never more open than the one it
+    replaced. Older versions stay as they are: raising the oldest closes them all. What people wrote from it
+    keeps its own level, and `level_history` names it.
+
+    The graph goes first. If the second step fails the graph is the stricter of the two, and trying again
+    finishes it.
+    """
+    from meridian.workspaces import assert_approver
+
+    doc_uuid = uuid.UUID(str(document_id))
+    if not reason or not reason.strip():
+        raise DocumentPageValidationError("Say why it is closed to more people.")
+    if sensitivity not in ACCEPTED_SENSITIVITIES:
+        raise InvalidSensitivityError(f"Invalid sensitivity: {sensitivity}. Must be 0, 1, 2, or 3.")
+    if sensitivity > author_clearance:
+        raise SensitivityAboveClearanceError(
+            f"Sensitivity {sensitivity} is above your clearance ({author_clearance}), so you could not read it any more."
+        )
+
+    try:
+        with store.neo(wait=2.0) as driver, store.pg(workspace_id) as conn:
+            assert_approver(conn, actor_principal_id, workspace_id, "close a document to more people")
+            closing, following = [], doc_uuid
+            # One lock at a time along the chain, so that a version being added right now is waited for, and closed too.
+            while following is not None and len(closing) < MAX_CHAIN:
+                row = conn.execute(
+                    "SELECT id, sensitivity, superseded_by_id FROM document WHERE id = %s FOR UPDATE", (following,)
+                ).fetchone()
+                if following == doc_uuid:
+                    if row is None or row["sensitivity"] > author_clearance:
+                        raise DocumentNotFound(str(document_id))
+                    if row["sensitivity"] >= sensitivity:
+                        raise SensitivityDowngradeError(
+                            "A document can only be closed to more people, never opened. It is at this level or above it already."
+                        )
+                if row["sensitivity"] >= sensitivity:
+                    break  # and so is every version after it
+                closing.append(row)
+                following = row["superseded_by_id"]
+            ids = [row["id"] for row in closing]
+            chunks = [c["id"] for c in conn.execute("SELECT id FROM chunk WHERE document_id = ANY(%s)", (ids,)).fetchall()]
+
+            gateway, ctx = graph.GraphGateway(driver), graph.GraphContext(workspace_id=str(workspace_id))
+            gateway.raise_chunk_level(ctx, chunks, sensitivity)
+            conn.execute("UPDATE document SET sensitivity = %s WHERE id = ANY(%s)", (sensitivity, ids))
+            conn.execute("UPDATE chunk SET sensitivity = %s WHERE id = ANY(%s) AND sensitivity < %s", (sensitivity, chunks, sensitivity))
+            # A question about two names keeps the words of both passages, and a level of its own.
+            pairs = conn.execute(
+                "UPDATE entity_conflict SET sensitivity = %(s)s"
+                " WHERE (chunk_id_a = ANY(%(c)s) OR chunk_id_b = ANY(%(c)s)) AND sensitivity < %(s)s RETURNING *",
+                {"s": sensitivity, "c": chunks},
+            ).fetchall()
+            # Two names that were approved as one rest on one of the two passages. Resting on the open one, the link
+            # would go on telling the name that only the closed one holds.
+            for pair in pairs:
+                a, b = ((pair["chunk_id_a"], pair["quote_a"]), (pair["chunk_id_b"], pair["quote_b"]))
+                for (closed, quote), (other, _) in ((a, b), (b, a)):
+                    if pair["status"] == "approved" and closed in chunks and other is not None and other not in chunks:
+                        gateway.move_alias(
+                            ctx, pair["name_a"], pair["name_b"],
+                            from_chunk=str(other), to_chunk=str(closed), quote=quote or "",
+                        )
+            for row in closing:
+                corrections.record(
+                    conn, "document", row["id"],
+                    corrections.differences(row, {"sensitivity": sensitivity}, ["sensitivity"]), reason,
+                    actor_principal_id=actor_principal_id, workspace_id=workspace_id,
+                )
+                audit.record_audit_event(
+                    conn, aggregate_type="document", aggregate_id=row["id"], action="updated",
+                    actor_principal_id=actor_principal_id, workspace_id=workspace_id,
+                    payload={"old_sensitivity": row["sensitivity"], "new_sensitivity": sensitivity},
+                )
+    except (DriverError, Neo4jError, OSError) as exc:
+        raise graph.GraphStoreError("Institutional memory is not available right now, so closing did not finish. Try again later.") from exc
+    return get_document(str(doc_uuid), workspace_id=workspace_id, clearance=author_clearance)
+
+
+def level_history(document_id: str, *, workspace_id: str, clearance: int) -> LevelHistory:
+    """How a document was closed further, and what was written from it. Only for whoever may still read it."""
+    doc_uuid = uuid.UUID(str(document_id))
+    history = corrections.history(
+        workspace_id, "document", doc_uuid, clearance,
+        "SELECT 1 FROM document WHERE id = %s AND sensitivity <= %s", (doc_uuid, clearance),
+    )
+    if history is None:
+        raise DocumentNotFound(str(document_id))
+    if not history.corrections:
+        return LevelHistory(raised=[], written_from=[], withheld=0)
+    rows = store.read(workspace_id, (
+        """
+        WITH RECURSIVE doc AS (  -- with the newer versions, which closed along with it
+            SELECT id, sensitivity AS level, superseded_by_id FROM document WHERE id = %(d)s AND sensitivity <= %(c)s
+            UNION
+            SELECT n.id, n.sensitivity, n.superseded_by_id FROM document n JOIN doc ON n.id = doc.superseded_by_id
+             WHERE n.sensitivity <= %(c)s
+        ), approved AS (
+            SELECT s.result_id AS id, doc.level
+              FROM note_suggestion s JOIN meeting_note n ON n.id = s.note_id JOIN doc ON doc.id = n.document_id
+             WHERE s.status = 'approved'
+        )
+        SELECT 'decision' AS kind, d.id::text, CASE WHEN d.sensitivity <= %(c)s THEN d.title END AS title
+          FROM decision d
+         WHERE EXISTS (SELECT 1 FROM approved a WHERE a.id = d.id AND d.sensitivity < a.level)
+            OR EXISTS (SELECT 1 FROM decision_evidence e JOIN doc ON doc.id = e.document_id
+                        WHERE e.decision_id = d.id AND e.removed_at IS NULL AND d.sensitivity < doc.level)
+            OR EXISTS (SELECT 1 FROM decision_stance p JOIN approved a ON a.id = p.id
+                        WHERE p.decision_id = d.id AND p.sensitivity < a.level)
+        UNION ALL
+        SELECT 'commitment', c.id::text, c.title FROM commitment c
+         WHERE EXISTS (SELECT 1 FROM approved a WHERE a.id = c.id AND c.sensitivity < a.level)
+         ORDER BY kind DESC, title
+        """,
+        {"d": doc_uuid, "c": clearance},
+    ))[0].fetchall()
+    readable = [WrittenFrom(**r) for r in rows if r["title"] is not None]
+    return LevelHistory(raised=history.corrections, written_from=readable, withheld=len(rows) - len(readable))
 
 
 def version_chain(

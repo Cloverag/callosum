@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogCancel } from "@/components/ui/dialog";
 import { asApiError } from "@/components/ui/load-failed";
@@ -10,15 +11,16 @@ import { deliveriesApi, type Channels, type Delivery, type DeliveryKind, type Wo
 import { serverMessage } from "@/lib/error-text";
 import { formatDate } from "@/lib/utils";
 
-/** The server sends right after it has answered, so what became of it is read a moment later. */
+/** The server sends right after it has answered, so what became of it is read a moment later, and again while it is under way. */
 const SOON = 4000;
+const LOOKS = 10;
 const LIVE: Delivery["status"][] = ["waiting", "sending", "delivered", "unclear"];
 
 function state(d: Delivery): string {
   switch (d.status) {
-    case "waiting": return "Waiting to be sent";
+    case "waiting": return d.last_error ? `Not sent yet: ${d.last_error} It is tried again by itself.` : "Waiting to be sent";
     case "sending": return "Being sent";
-    case "delivered": return `Sent to ${d.recipient} on ${formatDate(d.finished_at ?? d.confirmed_at)} by ${d.confirmed_by}`;
+    case "delivered": return `Sent to ${d.recipient} on ${formatDate(d.finished_at ?? d.confirmed_at)} by ${d.confirmed_by}${d.external_id && !d.external_url ? `. Its number there is ${d.external_id}` : ""}`;
     case "failed": return `Not sent: ${d.last_error}`;
     case "unclear": return `It may or may not have arrived: ${d.last_error}`;
     // No reason when a person cancelled it.
@@ -30,8 +32,10 @@ function state(d: Delivery): string {
  * The e-mails and external tasks of one commitment: what happened to each, and, for an editor, sending one.
  * Sending always goes through the words first.
  */
-export function Deliveries({ commitment, channels, canSend, onChanged }: {
+export function Deliveries({ commitment, channels, reachable, canSend, onChanged }: {
   commitment: Commitment;
+  /** The owner is on the board and has a contact e-mail. */
+  reachable: boolean;
   /** `null` until known, and then nothing is offered. */
   channels: Channels | null;
   /** An editor, on open work. */
@@ -43,12 +47,21 @@ export function Deliveries({ commitment, channels, canSend, onChanged }: {
   const [busy, setBusy] = useState<string | null>(null);
   const [failed, setFailed] = useState<ReactNode>(null);
 
+  const moving = commitment.deliveries.some((d) => d.status === "sending" || (d.status === "waiting" && !d.last_error));
+  const looks = useRef(0);
+  useEffect(() => {
+    if (!moving) looks.current = 0;
+    if (!moving || looks.current >= LOOKS) return;
+    const timer = setTimeout(() => { looks.current += 1; void onChanged(); }, SOON);
+    return () => clearTimeout(timer);
+  }, [moving, commitment.deliveries, onChanged]);
+
   const taskName = channels?.task_name ?? "Tasks";
   const open = canSend && isOpen(commitment);
-  // A second reminder on its way, or a second task, is refused, so it is not offered.
+  // What the server would refuse is not offered: a second one on its way, nobody to write to, restricted work elsewhere.
   const offered = !open || !channels ? [] : ([
-    channels.reminder && !commitment.deliveries.some((d) => d.kind === "reminder" && (d.status === "waiting" || d.status === "sending")) && ["reminder", "Send a reminder"],
-    channels.task && !commitment.deliveries.some((d) => d.kind === "task" && LIVE.includes(d.status)) && ["task", `Send to ${taskName}`],
+    channels.reminder && reachable && !commitment.deliveries.some((d) => d.kind === "reminder" && (d.status === "waiting" || d.status === "sending")) && ["reminder", "Send a reminder"],
+    channels.task && commitment.sensitivity === 0 && !commitment.deliveries.some((d) => d.kind === "task" && LIVE.includes(d.status)) && ["task", `Send to ${taskName}`],
   ].filter(Boolean) as [DeliveryKind, string][]);
 
   async function run(what: string, call: () => Promise<unknown>) {
@@ -57,7 +70,6 @@ export function Deliveries({ commitment, channels, canSend, onChanged }: {
     try {
       await call();
       await onChanged();
-      setTimeout(onChanged, SOON);
       setAgain(null);
     } catch (e) {
       setFailed(<SaveFailed error={asApiError(e)} what="done" />);
@@ -86,9 +98,15 @@ export function Deliveries({ commitment, channels, canSend, onChanged }: {
       await deliveriesApi.send(commitment.id, words.kind, words.words);
       setWords(null);
       await onChanged();
-      setTimeout(onChanged, SOON);
     } catch (e) {
       const error = asApiError(e);
+      if (error.status === 0 || error.status >= 500) {
+        // It can have left before the answer was lost. What was sent is read again, and nobody is invited to press twice.
+        setWords(null);
+        setFailed("Meridian did not answer, so this may have been sent. Look here in a minute before you send it again.");
+        void onChanged();
+        return;
+      }
       // The words moved on: show the new ones, and let the reader decide again.
       const now = error.isConflict ? await deliveriesApi.preview(commitment.id, words.kind).catch(() => null) : null;
       if (now) setWords({ kind: words.kind, words: now });
@@ -104,7 +122,9 @@ export function Deliveries({ commitment, channels, canSend, onChanged }: {
     setFailed(null);
   };
 
-  if (offered.length === 0 && commitment.deliveries.length === 0) return null;
+  // A missing button says nothing about what to do.
+  const noAddress = open && channels?.reminder && !reachable;
+  if (offered.length === 0 && commitment.deliveries.length === 0 && !noAddress) return null;
   return (
     <div className="mt-4">
       {commitment.deliveries.length > 0 && (
@@ -122,6 +142,9 @@ export function Deliveries({ commitment, channels, canSend, onChanged }: {
               {canSend && d.status === "waiting" && (
                 <Button size="sm" variant="ghost" className="ml-2" loading={busy === d.id} onClick={() => run(d.id, () => deliveriesApi.cancel(d.id))}>Cancel sending</Button>
               )}
+              {canSend && d.kind === "task" && d.status === "unclear" && (
+                <Button size="sm" variant="ghost" className="ml-2" loading={busy === d.id} onClick={() => run(d.id, () => deliveriesApi.cancel(d.id))}>I looked, it is not there</Button>
+              )}
               {open && (d.status === "failed" || d.status === "unclear") && (
                 <Button size="sm" variant="ghost" className="ml-2" loading={busy === d.id} onClick={() => (d.status === "unclear" ? setAgain(d) : run(d.id, () => deliveriesApi.retry(d.id)))}>Send again</Button>
               )}
@@ -136,6 +159,7 @@ export function Deliveries({ commitment, channels, canSend, onChanged }: {
           ))}
         </div>
       )}
+      {noAddress && <p className="mt-2 text-sm text-muted-foreground">No reminder can be sent: the owner has no email address on the <Link href="/people" className="text-accent-emphasis underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">People page</Link>, or has left the board.</p>}
       {failed && !words && !again && <p role="alert" className="mt-2 text-sm text-danger-emphasis">{failed}</p>}
 
       {words && (

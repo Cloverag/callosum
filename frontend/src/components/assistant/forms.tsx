@@ -81,7 +81,7 @@ function NeedsLists({ form, title, onSaved, onClose, onBlocked }: Props) {
       title="Add a decision"
       saveLabel="Add decision"
       description={`${lists.said ? `In the documents, ${lists.said} ` : ""}Everyone in this workspace can read it.`}
-      fields={[meetingField(openMeetingsOf(lists.meetings), lists.madeIn), ...decisionFields({ title }), lists.said ? { ...settledField, required: true, hint: "A document names it as decided. Say how the board settled it: an outcome cannot be undone." } : settledField]}
+      fields={[meetingField(openMeetingsOf(lists.meetings), lists.madeIn), ...decisionFields({ title }, "title", "Decision", lists.members), lists.said ? { ...settledField(lists.meetings), required: true, hint: "A document names it as decided. Say how the board settled it: an outcome cannot be undone." } : settledField(lists.meetings)]}
       onSave={async (values) => {
         const half = await addDecision(values);
         onSaved();

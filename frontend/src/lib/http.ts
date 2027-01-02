@@ -19,6 +19,16 @@
 const API_BASE = "/api";
 
 /**
+ * Who the page on screen was drawn for. The session cookie is shared by every tab, so a tab left open on
+ * one company would otherwise write into the company that another tab chose. The server refuses a request
+ * whose header is not its session (412).
+ */
+let shownFor: Record<string, string> = {};
+export const drawnFor = (who: { principal_id: string; workspace_id: string } | null) => {
+  shownFor = who ? { "X-Meridian-Shown-For": `${who.principal_id}/${who.workspace_id}` } : {};
+};
+
+/**
  * A non-2xx response, carrying the server's own error envelope.
  *
  * `code` is the machine-readable half from `meridian/api/errors.py`, and it is the
@@ -195,7 +205,7 @@ async function readJson<T>(url: string): Promise<T> {
   const read = () => fetch(url, {
     method: "GET",
     credentials: "same-origin",
-    headers: { Accept: "application/json" },
+    headers: { ...shownFor, Accept: "application/json" },
   });
   let response = await read();
   // A busy server often answers the second time, and a read can be asked again safely.
@@ -236,7 +246,7 @@ async function send<T>(method: string, path: string, body?: unknown, params?: Pa
     method,
     credentials: "same-origin",
     // `X-Requested-With` is the API's CSRF check on cookie-carrying writes (#249).
-    headers: { Accept: "application/json", "Content-Type": "application/json", "X-Requested-With": "fetch" },
+    headers: { ...shownFor, Accept: "application/json", "Content-Type": "application/json", "X-Requested-With": "fetch" },
     body: body === undefined ? undefined : JSON.stringify(body),
   }).finally(forgetReads);
 
@@ -258,7 +268,7 @@ export async function apiPostFile<T>(path: string, file: File, params?: Params):
   const response = await fetch(`${API_BASE}${path}${query(params)}`, {
     method: "POST",
     credentials: "same-origin",
-    headers: { Accept: "application/json", "Content-Type": "application/octet-stream", "X-Requested-With": "fetch" },
+    headers: { ...shownFor, Accept: "application/json", "Content-Type": "application/octet-stream", "X-Requested-With": "fetch" },
     body: file,
   });
   if (!response.ok) throw await toApiError(response);
@@ -314,7 +324,7 @@ export async function* apiPostLines<T>(path: string, body: unknown, signal?: Abo
   const response = await fetch(`${API_BASE}${path}`, {
     method: "POST",
     credentials: "same-origin",
-    headers: { Accept: LINES, "Content-Type": "application/json", "X-Requested-With": "fetch" },
+    headers: { ...shownFor, Accept: LINES, "Content-Type": "application/json", "X-Requested-With": "fetch" },
     body: JSON.stringify(body),
     signal,
   });

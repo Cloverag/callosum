@@ -139,9 +139,9 @@ const flat = (s: string) => {
 export const proofsOf = (view: GraphView | null, title: string): GraphEdgeData[] =>
   (view?.edges ?? []).filter((e) => e.quote && flat(e.quote) !== flat(e.targetLabel) && [e.sourceLabel, e.targetLabel].some((name) => flat(name) === flat(title)));
 
-/** What one person said about it: the words on the record where a document proves them, or else the words only a document holds. */
-export function saidBy(proofs: GraphEdgeData[], stance: { person_name: string; stance: string; comment: string | null }): { words: string | null; proof?: GraphEdgeData } {
-  const proof = proofs.find((e) => (stance.comment ? isProved([e], stance.comment) : e.sourceLabel === stance.person_name && e.relation === stance.stance));
+/** What one person said about it (a name that two people share proves nothing): the words on the record where a document proves them, or else the words only a document holds. */
+export function saidBy(proofs: GraphEdgeData[], stance: { person_name: string; person_note?: string | null; stance: string; comment: string | null }): { words: string | null; proof?: GraphEdgeData } {
+  const proof = proofs.find((e) => (stance.comment ? isProved([e], stance.comment) : !stance.person_note && e.sourceLabel === stance.person_name && e.relation === stance.stance));
   return { words: stance.comment ?? proof?.quote ?? null, proof };
 }
 
@@ -262,7 +262,8 @@ export function joinAliases(view: GraphView): GraphView {
     .map((e) => ({ ...e, source: to(e.source), target: to(e.target), sourceLabel: label.get(to(e.source)) ?? e.sourceLabel, targetLabel: label.get(to(e.target)) ?? e.targetLabel }));
   const nodes = view.nodes.filter((n) => to(n.id) === n.id).map((n) => ({
     ...n,
-    also: view.nodes.filter((o) => o.id !== n.id && to(o.id) === n.id).map((o) => o.label),
+    // One name can be there twice, as two types.
+    also: [...new Set(view.nodes.filter((o) => o.id !== n.id && to(o.id) === n.id && o.label !== n.label).map((o) => o.label))],
     degree: edges.filter((e) => e.source === n.id || e.target === n.id).length,
   }));
   return { ...view, nodes, edges };

@@ -62,7 +62,7 @@ export function MeetingDetail({
         meeting && (
           <>
             <Button variant="ghost" onClick={onClose}>Close</Button>
-            {canEdit && <Button variant="secondary" onClick={() => onEdit(meeting)}>Edit</Button>}
+            {canEdit && meeting.status !== "cancelled" && <Button variant="secondary" onClick={() => onEdit(meeting)}>Edit</Button>}
           </>
         )
       }

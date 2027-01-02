@@ -15,7 +15,7 @@ const at = "2026-07-01T09:00:00Z";
 const members = [{ id: "b1", full_name: "Pat Lee" }, { id: "b2", full_name: "Sam Roy" }] as BoardMember[];
 
 it("a decision counts who was for and against, says what is withheld, and marks no comment as proved", () => {
-  const stance = (id: string, person_name: string, side: string, comment: string | null) => ({ id, person_name, stance: side, comment });
+  const stance = (id: string, person_name: string, side: string, comment: string | null) => ({ id, person_name, person_note: null, stance: side, comment });
   const decision = {
     id: "x", title: "Hire", status: "approved", sensitivity: 0, superseded_by_id: null, withheld_stances: 1,
     stances: [
@@ -63,7 +63,7 @@ it("a commitment opens with its latest update and keeps the earlier ones", () =>
     updates: [update("1", "Started.", "in_progress"), update("2", "Stuck.", "blocked")],
     deliveries: [],
   } as unknown as Commitment;
-  render(<CommitmentCard commitment={commitment} members={members} today="2026-07-02" channels={null} onChanged={() => {}} />);
+  render(<CommitmentCard commitment={commitment} members={members} today="2026-07-02" channels={null} canSend={false} onChanged={() => {}} />);
   expect(screen.getByText("Overdue")).toBeInTheDocument();
   expect(screen.getByText("Stuck.").closest("details")).toBeNull();
   expect(screen.getByText("Jul 1, 2026, Pat Lee, moved to blocked")).toBeInTheDocument();
@@ -73,7 +73,7 @@ it("a commitment opens with its latest update and keeps the earlier ones", () =>
 it("a stance with no words on the record borrows the ones a document proves, and links to them", () => {
   const decision = {
     id: "x", title: "Hire", status: "approved", sensitivity: 0, superseded_by_id: null, withheld_stances: 0,
-    stances: [{ id: "1", person_name: "Pat Lee", stance: "SUPPORTED", comment: null }, { id: "2", person_name: "Sam Roy", stance: "OPPOSED", comment: null }],
+    stances: [{ id: "1", person_name: "Pat Lee", person_note: null, stance: "SUPPORTED", comment: null }, { id: "2", person_name: "Sam Roy", person_note: null, stance: "OPPOSED", comment: null }],
   } as unknown as Decision;
   const edge = (id: string, sourceLabel: string, relation: string) =>
     ({ id, source: id, target: "x", sourceLabel, targetLabel: "Hire", relation, quote: `${sourceLabel} said so.`, documentId: "d1", document: "Memo" });

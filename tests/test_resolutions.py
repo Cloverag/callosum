@@ -611,6 +611,9 @@ def test_list_filters_by_decision_and_status():
         by_decision = resolutions.list_resolutions(decision_id=dec_a.id, workspace_id=ws)
         assert [r.id for r in by_decision] == [r_a.id]
 
+        by_meeting = resolutions.list_resolutions(meeting_id=dec_a.meeting_id, workspace_id=ws)
+        assert [r.id for r in by_meeting] == [r_a.id] and dec_a.meeting_id != dec_b.meeting_id
+
         adopted = resolutions.list_resolutions(status=ADOPTED, workspace_id=ws)
         assert [r.id for r in adopted] == [r_a.id]
 
@@ -807,9 +810,8 @@ def test_the_refusal_names_which_standing_status_refused_it():
         with pytest.raises(ResolutionValidationError) as recused_err:
             resolutions.record_vote(res.id, conflicted.id, VOTE_FOR, workspace_id=ws)
 
-        assert NON_VOTING in str(observer_err.value)
-        assert RECUSED in str(recused_err.value)
-        assert NON_VOTING not in str(recused_err.value)
+        assert "Observer has no vote on this board" in str(observer_err.value)
+        assert "Recused Director is recused" in str(recused_err.value)
     finally:
         _cleanup(ws)
 
@@ -857,3 +859,24 @@ def test_the_refused_set_is_derived_from_the_enum_not_listed():
     assert RECUSED in resolutions._CANNOT_CAST
     assert NON_VOTING in resolutions._CANNOT_CAST
     assert VOTING not in resolutions._CANNOT_CAST
+
+
+def test_a_cancelled_meeting_settles_nothing_and_stays_as_it_is():
+    ws = _new_workspace()
+    try:
+        m = meetings.create_meeting("Called off", workspace_id=ws)
+        dec = decisions.create_decision(m.id, "Sell the van", workspace_id=ws)
+        res = resolutions.create_resolution(dec.id, "Resolved", "The van is sold.", workspace_id=ws)
+        m = meetings.transition_status(m.id, meetings.CANCELLED, expected_version=1, workspace_id=ws)
+
+        for outcome in (decisions.APPROVED, decisions.REJECTED):
+            with pytest.raises(decisions.DecisionLockedError, match="cancelled"):
+                decisions.transition_decision_status(dec.id, outcome, expected_version=1, workspace_id=ws)
+        with pytest.raises(resolutions.ResolutionLockedError, match="cancelled"):
+            resolutions.transition_resolution(res.id, resolutions.ADOPTED, expected_version=res.version, workspace_id=ws)
+        with pytest.raises(meetings.InvalidTransition):
+            meetings.update_meeting(m.id, expected_version=m.version, title="Not any more", workspace_id=ws)
+        # The way on: put it off, and take it up at another meeting.
+        assert decisions.transition_decision_status(dec.id, decisions.DEFERRED, expected_version=1, workspace_id=ws).status == "deferred"
+    finally:
+        _cleanup(ws)

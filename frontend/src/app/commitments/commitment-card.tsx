@@ -14,6 +14,7 @@ import {
   COMMITMENT_STATUS_LABEL,
   COMMITMENT_STATUS_TONE,
   commitmentsApi,
+  DECISION_NOTE,
   isOpen,
   isOverdue,
   type Commitment,
@@ -34,6 +35,7 @@ export function CommitmentCard({
   onChanged,
   onCorrect,
   onUpdate,
+  canSend,
 }: {
   commitment: Commitment;
   /** `null` until the directory has loaded, or if it could not be. */
@@ -47,9 +49,12 @@ export function CommitmentCard({
   /** Absent when the reader may not change it, or the work is closed. */
   onCorrect?: () => void;
   onUpdate?: () => void;
+  /** An editor. A director may report on their own work, not send it. */
+  canSend: boolean;
 }) {
   const overdue = isOverdue(commitment, today);
   const owner = nameOf(commitment.owner_board_member_id, members ?? []);
+  const reachable = !!members?.some((m) => m.id === commitment.owner_board_member_id && m.active && m.contact_email);
   const latest = commitment.updates.at(-1);
   const earlier = commitment.updates.slice(0, -1).reverse();
   const update = (u: CommitmentUpdate) => (
@@ -81,7 +86,7 @@ export function CommitmentCard({
       }
       actions={
         <>
-          {onUpdate && !channels?.reminder && overdue && owner && commitment.due_date && <CopyReminder title={commitment.title} decision={commitment.decision_title} owner={owner} due={commitment.due_date} />}
+          {canSend && onUpdate && !(channels?.reminder && reachable) && overdue && owner && commitment.due_date && <CopyReminder title={commitment.title} decision={commitment.decision_title} owner={owner} due={commitment.due_date} restricted={commitment.sensitivity > 0} />}
           {onUpdate && <Button size="sm" variant="secondary" onClick={onUpdate} aria-label={`Record update: ${commitment.title}`}>Record update</Button>}
           {onCorrect && <Button size="sm" variant="ghost" onClick={onCorrect} aria-label={`Correct: ${commitment.title}`}>Correct</Button>}
           <RecordHistory
@@ -111,8 +116,8 @@ export function CommitmentCard({
             <p className="mt-3 text-sm text-muted-foreground">
               From the decision{" "}
               <Link href={`/decisions/${commitment.decision_id}`} className="break-words text-accent-emphasis underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">{commitment.decision_title}</Link>
-              {commitment.decision_status === "superseded" && isOpen(commitment) && (
-                <span className="mt-1 block font-medium text-warning-emphasis">Its decision was replaced</span>
+              {isOpen(commitment) && DECISION_NOTE[commitment.decision_status!] && (
+                <span className="mt-1 block font-medium text-warning-emphasis">{DECISION_NOTE[commitment.decision_status!]}</span>
               )}
             </p>
           )}
@@ -145,7 +150,7 @@ export function CommitmentCard({
           </ol>
         </details>
       )}
-      <Deliveries commitment={commitment} channels={channels} canSend={!!onUpdate} onChanged={onChanged} />
+      <Deliveries commitment={commitment} channels={channels} reachable={reachable} canSend={canSend && !!onUpdate} onChanged={onChanged} />
     </Entry>
   );
 }

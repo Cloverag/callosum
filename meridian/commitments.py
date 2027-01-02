@@ -506,7 +506,7 @@ def list_commitments(
     `open_only` selects outstanding work (`open`, `in_progress`, `blocked`) — the
     question a board actually asks, which no single status answers.
     """
-    columns = "id, decision_id, resolution_id, owner_board_member_id, title, status, due_date, version" if brief else _COLUMNS
+    columns = "id, decision_id, resolution_id, owner_board_member_id, title, status, due_date, sensitivity, version" if brief else _COLUMNS
     query = f"SELECT {columns} FROM commitment WHERE sensitivity <= %s"
     named = [] if brief else [clearance, clearance]  # what the columns themselves take
     params: list = [*named, clearance]
@@ -664,14 +664,17 @@ def my_commitments(
                 c.due_date BETWEEN %s AND %s::date + w.reminder_days AS due_soon,
                 EXISTS (SELECT 1 FROM record_correction r
                          WHERE r.commitment_id = c.id AND r.corrected_by IS DISTINCT FROM %s
-                           AND r.corrected_at > now() - make_interval(days => w.reminder_days)) AS changed
+                           AND r.corrected_at > now() - make_interval(days => w.reminder_days))
+                OR EXISTS (SELECT 1 FROM commitment_update u
+                            WHERE u.commitment_id = c.id AND u.written_by <> %s
+                              AND u.created_at > now() - make_interval(days => w.reminder_days)) AS changed
            FROM commitment c
            JOIN workspace w ON w.id = c.workspace_id
            LEFT JOIN decision d ON d.id = c.decision_id AND d.sensitivity <= %s
           WHERE c.sensitivity <= %s AND c.status IN ('open', 'in_progress', 'blocked')
             AND c.owner_board_member_id IN (SELECT id FROM board_member WHERE principal_id = %s)
           ORDER BY c.due_date, c.created_at DESC, c.id
-         """, (today, today, today, principal_id, clearance, clearance, principal_id)),
+         """, (today, today, today, principal_id, principal_id, clearance, clearance, principal_id)),
     )
     items = []
     for r in found.fetchall():
@@ -681,6 +684,7 @@ def my_commitments(
             ("blocked", r["status"] == BLOCKED),
             ("changed", r["changed"]),
             ("decision_replaced", r["decision_status"] == "superseded"),
+            ("decision_dropped", r["decision_status"] in ("rejected", "withdrawn")),
         ) if holds]
         if reasons:
             items.append({
@@ -861,11 +865,19 @@ def record_update(
 
     with store.pg(workspace_id) as conn:
         current = conn.execute(
-            "SELECT status, version FROM commitment WHERE id = %s AND sensitivity <= %s FOR UPDATE",
+            "SELECT status, version, owner_board_member_id FROM commitment WHERE id = %s AND sensitivity <= %s FOR UPDATE",
             (c_uuid, clearance),
         ).fetchone()
         if current is None:
             raise CommitmentNotFound(str(commitment_id))
+
+        from meridian import board_members
+        # A director reports on their own work (Devguru, 2027-01-02). Calling it off is for an editor.
+        editor = board_members.assert_may_act_for(
+            conn, member_id=current["owner_board_member_id"], actor_principal_id=actor_principal_id
+        )
+        if new_status == CANCELLED and not editor:
+            raise board_members.ActingForMemberDenied("only a founder, an admin or an exec may cancel work")
 
         if current["version"] != expected_version:
             raise StaleCommitmentError(
@@ -886,7 +898,6 @@ def record_update(
 
         if author_uuid is not None:
             _assert_active_member(conn, author_uuid)
-            from meridian import board_members
             board_members.assert_may_act_for(
                 conn, member_id=author_uuid, actor_principal_id=actor_principal_id,
             )

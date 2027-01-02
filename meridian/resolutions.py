@@ -220,11 +220,16 @@ def _assert_decision_stands(conn, decision_id_uuid: uuid.UUID) -> None:
 
     `FOR SHARE`, so the decision cannot be settled the other way before this commits.
     """
-    row = conn.execute("SELECT status FROM decision WHERE id = %s FOR SHARE", (decision_id_uuid,)).fetchone()
+    row = conn.execute(
+        "SELECT d.status, m.status AS meeting FROM decision d JOIN meeting m ON m.id = d.meeting_id"
+        " WHERE d.id = %s FOR SHARE OF d", (decision_id_uuid,)
+    ).fetchone()
     if row is None:
         raise DecisionNotFound(str(decision_id_uuid))
     if row["status"] in ("rejected", "superseded", "withdrawn"):
         raise ResolutionLockedError(f"The board's decision is {row['status']}, so no resolution can carry it out.")
+    if row["meeting"] == "cancelled" and row["status"] != "approved":
+        raise ResolutionLockedError("The meeting was cancelled before the board settled this decision, so nothing can carry it out.")
 
 
 def _assert_meeting_mutable(conn, decision_id_uuid: uuid.UUID) -> None:
@@ -384,15 +389,19 @@ def list_resolutions(
     workspace_id: str = DEFAULT_WORKSPACE_ID,
     clearance: int = 0,
     decision_id: str | None = None,
+    meeting_id: str | None = None,
     status: str | None = None,
 ) -> list[Resolution]:
-    """Returns resolutions, newest first, optionally filtered by decision or status."""
+    """Returns resolutions, newest first, optionally filtered by decision, its meeting, or status."""
     query = f"SELECT * FROM resolution WHERE {_READABLE}"
     params: list = [clearance]
 
     if decision_id is not None:
         query += " AND decision_id = %s"
         params.append(uuid.UUID(str(decision_id)))
+    if meeting_id is not None:
+        query += " AND decision_id IN (SELECT id FROM decision WHERE meeting_id = %s)"
+        params.append(uuid.UUID(str(meeting_id)))
 
     # Whose votes to read, in the same trip. Only by what never changes on a resolution: one that
     # changed status between the two statements must not come back with no votes.
@@ -532,7 +541,7 @@ def record_vote(
         _assert_meeting_mutable(conn, res["decision_id"])
 
         member = conn.execute(
-            "SELECT voting, active FROM board_member WHERE id = %s", (member_uuid,)
+            "SELECT full_name, voting, active FROM board_member WHERE id = %s", (member_uuid,)
         ).fetchone()
         if member is None or not member["active"]:
             # Inactive is conflated with absent on purpose: both mean "not eligible
@@ -559,9 +568,8 @@ def record_vote(
         # and those are different facts in minutes.
         if member["voting"] in _CANNOT_CAST and vote != VOTE_RECUSED:
             raise ResolutionValidationError(
-                f"board member {board_member_id} is {member['voting']} and cannot cast "
-                f"{vote!r}; only {VOTE_RECUSED!r} may be recorded for a standing "
-                f"{member['voting']} member"
+                f"{member['full_name']} {'is recused' if member['voting'] == 'recused' else 'has no vote on this board'},"
+                " so only “Recused” can be recorded for them."
             )
 
         row = conn.execute(

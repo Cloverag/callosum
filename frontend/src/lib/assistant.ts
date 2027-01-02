@@ -1,5 +1,6 @@
 import { ApiError, apiPostLines } from "@/lib/http";
 import { sentence } from "@/lib/graph";
+import { plainMarks } from "@/components/assistant/answer-text";
 import { matching } from "@/lib/commands";
 import { readableTitle } from "@/lib/utils";
 
@@ -20,7 +21,7 @@ export type AssistantAnswer = {
   withheld: number | null;
   graph_facts: string[];
   /** Retrieved passages, in the order the answer's [1], [2] refer to. */
-  evidence: { document_title: string; replaced: boolean }[];
+  evidence: { document_id: string | null; document_title: string; replaced: boolean }[];
 };
 
 export type Citation = { statement: string; quote: string };
@@ -47,19 +48,26 @@ export function citationsOf(answer: AssistantAnswer, question: string): Citation
   return matching(question, all.map((c) => ({ ...c, words: `${c.statement} ${c.quote}` })), all.length).map(({ statement, quote }) => ({ statement, quote }));
 }
 
-export type Source = { title: string; replaced: boolean; numbers: number[] };
+/** The numbers the reply really carries, [1] and [2]. None: it says nothing that a source backs, often that it found nothing. */
+export const citedIn = ({ text, evidence }: AssistantAnswer) =>
+  new Set([...plainMarks(text, evidence.length).matchAll(/\[(\d+)\]/g)].map(([, n]) => Number(n)));
+
+export type Source = { id: string | null; title: string; replaced: boolean; numbers: number[] };
 
 /**
- * Each document once, with every passage number the answer may cite it by. A replaced
+ * Each document the answer cites, once, with every number it is cited by: of what was only looked through, the
+ * reader learns nothing, and a title can say more than they asked for. A replaced
  * document and its newer version often share a title, and are listed apart.
  */
 export function sourcesOf(answer: AssistantAnswer): Source[] {
   const sources: Source[] = [];
-  answer.evidence.forEach(({ document_title, replaced }, i) => {
+  const cited = citedIn(answer);
+  answer.evidence.forEach(({ document_id: id, document_title, replaced }, i) => {
+    if (!cited.has(i + 1)) return;
     const title = readableTitle(document_title);
-    const known = sources.find((s) => s.title === title && s.replaced === replaced);
+    const known = sources.find((s) => s.id === id && s.title === title && s.replaced === replaced);
     if (known) known.numbers.push(i + 1);
-    else sources.push({ title, replaced, numbers: [i + 1] });
+    else sources.push({ id, title, replaced, numbers: [i + 1] });
   });
   return sources;
 }

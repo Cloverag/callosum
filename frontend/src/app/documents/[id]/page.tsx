@@ -22,10 +22,12 @@ import { packsApi, type BoardPack } from "@/lib/packs";
 import { marksIn, paragraphs } from "@/lib/source-text";
 import { placed, usePlace } from "@/lib/use-place";
 import { formatDate } from "@/lib/utils";
+import { useSaves } from "@/lib/saved";
 import { WHO_SEES } from "../who-sees";
+import { Level } from "../level";
 import { VersionChain } from "../version-chain";
 
-type Loaded = { doc: Document | undefined; text: string | null; memory: GraphView | null; packs: BoardPack[] | null; waiting: Fact[] | null; leftOut: QuarantineItem[] | null; /** The record of each decision, by its title. */ decisions: Record<string, string> };
+type Loaded = { doc: Document | undefined; text: string | null; memory: GraphView | null; packs: BoardPack[] | null; waiting: Fact[] | null; waitingCount: number; leftOut: QuarantineItem[] | null; /** The record of each decision, by its title. */ decisions: Record<string, string> };
 
 const orNull = <T,>(read: Promise<T>) => read.catch(() => null);
 const MISSING = "Approved, but not found in the text";
@@ -56,6 +58,8 @@ function DocumentView({ id }: { id: string }) {
   const [data, setData] = useState<Loaded | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
 
+  const saves = useSaves();
+  const [raised, setRaised] = useState(0);
   useEffect(() => {
     let live = true;
     // Only the document decides whether there is a page. The rest is said to be missing where it belongs.
@@ -69,6 +73,7 @@ function DocumentView({ id }: { id: string }) {
         memory,
         packs: packs?.filter((p) => p.items.some((i) => i.document_id === id)) ?? null,
         waiting: queue?.facts.filter((f) => f.document_id === id) ?? null,
+        waitingCount: queue?.by_document[id] ?? 0,
         leftOut,
         decisions: Object.fromEntries((decisions ?? []).map((d) => [d.title, d.id])),
       }),
@@ -77,12 +82,12 @@ function DocumentView({ id }: { id: string }) {
     return () => {
       live = false;
     };
-  }, [id, canEdit]);
+  }, [id, canEdit, saves, raised]);
   usePlace(data !== null);
 
   if (error) return <div className="page"><LoadFailed what="This document" error={error} /></div>;
   if (!data) return <div className="page"><ListLoading what="the document" /></div>;
-  const { doc, text, memory, packs, waiting, leftOut, decisions } = data;
+  const { doc, text, memory, packs, waiting, waitingCount, leftOut, decisions } = data;
   if (!doc) {
     return (
       <div className="page">
@@ -125,7 +130,7 @@ function DocumentView({ id }: { id: string }) {
             {memory === null
               ? "They could not be loaded. Reload the page to try again."
               : proofs.length === 0
-                ? "No approved fact comes from this document yet."
+                ? memory.nodes.some((n) => n.documentId === id) ? "Approved names come from this document, but no approved statement yet." : "No approved fact comes from this document yet."
                 : "A person approved what each one proves. Marked words were found here, letter for letter."}
           </p>
           {proofs.length > 0 && (
@@ -153,11 +158,11 @@ function DocumentView({ id }: { id: string }) {
         </Card>
 
         <Card className="@4xl:col-start-2 @4xl:row-span-2 @4xl:row-start-1 divide-y divide-border text-sm [&>section]:px-5 [&>section]:py-5">
-          {waiting && waiting.length > 0 && (
+          {waiting && waitingCount > 0 && (
             <section>
               <h2 className="font-semibold text-foreground">Waiting for approval</h2>
-              <p className="mt-1 text-muted-foreground">{waiting.map((f) => (f.target ? sentence(f.source, f.type, f.target) : f.source)).slice(0, 3).join(". ")}{waiting.length > 3 && `, and ${waiting.length - 3} more`}.</p>
-              <Link href="/facts" className={`${link} mt-1 inline-block py-0.5`}>Review {waiting.length === 1 ? "it" : "them"}</Link>
+              <p className="mt-1 text-muted-foreground">{waiting.length === 0 ? `${waitingCount} ${waitingCount === 1 ? "fact" : "facts"}` : waiting.map((f) => (f.target ? sentence(f.source, f.type, f.target) : f.source)).slice(0, 3).join(". ")}{waiting.length > 0 && waitingCount > Math.min(3, waiting.length) && `, and ${waitingCount - Math.min(3, waiting.length)} more`}.</p>
+              <Link href="/facts" className={`${link} mt-1 inline-block py-0.5`}>Review {waitingCount === 1 ? "it" : "them"}</Link>
             </section>
           )}
           <section>
@@ -182,9 +187,11 @@ function DocumentView({ id }: { id: string }) {
               {leftOut.length > 3 && <p className="mt-3 text-muted-foreground">And {leftOut.length - 3} more, under Documents, Left out.</p>}
             </section>
           )}
+          <Level doc={doc} onRaised={() => setRaised((n) => n + 1)} />
           <section>
             <h2 className="mb-2 font-semibold text-foreground">Versions</h2>
-            <VersionChain document={doc} />
+            {/* Read again once it was closed further: newer versions close with it. */}
+            <VersionChain key={doc.sensitivity} document={doc} />
           </section>
         </Card>
 

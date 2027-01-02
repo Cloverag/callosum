@@ -203,5 +203,25 @@
     "downgrade": "4c5b57940071162e5da07d57914e641cdae9d86e4055be5bc23c0c07538fa4ee",
     "header": "3d77ea84550e8ac7be1f3756bb0b3a29ddf31ea1233154fd1835d6b67d4ff2b5",
     "upgrade": "690e6b38c714c558cc1e84b667e049f56933c9c8c980634de06ba1038619c11b"
+  },
+  "0042_keep_the_record": {
+    "downgrade": "7dd09eb0e8ef7cd98204abab34d6ccdf450844ec3799bd5eb7d8b099661f5864",
+    "header": "6d02f3871c469808bbfd37193bc6d4e0c5cd40fae9c8f30770618a5ff15fdbea",
+    "upgrade": "9633012f1bed71ea2d31314cff46888b73f71c56cb4f50602c66aec84c9ceda2"
+  },
+  "0043_find_decisions": {
+    "downgrade": "a9e7fe06c5800a67db3c220d63586f5f57fe88e1eb5595ccb50de6f5d0033942",
+    "header": "f2731b2c345742ee01ca4daad9585e4a847d6082624314e22f1e79a82597c7e7",
+    "upgrade": "b75a8825d04a9004ca8d78a8e8e0f8e119f00e89e669f7a83a17ebed409e43dc"
+  },
+  "0044_position_by_person": {
+    "downgrade": "e0b82e94255a808ccf46ca0b40c39b18d05378ca03fefabafd558c231691a6ab",
+    "header": "e7469b5f384207a31ccc3a31e7d1bb9b9da36c9b31fea9678c3d7b595f2fc015",
+    "upgrade": "a40285a589a0e4a1d1b11c0e1d12a251b70d9b861b0e12fc5394e665aeeb244c"
+  },
+  "0045_raise_document_level": {
+    "downgrade": "fd69e8c59cee779b2a629ac675689a6959b20adfa8a08a3d939e782c0e5ab3f1",
+    "header": "bd6e841411c488e4193b675afe555c9b7accc2fc3a66e9cb602fc58d6ecba9f1",
+    "upgrade": "c14260d0d5aac2a0c431b20eee7d074fda6c09b3b4ab19bcc036cfb6c1b18cc0"
   }
 }

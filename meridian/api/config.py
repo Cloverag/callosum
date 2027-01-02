@@ -13,7 +13,7 @@ authenticates against the wrong thing.
 
 from functools import lru_cache
 
-from pydantic import Field
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -84,6 +84,12 @@ class ApiSettings(BaseSettings):
     task_webhook_name: str = "Tasks"
     #: The one company the webhook serves: it is set per installation, so no other company may use it.
     task_webhook_workspace: str = ""
+
+    @field_validator("smtp_port", "smtp_starttls", "task_webhook_name", mode="before")
+    @classmethod
+    def _left_empty(cls, value, info):
+        """A line copied from `.env.example` and left empty means the default, not a crash at the start."""
+        return cls.model_fields[info.field_name].default if value == "" else value
 
     def oidc_configured(self) -> bool:
         """True when enough is set to attempt a login.

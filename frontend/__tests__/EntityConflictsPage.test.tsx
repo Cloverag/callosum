@@ -1,6 +1,7 @@
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import EntityConflictsPage from '../src/app/entity-conflicts/page';
 import { apiClient, type EntityConflict } from '../src/lib/api';
+import { ApiError } from '../src/lib/http';
 
 /**
  * These tests previously asserted copy from the old violet "Situation Room"
@@ -102,7 +103,7 @@ describe('EntityConflictsPage', () => {
       expect(screen.getByText('No new duplicate names to settle')).toBeInTheDocument();
     });
     expect(
-      screen.getByText(/^Names that look alike appear here as you approve facts\./),
+      screen.getByText(/^Names that look alike appear here as facts are approved\./),
     ).toBeInTheDocument();
     // The empty state is not a skeleton that finished loading.
     expect(document.querySelectorAll('.animate-pulse')).toHaveLength(0);
@@ -161,6 +162,17 @@ describe('EntityConflictsPage', () => {
     expect(screen.getByText('Raj Patel')).toBeInTheDocument();
     expect(screen.getByText('Sequoia')).toBeInTheDocument();
     expect(screen.queryByText('Duplicate names could not be loaded.')).not.toBeInTheDocument();
+  });
+
+  it('drops a pair that somebody else settled, and does not say it still waits', async () => {
+    (apiClient.getPendingConflicts as jest.Mock).mockResolvedValue(mockData);
+    (apiClient.rejectConflict as jest.Mock).mockRejectedValue(new ApiError(404, 'not_found', 'Not available to you.'));
+    render(<EntityConflictsPage />);
+    await screen.findByText('Raj Patel');
+    fireEvent.click(screen.getAllByRole('button', { name: /^Different/ })[0]);
+    expect(await screen.findByText('Somebody settled that pair already.')).toBeInTheDocument();
+    expect(screen.queryByText('Raj Patel')).not.toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
   it('renders both entities of a conflict with their quotes and similarity', async () => {

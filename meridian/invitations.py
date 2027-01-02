@@ -135,6 +135,12 @@ def invite(name: str, email: str, role: str, *, workspace_id: str, actor_princip
                 "Somebody with this email already has access. Change their role instead." if here["same_email"]
                 else "Somebody here already has this name. Add an initial, so that records show who is who."
             )
+        if conn.execute(
+            "SELECT 1 FROM invitation WHERE workspace_id = %s AND status = 'open' AND expires_at > now()"
+            " AND lower(btrim(name)) = lower(%s) AND email <> %s",
+            (workspace_id, name, email),
+        ).fetchone():
+            raise AlreadyHereError("Somebody with this name is already invited. Add an initial, so that records show who is who.")
         close_invitations(conn, workspace_id=workspace_id, actor_principal_id=actor_principal_id, email=email)
         try:
             made = conn.execute(

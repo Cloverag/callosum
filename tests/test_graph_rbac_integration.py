@@ -103,6 +103,9 @@ def scene():
     edge(f"{SECRET} deal", RelationType.ABOUT, "Carol", f"{SECRET} severance", secret_chunk)
     # Two open entities joined by a restricted sentence.
     edge("Carol", RelationType.ATTENDED, "Board 9", f"{SECRET} pay is 185K", secret_chunk)
+    # Another name for her, in the restricted document. It is no second thing, so nobody is told that one is withheld.
+    entity(f"{SECRET} A.", EntityType.PERSON, secret_chunk)
+    edge(f"{SECRET} A.", RelationType.ALIAS_OF, "Alice", f"{SECRET} A. signed", secret_chunk)
     # No provenance: an unknown chunk, and no chunk at all.
     edge("Carol", RelationType.OWNS, "Board 9", f"{SECRET} unknown chunk", nowhere)
     with driver.session() as session:

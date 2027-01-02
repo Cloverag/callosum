@@ -4,21 +4,21 @@ import { useEffect, useState } from "react";
 import { Memo } from "@/components/memo";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { LOGIN_URL } from "@/lib/auth";
+import { JOIN_LOGIN_URL, OTHER_ACCOUNT_URL } from "@/lib/auth";
 import { serverMessage } from "@/lib/error-text";
 import { ApiError } from "@/lib/http";
 import { acceptInvitation, lookAtInvitation, type Offer } from "@/lib/invitations";
 import { ACCESS_ROLES } from "@/lib/people";
 import { formatDate } from "@/lib/utils";
 
-const CLOSED = "This link no longer works. It was used, withdrawn or replaced, or it is more than 7 days old. Ask whoever sent it for a new one.";
+const CLOSED = "It was used, withdrawn or replaced, or is more than 7 days old. Ask whoever sent it for a new one.";
 
 /** Why signing in did not end in joining. The names are the server's (`Acceptance.outcome`). */
 const PROBLEMS: Record<string, string> = {
   closed: CLOSED,
-  email: "You signed in with a different email address than the one invited. Open the link again and use the invited address, or ask for a new link for this one.",
+  email: "You signed in with a different email address than the one invited. Press “Use another account” and sign out there. Then open the link again and sign in with the invited address.",
   unverified: "Your login has no confirmed email address. Confirm it where you sign in, then open the link again.",
-  known: "Somebody with this email address is already in Meridian with another login. Sign in the way you did before, or ask for a link to a different address.",
+  known: "Somebody with this email address is already in Meridian with another login. Sign in the way you did before, or ask for a link to a different address. If that login is gone, whoever runs Meridian for you can connect the new one.",
   again: "That did not finish. Open the link again.",
 };
 
@@ -47,7 +47,7 @@ export default function JoinPage() {
     setBusy(true);
     try {
       await acceptInvitation(window.location.hash.slice(1));
-      window.location.assign(LOGIN_URL);
+      window.location.assign(JOIN_LOGIN_URL);
     } catch (e) {
       setProblem(said(e));
       setBusy(false);
@@ -64,8 +64,12 @@ export default function JoinPage() {
         <p className="text-sm font-semibold text-foreground">Meridian</p>
         {problem ? (
           <>
-            <h1 className="mt-3 font-record text-2xl leading-snug text-foreground">You have not joined</h1>
+            <h1 className="mt-3 font-record text-2xl leading-snug text-foreground">{problem === CLOSED ? "This link no longer works" : "You have not joined"}</h1>
             <p role="alert" className="mt-3 text-sm text-foreground">{problem}</p>
+            {(problem === PROBLEMS.email || problem === PROBLEMS.unverified) && (
+              <Button className="mt-6 w-full" onClick={() => { window.location.href = OTHER_ACCOUNT_URL; }}>Use another account</Button>
+            )}
+            {problem === CLOSED && <p className="mt-3 text-sm text-foreground">Joined already? <a className="text-accent-emphasis underline underline-offset-2" href="/dashboard">Go to Meridian</a></p>}
           </>
         ) : !offer ? (
           <>

@@ -19,6 +19,7 @@ import pytest
 if os.environ.get("CALLOSUM_RUN_INTEGRATION") != "1":
     pytest.skip("set CALLOSUM_RUN_INTEGRATION=1 to run live-store integration tests", allow_module_level=True)
 
+import httpx
 import psycopg
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -123,7 +124,7 @@ class TestCallbackEstablishesAnIdentity:
         client = TestClient(_app({"sub": subject, "iss": ISSUER}), follow_redirects=False)
 
         response = client.get("/auth/callback")
-        assert response.status_code == 403
+        assert (response.status_code, response.headers["location"]) == (303, "/dashboard?signin=unknown")
 
         with psycopg.connect(settings().postgres_dsn) as conn:
             n = conn.execute(
@@ -138,7 +139,8 @@ class TestCallbackEstablishesAnIdentity:
         # Every OIDC provider must return `sub`. Its absence means the token is not
         # what we think it is, and continuing would authenticate nobody.
         client = TestClient(_app({"iss": ISSUER}), follow_redirects=False)
-        assert client.get("/auth/callback").status_code == 400
+        assert client.get("/auth/callback").headers["location"] == "/dashboard?signin=failed"
+        assert client.get("/auth/me").status_code == 401
 
     def test_the_issuer_comes_from_the_token_not_the_configuration(self):
         """The stored `(provider, subject)` must be what the provider asserted.
@@ -153,9 +155,84 @@ class TestCallbackEstablishesAnIdentity:
                 _app({"sub": subject, "iss": "https://attacker.example/realms/x"}),
                 follow_redirects=False,
             )
-            assert client.get("/auth/callback").status_code == 403
+            assert client.get("/auth/callback").headers["location"] == "/dashboard?signin=unknown"
+            assert client.get("/auth/me").status_code == 401
         finally:
             _cleanup(pid)
+
+
+class TestASignInThatGoesWrong:
+    """What these routes answer is a page to the browser, so each ends on one and never in JSON."""
+
+    def _trouble(self, monkeypatch, exc):
+        async def broken(*_a, **_k):
+            raise exc
+
+        for step in ("authorize_access_token", "authorize_redirect", "load_server_metadata"):
+            monkeypatch.setattr(_StubClient, step, broken, raising=False)
+
+    def test_the_provider_is_down(self, monkeypatch):
+        client = TestClient(_app({}), follow_redirects=False)
+        for down in (httpx.ConnectError("refused"), ValueError("not JSON")):
+            self._trouble(monkeypatch, down)
+            for path in ("/auth/login", "/auth/callback", "/auth/other-account"):
+                assert client.get(path).headers["location"] == "/dashboard?signin=down", path
+
+    def test_its_token_is_not_accepted(self, monkeypatch):
+        """A clock that is wrong, or a token signed by somebody else."""
+        from joserfc.errors import ExpiredTokenError
+
+        self._trouble(monkeypatch, ExpiredTokenError("exp"))
+        client = TestClient(_app({}), follow_redirects=False)
+        assert client.get("/auth/callback").headers["location"] == "/dashboard?signin=failed"
+
+    def test_it_did_not_finish(self, monkeypatch):
+        """Sign in pressed in two tabs, the Back button, or the person said no."""
+        from authlib.integrations.starlette_client import OAuthError
+
+        subject = f"sub-{uuid.uuid4()}"
+        pid = _provisioned_principal(subject)
+        try:
+            client = _logged_in(subject)
+            self._trouble(monkeypatch, OAuthError("mismatching_state", "CSRF Warning!"))
+            assert client.get("/auth/callback").headers["location"] == "/"  # they are signed in already
+            assert client.get("/auth/me").status_code == 200
+            client.post("/auth/logout")
+            assert client.get("/auth/callback").headers["location"] == "/dashboard?signin=failed"
+        finally:
+            _cleanup(pid)
+
+    def test_a_login_without_an_account_ends_the_session_that_was_there(self):
+        subject = f"sub-{uuid.uuid4()}"
+        pid = _provisioned_principal(subject)
+        try:
+            client = _logged_in(subject)
+            auth._client = lambda request: _StubClient({"sub": "nobody", "iss": ISSUER})
+            assert client.get("/auth/callback").headers["location"] == "/dashboard?signin=unknown"
+            assert client.get("/auth/me").status_code == 401
+        finally:
+            _cleanup(pid)
+
+    def test_another_account_is_asked_for_at_the_provider(self, monkeypatch):
+        client = TestClient(_app({}), follow_redirects=False)
+        known = {"end_session_endpoint": f"{ISSUER}/logout"}
+
+        async def metadata(self):
+            return known
+
+        asked = {}
+
+        async def redirect(self, request, redirect_uri, **extra):
+            from fastapi.responses import RedirectResponse
+            asked.update(extra)
+            return RedirectResponse(ISSUER)
+
+        monkeypatch.setattr(_StubClient, "load_server_metadata", metadata, raising=False)
+        monkeypatch.setattr(_StubClient, "authorize_redirect", redirect)
+        there = client.get("/auth/other-account").headers["location"]
+        assert there.startswith(f"{ISSUER}/logout?client_id=") and "post_logout_redirect_uri=http" in there and "callback" not in there
+        known.clear()  # a provider that has no such page lets the person choose
+        assert client.get("/auth/other-account").headers["location"] == ISSUER and asked == {"prompt": "select_account"}
 
 
 class TestWhatTheSessionHolds:
@@ -362,6 +439,25 @@ class TestWorkspaceSelection:
             assert ctx["workspace_id"] == high
         finally:
             _drop_workspaces(low, high)
+            _cleanup(pid)
+
+    def test_a_page_drawn_for_another_company_or_person_is_refused_and_never_chooses(self):
+        """The cookie is one for the whole browser: a tab left open on the first company wrote into the second."""
+        subject = f"sub-{uuid.uuid4()}"
+        pid = _provisioned_principal(subject)
+        first, second = _workspace("first"), _workspace("second")
+        for ws in (first, second):
+            _membership(pid, ws, "founder")
+        try:
+            client = _logged_in(subject)
+            client.post("/auth/workspace", json={"workspace_id": second})
+            for shown in (f"{pid}/{first}", f"{uuid.uuid4()}/{second}", "nonsense"):
+                refused = client.get("/auth/context", headers={"X-Meridian-Shown-For": shown})
+                assert (refused.status_code, refused.json()["detail"]["code"]) == (412, "session_changed")
+            for right in ({"X-Meridian-Shown-For": f"{pid}/{second}"}, {}):
+                assert client.get("/auth/context", headers=right).json()["workspace_id"] == second
+        finally:
+            _drop_workspaces(first, second)
             _cleanup(pid)
 
     def test_selection_requires_authentication(self):

@@ -35,5 +35,6 @@ export const deliveriesApi = {
   /** Refused with a 409 if the words are no longer what the server would build now. */
   send: (commitment_id: string, kind: DeliveryKind, words: Words) => apiPost<Delivery>("/deliveries", { commitment_id, kind, ...words }),
   retry: (id: string) => apiPost<Delivery>(`/deliveries/${encodeURIComponent(id)}/retry`),
+  /** Calls off one that waits, or settles an unclear task somebody looked for and did not find. */
   cancel: (id: string) => apiPost<Delivery>(`/deliveries/${encodeURIComponent(id)}/cancel`),
 };

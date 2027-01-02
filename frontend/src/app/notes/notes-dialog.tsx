@@ -39,8 +39,8 @@ export function NotesDialog({
   onClose: () => void;
 }) {
   const [meetingId, setMeetingId] = useState(initialMeetingId);
-  const { value: title, set: setTitle, forget: forgetTitle } = useKept("notes-title", "");
-  const { value: text, set: setText, forget: forgetText } = useKept("notes-text", "");
+  const { value: title, set: setTitle, forget: forgetTitle } = useKept(`notes-title:${initialMeetingId}`, "");
+  const { value: text, set: setText, forget: forgetText, wasKept } = useKept(`notes-text:${initialMeetingId}`, "");
   const who = useLevel();
   const [consented, setConsented] = useState(false);
   const [consentNote, setConsentNote] = useState("");
@@ -90,6 +90,7 @@ export function NotesDialog({
     <Dialog
       open
       onClose={close}
+      unsaved={wasKept}
       needed={needed}
       title="Add meeting notes"
       description="The AI suggests decisions, actions and positions from them. You approve each one before it is recorded."

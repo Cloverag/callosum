@@ -55,11 +55,11 @@ export function MinutesCard({
       }
       aside={
         <div className="text-sm">
-          <h3 className="font-semibold text-foreground">Decided at this meeting</h3>
+          <h3 className="font-semibold text-foreground">Decisions of this meeting</h3>
           {decided === null ? (
             <p className="mt-1 text-muted-foreground">The decisions could not be loaded.</p>
           ) : decided.length === 0 ? (
-            <p className="mt-1 text-muted-foreground">No decision is recorded.</p>
+            <p className="mt-1 text-muted-foreground">No decision to show.</p>
           ) : (
             <ul className="mt-2 space-y-3">
               {decided.map((d) => (

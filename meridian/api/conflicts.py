@@ -38,6 +38,21 @@ class ConflictResponse(BaseModel):
     created_at: datetime
 
 
+#: The row has a level of its own, set when the two names were compared. A document closed at that very moment
+#: would leave it too low, with the words of the passage in it, so the passages are asked as well.
+_BOTH_READABLE = (
+    "NOT EXISTS (SELECT 1 FROM chunk c WHERE c.id IN (entity_conflict.chunk_id_a, entity_conflict.chunk_id_b)"
+    " AND c.sensitivity > %s)"
+)
+
+
+def _assert_readable(conn, conflict_id: uuid.UUID, clearance: int) -> None:
+    if not conn.execute(
+        f"SELECT 1 FROM entity_conflict WHERE id = %s AND {_BOTH_READABLE}", (conflict_id, clearance)
+    ).fetchone():
+        raise ValueError(f"No pending entity conflict: {conflict_id}")
+
+
 @router.get("", response_model=list[ConflictResponse])
 def list_conflicts(
     principal: deps.CurrentPrincipal,
@@ -48,15 +63,15 @@ def list_conflicts(
     rows = store.read(
         principal.workspace_id,
         (
-            """
+            f"""
             SELECT id, name_a, type_a, name_b, type_b,
                    similarity, quote_a, quote_b, sensitivity, status, created_at
               FROM entity_conflict
-             WHERE status = %s AND similarity >= %s AND sensitivity <= %s
+             WHERE status = %s AND similarity >= %s AND sensitivity <= %s AND {_BOTH_READABLE}
              ORDER BY similarity DESC, created_at ASC
              LIMIT 100
             """,
-            (status, similarity_min, principal.clearance),
+            (status, similarity_min, principal.clearance, principal.clearance),
         ),
     )[0].fetchall()
 
@@ -95,6 +110,7 @@ def approve_conflict(
     # only thing the wait buys is one fewer worker to serve everyone else.
     try:
         with store.neo(wait=2.0) as driver, store.pg(principal.workspace_id) as conn:
+            _assert_readable(conn, conflict_id, principal.clearance)
             change_id = engine_conflicts.approve_conflict(
                 conn, driver, conflict_id, reviewer_id=principal.id,
                 clearance=principal.clearance,
@@ -129,6 +145,7 @@ def reject_conflict(
     """Reject an entity conflict, marking the entities as distinct."""
     try:
         with store.pg(principal.workspace_id) as conn:
+            _assert_readable(conn, conflict_id, principal.clearance)
             engine_conflicts.reject_conflict(
                 conn, conflict_id, reviewer_id=principal.id,
                 clearance=principal.clearance,

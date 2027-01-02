@@ -17,6 +17,7 @@ import { joinAliases, nodeTypeLabel } from "@/lib/graph";
 import { useMemory } from "@/lib/use-memory";
 import type { ApiError } from "@/lib/http";
 import { formatDate } from "@/lib/utils";
+import { announceSaved } from "@/lib/saved";
 
 /** Pairs of names that look alike. A person says whether each pair is one thing or two. */
 export default function DuplicateNamesPage() {
@@ -42,21 +43,29 @@ export default function DuplicateNamesPage() {
       // Only once the server has said so.
       setConflicts((prev) => (prev ?? []).filter((c) => c.id !== id));
       setAnnouncement(action === "approve" ? "Names merged." : "Both names kept.");
+      announceSaved(); // "Already joined" below is read from the memory
       // The button that had focus has gone with its pair.
       queueRef.current?.focus();
       // The next pair slides under the pointer. A second click meant for this one must not decide that one.
       await new Promise((done) => setTimeout(done, 700));
     } catch (e) {
+      const error = asApiError(e);
+      if (error.status === 404) {
+        setConflicts((prev) => (prev ?? []).filter((c) => c.id !== id));
+        setAnnouncement("Somebody settled that pair already.");
+        queueRef.current?.focus();
+      }
       // Not the load error: the list is still here and still true.
-      setWriteError(asApiError(e));
+      else setWriteError(error);
     } finally {
       setProcessingId(null);
     }
   }
 
+  const canEdit = useCanEdit();
   return (
     <div className="page">
-      <PageHeader title="Duplicate names" description={conflicts?.length === 0 ? "When two names look alike, you say here whether they are the same." : "These names look alike. Read where each one appears, and say whether they are the same."} />
+      <PageHeader title="Duplicate names" description={!canEdit ? "When two names look alike, a founder, an admin or an executive says here whether they are the same." : conflicts?.length === 0 ? "When two names look alike, you say here whether they are the same." : "These names look alike. Read where each one appears, and say whether they are the same."} />
 
       {writeError && (
         <p role="alert" className="mt-6 text-sm text-danger-emphasis">
@@ -71,7 +80,7 @@ export default function DuplicateNamesPage() {
         ) : conflicts === null ? (
           <ListLoading what="duplicate names" />
         ) : conflicts.length === 0 ? (
-          <EmptyList title="No new duplicate names to settle">Names that look alike appear here as you approve facts. The ones already settled are joined in Memory.</EmptyList>
+          <EmptyList title="No new duplicate names to settle">Names that look alike appear here as facts are approved. The ones already settled are joined in Memory.</EmptyList>
         ) : (
           <Card>
             <ul className="divide-y divide-border">

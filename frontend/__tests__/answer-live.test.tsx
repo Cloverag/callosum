@@ -6,7 +6,7 @@ import { stubBrowser } from "../test-support/server";
 
 /** The answer appears while the model writes it, and the checked one takes its place. */
 
-jest.mock("../src/components/session-gate", () => ({ useSession: () => ({ context: { principal_id: "p", workspace_id: "w", name: "Ana" } }), useCanEdit: () => true }));
+jest.mock("../src/components/session-gate", () => ({ useSession: () => ({ context: { principal_id: "p", workspace_id: "w", name: "Ana" } }), useCanEdit: () => true, useMayReport: () => () => true }));
 jest.mock("next/navigation", () => ({ useRouter: () => ({ push: jest.fn() }) }));
 
 let bytes: (chunk: Uint8Array | null) => void;
@@ -91,10 +91,10 @@ it("says what it is doing, grows, and ends as the checked answer with its source
 
 it("reads lines and letters that arrive in halves", async () => {
   await ask();
-  const all = new TextEncoder().encode(line({ type: "text", text: "Zoë said — no." }) + line({ ...ANSWER, text: "Zoë said — no." }));
+  const all = new TextEncoder().encode(line({ type: "text", text: "Zoë said — no [1]." }) + line({ ...ANSWER, text: "Zoë said — no [1]." }));
   for (let i = 0; i < all.length; i += 5) await send(all.slice(i, i + 5));
   await send(null);
-  expect(screen.getByText("Zoë said — no.")).toBeInTheDocument();
+  expect(screen.getByText("Zoë said — no [1].")).toBeInTheDocument();
   expect(screen.getByText("Sources")).toBeInTheDocument();
 });
 

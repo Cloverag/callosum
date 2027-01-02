@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRef, useState } from "react";
 import { asApiError } from "@/components/ui/load-failed";
 import { useCanEdit } from "@/components/session-gate";
@@ -9,13 +10,13 @@ import { Entry } from "@/components/ui/entry";
 import { Input } from "@/components/ui/input";
 import { Passage } from "@/components/ui/passage";
 import { ReasonField } from "@/app/facts/decide-fact";
-import type { BoardMember } from "@/lib/board-members";
-import { STANCE_LABEL, takesWork, type DecisionBrief } from "@/lib/decisions";
+import { namedApart, type BoardMember } from "@/lib/board-members";
+import { DECISION_STATUS_LABEL, STANCE_LABEL, takesWork, type DecisionBrief } from "@/lib/decisions";
 import { SENSITIVITY_LABEL, type Sensitivity } from "@/lib/documents";
 import { serverMessage } from "@/lib/error-text";
 import type { ApiError } from "@/lib/http";
 import { KIND_LABEL, notesApi, type Suggestion, type SuggestionApprove } from "@/lib/notes";
-import { cn } from "@/lib/utils";
+import { cn, toldApart } from "@/lib/utils";
 import { control, field, label, writing } from "./notes-dialog";
 
 const RECORDED: Record<Suggestion["kind"], string> = {
@@ -36,6 +37,7 @@ export function SuggestionItem({
   decisions,
   members,
   closed = false,
+  again = false,
   onDecided,
 }: {
   suggestion: Suggestion;
@@ -46,6 +48,8 @@ export function SuggestionItem({
   members: BoardMember[];
   /** The meeting is over: what the board decided there no longer changes, but there is still work to give out. */
   closed?: boolean;
+  /** From corrected notes: the same work can be on record already, from the notes before them. */
+  again?: boolean;
   onDecided: (decided: Suggestion) => void;
 }) {
   const canEdit = useCanEdit();
@@ -61,14 +65,20 @@ export function SuggestionItem({
   const [busy, setBusy] = useState<"approve" | "reject" | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
   const row = useRef<HTMLLIElement>(null);
+  const notYet = () => {
+    setRejecting(false);
+    row.current?.focus(); // the button that had focus goes
+  };
 
   // A position can only be added while its decision is still open.
   const offered = s.kind === "position" ? decisions.filter((d) => d.status === "proposed") : decisions.filter(takesWork);
-  const ready =
-    text.trim() !== "" &&
-    (s.kind === "decision" || (decisionId !== "" && memberId !== "")) &&
-    (s.kind !== "action" || noDueDate || dueDate !== "") &&
-    (s.kind !== "position" || stance !== "");
+  const needed = [
+    text.trim() === "" && "text to record",
+    s.kind !== "decision" && decisionId === "" && "decision",
+    s.kind !== "decision" && memberId === "" && (s.kind === "action" ? "owner" : "person"),
+    s.kind === "action" && !noDueDate && dueDate === "" && "due date, or “No due date”",
+    s.kind === "position" && stance === "" && "position",
+  ].filter((n) => n !== false);
 
   async function send(action: "approve" | "reject") {
     setBusy(action);
@@ -94,7 +104,7 @@ export function SuggestionItem({
   const id = (name: string) => `${name}-${s.id}`;
 
   return (
-    <li ref={row} tabIndex={-1} className="focus-visible:outline-none">
+    <li ref={row} tabIndex={-1} className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus">
       <Entry
         margin={
           <>
@@ -121,7 +131,7 @@ export function SuggestionItem({
         {canEdit && s.status === "pending" && !open && !rejecting && (
           <div className="mt-3 flex gap-2">
             {!late && (
-              <Button size="sm" variant="secondary" onClick={() => setOpen(true)} disabled={busy !== null}>
+              <Button size="sm" variant="secondary" onClick={() => { setOpen(true); row.current?.focus(); }} disabled={busy !== null}>
                 Review
               </Button>
             )}
@@ -156,8 +166,8 @@ export function SuggestionItem({
                     onChange={(e) => setDecisionId(e.target.value)}
                   >
                     <option value="">Choose a decision…</option>
-                    {offered.map((d) => (
-                      <option key={d.id} value={d.id}>{d.title}</option>
+                    {toldApart(offered, (d) => d.title, (d) => DECISION_STATUS_LABEL[d.status].toLowerCase()).map((d) => (
+                      <option key={d.id} value={d.id}>{d.label}</option>
                     ))}
                   </select>
                   {offered.length === 0 && (
@@ -175,12 +185,16 @@ export function SuggestionItem({
                     onChange={(e) => setMemberId(e.target.value)}
                   >
                     <option value="">Choose a person…</option>
-                    {members.map((m) => (
-                      <option key={m.id} value={m.id}>{m.full_name}</option>
+                    {namedApart(members).map((m) => (
+                      <option key={m.id} value={m.id}>{m.label}</option>
                     ))}
                   </select>
                   <p className="text-xs text-muted-foreground">
-                    {s.person ? `The notes name ${s.person}.` : "The notes do not name anyone."}
+                    {s.person ? `The notes name ${s.person}.` : "The notes do not name anyone."}{" "}
+                    {/* A founder is not on the board's list until somebody puts them there. */}
+                    {!(s.person && members.some((m) => m.full_name.toLowerCase().includes(s.person!.toLowerCase()))) && (
+                      <>Not in this list? <Link href="/people" className="text-accent-emphasis underline underline-offset-2">Add them to the board</Link>, yourself too.</>
+                    )}
                   </p>
                 </div>
               </div>
@@ -232,8 +246,14 @@ export function SuggestionItem({
                 ? "Everyone in this workspace can read what you approve."
                 : `Marked ${SENSITIVITY_LABEL[sensitivity]}, like the notes. Only people who may read the notes can read what you approve.`}
             </p>
+            {again && s.kind === "action" && (
+              <p className="text-sm text-warning-emphasis">
+                These notes were corrected. If this work is already in <Link href="/commitments" className="underline underline-offset-2">Commitments</Link>, correct it there and reject this, or it is there twice.
+              </p>
+            )}
+            {needed.length > 0 && <p role="status" className="text-sm text-muted-foreground">Still needed: {needed.join(", ")}</p>}
             <div className="flex gap-2">
-              <Button size="sm" onClick={() => send("approve")} disabled={!ready || busy !== null} loading={busy === "approve"}>
+              <Button size="sm" onClick={() => send("approve")} disabled={needed.length > 0 || busy !== null} loading={busy === "approve"}>
                 Approve
               </Button>
               <Button size="sm" variant="secondary" onClick={() => { setOpen(false); setRejecting(true); }} disabled={busy !== null}>
@@ -254,13 +274,13 @@ export function SuggestionItem({
             onKeyDown={(e) => {
               if (e.key !== "Escape" || busy) return;
               e.preventDefault();
-              setRejecting(false);
+              notYet();
             }}
           >
             <p className="w-full text-sm text-foreground">Reject it? It is not recorded.</p>
             <ReasonField value={reason} onChange={setReason} disabled={busy !== null} onEnter={() => send("reject")} />
             <span className="flex w-full gap-2">
-              <Button size="sm" variant="secondary" autoFocus disabled={busy !== null} onClick={() => setRejecting(false)}>Not yet</Button>
+              <Button size="sm" variant="secondary" autoFocus disabled={busy !== null} onClick={notYet}>Not yet</Button>
               <Button size="sm" variant="danger" loading={busy === "reject"} onClick={() => send("reject")}>Yes, reject</Button>
             </span>
           </div>

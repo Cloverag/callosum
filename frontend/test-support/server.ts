@@ -46,6 +46,7 @@ const RECORDS: Record<string, unknown> = {
   "/api/documents": [deck, memo],
   "/api/documents/d1/text": { text: "Board deck\n\nPat takes\nPlan B.\n\nSAM: Is it cheaper?\n\nPAT: Let us adopt it. We start in March.\n\nThe end." },
   "/api/documents/d1/versions": { revisions: [deck, { ...memo, revision: 2 }], withheld: 0, current_id: "d2" },
+  "/api/documents/d1/level-history": { raised: [], written_from: [], withheld: 0 },
   "/api/documents/quarantine": [
     { id: "q1", workspace_id: W, document_id: "d1", document_title: "Board deck", chunk_id: null, source: "Priya", relation: "APPROVED", target: "Plan B", quote: "Maybe later.", confidence: 0.6, reason: "quote_not_found", detail: null, provider: "ollama", extractor_model: "m", created_at: T },
   ],
@@ -56,7 +57,7 @@ const RECORDS: Record<string, unknown> = {
   "/api/decisions": [
     {
       ...base, id: "x1", meeting_id: "m1", agenda_item_id: null, title: "Adopt the plan", rationale: "It is cheaper.", status: "proposed", superseded_by_id: null, sensitivity: 0, withheld_stances: 0,
-      stances: [{ id: "s1", decision_id: "x1", workspace_id: W, person_name: "Pat Lee", board_member_id: "b1", stance: "SUPPORTED", comment: "Yes.", created_at: T, updated_at: T }],
+      stances: [{ id: "s1", decision_id: "x1", workspace_id: W, person_name: "Pat Lee", person_note: null, board_member_id: "b1", stance: "SUPPORTED", comment: "Yes.", created_at: T, updated_at: T }],
     },
     { ...base, id: "x2", meeting_id: "m1", agenda_item_id: null, title: "Hire a CFO", rationale: null, status: "approved", superseded_by_id: null, sensitivity: 3, withheld_stances: 1, stances: [] },
   ],
@@ -128,10 +129,10 @@ const RECORDS: Record<string, unknown> = {
     { id: "e2", name_a: "Sequoia", type_a: "ORG", name_b: "Sequoia Capital", type_b: "ORG", similarity: 0.8, quote_a: "c", quote_b: "d", sensitivity: 1, status: "pending", created_at: T },
   ],
   "/api/facts": {
-    total: 3, withheld: 1,
+    total: 3, withheld: 1, by_document: { d1: 3 },
     facts: [
-      { id: "f1", kind: "add_entity", source: "Pat Lee", type: "Person", target: null, attributes: { role: "CFO" }, quote: null, in_text: false, line: null, document_id: "d1", document_title: "Board deck", created_at: T },
-      { id: "f2", kind: "add_relationship", source: "Pat Lee", type: "ASSIGNED_TO", target: "Plan B", attributes: {}, quote: "Pat takes Plan B.", in_text: true, line: null, document_id: "d1", document_title: "Board deck", created_at: T },
+      { id: "f1", kind: "add_entity", source: "Pat Lee", type: "Person", target: null, attributes: { role: "CFO" }, twins: [], quote: null, in_text: false, line: null, document_id: "d1", document_title: "Board deck", created_at: T },
+      { id: "f2", kind: "add_relationship", source: "Pat Lee", type: "ASSIGNED_TO", target: "Plan B", attributes: {}, twins: [], quote: "Pat takes Plan B.", in_text: true, line: null, document_id: "d1", document_title: "Board deck", created_at: T },
     ],
   },
   "/api/graph": {
@@ -206,7 +207,7 @@ export function serve({ fail = [], hang = [], empty = false, writes = {} }: Swit
     const record = pack ?? meeting ?? document ?? RECORDS[path];
     if (record === undefined) return refusal(404);
     if (empty && path === "/api/graph") return reply(200, EMPTY_GRAPH);
-    if (empty && path === "/api/facts") return reply(200, { facts: [], total: 0, withheld: 0 });
+    if (empty && path === "/api/facts") return reply(200, { facts: [], total: 0, withheld: 0, by_document: {} });
     if (empty && path === "/api/notes") return reply(200, { notes: [], withheld: 0 });
     let found = empty && Array.isArray(record) ? [] : record;
     const taken = new URL(String(input), "http://x").searchParams.get("meeting_id");

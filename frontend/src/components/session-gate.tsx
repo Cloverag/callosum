@@ -6,9 +6,10 @@ import { Memo } from "@/components/memo";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { ApiError } from "@/lib/http";
+import { ApiError, drawnFor } from "@/lib/http";
+import type { BoardMember } from "@/lib/board-members";
 import { serverMessage } from "@/lib/error-text";
-import { authApi, LOGIN_URL, type AuthContext } from "@/lib/auth";
+import { authApi, LOGIN_URL, OTHER_ACCOUNT_URL, type AuthContext } from "@/lib/auth";
 import {
   listDemoIdentities,
   selectDemoIdentity,
@@ -48,17 +49,39 @@ import {
 type State =
   | { phase: "checking" }
   | { phase: "ready"; context: AuthContext }
-  | { phase: "signed-out" }
+  | { phase: "signed-out"; /** They pressed Sign out. */ left?: boolean }
   /**
    * `stale` marks the case where a workspace WAS selected and the server has
    * since refused it (403). The distinction only changes the copy — the remedy
    * is identical, because re-selecting is the one action that can overwrite the
    * workspace held in the session cookie.
    */
-  | { phase: "needs-workspace"; stale?: boolean }
+  | { phase: "needs-workspace"; stale?: boolean; /** Signed in to this one, by a link that names another. */ instead?: AuthContext }
   | { phase: "failed"; error: ApiError };
 
 const WORKSPACE_STORAGE_KEY = "meridian.workspace_id";
+
+/** The page somebody wanted when they had to sign in first, from the link in an e-mail for example. For this tab only. */
+const WANTED_KEY = "meridian.wanted";
+
+/** The company a link is about, from its `?company=`. */
+function companyNamed(): string | null {
+  const named = new URLSearchParams(window.location.search).get("company");
+  return named && /^[0-9a-f-]{36}$/i.test(named) ? named.toLowerCase() : null;
+}
+
+/** Signed in, but the link is about another company: they are asked, and nothing switches by itself. */
+const landed = (context: AuthContext): State =>
+  companyNamed() && companyNamed() !== context.workspace_id ? { phase: "needs-workspace", instead: context } : { phase: "ready", context };
+
+function signIn(rememberPage: boolean) {
+  try {
+    const { pathname, search, hash } = window.location;
+    if (!rememberPage) sessionStorage.removeItem(WANTED_KEY);
+    else if (pathname !== "/" && pathname !== "/dashboard") sessionStorage.setItem(WANTED_KEY, pathname + search + hash);
+  } catch { /* storage is blocked: they land on the dashboard */ }
+  window.location.href = LOGIN_URL;
+}
 
 /**
  * The authenticated session, for the shell that renders inside the gate.
@@ -95,6 +118,14 @@ export function useCanEdit(): boolean {
   return useSession()?.context.can_edit !== false;
 }
 
+/** May the reader report on work this board member owns? An editor always; a director when the seat is their own. */
+export function useMayReport(members: BoardMember[] | null): (owner: string) => boolean {
+  const canEdit = useCanEdit();
+  const me = useSession()?.context;
+  const seats = me?.role === "director" ? (members ?? []).filter((m) => m.active && m.principal_id === me.principal_id) : [];
+  return (owner) => canEdit || seats.some((m) => m.id === owner);
+}
+
 /**
  * The one route that must render without a session.
  *
@@ -118,13 +149,27 @@ export function useCanEdit(): boolean {
 const UNGATED_ROUTES = new Set(["/demo", "/privacy", "/join"]);
 
 export function SessionGate({ children, initial = null }: { children: ReactNode; initial?: AuthContext | null }) {
-  const [state, setState] = useState<State>(initial ? { phase: "ready", context: initial } : { phase: "checking" });
+  const [state, setState] = useState<State>(() => {
+    drawnFor(initial);
+    return initial ? { phase: "ready", context: initial } : { phase: "checking" };
+  });
   const pathname = usePathname();
+
+  // A link with `?company=` says which one to offer after signing in. The server still checks (ADR-012).
+  useEffect(() => {
+    const named = companyNamed();
+    try {
+      if (named) window.localStorage.setItem(WORKSPACE_STORAGE_KEY, named);
+    } catch { /* storage is blocked: they type it */ }
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the server render has no address to read
+    if (initial && landed(initial).phase !== "ready") setState(landed(initial));
+  }, [initial]);
 
   const check = useCallback(async () => {
     try {
       const context = await authApi.context();
-      setState({ phase: "ready", context });
+      drawnFor(context);
+      setState(landed(context));
     } catch (e) {
       const error =
         e instanceof ApiError ? e : new ApiError(0, "network", "Could not reach the server.");
@@ -155,6 +200,15 @@ export function SessionGate({ children, initial = null }: { children: ReactNode;
       if (joined) window.localStorage.setItem(WORKSPACE_STORAGE_KEY, joined);
     } catch { /* storage is blocked: they type it */ }
   }, [joined]);
+  useEffect(() => {
+    if (!joined) return;
+    try {
+      const wanted = sessionStorage.getItem(WANTED_KEY);
+      sessionStorage.removeItem(WANTED_KEY);
+      // Ours alone: only `signIn` above writes it, and always a path on this site.
+      if (wanted?.startsWith("/") && !wanted.startsWith("//") && wanted !== window.location.pathname) window.location.replace(wanted);
+    } catch { /* storage is blocked */ }
+  }, [joined]);
   // eslint-disable-next-line react-hooks/refs -- pre-existing, left as-is: latest-phase ref read by the pathname effect.
   phase.current = state.phase;
   useEffect(() => {
@@ -184,7 +238,7 @@ export function SessionGate({ children, initial = null }: { children: ReactNode;
       // not have been cleared, the next request settles it, and leaving someone staring
       // at a shell they have asked to leave is the worse of the two outcomes.
     }
-    setState({ phase: "signed-out" });
+    setState({ phase: "signed-out", left: true });
   }, []);
 
   // Deliberately renders nothing but a line of text while checking. A full-screen
@@ -219,9 +273,15 @@ export function SessionGate({ children, initial = null }: { children: ReactNode;
     <main className="grid min-h-dvh place-items-center bg-surface p-4">
       <Card className="rise-in w-full max-w-md p-6 sm:p-8">
         {state.phase === "signed-out" ? (
-          <SignedOut onSelected={check} />
+          <SignedOut onSelected={check} left={state.left} />
         ) : state.phase === "needs-workspace" ? (
-          <ChooseWorkspace onSelected={check} stale={state.stale} />
+          <ChooseWorkspace
+            onSelected={check}
+            onSignOut={signOut}
+            stale={state.stale}
+            // Not this page, which is the other company's.
+            instead={state.instead}
+          />
         ) : (
           <Failed error={state.error} onRetry={check} />
         )}
@@ -250,7 +310,13 @@ export function SessionGate({ children, initial = null }: { children: ReactNode;
  * indistinguishable from "no such route", so a real deployment never advertises an
  * impersonation endpoint — and this falls back to OIDC unchanged.
  */
-function SignedOut({ onSelected }: { onSelected: () => void }) {
+function SignedOut({ onSelected, left }: { onSelected: () => void; /** They pressed Sign out a moment ago. */ left?: boolean }) {
+  // Drawn in the browser only: the gate asks who is there first.
+  const [trouble] = useState(() => new URLSearchParams(window.location.search).get("signin"));
+  useEffect(() => {
+    // Said once: after a reload, or a page saved as a favourite, it would not be true any more.
+    if (trouble) window.history.replaceState(null, "", window.location.pathname);
+  }, [trouble]);
   const [options, setOptions] = useState<DemoIdentityOption[] | null>(null);
   const [busy, setBusy] = useState<DemoIdentity | null>(null);
   const [failed, setFailed] = useState(false);
@@ -320,9 +386,21 @@ function SignedOut({ onSelected }: { onSelected: () => void }) {
             A full navigation, not a fetch. The OIDC flow redirects to the identity
             provider and back, which an XHR cannot follow.
           */}
-          <Button className="mt-6 w-full" onClick={() => { window.location.href = LOGIN_URL; }}>
+          {trouble && Object.hasOwn(SIGN_IN_TROUBLE, trouble) && <p role="alert" className="mt-6 text-sm text-foreground">{SIGN_IN_TROUBLE[trouble]}</p>}
+          <Button className="mt-6 w-full" onClick={() => signIn(!left)}>
             Sign in
           </Button>
+          {trouble === "unknown" && (
+            <Button variant="secondary" className="mt-3 w-full" onClick={() => { window.location.href = OTHER_ACCOUNT_URL; }}>
+              Use another account
+            </Button>
+          )}
+          {left && (
+            <p role="status" className="mt-4 text-sm text-muted-foreground">
+              You are signed out of Meridian. Your login itself may still be open in this browser. On a shared computer,{" "}
+              <a className="text-accent-emphasis underline underline-offset-2" href={OTHER_ACCOUNT_URL}>sign out of that too</a>.
+            </p>
+          )}
           <p className="mt-6 text-xs text-muted-foreground">
             <a className="text-accent-emphasis underline underline-offset-2" href="/privacy">
               Privacy
@@ -333,6 +411,13 @@ function SignedOut({ onSelected }: { onSelected: () => void }) {
     </>
   );
 }
+
+/** Why the last sign-in did not work. The names are the server's (`_back` in `meridian/api/auth.py`). */
+const SIGN_IN_TROUBLE: Record<string, string> = {
+  unknown: "That login has no account in Meridian. Ask your company’s founder for an invitation link, or use another account.",
+  failed: "That sign-in did not finish. Sign in again.",
+  down: "The login service does not answer at the moment. Try again in a few minutes.",
+};
 
 /**
  * Workspace selection.
@@ -346,16 +431,17 @@ function SignedOut({ onSelected }: { onSelected: () => void }) {
  * It is a convenience on this device, never an assertion of access — the server
  * re-verifies membership on selection and again on every subsequent request.
  */
-function ChooseWorkspace({ onSelected, stale }: { onSelected: () => void; stale?: boolean }) {
+function ChooseWorkspace({ onSelected, onSignOut, stale, instead }: { onSelected: () => void; onSignOut: () => void; stale?: boolean; /** The company they are signed in to, where they may stay. */ instead?: AuthContext }) {
   const [value, setValue] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [name, setName] = useState("");
+  const [typed, setTyped] = useState(false);
 
   useEffect(() => {
     try {
-      const remembered = window.localStorage.getItem(WORKSPACE_STORAGE_KEY);
+      const remembered = companyNamed() ?? window.localStorage.getItem(WORKSPACE_STORAGE_KEY);
       // eslint-disable-next-line react-hooks/set-state-in-effect -- pre-existing, left as-is: reads localStorage after hydration; the server render has none.
       if (remembered) setValue(remembered);
     } catch { /* storage is blocked: they type it */ }
@@ -376,6 +462,8 @@ function ChooseWorkspace({ onSelected, stale }: { onSelected: () => void; stale?
         setCreating(false);
       }
       await authApi.selectWorkspace(workspaceId);
+      // Not the one the link names, so not its page either.
+      if (companyNamed() && companyNamed() !== workspaceId.toLowerCase()) return window.location.replace("/dashboard");
       onSelected();
     } catch (e) {
       // The server's own message is shown rather than a friendlier invention. It
@@ -397,12 +485,14 @@ function ChooseWorkspace({ onSelected, stale }: { onSelected: () => void; stale?
         distinguish those (a membership oracle), and a client that guessed would
         leak exactly what the API withholds.
       */}
-      <p className="mt-2 text-sm text-muted-foreground">
+      <p className="mt-2 text-sm wrap-anywhere text-muted-foreground">
         {creating
           ? "A workspace holds one company’s board. You will be its founder."
+          : instead && !typed ? `You are in ${instead.company?.name ?? "one company"}, and this link is about another one. If you belong to it, press Continue to open it there.`
           : stale
           ? "The workspace you were using is no longer available to you. Choose one to continue."
-          : "You are signed in. Enter the ID of your company’s workspace. Its founder can find it under Settings."}
+          : value && !typed ? "You are signed in. Press Continue to open your company."
+          : "You are signed in. Enter the ID of your company’s workspace, or open the sign-in address for it. Both are under Settings on a device where you are signed in, and your founder can send them to you."}
       </p>
 
       <label htmlFor="workspace-id" className="mt-6 block text-sm font-medium text-foreground">
@@ -412,7 +502,7 @@ function ChooseWorkspace({ onSelected, stale }: { onSelected: () => void; stale?
         id="workspace-id"
         className="mt-2"
         value={creating ? name : value}
-        onChange={(e) => (creating ? setName : setValue)(e.target.value)}
+        onChange={(e) => { setTyped(true); (creating ? setName : setValue)(e.target.value); }}
         autoComplete="off"
         spellCheck={false}
         autoFocus
@@ -429,6 +519,7 @@ function ChooseWorkspace({ onSelected, stale }: { onSelected: () => void; stale?
       <Button type="submit" className="mt-4 w-full" loading={busy} disabled={!(creating ? name : value).trim()}>
         {creating ? "Create" : "Continue"}
       </Button>
+      {instead && <Button type="button" variant="secondary" className="mt-2 w-full" disabled={busy} onClick={() => window.location.replace("/dashboard")}>Stay where I am</Button>}
       <Button
         type="button"
         variant="ghost"
@@ -444,6 +535,7 @@ function ChooseWorkspace({ onSelected, stale }: { onSelected: () => void; stale?
       {!creating && (
         <p className="mt-4 text-xs text-muted-foreground">To join one for the first time, ask its founder for an invitation link.</p>
       )}
+      <Button type="button" variant="ghost" className="mt-2 w-full" disabled={busy} onClick={onSignOut}>Sign out</Button>
     </form>
   );
 }

@@ -122,3 +122,7 @@ export const authApi = {
 
 /** Where the browser goes to start the OIDC flow. Not a fetch — a full navigation. */
 export const LOGIN_URL = "/auth/login";
+/** The sign-in of somebody who said yes to an invitation. */
+export const JOIN_LOGIN_URL = "/auth/login?join=true";
+/** Signs out at the login provider, to come back as somebody else. */
+export const OTHER_ACCOUNT_URL = "/auth/other-account";

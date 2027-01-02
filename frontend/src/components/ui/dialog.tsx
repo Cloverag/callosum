@@ -158,6 +158,6 @@ export function Dialog({ open, onClose, title, description, children, footer, cl
 }
 
 /** Leaves without saving, and asks first when something was typed. For the footer of a form. */
-export function DialogCancel() {
-  return <DialogPrimitive.Close data-cancel render={<Button variant="secondary" type="button">Cancel</Button>} />;
+export function DialogCancel({ children = "Cancel" }: { /** Where "Cancel" would be read as the thing it closes. */ children?: React.ReactNode }) {
+  return <DialogPrimitive.Close data-cancel render={<Button variant="secondary" type="button">{children}</Button>} />;
 }

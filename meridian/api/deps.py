@@ -48,6 +48,10 @@ NOT_AUTHENTICATED = "not_authenticated"
 SESSION_NOT_CONFIGURED = "session_not_configured"
 WORKSPACE_NOT_SELECTED = "workspace_not_selected"
 FORBIDDEN = "forbidden"
+SESSION_CHANGED = "session_changed"
+
+#: `<principal id>/<workspace id>` of the page that asks, sent by the browser (`frontend/src/lib/http.ts`).
+SHOWN_FOR = "X-Meridian-Shown-For"
 
 #: The provider a public-demo session carries (written by `meridian.api.demo`).
 DEMO_PROVIDER = "demo-selector"
@@ -175,6 +179,7 @@ def current_session(request: Request) -> AuthenticatedSession:
 
 
 def current_workspace(
+    request: Request,
     current: Annotated[AuthenticatedSession, Depends(current_session)],
 ) -> str:
     """The selected workspace id, validated as well-formed, or 409.
@@ -192,6 +197,19 @@ def current_workspace(
             detail={
                 "code": WORKSPACE_NOT_SELECTED,
                 "detail": "No workspace selected for this session.",
+            },
+        )
+
+    # The cookie is one for the whole browser. A tab opened on another company, or by somebody else, says
+    # so here and is refused. This can only refuse: it never chooses a company (ADR-013).
+    shown = request.headers.get(SHOWN_FOR)
+    if shown and shown != f"{current.principal_id}/{current.workspace_id}":
+        raise HTTPException(
+            status.HTTP_412_PRECONDITION_FAILED,
+            detail={
+                "code": SESSION_CHANGED,
+                "detail": "This browser is now in another company, or signed in as somebody else. Nothing was"
+                " saved. Copy what you typed here, then reload the page.",
             },
         )
 

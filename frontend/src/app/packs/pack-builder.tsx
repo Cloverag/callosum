@@ -15,6 +15,7 @@ import { isEditable, packsApi, resolveItems, type BoardPack, type PackReview } f
 import type { Document } from "@/lib/documents";
 import { meetingsApi, type Meeting } from "@/lib/meetings";
 import { cn } from "@/lib/utils";
+import { control } from "../notes/notes-dialog";
 
 /**
  * Builds a draft pack from its meeting's material, and publishes it.
@@ -154,6 +155,9 @@ export function PackBuilder({
   const rows = resolveItems(pack.items, knownDocs);
   const inPack = new Set(pack.items.map((i) => i.document_id));
   const addable = assigned.filter((d) => !inPack.has(d.id));
+  // Everything else on file that is the newest of its kind. Adding one makes it this meeting's material too.
+  const others = documents.filter((d) => !inPack.has(d.id) && !d.superseded_by_id && !assigned.some((a) => a.id === d.id));
+  const [other, setOther] = useState("");
   const hasWithheld = pack.withheld_items > 0;
   const nameOf = (docId: string) => knownDocs.find((d) => d.id === docId)?.title ?? "A document";
 
@@ -176,6 +180,23 @@ export function PackBuilder({
   async function add(d: Document) {
     const { ok } = await run(() => packsApi.addItem(pack.id, { document_id: d.id }));
     if (!ok) return;
+    setAnnouncement(`${d.title} added to the pack.`);
+    setFocus(focusRequest("list"));
+  }
+
+  async function addOther() {
+    const d = others.find((o) => o.id === other);
+    if (!d) return;
+    const { ok } = await run(async () => {
+      // Somebody may have assigned it a moment ago, which is what we want.
+      setMaterial((await meetingsApi.assignMaterial(pack.meeting_id, d.id).catch((e) => {
+        if (asApiError(e).status === 409) return meetingsApi.material(pack.meeting_id);
+        throw e;
+      })).documents);
+      await packsApi.addItem(pack.id, { document_id: d.id });
+    });
+    if (!ok) return;
+    setOther("");
     setAnnouncement(`${d.title} added to the pack.`);
     setFocus(focusRequest("list"));
   }
@@ -361,11 +382,9 @@ export function PackBuilder({
                   This meeting’s material could not be loaded. Close and reopen the pack to try again.
                 </p>
               ) : addable.length === 0 ? (
-                <p className="mt-2 text-sm text-muted-foreground">
-                  {material.length === 0
-                    ? "No material has been assigned to this meeting."
-                    : "Everything assigned to this meeting is already in the pack."}
-                </p>
+                material.length > 0 && (
+                  <p className="mt-2 text-sm text-muted-foreground">Everything assigned to this meeting is already in the pack.</p>
+                )
               ) : (
                 <ul className="mt-1 divide-y divide-border">
                   {addable.map((d) => (
@@ -384,6 +403,22 @@ export function PackBuilder({
                   ))}
                 </ul>
               )}
+              {Array.isArray(material) && (others.length > 0 ? (
+                <div className="mt-3 flex flex-wrap items-end gap-2">
+                  <div className="min-w-0 flex-1 basis-60">
+                    <label htmlFor="pack-other" className="block text-sm font-medium text-foreground">A document on file</label>
+                    <select id="pack-other" className={cn(control, "mt-1", other === "" && "text-muted-foreground")} value={other} onChange={(e) => setOther(e.target.value)}>
+                      <option value="">Choose a document…</option>
+                      {others.map((d) => <option key={d.id} value={d.id}>{d.title}</option>)}
+                    </select>
+                  </div>
+                  <Button variant="secondary" disabled={busy || other === ""} onClick={() => void addOther()}>Add to the pack</Button>
+                </div>
+              ) : documents.length === 0 && (
+                <p className="mt-2 text-sm text-muted-foreground">
+                  Nothing is on file yet. <Link href="/documents" className="text-accent-emphasis underline underline-offset-2">Add a document</Link> first.
+                </p>
+              ))}
             </section>
           )}
 
@@ -430,6 +465,7 @@ function ReviewSection({
   }
   const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
   const lines: string[] = [
+    ...(pack.items.length === 0 && pack.withheld_items === 0 ? ["This pack has no documents, so the board would open an empty one."] : []),
     ...review.stale.map(
       (s) => `“${s.title}” has a newer version: “${s.successor_title}” (revision ${s.successor_revision}).`,
     ),

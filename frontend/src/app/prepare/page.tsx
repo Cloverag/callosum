@@ -14,6 +14,8 @@ import { LoadFailed, asApiError } from "@/components/ui/load-failed";
 import { ApiError } from "@/lib/http";
 import { serverMessage } from "@/lib/error-text";
 import { formatDay } from "@/lib/utils";
+import { useSaves } from "@/lib/saved";
+import { useFirst } from "@/components/ui/show-first";
 import { formatDayFull } from "@/lib/calendar";
 import { meetingsApi, type Meeting } from "@/lib/meetings";
 import { COMMITMENT_STATUS_LABEL, COMMITMENT_STATUS_TONE, commitmentsApi, isOverdue, todayLocal, type CommitmentBrief as Commitment } from "@/lib/commitments";
@@ -58,6 +60,7 @@ export default function PreparePage() {
   const [none, setNone] = useState(false);
   const [error, setError] = useState<ApiError | null>(null);
 
+  const saves = useSaves();
   useEffect(() => {
     let stale = false;
 
@@ -86,7 +89,9 @@ export default function PreparePage() {
         packsApi.review(meeting.id).catch(() => null),
       ]);
 
-      if (!stale) setData({ meeting, commitments, decisions, agenda, packs, members, review });
+      if (stale) return;
+      setNone(false);
+      setData({ meeting, commitments, decisions, agenda, packs, members, review });
     })().catch((e) => {
       if (!stale) setError(asApiError(e));
     });
@@ -94,7 +99,7 @@ export default function PreparePage() {
     return () => {
       stale = true;
     };
-  }, []);
+  }, [saves]);
 
   return (
     <div className="page">
@@ -129,7 +134,9 @@ function Preparation({ data, onPack, onAgenda }: { data: Loaded; onPack: (pack: 
   const { meeting, commitments, decisions, agenda, packs, members, review } = data;
   const today = todayLocal();
   const unfinished = suggestAgenda(commitments, decisions, [], today, review?.changed_commitments);
+  const [shown, more] = useFirst(unfinished);
   const notOnAgenda = new Set(suggestAgenda(commitments, decisions, agenda, today).map((s) => s.id));
+  const readable = packs.find((p) => p.status === "published");
   const ready = prepReadiness(agenda, packs, commitments, decisions, today);
 
   /** Throws when it is refused: the row that was pressed says why. */
@@ -154,6 +161,8 @@ function Preparation({ data, onPack, onAgenda }: { data: Loaded; onPack: (pack: 
         )}
         , {ready.openDecisions} {ready.openDecisions === 1 ? "decision" : "decisions"} not settled.
       </p>
+      {/* What a director comes for. An editor works from top to bottom. */}
+      {!canEdit && readable && <Link href={`/packs#${readable.id}`} className={buttonVariants({ className: "mt-4" })}>Read the board pack</Link>}
       <Stages />
 
       {review ? (
@@ -169,7 +178,7 @@ function Preparation({ data, onPack, onAgenda }: { data: Loaded; onPack: (pack: 
           </p>
         ) : (
           <ul className="mt-1 divide-y divide-border">
-            {unfinished.map((s) => (
+            {shown.map((s) => (
               <UnfinishedRow
                 key={s.id}
                 item={s}
@@ -184,6 +193,7 @@ function Preparation({ data, onPack, onAgenda }: { data: Loaded; onPack: (pack: 
             ))}
           </ul>
         )}
+        {more && <div className="px-5 pb-5 sm:px-6">{more}</div>}
       </Stage>
 
       <Stage step={1}>
@@ -233,7 +243,7 @@ function Preparation({ data, onPack, onAgenda }: { data: Loaded; onPack: (pack: 
         )}
         <div className="px-5 pt-3 pb-6 sm:px-6">
           {packs.length > 0 ? (
-            <Link href={`/packs#${packs[0].id}`} className={buttonVariants({ variant: "secondary", size: "sm" })}>{canEdit ? "Add documents to the pack" : "Open the pack"}</Link>
+            <Link href={`/packs#${packs[0].id}`} className={buttonVariants({ variant: "secondary", size: "sm" })}>{canEdit && packs[0].status === "draft" ? "Add documents to the pack" : "Open the pack"}</Link>
           ) : (
             canEdit && <Button size="sm" onClick={() => setMaking(true)}>Create the pack</Button>
           )}

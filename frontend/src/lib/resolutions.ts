@@ -41,7 +41,7 @@ import { apiGet, apiPatch, apiPost } from "@/lib/http";
 export type ResolutionStatus = "draft" | "adopted" | "rejected" | "superseded";
 
 export const RESOLUTION_STATUS_LABEL: Record<ResolutionStatus, string> = {
-  draft: "Draft",
+  draft: "Not settled",
   adopted: "Adopted",
   rejected: "Rejected",
   superseded: "Superseded",
@@ -206,10 +206,12 @@ export function supersededBy(r: Resolution, all: Resolution[]): Resolution | nul
 export const resolutionsApi = {
   async list(opts?: {
     decision_id?: string;
+    meeting_id?: string;
     status?: ResolutionStatus;
   }): Promise<Resolution[]> {
     return apiGet<Resolution[]>("/resolutions", {
       decision_id: opts?.decision_id,
+      meeting_id: opts?.meeting_id,
       status: opts?.status,
     });
   },

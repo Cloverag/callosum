@@ -9,7 +9,7 @@ import { Card } from "@/components/ui/card";
 import { asApiError } from "@/components/ui/load-failed";
 import { Monogram } from "@/components/ui/monogram";
 import { Said, useSaid } from "@/components/ui/said";
-import { boardMembersApi, type BoardMember } from "@/lib/board-members";
+import { boardMembersApi, namedApart, type BoardMember } from "@/lib/board-members";
 import { loadFailedText, serverMessage } from "@/lib/error-text";
 import type { ApiError } from "@/lib/http";
 import { ATTENDANCE_LABEL, meetingsApi, type Attendance as Came, type Attendee, type Meeting } from "@/lib/meetings";
@@ -60,11 +60,14 @@ export function Attendance({ meetingId }: { meetingId: string }) {
     }
   }
 
+  const called = new Map(namedApart(data?.members ?? []).map(({ id, label }) => [id, label]));
+  const nameIn = (row: Attendee | BoardMember) => "full_name" in row ? (called.get(row.id) ?? row.full_name) : ((row.board_member_id && called.get(row.board_member_id)) || row.name);
   const known = new Set(data?.here.map((a) => a.board_member_id));
   const missing = data?.members.filter((m) => !known.has(m.id)) ?? [];
   const unsaid = missing.filter((m) => m.active);
   // They may have been at an old meeting. Nobody is asked about them, because most were not.
   const former = missing.filter((m) => !m.active);
+  const rows = [...(data?.here ?? []), ...(canEdit ? unsaid : [])].sort((a, b) => nameIn(a).localeCompare(nameIn(b)));
 
   return (
     <Card className="mt-6">
@@ -86,16 +89,27 @@ export function Attendance({ meetingId }: { meetingId: string }) {
           <p role="status" className="mt-3 text-sm text-muted-foreground">Loading attendance…</p>
         ) : (
           <>
-            {data.here.length > 0 && (
+            {/* By name, and it stays so: a row that moved up when it was settled put the next person under the same click. */}
+            {rows.length > 0 && (
               <ul className="mt-3 divide-y divide-border">
-                {data.here.map((a) => (
+                {rows.map((a) => "full_name" in a ? (
+                  <li key={a.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 py-3">
+                    <Monogram name={a.full_name} />
+                    <p className="min-w-0 flex-1 break-words text-foreground">{nameIn(a)}</p>
+                    <div role="group" aria-label={`Was ${nameIn(a)} there?`} className="flex flex-wrap gap-2">
+                      {HOW.map(([id, label]) => (
+                        <Button key={id} size="sm" variant="secondary" disabled={busy !== null} onClick={() => record(a, id)}>{label}</Button>
+                      ))}
+                    </div>
+                  </li>
+                ) : (
                   <li key={a.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 py-3">
                     <Monogram name={a.name} />
                     <div className="min-w-0 flex-1">
-                      <p className="break-words text-foreground">{a.name}{a.board_member_id === null && <span className="text-muted-foreground">, guest</span>}</p>
+                      <p className="break-words text-foreground">{nameIn(a)}{a.board_member_id === null && <span className="text-muted-foreground">, guest</span>}</p>
                       <p className="text-sm text-muted-foreground">{ATTENDANCE_LABEL[a.attendance]}</p>
                     </div>
-                    {canEdit && <Button size="sm" variant="ghost" onClick={() => setOpen(a)} aria-label={`Correct: ${a.name}`}>Correct</Button>}
+                    {canEdit && <Button size="sm" variant="ghost" onClick={() => setOpen(a)} aria-label={`Correct: ${nameIn(a)}`}>Correct</Button>}
                     {a.version > 1 && (
                       <RecordHistory
                         key={a.version}
@@ -109,24 +123,9 @@ export function Attendance({ meetingId }: { meetingId: string }) {
                 ))}
               </ul>
             )}
-            {canEdit && unsaid.length > 0 && (
-              <ul aria-label="Not recorded yet" className="mt-3 divide-y divide-border border-t border-border">
-                {unsaid.map((m) => (
-                  <li key={m.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 py-3">
-                    <Monogram name={m.full_name} />
-                    <p className="min-w-0 flex-1 break-words text-foreground">{m.full_name}</p>
-                    <div role="group" aria-label={`Was ${m.full_name} there?`} className="flex flex-wrap gap-2">
-                      {HOW.map(([id, label]) => (
-                        <Button key={id} size="sm" variant="secondary" disabled={busy !== null} onClick={() => record(m, id)}>{label}</Button>
-                      ))}
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            )}
             {!canEdit && (data.here.length === 0 || unsaid.length > 0) && (
               <p className="mt-3 text-sm text-muted-foreground">
-                {data.here.length === 0 ? "Nobody has recorded who was there." : `Not recorded: ${unsaid.map((m) => m.full_name).join(", ")}.`}
+                {data.here.length === 0 ? "Nobody has recorded who was there." : `Not recorded: ${unsaid.map(nameIn).join(", ")}.`}
               </p>
             )}
             {canEdit && data.here.length === 0 && unsaid.length === 0 && (
@@ -156,7 +155,7 @@ export function Attendance({ meetingId }: { meetingId: string }) {
           title="Add a former member"
           description="Someone who was on the board then and has left since."
           record={meetingId}
-          fields={[{ name: "member", label: "Former member", kind: "select", required: true, options: former.map((m) => ({ id: m.id, label: m.full_name })) }, how]}
+          fields={[{ name: "member", label: "Former member", kind: "select", required: true, options: namedApart(former) }, how]}
           onSave={async (v) => {
             await meetingsApi.recordAttendee(meetingId, { board_member_id: v.member!, attendance: v.attendance as Came });
             await load();

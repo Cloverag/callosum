@@ -138,7 +138,7 @@ conversation stays while the reader moves between pages, and is never stored.
 - **It asks and it does.** Plain requests ("What needs me?", "Add a commitment to…", "Open Board packs") are read by
   fixed phrases in `lib/commands.ts`, so they work when the AI does not. Everything else is a question for the AI.
 - **It opens; a person saves.** A request to add something opens the same form the page uses. Only a click on Save or
-  Approve writes, and facts are approved one at a time.
+  Approve writes. The panel shows one fact at a time; on the page a person may tick several and approve those.
 - Lists in the panel are live records, not AI writing. When the AI is down the panel says so, and shows the records
   that share words with the question, never as an answer.
 

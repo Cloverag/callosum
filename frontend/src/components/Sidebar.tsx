@@ -70,14 +70,16 @@ function Account() {
 function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
   const pathname = usePathname();
   const here = placeOf(pathname)?.label;
+  const company = useSession()?.context.company?.name;
   const line = ({ label, pages }: Place) => <NavItem key={label} href={pages[0].href} label={label} icon={ICONS[label]} active={label !== here ? undefined : pathname === pages[0].href ? "page" : "true"} />;
   return (
     <>
       <div className="flex h-20 shrink-0 items-center gap-3 px-6">
-        <MeridianMark className="size-6 text-ribbon" />
-        <span>
+        <MeridianMark className="size-6 shrink-0 text-ribbon" />
+        <span className="min-w-0">
           <span className="block text-xl leading-tight font-bold tracking-[-0.02em] text-cover-foreground">Meridian</span>
-          <span className="block text-xs text-cover-muted">Your board’s memory</span>
+          {/* Somebody on two boards has to see whose this is. */}
+          <span className="block truncate text-xs text-cover-muted" title={company}>{company ?? "Your board’s memory"}</span>
         </span>
       </div>
 

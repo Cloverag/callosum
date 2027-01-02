@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AddCommitment } from "@/components/add-commitment";
 import { RecordDialog } from "@/components/record-dialog";
-import { useCanEdit } from "@/components/session-gate";
+import { useCanEdit, useMayReport } from "@/components/session-gate";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page-header";
 import { Said, useSaid } from "@/components/ui/said";
@@ -36,6 +36,7 @@ import { commitmentFields, progressFields } from "@/lib/record-fields";
 import { useSaved } from "@/lib/saved";
 import { useFilter } from "@/lib/use-filter";
 import { placed, usePlace } from "@/lib/use-place";
+import { cn } from "@/lib/utils";
 import { CommitmentCard } from "./commitment-card";
 
 /** `filter` is "statuses|outstanding". */
@@ -55,6 +56,7 @@ export default function CommitmentsPage() {
   const today = useMemo(() => todayLocal(), []);
 
   const canEdit = useCanEdit();
+  const mayReport = useMayReport(members);
   // The commitment as it was when "Correct" was pressed, or the decisions a new one can hang on.
   const [editing, setEditing] = useState<{ was: Commitment } | { decisions: DecisionBrief[] } | null>(null);
   const [updating, setUpdating] = useState<Commitment | null>(null);
@@ -99,6 +101,8 @@ export default function CommitmentsPage() {
     await load(); // before the form closes, or the next click sends a version that is gone
     setUpdating(null);
     setAnnouncement("Update recorded.");
+    // Finished work has no "Record update" button to go back to.
+    setTimeout(() => document.activeElement === document.body && document.getElementById(updating.id)?.focus());
   }
 
   const loadMembers = useCallback(() => {
@@ -184,7 +188,7 @@ export default function CommitmentsPage() {
           <Card>
             <ul className="divide-y divide-border">
               {visible.map((c) => (
-                <li key={c.id} id={c.id} className={placed}>
+                <li key={c.id} id={c.id} tabIndex={-1} className={cn(placed, "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus")}>
                   <CommitmentCard
                     commitment={c}
                     members={members}
@@ -192,7 +196,8 @@ export default function CommitmentsPage() {
                     channels={channels}
                     onChanged={load}
                     onCorrect={canEdit && members && !isTerminal(c.status) ? () => setEditing({ was: c }) : undefined}
-                    onUpdate={canEdit && !isTerminal(c.status) ? () => setUpdating(c) : undefined}
+                    onUpdate={mayReport(c.owner_board_member_id) && !isTerminal(c.status) ? () => setUpdating(c) : undefined}
+                    canSend={canEdit}
                   />
                 </li>
               ))}
@@ -211,7 +216,7 @@ export default function CommitmentsPage() {
           about={updating.title}
           record={updating.id}
           description="It is added to the trail and cannot be edited afterwards."
-          fields={progressFields(updating)}
+          fields={progressFields(updating, undefined, canEdit)}
           onSave={saveUpdate}
           onStale={load}
           onClose={() => setUpdating(null)}

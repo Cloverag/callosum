@@ -23,6 +23,7 @@ import type { BadgeTone } from "@/components/ui/badge";
 import { apiGet, apiPatch, apiPost } from "@/lib/http";
 import type { CommitmentStatus } from "@/lib/commitments";
 import type { RecordHistory } from "@/lib/corrections";
+import { readableTitle } from "@/lib/utils";
 import type { ResolutionStatus } from "@/lib/resolutions";
 
 export type DecisionStatus =
@@ -114,6 +115,8 @@ export const STANCE_LABEL: Record<Stance, string> = {
 
 /** Mirrors the `DecisionStance` dataclass. */
 export type DecisionStance = {
+  /** What tells this person apart, when another of that name took a position here too. */
+  person_note: string | null;
   id: string;
   decision_id: string;
   workspace_id: string;
@@ -179,6 +182,9 @@ export type Decision = {
 };
 
 // --- Derived helpers -------------------------------------------------------
+
+/** The name, and what tells two people of that name apart. */
+export const calledOn = (s: { person_name: string; person_note: string | null }) => (s.person_note ? `${s.person_name} (${s.person_note})` : s.person_name);
 
 /** How many positions are on record, including those the reader may not see. */
 export function stanceCount(d: Decision): string {
@@ -274,7 +280,8 @@ export const decisionsApi = {
   },
 
   async record(id: string): Promise<DecisionRecord> {
-    return apiGet<DecisionRecord>(`/decisions/${encodeURIComponent(id)}/record`);
+    const record = await apiGet<DecisionRecord>(`/decisions/${encodeURIComponent(id)}/record`);
+    return { ...record, evidence: record.evidence.map((e) => ({ ...e, document_title: readableTitle(e.document_title) })) };
   },
 
   async withoutWork(): Promise<WithoutWork> {
@@ -298,7 +305,7 @@ export const decisionsApi = {
   },
 
   /** Recording again for the same person replaces what they said before. */
-  async stance(id: string, body: { person_name: string; stance: Stance; comment: string | null }): Promise<void> {
+  async stance(id: string, body: { board_member_id: string; stance: Stance; comment: string | null }): Promise<void> {
     await apiPost(`/decisions/${encodeURIComponent(id)}/stance`, body);
   },
 

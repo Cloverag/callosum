@@ -333,9 +333,9 @@ describe('nextMeetingToPrepare', () => {
     expect(chosen?.title).toBe('Next');
   });
 
-  it('falls back to any meeting rather than showing an empty page', () => {
+  it('is none when every meeting is over: a closed one takes no agenda and no pack', () => {
     const chosen = nextMeetingToPrepare([m('Done', 'completed', '2026-03-11T10:00:00Z')]);
-    expect(chosen?.title).toBe('Done');
+    expect(chosen).toBeNull();
   });
 
   it('returns null when there are no meetings at all', () => {

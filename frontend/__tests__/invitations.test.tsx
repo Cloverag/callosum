@@ -8,6 +8,7 @@ jest.mock("next/navigation", () => ({ usePathname: () => "/people" }));
 jest.mock("../src/components/session-gate", () => ({
   useSession: () => ({ context: { role: "founder", workspace_id: "w" } }),
   useCanEdit: () => true,
+  useRefreshSession: () => jest.fn(),
 }));
 
 beforeEach(() => stubBrowser());
@@ -81,7 +82,7 @@ describe("the page a link opens", () => {
     ["?problem=email", /different email address/],
     ["?problem=known", /another login/],
     ["?problem=unverified", /no confirmed email/],
-    ["?problem=closed", /no longer works/],
+    ["?problem=closed", /used, withdrawn or replaced/],
     ["?problem=constructor", /not complete/],
     ["", /not complete/],
   ])("explains %s", async (query, words) => {

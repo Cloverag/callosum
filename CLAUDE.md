@@ -18,7 +18,11 @@ one of them, they win. Fix this file.
   (`0039`, ADR-021). Usage numbers wait for both maintainers (`docs/proposals/2026-12-27-p6-5-invitations-and-usage-numbers.md`).
 - P7 is built (`0040`: decision fields, evidence, database locks) and **not accepted**. So is P8 (`0041`: work or a recorded
   exception, confirmed sends in `meridian/delivery.py`, off by default). Issues found while building P7 and
-  P8 are listed in ROADMAP P8.5.
+  P8, by five deep audits, and by trying it with a real mail server, task system, login provider and model, are in ROADMAP P8.5 (`0042`: the application cannot delete the record; `0043`: words for
+  the decision search; `0044`: a position belongs to a person). Decided by Devguru on 2027-01-02: a person may approve
+  several ticked facts, a director reports on their own work, and a founder or an admin may close a document further,
+  never open it (`0045`). A name that waits under two types is asked about while approving
+  (`docs/proposals/2027-01-02-closing-a-document-and-shared-names.md`). Open there for both maintainers: 41, 49, 52, 61, 62, 65 and 66.
 - The frontend was redesigned in #339 ("the pen and the highlighter", `frontend/DESIGN.md`). README
   clips and screenshots, and the public demo, still show the old look.
 - Decided by Devguru, 2026-12-26: a commitment always belongs to a decision; a document's text

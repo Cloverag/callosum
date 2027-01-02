@@ -2,6 +2,7 @@ import type { BadgeTone } from "@/components/ui/badge";
 import { apiDeleteReturning, apiGet, apiGetOrNull, apiPatch, apiPost } from "@/lib/http";
 import type { RecordHistory } from "@/lib/corrections";
 import type { Document } from "@/lib/documents";
+import { readableTitle } from "@/lib/utils";
 
 /**
  * `meridian/meetings.py:31-35`. **These are the only five states the domain has.**
@@ -172,6 +173,9 @@ export function byMeetingOrder<T extends { meeting_id: string }>(records: T[], m
   return records.sort((a, b) => (order.get(a.meeting_id) ?? 0) - (order.get(b.meeting_id) ?? 0));
 }
 
+/** The same names as in the list of documents. */
+const readable = (m: MeetingMaterial): MeetingMaterial => ({ ...m, documents: m.documents.map((d) => ({ ...d, title: readableTitle(d.title) })) });
+
 export const meetingsApi = {
   async list(opts?: { status?: MeetingStatus }): Promise<Meeting[]> {
     return apiGet<Meeting[]>("/meetings", { status: opts?.status });
@@ -209,7 +213,7 @@ export const meetingsApi = {
    * may not (ADR-018). `withheld` is a count and carries nothing else.
    */
   async material(id: string): Promise<MeetingMaterial> {
-    return apiGet<MeetingMaterial>(`/meetings/${encodeURIComponent(id)}/material`);
+    return readable(await apiGet<MeetingMaterial>(`/meetings/${encodeURIComponent(id)}/material`));
   },
 
   /**
@@ -220,16 +224,12 @@ export const meetingsApi = {
    * workspace holds. Surface the message; do not try to explain which half failed.
    */
   async assignMaterial(id: string, documentId: string): Promise<MeetingMaterial> {
-    return apiPost<MeetingMaterial>(`/meetings/${encodeURIComponent(id)}/material`, {
-      document_id: documentId,
-    });
+    return readable(await apiPost<MeetingMaterial>(`/meetings/${encodeURIComponent(id)}/material`, { document_id: documentId }));
   },
 
   /** Removes material and returns what remains. Not assigned, or not readable, is a 404. */
   async unassignMaterial(id: string, documentId: string): Promise<MeetingMaterial> {
-    return apiDeleteReturning<MeetingMaterial>(
-      `/meetings/${encodeURIComponent(id)}/material/${encodeURIComponent(documentId)}`,
-    );
+    return readable(await apiDeleteReturning<MeetingMaterial>(`/meetings/${encodeURIComponent(id)}/material/${encodeURIComponent(documentId)}`));
   },
 
   /** Who was there, as somebody recorded it. A missing name means nobody has said. */
@@ -280,13 +280,15 @@ export type MeetingChanges = {
  * `title` is never emitted as `null` — it is `NOT NULL` in the schema, so an empty
  * title is a validation error for the form to catch, not a clear instruction.
  */
+const sameMoment = (a: string | null, b: string | null) => a === b || (a !== null && b !== null && Date.parse(a) === Date.parse(b));
+
 export function changesBetween(before: Meeting, after: MeetingChanges): MeetingChanges {
   const changes: MeetingChanges = {};
   if (after.title !== undefined && after.title !== before.title) changes.title = after.title;
-  if (after.scheduled_start !== undefined && after.scheduled_start !== before.scheduled_start) {
+  if (after.scheduled_start !== undefined && !sameMoment(after.scheduled_start, before.scheduled_start)) {
     changes.scheduled_start = after.scheduled_start;
   }
-  if (after.scheduled_end !== undefined && after.scheduled_end !== before.scheduled_end) {
+  if (after.scheduled_end !== undefined && !sameMoment(after.scheduled_end, before.scheduled_end)) {
     changes.scheduled_end = after.scheduled_end;
   }
   if (after.location !== undefined && after.location !== before.location) {

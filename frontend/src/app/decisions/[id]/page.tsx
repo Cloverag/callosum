@@ -23,11 +23,12 @@ import { commitmentState, isOpen } from "@/lib/commitments";
 import { decisionsApi, DECISION_STATUS_LABEL, type DecisionRecord, type Evidence } from "@/lib/decisions";
 import { documentsApi, SENSITIVITY_LABEL, type Document } from "@/lib/documents";
 import type { ApiError } from "@/lib/http";
+import { replacedBy } from "@/lib/graph";
 import { meetingsApi, type Meeting } from "@/lib/meetings";
 import { RESOLUTION_STATUS_LABEL, RESOLUTION_STATUS_TONE } from "@/lib/resolutions";
 import { useSaved } from "@/lib/saved";
 import { useMemory } from "@/lib/use-memory";
-import { formatDate, formatDay } from "@/lib/utils";
+import { formatDate, formatDay, toldApart } from "@/lib/utils";
 import { AlsoSaid } from "../decision-card";
 import { DecisionActions, useDecisionWork } from "../decision-forms";
 
@@ -81,7 +82,7 @@ function DecisionView({ id }: { id: string }) {
   if (!record) return <div className="page"><ListLoading what="the decision" /></div>;
 
   const d = record.decision;
-  const replacedLabel = d.status === "superseded" ? "Replaced by" : d.status === "deferred" ? "Taken up again as" : "Replacement proposed:";
+  const replacedLabel = d.status === "superseded" ? "Replaced by" : d.status === "deferred" ? "Followed by" : record.replaced_by?.status === "deferred" ? "Replacement put off:" : "Replacement proposed:";
   const facts: [string, ReactNode][] = [
     ["Outcome", <DecisionBadge key="o" decision={d} memory={memory} />],
     ["Settled", d.status === "proposed" ? "Not settled yet"
@@ -107,7 +108,7 @@ function DecisionView({ id }: { id: string }) {
       </div>
       <Said>{announcement}</Said>
       <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1">
-        <DecisionActions decision={d} members={members ?? []} {...movesFor(d)} />
+        <DecisionActions decision={d} members={members ?? []} {...movesFor(d, record.replaced_by)} />
       </div>
 
       <Card className="mt-6 px-5 py-5 sm:px-6">
@@ -129,12 +130,12 @@ function DecisionView({ id }: { id: string }) {
       <Section title="What it replaces">
         <ReplacedNote decision={d} all={[]} memory={memory ?? null} />
         {record.replaces.length === 0 && !record.replaced_by && !record.replaced_by_withheld && (
-          <p className={quiet}>It replaces nothing, and nothing has replaced it.</p>
+          <p className={quiet}>{d.status === "approved" && replacedBy(memory ?? null, d.title) ? "It replaces nothing. What replaced it is in the documents, and nobody has recorded that here." : "It replaces nothing, and nothing has replaced it."}</p>
         )}
         <ul className="space-y-1 text-sm text-foreground">
           {record.replaces.map((r) => (
             <li key={r.id}>
-              {r.status === "deferred" ? "Takes up again" : r.status === "superseded" ? "Replaced" : "Proposed to replace"}{" "}
+              {r.status === "deferred" ? "Follows" : r.status === "superseded" ? "Replaced" : "Proposed to replace"}{" "}
               <Link href={`/decisions/${r.id}`} className={link}>{r.title}</Link>
             </li>
           ))}
@@ -176,7 +177,8 @@ function CarriedOut({ record, members, canEdit, reload }: { record: DecisionReco
   const [said, say] = useSaid();
   // One above the reader's clearance is still work, and cancelled work is none.
   const bare = d.status === "approved" && !no_work && withheld === 0 && commitments.every((c) => c.status === "cancelled");
-  const left = d.status === "superseded" ? commitments.filter(isOpen).length : 0;
+  const ended = { superseded: "replaced", rejected: "turned down", withdrawn: "withdrawn" }[d.status as string];
+  const left = ended ? commitments.filter(isOpen).length : 0;
   const done = async (words: string) => {
     await reload();
     setForm(null);
@@ -187,7 +189,7 @@ function CarriedOut({ record, members, canEdit, reload }: { record: DecisionReco
     <Section title="Carried out by">
       <Said>{said}</Said>
       {left > 0 && (
-        <p className="mb-3 text-sm text-warning-emphasis">This decision was replaced, and {left} {left === 1 ? "commitment of it is" : "commitments of it are"} still open.</p>
+        <p className="mb-3 text-sm text-warning-emphasis">This decision was {ended}, and {left} {left === 1 ? "commitment of it is" : "commitments of it are"} still open.</p>
       )}
       {resolutions.length === 0 && commitments.length === 0 && withheld === 0 && !no_work && (
         <p className={quiet}>No resolutions or commitments yet.</p>
@@ -313,7 +315,7 @@ function EvidenceSection({ record, canEdit, reload }: { record: DecisionRecord; 
           about={record.decision.title}
           record={id}
           fields={[
-            { name: "document_id", label: "Document", kind: "select", required: true, options: documents.map((d) => ({ id: d.id, label: d.title })) },
+            { name: "document_id", label: "Document", kind: "select", required: true, options: toldApart(documents, (d) => d.title, (d) => `version ${d.revision}, added ${formatDate(d.ingested_at)}`) },
             { name: "quote", label: "The words", kind: "long", required: true, rows: 5 },
           ]}
           onSave={async (values) => {

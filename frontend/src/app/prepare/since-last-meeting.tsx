@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { Card } from "@/components/ui/card";
+import { useFirst } from "@/components/ui/show-first";
+import { DECISION_NOTE } from "@/lib/commitments";
 import type { Change, PackReview } from "@/lib/packs";
 import { formatDate, formatDay } from "@/lib/utils";
 
@@ -26,7 +28,7 @@ export function FromTheRecord({ commitment: c }: { commitment: PackReview["open_
       {c.decision_title && (
         <p className="mt-0.5 text-xs text-muted-foreground">
           From the decision <Link href={`/decisions/${c.decision_id}`} className={link}>{c.decision_title}</Link>
-          {c.decision_status === "superseded" && <span className="font-medium text-warning-emphasis">. Its decision was replaced</span>}
+          {DECISION_NOTE[c.decision_status!] && <span className="font-medium text-warning-emphasis">. {DECISION_NOTE[c.decision_status!]}</span>}
         </p>
       )}
       {c.last_update_at && (
@@ -38,6 +40,7 @@ export function FromTheRecord({ commitment: c }: { commitment: PackReview["open_
 
 /** What happened to commitments since the board last met. Nothing when it has not met before. */
 export function SinceLastMeeting({ review }: { review: PackReview }) {
+  const [shown, more] = useFirst(review.changed_commitments ?? []);
   if (!review.changed_since) return null;
   const hidden = review.changed_commitments_withheld;
   return (
@@ -48,7 +51,7 @@ export function SinceLastMeeting({ review }: { review: PackReview }) {
         {review.changed_commitments.length === 0 && hidden === 0 && <p className="mt-2 text-sm text-muted-foreground">No commitment changed.</p>}
         {review.changed_commitments.length > 0 && (
           <ul className="mt-2 divide-y divide-border">
-            {review.changed_commitments.map((c) => (
+            {shown.map((c) => (
               <li key={c.id} className="py-3 text-sm">
                 <p className="font-semibold"><Link href={`/commitments#${c.id}`} className={link}>{c.title}</Link></p>
                 <ul className="text-foreground">
@@ -61,6 +64,7 @@ export function SinceLastMeeting({ review }: { review: PackReview }) {
             ))}
           </ul>
         )}
+        {more}
         {hidden > 0 && (
           <p className="mt-2 text-sm text-muted-foreground">
             {hidden} {hidden === 1 ? "changed commitment is" : "changed commitments are"} above your clearance.

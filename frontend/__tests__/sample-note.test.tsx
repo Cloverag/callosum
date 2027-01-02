@@ -30,7 +30,7 @@ describe("only what is still measured on the sample corpus says so", () => {
     );
     expect(screen.queryByText(NOTE)).not.toBeInTheDocument();
     expect(screen.queryByText(/100%/)).not.toBeInTheDocument();
-    expect(screen.getByText(/Nothing is on record yet/)).toBeInTheDocument();
+    expect(screen.getByText(/No facts are approved yet/)).toBeInTheDocument();
     expect(screen.getByText(/Charted once two documents/)).toBeInTheDocument();
   });
 

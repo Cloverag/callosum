@@ -60,6 +60,7 @@ def _cleanup(*workspace_ids: str) -> None:
         # transaction, and the workspace row cannot go while those rows reference it.
         _admin("DELETE FROM audit_event WHERE workspace_id = %s", (ws,))
         _admin("DELETE FROM decision_stance WHERE workspace_id = %s", (ws,))
+        _admin("DELETE FROM board_member WHERE workspace_id = %s", (ws,))
         _admin("DELETE FROM decision WHERE workspace_id = %s", (ws,))
         _admin("DELETE FROM agenda_item WHERE workspace_id = %s", (ws,))
         _admin("DELETE FROM meeting WHERE workspace_id = %s", (ws,))
@@ -123,6 +124,23 @@ def test_record_stance_and_upsert():
         names_and_stances = {(x.person_name, x.stance) for x in fetched.stances}
         assert ("Raj Malhotra", STANCE_APPROVED) in names_and_stances
         assert ("Priya Nair", STANCE_OPPOSED) in names_and_stances
+    finally:
+        _cleanup(ws)
+
+
+def test_a_namesake_cannot_overwrite_a_position():
+    from meridian import board_members
+
+    ws = _new_workspace()
+    try:
+        m = meetings.create_meeting("Names", workspace_id=ws)
+        dec = decisions.create_decision(m.id, "Expand to EU", workspace_id=ws)
+        board_members.create_member("J Smith", "director", workspace_id=ws)
+        decisions.record_stance(dec.id, "J Smith", STANCE_OPPOSED, workspace_id=ws)
+        board_members.create_member("J Smith", "director", workspace_id=ws)
+        with pytest.raises(decisions.DecisionValidationError, match="Say which one"):
+            decisions.record_stance(dec.id, "J Smith", STANCE_SUPPORTED, workspace_id=ws)
+        assert [s.stance for s in decisions.get_decision(dec.id, workspace_id=ws).stances] == [STANCE_OPPOSED]
     finally:
         _cleanup(ws)
 
@@ -361,8 +379,10 @@ def test_a_later_meeting_replaces_a_decision_only_by_approving_the_new_one(outco
         if outcome == APPROVED:
             assert (after.status, after.superseded_by_id) == (SUPERSEDED, new.id)
         else:
-            assert (after.status, after.superseded_by_id) == (APPROVED, None)
-            propose(meeting_id=later.id)
+            # A replacement that was put off may be taken up again, so it keeps its link until another is proposed.
+            assert (after.status, after.superseded_by_id) == (APPROVED, new.id if outcome == DEFERRED else None)
+            another, _ = propose(meeting_id=later.id)
+            assert decisions.get_decision(old.id, workspace_id=ws).superseded_by_id == another.id
     finally:
         _cleanup(ws)
 
@@ -501,6 +521,38 @@ def test_transition_to_deferred_and_terminal_guard():
         assert (new.status, old.status, old.superseded_by_id) == (PROPOSED, DEFERRED, new.id)
         decisions.transition_decision_status(new.id, APPROVED, expected_version=1, workspace_id=ws)
         assert decisions.get_decision(dec.id, workspace_id=ws).status == DEFERRED
+    finally:
+        _cleanup(ws)
+
+
+def test_a_replacement_that_was_put_off_gets_its_place_back_when_the_next_one_is_refused():
+    """Or it could be taken up again and approved beside the decision it was to replace, and both would be in force."""
+    ws = _new_workspace()
+    try:
+        m = meetings.create_meeting("Pricing", workspace_id=ws)
+
+        def now(d):
+            return decisions.get_decision(d.id, workspace_id=ws)
+
+        def settle(d, outcome):
+            return decisions.transition_decision_status(d.id, outcome, expected_version=now(d).version, workspace_id=ws)
+
+        def instead(d, title):
+            return decisions.supersede_decision(d.id, title, expected_version=now(d).version, workspace_id=ws)[0]
+
+        old = decisions.create_decision(m.id, "Keep model A", workspace_id=ws)
+        settle(old, APPROVED)
+        put_off = instead(old, "Adopt model B")
+        settle(put_off, DEFERRED)
+        other = instead(old, "Adopt model C")
+        with pytest.raises(DecisionLockedError):
+            instead(put_off, "Adopt model B after all")  # C is before the board now
+        settle(other, REJECTED)
+        assert (now(old).superseded_by_id, now(put_off).superseded_by_id) == (put_off.id, None)
+
+        again = instead(put_off, "Adopt model B after all")
+        settle(again, APPROVED)
+        assert (now(old).status, now(old).superseded_by_id, now(put_off).status) == (SUPERSEDED, again.id, DEFERRED)
     finally:
         _cleanup(ws)
 

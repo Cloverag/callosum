@@ -128,6 +128,8 @@ class DecisionStance:
     comment: str | None
     created_at: datetime
     updated_at: datetime
+    #: What tells this person apart, when another one of that name took a position here too.
+    person_note: str | None = None
 
 
 @dataclass(frozen=True)
@@ -184,6 +186,7 @@ def _row_to_stance(row: dict) -> DecisionStance:
         comment=row["comment"],
         created_at=row["created_at"],
         updated_at=row["updated_at"],
+        person_note=row.get("person_note"),
     )
 
 
@@ -250,9 +253,12 @@ def _stances_statement(pick: str, params: tuple, clearance: int) -> tuple[str, t
     """
     return (
         f"""
-        SELECT s.decision_id AS of_decision, v.*
+        SELECT s.decision_id AS of_decision, v.*,
+               CASE WHEN count(v.id) OVER (PARTITION BY s.decision_id, v.person_name) > 1
+                    THEN coalesce(m.organization, m.role, 'not known which') END AS person_note
           FROM decision_stance s
           LEFT JOIN decision_stance v ON v.id = s.id AND v.sensitivity <= %s
+          LEFT JOIN board_member m ON m.id = v.board_member_id
          WHERE s.decision_id {pick}
          ORDER BY s.created_at ASC
         """,
@@ -470,11 +476,9 @@ def page_decisions(
     if topic:
         where += " AND topic = %s"
         params.append(topic)
-    # shortcut: reads every decision of the company (0.3 s for 5,000, twice), a full-text index past a thousand.
     if q and (q := q.strip()):
         typed = "%" + q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
-        where += (" AND (to_tsvector('english', concat_ws(' ', title, rationale, topic, requested_approval))"
-                  " @@ websearch_to_tsquery('english', %s) OR title ILIKE %s OR topic ILIKE %s)")
+        where += " AND (words @@ websearch_to_tsquery('english', %s) OR title ILIKE %s OR topic ILIKE %s)"
         params += [q, typed, typed]
     counting = (f"SELECT status, count(*) AS n FROM decision WHERE {where} GROUP BY status", tuple(params))
 
@@ -901,11 +905,28 @@ def decision_history(
     return history
 
 
+def position_of(conn: psycopg.Connection, decision_id: uuid.UUID, member: uuid.UUID | None, name: str) -> dict | None:
+    """The position this person already has on the decision.
+
+    One kept by name alone is a board member's only when nobody else, now or before, was on the board
+    under that name: it may be the other one's.
+    """
+    return conn.execute(
+        "SELECT id, board_member_id, stance, sensitivity FROM decision_stance"
+        " WHERE decision_id = %(d)s AND (board_member_id = %(m)s OR board_member_id IS NULL AND person_name = %(n)s"
+        "   AND (%(m)s::uuid IS NULL OR NOT EXISTS"
+        "     (SELECT 1 FROM board_member WHERE btrim(full_name) = %(n)s AND id <> %(m)s)))"
+        " ORDER BY board_member_id NULLS LAST LIMIT 1",
+        {"d": decision_id, "m": member, "n": name},
+    ).fetchone()
+
+
 def record_stance(
     decision_id: str,
-    person_name: str,
+    person_name: str | None,
     stance: str,
     *,
+    board_member_id: str | None = None,
     workspace_id: str = DEFAULT_WORKSPACE_ID,
     clearance: int = 0,
     sensitivity: int = 0,
@@ -915,12 +936,16 @@ def record_stance(
 ) -> DecisionStance:
     """Records or updates a person's stance (SUPPORTED, OPPOSED, APPROVED, REQUESTED).
 
+    The person is a board member, by id or by a name that only one active member has, or somebody who is
+    not on the board, by name. One position each (`0044`): a member who was renamed keeps theirs.
+
     Only decisions in `proposed` status can receive stance updates. Raises DecisionLockedError
     if the decision is not in `proposed` status or if the parent meeting is inactive (completed/cancelled).
-    Raises DecisionValidationError if stance/person_name is invalid, or DecisionNotFound if missing.
+    Raises DecisionValidationError if stance or person is invalid, or DecisionNotFound if missing.
     """
-    if not person_name or not person_name.strip():
-        raise DecisionValidationError("person_name must not be empty")
+    name = (person_name or "").strip()
+    if bool(name) == bool(board_member_id):
+        raise DecisionValidationError("say whose position it is, by person_name or by board_member_id")
 
     if stance not in ALLOWED_STANCES:
         raise DecisionValidationError(f"unknown stance: {stance!r}")
@@ -942,38 +967,54 @@ def record_stance(
             )
 
         _assert_meeting_active(conn, dec["meeting_id"])
+        by, value = ("id", uuid.UUID(str(board_member_id))) if board_member_id else ("btrim(full_name)", name)
+        members = conn.execute(f"SELECT id, full_name FROM board_member WHERE {by} = %s AND active", (value,)).fetchall()
+        if board_member_id and not members:
+            raise DecisionValidationError("Choose an active board member.")
+        if len(members) > 1:
+            raise DecisionValidationError(f"Two people on the board are called {name}. Say which one, by board_member_id.")
+        member = members[0]["id"] if members else None
+        name = members[0]["full_name"].strip() if members else name
         board_members.assert_may_act_for(
-            conn, full_name=person_name.strip(), actor_principal_id=actor_principal_id
+            # Not by name when the seat is known: a namesake's seat is not theirs.
+            conn, member_id=member, full_name=None if member else name, actor_principal_id=actor_principal_id
         )
 
         # Read the prior stance before the upsert overwrites it. The audit event is
         # only worth writing if it records what changed, and after `ON CONFLICT DO
         # UPDATE` the old value is gone.
-        previous = conn.execute(
-            "SELECT stance, sensitivity FROM decision_stance WHERE decision_id = %s AND person_name = %s",
-            (dec_uuid, person_name.strip()),
-        ).fetchone()
+        previous = position_of(conn, dec_uuid, member, name)
+
+        if member is None and conn.execute(
+            "SELECT 1 FROM decision_stance WHERE decision_id = %s AND person_name = %s AND board_member_id IS NOT NULL",
+            (dec_uuid, name),
+        ).fetchone():
+            raise DecisionLockedError(f"{name} has left the board, so their position stays as it is")
 
         if previous and previous["sensitivity"] > clearance:
-            raise DecisionLockedError(
-                f"{person_name.strip()} already has a position you do not have access to"
-            )
+            raise DecisionLockedError(f"{name} already has a position you do not have access to")
+        if previous and member and previous["board_member_id"] is None:
+            conn.execute("UPDATE decision_stance SET board_member_id = %s WHERE id = %s", (member, previous["id"]))
 
+        one = "board_member_id) WHERE board_member_id IS NOT NULL" if member else "person_name) WHERE board_member_id IS NULL"
         row = conn.execute(
-            """
+            f"""
             INSERT INTO decision_stance
-                (decision_id, person_name, stance, comment, sensitivity, workspace_id)
-            VALUES (%s, %s, %s, %s, %s, %s)
-            ON CONFLICT (decision_id, person_name) DO UPDATE
-               SET stance = EXCLUDED.stance,
+                (decision_id, person_name, board_member_id, stance, comment, sensitivity, workspace_id)
+            VALUES (%s, %s, %s, %s, %s, %s, %s)
+            ON CONFLICT (decision_id, {one} DO UPDATE
+               SET person_name = EXCLUDED.person_name,
+                   stance = EXCLUDED.stance,
                    comment = EXCLUDED.comment,
-                   sensitivity = EXCLUDED.sensitivity,
+                   -- What was closed stays closed: the form that records it again names no level.
+                   sensitivity = greatest(decision_stance.sensitivity, EXCLUDED.sensitivity),
                    updated_at = now()
             RETURNING *
             """,
             (
                 dec_uuid,
-                person_name.strip(),
+                name,
+                member,
                 stance,
                 comment.strip() if comment and comment.strip() else None,
                 sensitivity,
@@ -999,7 +1040,7 @@ def record_stance(
             # `person_name` is whose stance this is; the actor is who recorded it (#168).
             actor_principal_id=actor_principal_id,
             payload={
-                "person_name": person_name.strip(),
+                "person_name": name,
                 "old_stance": previous["stance"] if previous else None,
                 "new_stance": stance,
             },
@@ -1012,24 +1053,27 @@ def record_stance(
 def _settle_replaced(conn, replacement: dict, actor_principal_id, workspace_id) -> None:
     """The decision `replacement` was proposed for stops being in force, or stays in force.
 
-    Until the board approves the replacement the old decision stands; if the replacement is
-    refused, its link is cleared so another can be proposed. The trail keeps both.
+    Until the board approves the replacement the old decision stands. A deferred replacement keeps its
+    link: it may be taken up again, and must then still replace the old one. A refused one is unlinked so
+    another can be proposed. The trail keeps both.
     """
-    # A deferred decision taken up again stays deferred, but is freed like an approved one.
+    if replacement["status"] == DEFERRED:
+        return
     if replacement["status"] == APPROVED:
         change, action, key, held = "status = 'superseded'", "superseded", "new_decision_id", [APPROVED]
     else:
-        change, action, key = "superseded_by_id = NULL", "updated", "refused_replacement_id"
-        held = [APPROVED, DEFERRED]
-    old = conn.execute(
+        # What was to be replaced points again at the deferred decision this one had taken over from, if it had.
+        change = """superseded_by_id = CASE WHEN status = 'approved' THEN (SELECT d.id FROM decision d
+                     WHERE d.superseded_by_id = decision.superseded_by_id AND d.status = 'deferred' LIMIT 1) END"""
+        action, key, held = "updated", "refused_replacement_id", [APPROVED, DEFERRED]
+    for old in conn.execute(
         f"""
         UPDATE decision SET {change}, version = version + 1, updated_at = now()
          WHERE superseded_by_id = %s AND status = ANY(%s)
         RETURNING *
         """,
         (replacement["id"], held),
-    ).fetchone()
-    if old is not None:
+    ).fetchall():
         _audit_decision(
             conn, old, action, actor_principal_id, workspace_id, **{key: str(replacement["id"])}
         )
@@ -1079,6 +1123,13 @@ def transition_decision_status(
             # to fix and resend would have them resend forever.
             raise DecisionLockedError(
                 f"cannot transition decision from {current['status']!r} to {new_status!r}"
+            )
+        if new_status in (APPROVED, REJECTED) and conn.execute(
+            "SELECT 1 FROM meeting WHERE id = %s AND status = 'cancelled' FOR SHARE", (current["meeting_id"],)
+        ).fetchone():
+            raise DecisionLockedError(
+                "The meeting was cancelled, so the board did not settle this there. "
+                "Defer it, and take it up again at another meeting."
             )
 
         row = conn.execute(
@@ -1163,7 +1214,13 @@ def supersede_decision(
                 f" current status is {old_row['status']!r}"
             )
 
-        if old_row["superseded_by_id"] is not None:
+        # A decision in force whose replacement was put off can be given another one.
+        if old_row["superseded_by_id"] is not None and not (
+            old_row["status"] == APPROVED
+            and conn.execute(
+                "SELECT 1 FROM decision WHERE id = %s AND status = 'deferred'", (old_row["superseded_by_id"],)
+            ).fetchone()
+        ):
             raise DecisionLockedError(
                 "a replacement for this decision is already proposed; settle that one first"
             )
@@ -1228,6 +1285,26 @@ def supersede_decision(
             conn, updated_old, "updated", actor_principal_id, workspace_id,
             proposed_replacement_id=str(new_id),
         )
+
+        # The replacement that was put off gives way to this one. If this one is refused, `_settle_replaced` gives it
+        # its place back; if it is approved, the old one cannot be taken up beside it.
+        if old_row["status"] == APPROVED and old_row["superseded_by_id"] is not None:
+            deferred = conn.execute(
+                "UPDATE decision SET superseded_by_id = %s, version = version + 1, updated_at = now()"
+                " WHERE id = %s AND status = 'deferred' RETURNING *",
+                (new_id, old_row["superseded_by_id"]),
+            ).fetchone()
+            _audit_decision(conn, deferred, "updated", actor_principal_id, workspace_id, proposed_replacement_id=str(new_id))
+
+        # What the deferred one was to replace is now to be replaced by this one.
+        for row in conn.execute(
+            """
+            UPDATE decision SET superseded_by_id = %s, version = version + 1, updated_at = now()
+             WHERE superseded_by_id = %s AND status = 'approved' RETURNING *
+            """,
+            (new_id, old_uuid),
+        ).fetchall():
+            _audit_decision(conn, row, "updated", actor_principal_id, workspace_id, proposed_replacement_id=str(new_id))
 
         old_stances = _fetch_stances_for_decisions(conn, [old_uuid], clearance).get(str(old_uuid), ([], 0))
 

@@ -139,7 +139,7 @@ describe("dialogs take focus and give it back to the control that opened them", 
     await screen.findByText("Draft pack");
     press(await button("New pack"));
     const form = within(await dialogHoldingFocus());
-    fireEvent.change(form.getByLabelText("Meeting"), { target: { value: "m1" } });
+    fireEvent.change(form.getByLabelText("Meeting"), { target: { value: "m2" } }); // the one without a pack
     fireEvent.change(form.getByLabelText("Title"), { target: { value: "Draft pack" } });
     press(form.getByRole("button", { name: "Create pack" }));
     await screen.findByText("Before you publish");

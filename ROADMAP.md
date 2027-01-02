@@ -679,8 +679,7 @@ minutes versioning, proposal/quarantine review, timeline, filters, and source dr
 | Proposal review | Give a reason for a rejection, see what was rejected, bring it back |
 | Immutability | The database itself refuses to change a settled decision, its positions, or final minutes |
 
-Approving several facts at once (FR-DEC-04, "controlled batches") is **not** built: the repository's rules forbid it.
-Changing that is for both maintainers, and it is listed in P8.5.
+Approving several facts at once (FR-DEC-04, "controlled batches") was decided and built in P8.5.
 
 **Exit:** a founder can reconstruct decision/rationale/stakeholders/evidence/reversal;
 published minutes/decisions are immutable versions; research quality and RBAC do not regress.
@@ -703,8 +702,8 @@ in the next meeting.
 | Next meeting | What changed in the work since the last meeting, and each open item with its decision and last update |
 | Policy | `docs/resolution-policy.md`: what a vote here means, what is not supported, and what must be true before e-signatures |
 
-Reminders are never sent by themselves: the rules say a person approves every message that leaves. No real mail
-server and no real task system has been tried.
+Reminders are never sent by themselves: the rules say a person approves every message that leaves. A real mail
+server and a real task system, both on one laptop, were tried in P8.5; no hosted one has been.
 
 **Exit:** execution-required decisions have commitments or a recorded exception; external
 delivery is confirmed/idempotent/observable; informal actions, commitments, and resolutions
@@ -717,15 +716,164 @@ the pull request of its phase is listed here, then fixed in one branch of its ow
 
 | # | Issue | State |
 |---|---|---|
-| 1 | Approving several facts at once (FR-DEC-04). The rules say one at a time, because each approval writes to the memory | For both maintainers |
-| 2 | `/api/ask` answers from documents and approved facts, not from the decision records. A question about a decision that is in no document finds nothing | Open |
-| 3 | The meeting page reads every resolution of the company to show those of one meeting | Open |
-| 4 | The search over decisions reads all of them: 0.3 s for 5,000 on a laptop | Noted in the code. An index past a thousand |
-| 5 | Work can hang on a decision the board has not passed yet, and nothing on the work says so | Open |
-| 6 | A director cannot report progress on their own work: only editors write | For both maintainers, it widens who may write |
-| 7 | The assistant's form for an outcome has no effective date, and a decision added from the assistant or from a commitment has no owner field | Open |
+| 1 | Approving several facts at once (FR-DEC-04). The rules said one at a time, because each approval writes to the memory | **Decided by Devguru, 2027-01-02: the person chooses. Built.** One, or several they ticked. Nothing is ticked for them, each fact is still approved and recorded on its own, and one that cannot be approved does not hold up the others |
+| 2 | `/api/ask` answers from documents and approved facts, not from the decision records. A question about a decision that is in no document finds nothing | **Fixed.** The assistant already found such records by their words, without the AI, and hid them once the AI said it had nothing. They now stay. The AI itself still does not read them, which would change the frozen engine |
+| 3 | The meeting page reads every resolution of the company to show those of one meeting | **Fixed**, the list takes a meeting |
+| 4 | The search over decisions worked out the words of all of them each time | **Fixed**, `0043`: 181 to about 25 ms in the big made-up company (`docs/performance.md`) |
+| 5 | Work can hang on a decision the board has not passed yet, and nothing on the work says so | **Fixed.** Open work says when its decision has not passed, was deferred, turned down, withdrawn or replaced |
+| 6 | A director cannot report progress on their own work: only editors write | **Decided by Devguru, 2027-01-02. Built.** A director may add an update to work their own seat owns, and move its status. They cannot cancel it, change it or send it |
+| 7 | The assistant's form for an outcome has no effective date, and a decision added from the assistant or from a commitment has no owner field | **Fixed** |
 | 8 | No calendar file for a meeting or a due date | Not asked for by any phase. Left out |
-| 9 | The mail channel needs STARTTLS or a plain connection. Port 465 (TLS from the first byte) is not supported | Open |
+| 9 | The mail channel needs STARTTLS or a plain connection. Port 465 (TLS from the first byte) is not supported | **Fixed** |
+
+**First deep audit, 2027-01-02.** Four readers, each with an area of its own. They found nothing that showed somebody what they may not see.
+
+| # | Found | State |
+|---|---|---|
+| 10 | Deleting a meeting deleted its settled decisions and final minutes with it, and the application's database role had the right to. No screen or route did | **Fixed**, `0042`: the application can delete from three tables only, none of them the record |
+| 11 | In the database, a position could be moved off a settled decision | **Fixed**, `0042` |
+| 12 | A task whose answer came too late could be made twice in the other system | **Fixed.** It is unclear, not failed, and keeps its key |
+| 13 | A reminder went to a director who had left | **Fixed** |
+| 14 | A mail server's "try again later" counted as a refusal | **Fixed** |
+| 15 | A server that answers one byte at a time held up every other company's messages | **Fixed**, a minute at most |
+| 16 | Drafted minutes carried the day in Greenwich, not the company's | **Fixed** |
+| 17 | An empty line copied from `.env.example` stopped the API from starting; the hourly limit could be passed by sending at once; what waited when a channel was switched off waited for good; a title could read differently in the mail than in the preview; work changed by a colleague's update was not listed | **Fixed** |
+| 18 | Nine rules had no test that fails without them | **Tests added** |
+| 19 | The commitments list could go empty when the filter was changed within four seconds of a send; buttons were offered that the server always refuses; a rejected fact did not show in the open list of rejected ones; the keyboard lost its place after "Not yet" | **Fixed** |
+
+**Second deep audit, 2027-01-02.** Four new readers: the older half of the product, the first audit's
+fixes, the older screens, and how facts reach the memory. Nearly every finding came with a test that failed.
+
+| # | Found | State |
+|---|---|---|
+| 20 | Renaming a meeting could move it back to the day it had before somebody else moved it | **Fixed.** Only what was changed is sent, and the conflict box shows the time |
+| 21 | After "Someone else changed this", a second Save overwrote their version of the company profile | **Fixed** in the form that every record uses |
+| 22 | One of two board members with the same name could overwrite the other's position | **Fixed.** Refused until one of them has an initial |
+| 23 | A task marked unclear could get stuck for good when the person who confirmed it had left. The fix of 12 caused this | **Fixed.** Somebody who looked can say it is not there. Two clear refusals are no longer a doubt |
+| 24 | A name shared by an open and a hidden thing showed a reader that the hidden one exists, on the memory page | **Fixed.** Such a name needs a passage the reader may see |
+| 25 | When an approval broke off halfway, the fact could then be rejected although the memory already told it | **Fixed.** It must be approved to finish |
+| 26 | Removing somebody left a waiting request for them, and signing it let them back in | **Fixed.** Removing them or giving them a role closes it |
+| 27 | A meeting that runs past midnight where the reader is could not be edited | **Fixed** |
+| 28 | Two open invitations could carry one name; the number of facts to approve was wrong past 50; six pages did not read again after the assistant saved; a new document stayed "being read"; removing somebody twice was recorded twice; a waiting fact did not say that its document was replaced | **Fixed** |
+| 29 | One approved relationship is written to every thing of that name, whatever its type. Counted on 2027-01-02 in what a real model suggested for the demo: 3 of 62 names came with two types, each pair from one passage of one reply, and 5 of 57 relationships touched such a name | **Partly. Decided by Devguru, 2027-01-02.** The review page and the assistant say when a name waits, or is already approved, under another type, and a person can keep one. "Select all" leaves such names out. What was approved before stays as it is, and the frozen engine still matches by name alone. [Options](docs/proposals/2027-01-02-closing-a-document-and-shared-names.md) C, types in the extraction, if the count grows |
+| 30 | A document filed at too low a level could not be closed | **Decided by Devguru, 2027-01-02. Built**, `0045`. A founder or an admin raises the level, with a reason. Passages, the facts they prove, questions about names and newer versions close with it, and the database refuses to lower a level. Older versions, and decisions and work written from it, keep theirs; the page names those to check. Open: an approved fact that is simply wrong still cannot be withdrawn |
+| 31 | A board member who is renamed while a decision is open can be given a second position on it, because positions are kept by name | **Fixed**, `0044`. Two people with one name each have a position now as well, so 22 no longer needs an initial |
+
+**Third deep audit, 2027-01-02.** Five readers: the newest code, people and access, the screens, the cycle from meeting to
+minutes, and how documents reach the memory.
+
+| # | Found | State |
+|---|---|---|
+| 32 | A tab left open on one company wrote into another, when the person had changed company or account in a second tab | **Fixed.** Every request says which person and company its page was drawn for, and the server refuses one that does not fit the session |
+| 33 | A new position could land on somebody with the same name, in a decision that was open before 31 was fixed | **Fixed.** A position kept by name is a member's only if nobody else ever had that name |
+| 34 | A decision lost the link to its replacement when the replacement was deferred | **Fixed.** The link stays, and another replacement can be proposed |
+| 35 | Forty documents being read at the same time stopped the whole API from answering | **Fixed.** Reading has threads of its own (`meridian/api/later.py`) |
+| 36 | A Word file lost words that were added with tracked changes, and words inside form fields | **Fixed.** Headers, footnotes and text boxes are still not read, and the form says so |
+| 37 | The assistant took questions for orders: "Anything to do before the meeting?" opened a commitment form | **Fixed**, with the phrases as tests |
+| 38 | Two packs for one meeting; a closed meeting offered as the next one to prepare; a vote offered to members who may not vote; two suggestions from one note counted as one; a changed role that showed only after a reload; an unnecessary second database connection | **Fixed** |
+
+**Real systems, 2027-01-02.** The product was run against a real login provider (Keycloak), a real mail server (Mailpit), a real
+task system (Vikunja) and a real hosted AI model (`openai/gpt-oss-120b` at Groq, free plan), on one laptop, with made-up data. AI
+testers used them. They are not founders, and nobody outside the project took part.
+
+| # | Found | State |
+|---|---|---|
+| 39 | Nearly every sign-in that went wrong ended on a page of raw program text, with no way on: no account, two tabs, the Back button, login service down | **Fixed.** Each ends on the sign-in screen, which says what happened and what to do |
+| 40 | Somebody signed in to the login provider with the wrong account could not change it | **Fixed.** "Use another account" signs out there as well |
+| 41 | After Sign out the login provider still knows the person, so the next one on a shared computer gets in without a password | **Partly.** The screen now says so and offers to leave that too. Whether Sign out should always do both is for both maintainers: it would also sign people out of other applications |
+| 42 | The link in a reminder forgot its page when the reader had to sign in first | **Fixed** |
+| 43 | Reminders had no date, which spam filters count against a message, and 229 of 2,000 made-up subjects in mixed scripts arrived changed | **Fixed.** 0 of 2,500 with the new way |
+| 44 | A task tool that answered without a task number was asked five times, so it could have made five tasks | **Fixed.** It is unclear at once. What a task tool must answer is now written down (`docs/task-webhook.md`) |
+| 45 | A wrong mail password read as "the mail server refused the message", and nobody running the product was told | **Fixed**, and logged. A final refusal is no longer tried five times |
+| 46 | "Waiting to be sent" did not say why; a task without a secure link showed no number; an address such as `Ana <ana@b.com>` was saved and failed later | **Fixed** |
+| 47 | An invitation that was accepted and then left caught the next person who signed in | **Fixed** |
+| 48 | The sign-in of somebody whose login was deleted and made anew has no way back | For whoever runs the product: a command that connects the new login. Not built |
+| 49 | A copied sign-in cookie works until it runs out, at most 24 hours, also after Sign out | For both maintainers: it needs a list of ended sessions on the server, read with every request |
+| 50 | A reminder does not say who sent it | Left out. It is one more personal fact in an e-mail; say if it is wanted |
+| 51 | Minutes drafted from the records said "No decisions are recorded" when there were decisions that not everybody may read, and could be made final that way | **Fixed.** They say that such decisions are on record and not written here |
+| 52 | What is recorded from notes filed as Internal never reaches the minutes, because everybody in the workspace reads minutes | For both maintainers: give minutes a level of their own, or let a person choose what a decision's level is when they approve it |
+| 53 | No screen could put a document into a board pack unless something outside the product had assigned it to the meeting. An empty pack was "Nothing to fix" | **Fixed.** The pack offers every document on file, and says when it is empty |
+| 54 | "What do I owe the board?" was answered by the AI from old notes, wrongly | **Fixed.** It lists the reader's own open work, from the record |
+| 55 | A founder could not be given work until they put themselves on the board list, and nothing said so | **Fixed**, with a link where the owner is chosen and as a first step. Adding a founder by itself was left out: not every founder sits on the board |
+| 56 | A new company's dashboard said "All clear" and gave nothing to begin with | **Fixed.** Three first steps, each gone once it is done |
+| 57 | A drafted meeting could only be scheduled through the calendar's edit form; a meeting could be started or ended days early without a word | **Fixed.** A button, and a warning with the date |
+| 58 | "Nothing is on record yet" stood there after eleven approved facts; "Approve both names first" named neither; an answer's sources could not be opened | **Fixed** |
+| 59 | The same meeting is approved twice: its suggestions in Notes, and then its names and facts for the memory | Open. Only real founders can say whether that is worth their time; the pilot must ask |
+| 60 | An answer gave a reason that no source gives ("after reviewing cash and runway") | Open, for the quality work in P9. The words come from the model, and the frozen engine checks that each sentence has a source, not that it says no more than the source |
+| 61 | After their session ended, a director on a new phone was asked for the company's ID, which they cannot find | **Partly.** Settings shows a sign-in address that carries it, and links in e-mails carry it too. A list of one's own companies after signing in would be simpler. It was refused on purpose in P3, so it is for both maintainers |
+| 62 | Investors and observers read nearly everything typed by hand: reasons, named positions, votes, minutes. Such records have no level of their own unless they come from restricted notes | For both maintainers, with 52. The invitation said "reads public records"; it now says what they really read |
+| 63 | A director whose login was not connected to a seat found no buttons and no reason | **Fixed.** They are told, and People marks the seat |
+| 64 | A director's home page listed a founder's chores, and neither the open votes nor the decisions that waited for their position | **Fixed.** Both come first, and the chores are gone. Prepare has the pack at the top |
+| 65 | Work that is open cannot be reported as done in one step | The rule is from P2, and on purpose. The form now says to save it as in progress first. Whether to drop the rule is for both maintainers |
+| 66 | A corrected figure was answered with the old one, 1 time in 3: the passage of the replaced notes was found too, and the model preferred it | **Partly.** An answer that cites only replaced documents now says so. Leaving replaced passages out when the newer one was found is a change to the frozen engine: for both maintainers, with the measured baseline |
+| 67 | A decision on record vanished when the AI said that the documents hold nothing about it. Row 2 was only half fixed | **Fixed.** The record shows under every answer that cites nothing |
+| 68 | "Sources" listed everything that was looked through, a confidential title among it, under an answer that used none of it | **Fixed.** Only what the answer cites. The reader was always cleared for it; a screen is often shared |
+| 69 | After a second, successful reading the list still said that passages could not be read | **Fixed.** The rows are kept and no longer listed |
+| 70 | When notes are corrected, what was approved from the old ones stays as it was, and nothing on the decision says so | **Fixed.** Nothing changes by itself. The history of the decision or commitment says that the notes were corrected, and to check |
+| 71 | One "too many requests" from the AI provider ends a reading or an answer at once | Open, P6.6-C: reading becomes a row that a worker takes up again. Until then a person presses "Read again" |
+| 72 | A later decision that reverses an earlier one got a new name in the memory instead of the old one's | Open, for the quality work: the extraction prompt is frozen |
+
+The AI gave 14 answers: 12 right, 1 wrong (66) and 1 that missed the board's own record (67). Nothing above a reader's level
+was shown, and an instruction hidden in a document was not followed. That is a walk-through, not a measurement.
+
+**Fourth deep audit, 2027-01-02.** Five readers on the whole of P8.5, before its merge. Two of what they found showed more than they
+should after a document was closed (73 and 74).
+
+| # | What | Where it stands |
+|---|---|---|
+| 73 | After a document was closed, two names that had been approved as the same went on showing the name that only the closed document holds | **Fixed.** The link between them closes too |
+| 74 | The search for look-alike names, running while a document closes, could save a sentence of it at the old level, for good | **Fixed.** The list asks the passages themselves, every time |
+| 75 | A replacement is put off, another is proposed and refused, and the first is approved after all: the old decision stayed in force beside it | **Fixed.** The first gets its place back |
+| 76 | One sentence of the notes gives two suggestions and one is decided. After the notes were corrected, the undecided one was gone and the decided one came back | **Fixed.** They are told apart by what they say |
+| 77 | A link in an e-mail about one company showed the other, to somebody signed in there | **Fixed.** They are asked, and nothing switches by itself |
+| 78 | A login whose token is refused (a wrong clock, for example) ended on a page of program text | **Fixed.** |
+| 79 | Closing a document while the memory was down answered with an unknown error; and the page did not name what was written from its newer versions | **Fixed.** |
+| 80 | Two people of one name had positions nobody could tell apart, and one could be shown with the other's words | **Fixed.** Their organisation or role stands beside the name |
+| 81 | Words in a table inside a table of a Word file were left out without a word | **Fixed.** |
+| 82 | Directors lost the button to read the pack while a new version was being written, and read "All clear" when their votes could not be read | **Fixed.** |
+| 83 | Smaller ones: facts turned down stayed ticked; a finished meeting did not show new work until a reload; the first steps of a new company vanished after one; "Add pricing to the board" opened People | **Fixed.** |
+| 84 | An answer that is being written holds one of the threads that answer requests. Sending had the same flaw | Sending is **fixed**. Answers: P6.6, it takes about 40 at once |
+
+**Fifth deep audit, 2027-01-02.** Four new readers: the fixes of the fourth, the screens nobody had read, every route and what it joins,
+and speed. They also found that two of the new tests could not have worked; CI said the same.
+
+| # | What | Where it stands |
+|---|---|---|
+| 85 | Recording somebody's position again, on a decision that more people can read, opened a position that had been closed | **Fixed.** It keeps the higher of the two levels |
+| 86 | When the answer to "Send this" was lost, the page said "not sent". A second press could send the same reminder twice | **Fixed.** It says that it may have been sent, and looks |
+| 87 | "Send again" on a failed sending used the old words, also when the date or the owner had changed since | **Fixed.** It is refused, and a new one shows the words first |
+| 88 | "Keep my changes" on a meeting could ask the same question for ever, or call a save failed that had worked | **Fixed**, but only after a second try: see rows 96 and 97 |
+| 89 | A pair of names that somebody else had settled stayed on the page, with "the pair is still waiting" | **Fixed.** |
+| 90 | "Copy reminder" put the title of restricted work into a message, which the e-mail never does | **Fixed.** It names nothing then |
+| 91 | A director's home page loaded every decision of the company to count the open ones | **Fixed.** It asks for the open ones |
+| 92 | A question whose answer cites nothing read the whole record twice | **Fixed.** Once |
+| 93 | Twenty names approved one by one compared all names twenty times, side by side | **Fixed.** One comparison at a time for each company, and one more for what came meanwhile |
+| 94 | Smaller ones in the fixes of the fourth audit: choosing a third company hung; a director whose seat was not known yet still read "All clear"; "Nothing was closed" was not always true | **Fixed.** |
+
+**Tried in a browser, 2027-01-02.** Four testers used the whole product in Chrome as a founder, an executive, a director, an investor
+and an observer, with a made-up company and a real chat model. No page failed, and nobody saw anything above their clearance.
+
+| # | What | Where it stands |
+|---|---|---|
+| 95 | A meeting could not be cancelled anywhere: the calendar sent people to the meeting's page, which had no button | **Fixed.** It says first what cancelling closes |
+| 96 | Two people changed one meeting: the second was told to open it again, and found the old one there. The server and the page did not agree on the words of that refusal | **Fixed**, and a test now reads the server's own words |
+| 97 | A meeting saved while the answer was lost was called failed | **Fixed.** What is on record decides |
+| 98 | No page said which company somebody is in, and a link to a company that is not theirs was called "another of your companies" | **Fixed.** The name is in the side menu, and the question names the one they are in |
+| 99 | A decision said "Later replaced by" and, under it, "nothing has replaced it" | **Fixed** |
+| 100 | Somebody who may not read the documents or the facts was told that there are none, was told to approve facts, and was offered "Chase" and "Prepare" | **Fixed** |
+| 101 | The invitation said that an observer reads "everything not restricted". They read public documents only | **Fixed.** What they read of hand-written records is row 62 |
+| 102 | Marking somebody present moved the row, and a second click marked the next person | **Fixed.** The list keeps its order |
+| 103 | On "Facts to approve" a long document name, and a label, ran over the fact | **Fixed** |
+| 104 | Nobody was warned that an outcome was being recorded for a meeting still to come | **Fixed.** A warning, not a ban |
+| 105 | An action in corrected notes could be recorded a second time without a word | **Fixed.** A warning. It does not find the first one |
+| 106 | A reminder that cannot be sent had no button and no reason; "Approve" on a suggestion was grey without one | **Fixed** |
+| 107 | Two people read different totals of names and connections, because another name for the same thing was counted for one of them | **Fixed** |
+| 108 | Smaller ones: a published pack offered to add documents; two choices that looked the same; one name listed twice; "Nothing on record" after names were approved; "Decided at this meeting" over what was not; a second invitation that stops the first; a source link that could never be opened; "1 could not be" without its name | **Fixed** |
+| 109 | After a meeting was cancelled, its open decisions could still be passed, and the meeting itself could still be edited | **Fixed**, on the server too. An open decision can be deferred or withdrawn |
+| 110 | "Read before a meeting" counted meetings with nothing to read, and a meeting's page said "no decision" to somebody who may not see it | **Fixed** |
+| 111 | A very long company name broke the "Choose a workspace" question and the side menu | **Fixed** |
+| 112 | Two people of one name looked the same when an owner was chosen and in the list of who was there | **Fixed.** Their organisation and role are added |
+| 113 | A decision whose replacement stands only in a document can still be replaced by another | **Left on purpose.** Only a person says what replaced it |
 
 ## P9 — Product quality gates and operations
 

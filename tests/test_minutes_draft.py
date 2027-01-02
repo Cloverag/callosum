@@ -108,14 +108,28 @@ def test_only_what_everybody_may_read_goes_in(ws):
             "Owner: Maya Chen\nTakes effect: 1 February 2027\nWhy: Cheaper\n"
             'Positions\n  Maya Chen: backed it. "Go"\n'
             "Commitments\n  Find the office. Owner: Maya Chen. Due 1 March 2027",
+            "Other decisions are on record that not everybody may read. They are not written here.",
         ]),
     }
     assert _admin("SELECT count(*) FROM minutes WHERE workspace_id = %s", (ws,))[0][0] == 0
 
 
+def test_minutes_never_say_that_nothing_was_decided_when_something_was(ws):
+    """Found by walking through the real product: two Internal decisions, and final minutes that denied them."""
+    meeting = _meeting(ws)
+    _new("decision", ws, meeting_id=meeting, title=f"{SECRET} pilot", sensitivity=1)
+    got = _client(ws, "founder").get(f"/api/minutes/draft?meeting_id={meeting}").json()
+    assert "No decisions" not in got["body"] and "Decisions are on record that not everybody may read" in got["body"]
+    assert SECRET not in got["body"] and got["left_out"] == 1
+
+
 def test_an_empty_meeting_says_only_that_nothing_was_decided(ws):
     got = _client(ws, "exec").get(f"/api/minutes/draft?meeting_id={_meeting(ws, 'in_progress')}").json()
     assert got == {"body": "Q4 board\n2 January 2027\n\nNo decisions are recorded.", "left_out": 0}
+    _admin("UPDATE workspace SET time_zone = 'Asia/Kolkata' WHERE id = %s", (ws,))
+    _admin("UPDATE meeting SET scheduled_start = '2027-01-02 20:00+00' WHERE workspace_id = %s", (ws,))
+    meeting = _admin("SELECT id FROM meeting WHERE workspace_id = %s", (ws,))[0][0]
+    assert "\n3 January 2027\n" in _client(ws, "exec").get(f"/api/minutes/draft?meeting_id={meeting}").json()["body"]
 
 
 def test_who_and_when_may_ask(ws):

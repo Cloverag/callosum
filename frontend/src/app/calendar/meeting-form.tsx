@@ -6,8 +6,8 @@ import { Dialog, DialogCancel } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { dayKey } from "@/lib/calendar";
+import { formatDate } from "@/lib/utils";
 import {
-  MEETING_STATUSES,
   MEETING_STATUS_LABEL,
   changesBetween,
   meetingsApi,
@@ -76,8 +76,9 @@ export function MeetingForm({
   // version after a conflict. Saving against `editing` again would be refused as stale.
   const [newer, setNewer] = React.useState<Meeting | null>(null);
   const base = newer ?? editing;
-  // The only two a new meeting can be: the rest describe one that has happened.
-  const statuses = editing ? MEETING_STATUSES : (["draft", "scheduled"] as const);
+  // The only two that can be chosen here. Starting, closing and cancelling are final or nearly so: they are
+  // done on the meeting's own page, which says what each of them means.
+  const statuses: readonly MeetingStatus[] = editing && !["draft", "scheduled"].includes(editing.status) ? [editing.status] : ["draft", "scheduled"];
 
   React.useEffect(() => {
     if (!open) return;
@@ -106,12 +107,22 @@ export function MeetingForm({
 
   /** A meeting that has no day yet can be renamed without one, until it is scheduled. */
   const mayWait = base !== null && !base.scheduled_start && status !== "scheduled";
-  const backwards = start !== "" && end !== "" && end <= start;
+  /** What the inputs say, for a meeting as it is on record. */
+  const shown = (m: Meeting) => [m.scheduled_start ? toDateInput(m.scheduled_start) : "", m.scheduled_start ? toTimeInput(m.scheduled_start) : "09:00", m.scheduled_end ? toTimeInput(m.scheduled_end) : "10:00"];
+  const moves = (m: Meeting) => shown(m).join() !== [date, start, end].join();
+  const moved = base === null || moves(base);
+  /** Seen from another time zone it can run past midnight, which the one date field does not show. */
+  const overnight = !!base?.scheduled_start && !!base.scheduled_end && toDateInput(base.scheduled_start) !== toDateInput(base.scheduled_end);
+  const nextDay = overnight && end !== "" && end <= start;
+  const backwards = moved && !nextDay && start !== "" && end !== "" && end <= start;
   const needed = [title.trim() === "" && "title", date === "" && !mayWait && "date", start === "" && "start", end === "" && "end"].filter((n) => n !== false);
 
   /** Local date + time inputs to the ISO instant the API stores. */
-  function isoAt(time: string): string | null {
-    return date === "" ? null : new Date(`${date}T${time}`).toISOString();
+  function isoAt(time: string, later = false): string | null {
+    if (date === "") return null;
+    const at = new Date(`${date}T${time}`);
+    if (later) at.setDate(at.getDate() + 1);
+    return at.toISOString();
   }
 
   // Only where the clocks differ on that day: two zones can agree in winter and not in summer.
@@ -120,7 +131,7 @@ export function MeetingForm({
   const companyTime = companyZone && starts && timeIn(companyZone, starts) !== timeIn(deviceZone(), starts) ? timeIn(companyZone, starts) : null;
 
   /** Saves against a known version, so "Keep my changes" can run the same save against theirs. */
-  async function save(againstVersion: number | null) {
+  async function save(againstVersion: number | null, theirs?: Meeting) {
     setSaving(true);
     setSaveError(null);
     try {
@@ -139,8 +150,7 @@ export function MeetingForm({
         // left empty, because the API reads `null` as "clear this".
         const changes = changesBetween(base, {
           title,
-          scheduled_start: isoAt(start),
-          scheduled_end: isoAt(end),
+          ...(moved && { scheduled_start: isoAt(start), scheduled_end: isoAt(end, nextDay) }),
           location: location.trim() === "" ? null : location,
         });
         current = base;
@@ -151,9 +161,10 @@ export function MeetingForm({
       }
       // Status is not a field of either request: it moves through the state machine, so it
       // is a second call and only when it differs. A new meeting always starts as a draft.
-      if (status !== current.status) {
+      // One that was not touched here is theirs to choose, and stays.
+      if (status !== (editing?.status ?? "draft") && status !== (theirs ?? current).status) {
         try {
-          await meetingsApi.transition(current.id, status, current.version);
+          await meetingsApi.transition(current.id, status, current === base ? (againstVersion ?? current.version) : current.version);
         } catch (error) {
           // The calendar behind this form must show the half that did save.
           if (current !== base) onSaved?.();
@@ -171,13 +182,19 @@ export function MeetingForm({
   }
 
   async function handleSaveError(error: unknown) {
-    if (!(error instanceof ApiError)) {
-      setSaveError("Something went wrong saving this meeting.");
+    // "http_error" is a server in between: Meridian's own refusals have a name, and were not saved.
+    if (!(error instanceof ApiError) || error.status === 0 || (error.status >= 500 && error.code === "http_error")) {
+      // The answer was lost, which says nothing about the save. What is on record does.
+      const now = editing && (await meetingsApi.get(editing.id).catch(() => null));
+      onSaved?.();
+      if (now && now.version !== editing.version && now.status === status && !moves(now) && now.title === title.trim() && (now.location ?? "") === location.trim()) return onClose();
+      setSaveError(editing ? "Meridian did not answer, so this may not have been saved. Save it again." : "Meridian did not answer, so this meeting may have been made. Look in the calendar before you save it again.");
       return;
     }
 
     // The one refusal the reader can settle, so it is shown as a choice, with what is there now.
     if (error.isStale && editing) {
+      onSaved?.(); // what is behind this form is out of date, and "Edit" would open it again
       // If their version cannot be read either, the message below still says what happened.
       const theirs = await meetingsApi.get(editing.id).catch(() => null);
       const versions = error.versions;
@@ -226,6 +243,10 @@ export function MeetingForm({
               <dd className="min-w-0 break-words text-foreground">{conflict.theirs.title}</dd>
             </div>
             <div className="flex gap-2">
+              <dt className="w-24 shrink-0 text-muted-foreground">Their time</dt>
+              <dd className="min-w-0 break-words text-foreground">{conflict.theirs.scheduled_start ? `${formatDate(conflict.theirs.scheduled_start)}, ${timeIn(deviceZone(), new Date(conflict.theirs.scheduled_start))}` : "No day yet"}</dd>
+            </div>
+            <div className="flex gap-2">
               <dt className="w-24 shrink-0 text-muted-foreground">Their location</dt>
               <dd className="min-w-0 break-words text-foreground">{conflict.theirs.location ?? "None"}</dd>
             </div>
@@ -257,9 +278,8 @@ export function MeetingForm({
               type="button"
               disabled={saving}
               onClick={() => {
-                const against = conflict.current;
                 setConflict(null);
-                void save(against);
+                void save(conflict.current, conflict.theirs);
               }}
             >
               Keep my changes

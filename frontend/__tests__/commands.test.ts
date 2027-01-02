@@ -1,4 +1,4 @@
-import { matching, leansOnLast, readCommand, topicOf } from "../src/lib/commands";
+import { matching, leansOnLast, ME, readCommand, topicOf } from "../src/lib/commands";
 
 describe("what the panel does without the AI", () => {
   it.each([
@@ -35,6 +35,22 @@ describe("what the panel does without the AI", () => {
     "Show me why we rejected Model B",
   ])("leaves a question to the AI: %s", (said) => expect(readCommand(said)).toBeNull());
 });
+
+// Found by the audit of 2027-01-02: each of these opened the wrong thing.
+it.each([
+  ["Anything to do before the meeting?", null],
+  ["Add Priya to the board", { kind: "go", href: "/people", label: "People" }],
+  ["add Priya Nair to our board", { kind: "go", href: "/people", label: "People" }],
+  ["Invite Priya to the board", { kind: "go", href: "/people", label: "People" }],
+  ["Set up a meeting for Thursday", { kind: "form", form: "meeting", title: "", rest: "for Thursday" }],
+  ["Approve all facts", { kind: "view", view: "facts" }],
+  ["Approve the minutes", { kind: "go", href: "/minutes", label: "Minutes" }],
+  ["What do I owe the board, and by when?", { kind: "view", view: "owes", about: ME }],
+  ["What have I promised?", { kind: "view", view: "owes", about: ME }],
+  ["My open commitments", { kind: "view", view: "owes", about: ME }],
+  ["What do I owe Ana about the lease?", null],
+  ["Nora to call Northwind next week", { kind: "form", form: "commitment", title: "For Nora to call Northwind next week" }],
+])("reads %s", (said, command) => expect(readCommand(said)).toEqual(command));
 
 it("finds records by the words that matter, best first", () => {
   const records = ["Reject Pricing Model B", "Hire a CFO", "Pricing"].map((words) => ({ words }));
@@ -132,4 +148,8 @@ it("does not turn a refusal or a motion into a promise", () => {
     expect([said, JSON.stringify(readCommand(said))]).toEqual([said, expect.not.stringContaining("commitment")]);
   }
   expect(readCommand("Record that Raj will sell")).toMatchObject({ kind: "form", form: "commitment", title: "For Raj to sell" });
+});
+
+it.each(["Add pricing to the board", "Bring the term sheet to the board", "Add a slide on churn to the board", "Invite rates dropped, why?"])("does not take a topic for a person: %s", (text) => {
+  expect(readCommand(text)).not.toEqual({ kind: "go", href: "/people", label: "People" });
 });

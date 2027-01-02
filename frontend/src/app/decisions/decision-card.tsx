@@ -65,7 +65,7 @@ export function DecisionCard({
           href={`#${replacement.id}`}
           className="inline-block py-0.5 text-sm font-medium break-words text-accent-emphasis underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
         >
-          {decision.status === "superseded" ? "Replaced by" : decision.status === "deferred" ? "Taken up again as" : "Replacement proposed:"} “{replacement.title}”
+          {decision.status === "superseded" ? "Replaced by" : decision.status === "deferred" ? "Followed by" : "Replacement proposed:"} “{replacement.title}”
         </a>
       )}
       <ReplacedNote decision={decision} all={all} memory={memory} />

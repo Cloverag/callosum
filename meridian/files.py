@@ -101,16 +101,30 @@ def _docx(data: bytes, _max_chars: int) -> ReadFile:
     from docx.table import Table
 
     document = docx.Document(io.BytesIO(data))
-    parts: list[str] = []
-    for block in document.iter_inner_content():  # a table stays where the writer put it
-        if isinstance(block, Table):
-            for row in block.rows:
-                # A merged cell is given once for each column it covers.
-                cells = [next(same) for _, same in groupby(row.cells, key=lambda cell: cell._tc)]
-                parts.append(" | ".join(cell.text.strip() for cell in cells))
-        elif block.text.strip():
-            parts.append(block.text)
-    return ReadFile("\n".join(parts), has_pictures=bool(document.element.body.xpath(".//w:drawing | .//w:pict")))
+    # The reader passes over what stands inside one of these: words added with "Track Changes", and the fields
+    # of a template. Their words move up into the paragraph or the page. Deleted words stay out.
+    for wrap in document.element.body.xpath(
+        ".//w:ins | .//w:moveTo | .//w:sdt | .//w:sdtContent | .//w:smartTag | .//w:fldSimple | .//w:customXml"
+    ):
+        for inner in list(wrap):
+            if not inner.tag.endswith(("}sdtPr", "}sdtEndPr", "}customXmlPr", "}smartTagPr")):
+                wrap.addprevious(inner)
+        wrap.getparent().remove(wrap)
+
+    def lines(container) -> list[str]:
+        """Of the page, or of one cell, which can hold a table again."""
+        found: list[str] = []
+        for block in container.iter_inner_content():  # a table stays where the writer put it
+            if isinstance(block, Table):
+                for row in block.rows:
+                    # A merged cell is given once for each column it covers.
+                    cells = [next(same) for _, same in groupby(row.cells, key=lambda cell: cell._tc)]
+                    found.append(" | ".join("\n".join(lines(cell)).strip() for cell in cells))
+            elif block.text.strip():
+                found.append(block.text)
+        return found
+
+    return ReadFile("\n".join(lines(document)), has_pictures=bool(document.element.body.xpath(".//w:drawing | .//w:pict")))
 
 
 def _plain(data: bytes, _max_chars: int) -> ReadFile:

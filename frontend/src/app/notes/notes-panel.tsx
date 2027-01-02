@@ -27,6 +27,9 @@ import { SuggestionItem } from "./suggestion-item";
 
 const POLL_MS = 5000;
 
+/** Said over the notes, to those who approve and to those who read. */
+export const NOTES_LINE = (canEdit: boolean) => `The AI suggests what to record. Nothing is recorded until ${canEdit ? "you approve" : "a founder, an admin or an executive approves"} it.`;
+
 /**
  * Meeting notes and the review of what the AI suggested from them: every meeting's on the
  * notes page, one meeting's while that meeting is being run.
@@ -147,11 +150,11 @@ export function NotesPanel({
           <>
             {data.withheld > 0 && (
               <p className="text-sm text-muted-foreground">
-                {data.withheld} more {data.withheld === 1 ? "set of notes is" : "sets of notes are"} above your clearance.
+                {data.withheld}{data.notes.length > 0 && " more"} {data.withheld === 1 ? "set of notes is" : "sets of notes are"} above your clearance.
               </p>
             )}
             {data.notes.length === 0 && (
-              <EmptyList title="No meeting notes yet.">
+              <EmptyList title={data.withheld > 0 ? "No meeting notes that you can read." : "No meeting notes yet."}>
                 {canEdit && !closed && "Add your notes or a transcript, and the AI suggests the decisions and actions in it."}
                 {canEdit && !closed && !meeting && (
                   <span className="mt-4 block border-t border-border pt-4">
@@ -304,7 +307,7 @@ function NoteCard({
       {note.suggestions.length > 0 && (
         <ul className="divide-y divide-border border-t border-border">
           {note.suggestions.map((s) => (
-            <SuggestionItem key={s.id} suggestion={s} sensitivity={note.sensitivity} decisions={decisions} members={members} closed={closed} onDecided={onDecided} />
+            <SuggestionItem key={s.id} suggestion={s} sensitivity={note.sensitivity} decisions={decisions} members={members} closed={closed} again={note.corrects_id !== null} onDecided={onDecided} />
           ))}
         </ul>
       )}

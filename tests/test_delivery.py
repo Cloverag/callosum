@@ -9,6 +9,8 @@ import threading
 import time
 import uuid
 from datetime import date, timedelta
+from email import message_from_bytes, policy
+from email.utils import parsedate_to_datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import psycopg
@@ -132,6 +134,7 @@ def hook():
 
 class FakeSMTP:
     sent: list = []
+    encrypted = False
     #: Raised by the named step: {"connect": exc} or {"send": exc}.
     fail: dict = {}
 
@@ -142,6 +145,7 @@ class FakeSMTP:
 
     def starttls(self, context=None):
         assert context is not None
+        self.encrypted = True
 
     def login(self, username, password):
         pass
@@ -149,7 +153,9 @@ class FakeSMTP:
     def send_message(self, message, to_addrs=None):
         if exc := self.fail.get("send"):
             raise exc
-        self.sent.append((message, to_addrs))
+        assert self.encrypted  # or a password and the words go over the line in the clear
+        # As a mail program reads it, not as it was built.
+        self.sent.append((message_from_bytes(message.as_bytes(), policy=policy.default), to_addrs))
 
     def quit(self):
         raise smtplib.SMTPResponseException(421, b"later")  # must not undo an accepted message
@@ -199,16 +205,26 @@ def _lapse(delivery_id):
     _admin("UPDATE delivery SET held_until = now() - interval '1 second' WHERE id = %s", (delivery_id,))
 
 
-def test_off_by_default_and_no_worker(company, channels, monkeypatch):
+def test_off_by_default(company, channels, monkeypatch):
     work = company.work()
     assert delivery.channels(company.ws) == {"reminder": False, "task": False, "task_name": None}
     for kind in ("reminder", "task"):
         with pytest.raises(delivery.DeliveryLockedError):
             delivery.preview(work, kind, clearance=4, workspace_id=company.ws)
-    started = []
-    monkeypatch.setattr(threading, "Thread", lambda **kw: started.append(kw))
-    delivery.start_worker()
-    assert started == []
+    for name in ("SMTP_PORT", "SMTP_STARTTLS", "TASK_WEBHOOK_NAME"):  # copied from .env.example, left empty
+        monkeypatch.setenv(f"MERIDIAN_{name}", "")
+    api_settings.cache_clear()
+    left = api_settings()
+    assert (left.smtp_port, left.smtp_starttls, left.task_webhook_name) == (587, True, "Tasks")
+
+
+def test_what_waits_when_a_channel_is_switched_off_is_cancelled(company, channels, mail):
+    _mail_on(channels)
+    made = company.confirm(company.work(), "reminder")
+    channels()
+    delivery.run_due()
+    status, _, why, *_ = company.row(made.id)
+    assert status == "cancelled" and "not set up" in why and mail.sent == []
 
 
 def test_the_words_must_match(company, channels, mail):
@@ -231,7 +247,7 @@ def test_the_words_must_match(company, channels, mail):
     delivery.send(made.id, company.ws)
     assert company.row(made.id)[:2] == ("delivered", 1)
     (message, to), = mail.sent
-    assert to == ["ada@example.com"] and message["Message-ID"] == f"<{made.id}@meridian>"
+    assert to == ["ada@example.com"] and message["Message-ID"] == f"<{made.id}@example.com>"
     assert message.get_content() == words.body
     trail = _admin("SELECT string_agg(payload::text, ' ') FROM audit_event WHERE workspace_id = %s AND payload ? 'delivery_id'", (company.ws,))[0]
     assert made.id in trail and "ada@" not in trail and "lease" not in trail
@@ -244,13 +260,18 @@ def test_restricted_words_name_nothing_and_a_low_reader_sees_nothing(company, ch
     words = delivery.preview(work, "reminder", clearance=4, workspace_id=company.ws)
     said = words.subject + words.body
     assert "finance" not in said and "office" not in said and company.decision not in said
-    assert "2030-05-01" in said and "https://m.example/commitments" in said
+    assert "1 May 2030" in said and "https://m.example/commitments" in said
     with pytest.raises(delivery.DeliveryLockedError, match="restricted"):
         delivery.preview(work, "task", clearance=4, workspace_id=company.ws)
     with pytest.raises(commitments.CommitmentNotFound):
         delivery.preview(work, "reminder", clearance=1, workspace_id=company.ws)
     with pytest.raises(commitments.CommitmentNotFound):
         delivery.confirm(work, "reminder", words, **company.who(clearance=1))
+    open_work = company.work("Open work")  # its decision was restricted afterwards
+    _admin("UPDATE decision SET sensitivity = 3 WHERE workspace_id = %s", (company.ws,))
+    with pytest.raises(commitments.CommitmentNotFound):
+        delivery.preview(open_work, "reminder", clearance=1, workspace_id=company.ws)
+    _admin("UPDATE decision SET sensitivity = 0 WHERE workspace_id = %s", (company.ws,))
     made = delivery.confirm(work, "reminder", words, **company.who())
     for act in (delivery.cancel, delivery.retry):
         with pytest.raises(delivery.DeliveryNotFound):
@@ -268,6 +289,7 @@ def test_timeout_then_success_is_one_task_under_one_key(company, channels, hook,
     hook.script = ["slow"]
     delivery.send(made.id, company.ws)
     assert company.row(made.id)[:2] == ("waiting", 1)
+    assert "\n" not in delivery.preview(company.work("Two\n\nlines: x"), "task", clearance=4, workspace_id=company.ws).subject
     delivery.send(made.id, company.ws)  # not due for a minute
     assert len(hook.got) == 1
     # Edited while waiting: the second try still carries what was confirmed.
@@ -282,7 +304,7 @@ def test_timeout_then_success_is_one_task_under_one_key(company, channels, hook,
     assert json.loads(sent) == {
         "id": work, "title": "Sign the lease", "detail": "Two floors.\nCheck: the break clause.",
         "due_date": "2030-05-01", "owner": "Ada Owner", "decision": "Open an office",
-        "link": f"https://m.example/decisions/{company.decision}",
+        "link": f"https://m.example/decisions/{company.decision}?company={company.ws}",
     }
     done = commitments.get_commitment(work, workspace_id=company.ws, clearance=4)
     assert (done.delivery_status, done.external_system, done.external_task_id) == ("delivered", "Tracker", "T-1")
@@ -294,18 +316,147 @@ def test_failures_run_out_and_a_person_retries_once(company, channels, hook):
     _hook_on(channels, company, hook)
     work = company.work()
     made = company.confirm(work, "task")
-    hook.script = [(500, {}), (429, {}), (200, {"nothing": 1}), (503, {}), (500, {})]
+    hook.script = [(500, {}), (429, {}), (502, {}), (503, {}), (500, {})]
     for _ in range(5):
         _due_now(made.id)
         delivery.send(made.id, company.ws)
-    assert company.row(made.id)[:2] == ("failed", 5)
+    # A failure may hide a task that was made, so no second one can be sent beside it.
+    assert company.row(made.id)[:2] == ("unclear", 5)
+    with pytest.raises(delivery.DeliveryLockedError):
+        company.confirm(work, "task")
     assert delivery.retry(made.id, **company.who()).status == "waiting"
     with pytest.raises(delivery.DeliveryLockedError):  # pressed twice
         delivery.retry(made.id, **company.who())
     hook.script = [(400, {"error": "secret words of theirs"})]
     delivery.send(made.id, company.ws)
     status, attempts, error, *_ = company.row(made.id)
-    assert (status, attempts) == ("failed", 6) and "400" in error and "secret" not in error
+    assert (status, attempts) == ("unclear", 6) and "400" in error and "secret" not in error
+    assert len({h["Idempotency-Key"] for h, _ in hook.got}) == 1
+
+
+def test_a_task_that_may_be_there_cannot_be_cancelled_into_a_second_one(company, channels, hook):
+    _hook_on(channels, company, hook)
+    work, refused = company.work(), company.work("Other")
+    made = company.confirm(work, "task")
+    hook.script = [(500, {}), (400, {})]
+    delivery.send(made.id, company.ws)
+    assert delivery.cancel(made.id, **company.who()).status == "unclear"
+    with pytest.raises(delivery.DeliveryLockedError):
+        company.confirm(work, "task")
+    # A person who looked settles it, also when whoever confirmed it has left.
+    _admin("UPDATE membership SET active = false WHERE principal_id = %s", (company.founder,))
+    other = company.who(actor=company.person("admin", 4))
+    with pytest.raises(delivery.DeliveryLockedError, match="may no longer"):
+        delivery.retry(made.id, **other)
+    assert delivery.cancel(made.id, **other).status == "cancelled"
+    _admin("UPDATE membership SET active = true WHERE principal_id = %s", (company.founder,))
+    assert company.confirm(work, "task").status == "waiting"
+    # Refused at the first try: it is not there, and may be sent anew.
+    first = company.confirm(refused, "task")
+    delivery.send(first.id, company.ws)
+    assert company.row(first.id)[0] == "failed"
+    delivery.retry(first.id, **company.who())
+    hook.script = [(401, {})]
+    delivery.send(first.id, company.ws)
+    assert company.row(first.id)[0] == "failed"  # two clear refusals are not a doubt
+    assert company.confirm(refused, "task").status == "waiting"
+
+
+def test_a_failed_one_is_not_sent_again_with_words_that_are_out_of_date(company, channels, hook):
+    _hook_on(channels, company, hook)
+    work = company.work()
+    made = company.confirm(work, "task")
+    hook.script = [(400, {})]
+    delivery.send(made.id, company.ws)
+    _admin("UPDATE commitment SET due_date = current_date + 90 WHERE id = %s", (work,))
+    with pytest.raises(delivery.DeliveryLockedError, match="has changed since"):
+        delivery.retry(made.id, **company.who())
+    assert company.confirm(work, "task").status == "waiting"  # with the new words
+
+
+def test_a_server_that_never_finishes_holds_nobody_up(company, channels, hook, mail, monkeypatch):
+    _hook_on(channels, company, hook)
+    monkeypatch.setattr(delivery, "AT_MOST", 0.2)
+    made = company.confirm(company.work(), "task")
+    hook.delay = 3.0
+    started = time.monotonic()
+    delivery.send(made.id, company.ws)
+    assert time.monotonic() - started < 2 and company.row(made.id)[0] == "waiting"
+    _mail_on(channels)
+    monkeypatch.setattr(delivery, "_mail", lambda row: time.sleep(0.5))
+    sent = company.confirm(company.work("Two"), "reminder")
+    delivery.send(sent.id, company.ws)
+    assert company.row(sent.id)[0] == "unclear"
+
+
+def test_only_an_https_link_is_kept_and_no_redirect_is_followed(company, channels, hook):
+    _hook_on(channels, company, hook)
+    for answer, want in (((200, {"id": "T-1", "url": "javascript:alert(1)"}), ("delivered", None)),
+                         ((200, {"id": "T-2", "url": "http://tasks.example/2"}), ("delivered", None)),
+                         ((302, {"id": "T-3"}), ("failed", None))):
+        made = company.confirm(company.work(), "task")
+        hook.script, hook.got = [answer], []
+        delivery.send(made.id, company.ws)
+        row = company.row(made.id)
+        assert (row[0], row[4]) == want and len(hook.got) == 1
+
+
+def test_a_webhook_without_a_secret_or_a_company_is_off(company, channels):
+    whole = {"task_webhook_url": "http://127.0.0.1:1", "task_webhook_secret": SECRET, "task_webhook_workspace": company.ws}
+    for missing in whole:
+        channels(**{k: v for k, v in whole.items() if k != missing})
+        assert delivery.channels(company.ws)["task"] is False
+
+
+def test_an_endless_answer_is_not_read_to_its_end(company, channels, hook):
+    _hook_on(channels, company, hook)
+    made = company.confirm(company.work(), "task")
+    hook.script = [(200, {"id": "T-1", "more": "x" * 200_000})]
+    delivery.send(made.id, company.ws)
+    assert company.row(made.id)[0] == "unclear"
+
+
+@pytest.mark.parametrize("answer", [{"status": "ok"}, {}, {"id": None}, {"data": {"id": 1}}])
+def test_a_system_that_takes_it_and_gives_no_number_is_not_asked_twice(company, channels, hook, answer):
+    """It may not know the key, and then five tries would make five tasks."""
+    _hook_on(channels, company, hook)
+    made = company.confirm(company.work(), "task")
+    hook.script = [(200, answer)]
+    delivery.send(made.id, company.ws)
+    _due_now(made.id)
+    delivery.send(made.id, company.ws)
+    assert company.row(made.id)[:2] == ("unclear", 1) and len(hook.got) == 1
+
+
+@pytest.mark.parametrize("title", [
+    "=?utf-8?q?Wire_the_money?=",
+    "Short",
+    "supercalifragilisticexpialidocious निर्णय North café बोर्ड pricing " * 5,  # broken by the real mail server's test
+    "a plain title that is long enough to need more than one line in the header " * 3,
+])
+def test_a_title_reads_in_the_mail_as_it_did_in_the_preview(company, channels, mail, title):
+    _mail_on(channels)
+    made = company.confirm(company.work(title.strip()), "reminder")
+    delivery.send(made.id, company.ws)
+    (message, _), = mail.sent
+    subject, body = _admin("SELECT subject, body FROM delivery WHERE id = %s", (made.id,))
+    assert message["Subject"] == subject and message.get_content() == body
+    assert abs(parsedate_to_datetime(message["Date"]).timestamp() - time.time()) < 60
+    assert message["Message-ID"] == f"<{made.id}@example.com>"
+
+
+@pytest.mark.parametrize("address, got", [
+    ("pat@bücher.example", ("delivered", "pat@xn--bcher-kva.example")),
+    ("josé@example.com", ("failed", None)),
+    ("pat@" + "é" * 80 + ".example", ("failed", None)),
+])
+def test_an_address_in_other_letters(company, channels, mail, address, got):
+    _mail_on(channels)
+    work = company.work()
+    _admin("UPDATE board_member SET contact_email = %s WHERE workspace_id = %s", (address, company.ws))
+    made = company.confirm(work, "reminder")
+    delivery.send(made.id, company.ws)
+    assert (company.row(made.id)[0], mail.sent[0][1][0] if mail.sent else None) == got
 
 
 def test_a_company_can_only_confirm_so_many_an_hour(company, channels, mail, monkeypatch):
@@ -339,10 +490,36 @@ def test_the_worker_finds_due_rows_and_a_crash_sends_the_task_again(company, cha
     assert len(hook.got) == 1 and company.row(made.id)[:2] == ("delivered", 2)
 
 
+def test_port_465_speaks_tls_from_the_first_byte(company, channels, mail, monkeypatch):
+    _mail_on(channels)
+    monkeypatch.setenv("MERIDIAN_SMTP_PORT", "465")
+    api_settings.cache_clear()
+    asked = []
+
+    class Tls(FakeSMTP):
+        encrypted = True
+
+        def __init__(self, host, port, timeout=None, context=None):
+            asked.append((port, context is not None))
+            super().__init__(host, port, timeout)
+
+        def starttls(self, context=None):
+            raise AssertionError("it is encrypted already")
+
+    monkeypatch.setattr(smtplib, "SMTP_SSL", Tls)
+    made = company.confirm(company.work(), "reminder")
+    delivery.send(made.id, company.ws)
+    assert asked == [(465, True)] and company.row(made.id)[0] == "delivered"
+
+
 @pytest.mark.parametrize("step, error, status", [
     ("connect", OSError("refused"), "waiting"),
     ("send", smtplib.SMTPDataError(451, b"try later"), "waiting"),
-    ("send", smtplib.SMTPRecipientsRefused({}), "failed"),
+    ("send", smtplib.SMTPDataError(554, b"looks like spam"), "failed"),
+    ("send", smtplib.SMTPSenderRefused(550, b"not you", "a"), "failed"),
+    ("connect", smtplib.SMTPAuthenticationError(535, b"wrong password for board"), "waiting"),
+    ("send", smtplib.SMTPRecipientsRefused({"a": (550, b"no such person")}), "failed"),
+    ("send", smtplib.SMTPRecipientsRefused({"a": (450, b"greylisted")}), "waiting"),
     ("send", smtplib.SMTPServerDisconnected("gone"), "unclear"),
     ("send", TimeoutError(), "unclear"),
 ])
@@ -377,8 +554,9 @@ def test_a_crash_during_an_email_is_unclear_until_a_person_says(company, channel
     (2, "UPDATE commitment SET status = 'cancelled' WHERE workspace_id = %(ws)s", "closed"),
     (2, "UPDATE membership SET active = false WHERE workspace_id = %(ws)s", "may no longer"),
     (2, "UPDATE membership SET role = 'investor' WHERE workspace_id = %(ws)s", "may no longer"),
-    (2, "UPDATE membership SET clearance = 1 WHERE workspace_id = %(ws)s", "may no longer"),
+    (4, "UPDATE membership SET role = 'exec' WHERE workspace_id = %(ws)s", "may no longer"),  # cleared for 3
     (2, "UPDATE board_member SET contact_email = 'new@example.com' WHERE workspace_id = %(ws)s", "address changed"),
+    (2, "UPDATE board_member SET active = false WHERE workspace_id = %(ws)s", "left the board"),
 ])
 def test_checked_again_before_sending(company, channels, mail, level, spoil, why):
     _mail_on(channels)

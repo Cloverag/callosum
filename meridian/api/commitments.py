@@ -24,7 +24,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from meridian import commitments as domain
 from meridian import paging
-from meridian.api.deps import CurrentPrincipal
+from meridian.api.deps import CurrentPrincipal, CurrentVoter
 from meridian.corrections import History
 
 
@@ -202,9 +202,9 @@ def update_commitment(
 
 @router.post("/{commitment_id}/updates", status_code=status.HTTP_201_CREATED)
 def record_update(
-    commitment_id: uuid.UUID, payload: CommitmentUpdateRecord, principal: CurrentPrincipal
+    commitment_id: uuid.UUID, payload: CommitmentUpdateRecord, principal: CurrentVoter
 ) -> domain.Commitment:
-    """Reports progress, optionally moving the status.
+    """Reports progress, optionally moving the status. A director may on work they own.
 
     **The note is required even when the status does not change.** A commitment's value
     is the trail of what happened to it, and an update with no reason is a row that says

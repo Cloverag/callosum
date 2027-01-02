@@ -116,7 +116,7 @@ def test_an_owner_must_be_an_active_member_of_this_board_but_may_stay_after_leav
     assert kept.owner_name == "Sam Roy"
 
 
-@pytest.mark.parametrize("outcome", ["rejected", "deferred", "withdrawn"])
+@pytest.mark.parametrize("outcome", ["rejected", "withdrawn"])
 @pytest.mark.parametrize("first", ["approved", "deferred"])
 def test_a_refused_replacement_frees_what_it_would_have_replaced(b, first, outcome):
     old = _move(b, _new(b), first)
@@ -131,6 +131,41 @@ def test_a_refused_replacement_frees_what_it_would_have_replaced(b, first, outco
             resolutions.create_resolution(new.id, "R", "text", workspace_id=b.ws)
     freed = decisions.get_decision(old.id, workspace_id=b.ws)
     assert (freed.superseded_by_id, freed.status) == (None, first)
+
+
+def _again(b, d, title):
+    now = decisions.get_decision(d.id, workspace_id=b.ws)
+    return decisions.supersede_decision(d.id, title, expected_version=now.version, workspace_id=b.ws)[0]
+
+
+def _stand(b, *ds):
+    now = [decisions.get_decision(d.id, workspace_id=b.ws) for d in ds]
+    return [(d.status, d.superseded_by_id) for d in now]
+
+
+def test_a_replacement_that_was_put_off_still_replaces_when_it_is_taken_up_and_passed(b):
+    """Otherwise two decisions that contradict each other are both in force."""
+    old = _move(b, _new(b), "approved")
+    off = _move(b, _again(b, old, "New price"), "deferred")
+    assert _stand(b, old, off) == [("approved", off.id), ("deferred", None)]
+    refused = _move(b, _again(b, off, "New price, again"), "rejected")
+    assert _stand(b, old, off, refused) == [("approved", off.id), ("deferred", None), ("rejected", None)]
+    last = _again(b, off, "New price, at last")
+    assert _stand(b, old, off) == [("approved", last.id), ("deferred", last.id)]
+    _move(b, last, "approved")
+    assert _stand(b, old, off) == [("superseded", last.id), ("deferred", last.id)]
+
+
+def test_a_decision_in_force_can_get_another_replacement_while_the_first_is_put_off(b):
+    old = _move(b, _new(b), "approved")
+    off = _move(b, _again(b, old, "Later"), "deferred")
+    other = _again(b, old, "Now")
+    with pytest.raises(decisions.DecisionLockedError):
+        _again(b, old, "A third")
+    _move(b, other, "approved")
+    assert _stand(b, old, off) == [("superseded", other.id), ("deferred", other.id)]
+    with pytest.raises(decisions.DecisionLockedError):
+        _again(b, off, "Later, after all")  # or it would be in force beside the other
 
 
 def test_withdrawn_is_only_from_proposed_and_is_final(b):
@@ -194,8 +229,17 @@ def test_evidence_is_the_documents_own_words_and_only_for_whoever_may_read_all_o
     assert high.post(remove).status_code == 204 and high.post(remove).status_code == 404
     assert high.get(record).json()["evidence"] == [] and low.get(record).json()["evidence_withheld"] == 0
     assert high.post(url, json=body).status_code == 201  # a removed quote may be added again
+
+    # A decision above the reader takes none from them, nor gives one up, though they may read the document.
+    body["document_id"] = doc
+    kept = low.post(url, json=body)
+    assert kept.status_code == 201
+    _admin("UPDATE decision SET sensitivity = 3 WHERE id = %s", (d.id,))
+    assert low.post(f"{url}/{kept.json()['id']}/remove").status_code == 404
+    assert low.post(url, json=body | {"quote": "Model B"}).status_code == 404
+    assert high.post(url, json=body | {"quote": "Model B"}).status_code == 201
     with store.pg(b.ws) as conn:
-        assert conn.execute("SELECT count(*) AS n FROM decision_evidence").fetchone()["n"] == 2  # the row stays
+        assert conn.execute("SELECT count(*) AS n FROM decision_evidence").fetchone()["n"] == 4  # the removed row stays
 
 
 def test_the_record_shows_what_came_of_it_and_counts_what_it_may_not(b):
@@ -221,8 +265,15 @@ def test_the_record_shows_what_came_of_it_and_counts_what_it_may_not(b):
     assert _client(b, 0).get(f"/api/decisions/{new.id}/record").status_code == 404
 
 
+def test_the_app_can_delete_from_three_tables_and_no_other():
+    with psycopg.connect(settings().postgres_dsn) as conn:
+        may = conn.execute("SELECT array_agg(table_name::text ORDER BY table_name) FROM information_schema.table_privileges"
+                           " WHERE grantee = 'callosum_app' AND privilege_type = 'DELETE'").fetchone()[0]
+    assert may == ["agenda_item", "board_pack_item", "meeting_document"]
+
+
 def test_the_database_itself_keeps_a_settled_decision_and_final_minutes(b):
-    d = _new(b)
+    d, other = _new(b), _new(b, "Still open")
     decisions.record_stance(d.id, "Sam Roy", "SUPPORTED", workspace_id=b.ws)
     d = _move(b, d, "approved")
     minutes = str(uuid.uuid4())
@@ -236,7 +287,11 @@ def test_the_database_itself_keeps_a_settled_decision_and_final_minutes(b):
         ("UPDATE decision_stance SET stance = 'OPPOSED' WHERE decision_id = %s", d.id),
         ("INSERT INTO decision_stance (decision_id, person_name, stance, workspace_id)"
          " SELECT id, 'Pat', 'OPPOSED', workspace_id FROM decision WHERE id = %s", d.id),
+        (f"UPDATE decision_stance SET decision_id = '{other.id}' WHERE decision_id = %s", d.id),
+        ("UPDATE decision SET id = uuid_generate_v4() WHERE id = %s", d.id),
         ("UPDATE minutes SET body = 'x' WHERE id = %s", minutes),
+        ("UPDATE minutes SET id = uuid_generate_v4() WHERE id = %s", minutes),
+        ("DELETE FROM meeting WHERE id = %s", b.meeting),  # would take all of it along
         ("DELETE FROM decision_stance WHERE decision_id = %s", d.id),
         ("DELETE FROM decision WHERE id = %s", d.id),
         ("DELETE FROM minutes WHERE id = %s", minutes),

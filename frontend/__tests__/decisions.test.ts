@@ -24,6 +24,7 @@ const STANCE = (over: Partial<Decision["stances"][number]>) => ({
   decision_id: "d-price-reject",
   workspace_id: "ws-1",
   person_name: "Priya Nair",
+  person_note: null,
   board_member_id: null,
   stance: "SUPPORTED" as const,
   comment: null,

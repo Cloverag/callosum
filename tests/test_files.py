@@ -136,3 +136,36 @@ def test_too_much_text_and_too_much_time_are_refused(monkeypatch):
 
 def test_what_the_database_cannot_hold_is_left_out():
     assert files.read(b"a\0b", "txt", max_chars=MOST).text == "ab"
+
+
+def test_a_word_file_keeps_added_words_and_the_fields_of_a_template_and_leaves_out_deleted_ones():
+    from docx.oxml import parse_xml
+    from docx.oxml.ns import nsdecls
+
+    def run(words):
+        return f'<w:r><w:t xml:space="preserve">{words}</w:t></w:r>'
+
+    document = docx.Document()
+    body = document.element.body
+    for xml in (
+        f'<w:p {nsdecls("w")}>{run("The price is ")}<w:del w:id="1" w:author="a"><w:r><w:delText>10</w:delText></w:r></w:del>'
+        f'<w:ins w:id="2" w:author="a">{run("20")}</w:ins>{run(" dollars.")}</w:p>',
+        f'<w:sdt {nsdecls("w")}><w:sdtPr><w:alias w:val="Hidden"/></w:sdtPr><w:sdtContent><w:p>{run("Resolved: ")}'
+        f'<w:sdt><w:sdtContent>{run("Priya is CFO.")}</w:sdtContent></w:sdt></w:p></w:sdtContent></w:sdt>',
+        f'<w:p {nsdecls("w")}>{run("End.")}</w:p>',
+    ):
+        body.insert(len(body) - 1, parse_xml(xml))
+    out = io.BytesIO()
+    document.save(out)
+    assert files.read(out.getvalue(), "docx", max_chars=MOST).text == "The price is 20 dollars.\nResolved: Priya is CFO.\nEnd."
+
+
+def test_a_table_inside_a_table_is_read_too():
+    document = docx.Document()
+    outer = document.add_table(rows=1, cols=2)
+    outer.cell(0, 0).text = "Actions"
+    inner = outer.cell(0, 1).add_table(rows=1, cols=2)
+    inner.cell(0, 0).text, inner.cell(0, 1).text = "Priya", "Send the budget"
+    out = io.BytesIO()
+    document.save(out)
+    assert files.read(out.getvalue(), "docx", max_chars=MOST).text == "Actions | Priya | Send the budget"

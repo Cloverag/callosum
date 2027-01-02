@@ -119,7 +119,10 @@ class GraphGateway:
         The rule is ``retrieve.graph_search``'s: an edge is readable only if its ``chunk_id``
         resolves to a chunk in this workspace at or below ``clearance``. It also needs a quote
         (``rules.md`` §2). An entity is readable only if a readable chunk mentions it or a
-        readable edge touches it. A missing chunk, chunk id, sensitivity or quote compares as
+        readable edge touches it. An approved edge goes to every entity of that name, whatever its
+        type, so a name shared by several counts only through a mention: an open edge to the one
+        would otherwise show that the other exists. Two names that are one thing are counted as one,
+        as the page draws them, or two people would read different totals. A missing chunk, chunk id, sensitivity or quote compares as
         null in Cypher, which is not true, so each of them withholds.
 
         Withheld rows leave the store only inside ``count()``. Entity attributes are never
@@ -136,7 +139,9 @@ class GraphGateway:
         if entities["readable"] > len(ids):
             relationships = self._readable_edges(ctx, clearance, max_relationships, list(ids))
         else:
-            relationships["rows"] = [r for r in relationships["rows"] if r["source"] in ids and r["target"] in ids]
+            rows = [r for r in relationships["rows"] if r["source"] in ids and r["target"] in ids]
+            cut = len(relationships["rows"]) - len(rows)
+            relationships |= {"rows": rows, "readable": relationships["readable"] - cut, "withheld": relationships["withheld"] + cut}
         return entities, relationships
 
     def _readable_entities(self, ctx: GraphContext, clearance: int, limit: int) -> dict:
@@ -145,19 +150,23 @@ class GraphGateway:
         with self._driver.session() as session:
             found = session.run(
                 """
+                MATCH (named:Entity {workspace_id: $workspace_id})
+                WITH named.name AS name, count(*) AS n
+                WITH collect(CASE WHEN n > 1 THEN name END) AS shared
                 MATCH (e:Entity {workspace_id: $workspace_id})
                 OPTIONAL MATCH (m:Chunk {workspace_id: $workspace_id})-[:MENTIONS]->(e)
                 WHERE m.sensitivity <= $clearance
-                WITH e, collect(m.id) AS mentions
+                WITH shared, e, collect(m.id) AS mentions
                 OPTIONAL MATCH (e)-[r]-(:Entity {workspace_id: $workspace_id})
                 OPTIONAL MATCH (src:Chunk {id: r.chunk_id, workspace_id: $workspace_id})
                 WHERE src.sensitivity <= $clearance AND r.quote <> ''
-                WITH e, mentions, count(src.id) AS degree, collect(DISTINCT src.id) AS linked
-                WITH e.name AS name, e.type AS type, degree,
-                     mentions + [c IN linked WHERE NOT c IN mentions] AS chunk_ids
+                WITH shared, e, mentions, count(src.id) AS degree, collect(DISTINCT src.id) AS linked
+                WITH e.name AS name, e.type AS type, degree, EXISTS { (e)-[:ALIAS_OF]->() } AS alias,
+                     CASE WHEN size(mentions) > 0 OR NOT e.name IN shared
+                          THEN mentions + [c IN linked WHERE NOT c IN mentions] ELSE [] END AS chunk_ids
                 ORDER BY degree DESC, name, type
                 RETURN count(CASE WHEN size(chunk_ids) > 0 THEN 1 END) AS readable,
-                       count(CASE WHEN size(chunk_ids) = 0 THEN 1 END) AS withheld,
+                       count(CASE WHEN size(chunk_ids) = 0 AND NOT alias THEN 1 END) AS withheld,
                        collect(CASE WHEN size(chunk_ids) > 0
                                     THEN [type + ':' + name, name, type, chunk_ids] END)[..$limit] AS rows
                 """,
@@ -179,7 +188,7 @@ class GraphGateway:
                      coalesce(src.sensitivity <= $clearance AND r.quote <> '', false) AS readable
                 ORDER BY source, relation, target, chunk_id
                 RETURN count(CASE WHEN readable THEN 1 END) AS readable,
-                       count(CASE WHEN NOT readable THEN 1 END) AS withheld,
+                       count(CASE WHEN NOT readable AND relation <> 'ALIAS_OF' THEN 1 END) AS withheld,
                        collect(CASE WHEN readable AND ($ids IS NULL OR source IN $ids AND target IN $ids)
                                     THEN [source, relation, target, quote, chunk_id] END)[..$limit] AS rows
                 """,
@@ -187,6 +196,57 @@ class GraphGateway:
             ).single().data()
         found["rows"] = [dict(zip(("source", "type", "target", "quote", "chunk_id"), row)) for row in found["rows"]]
         return found
+
+    def holds(self, ctx: GraphContext, kind: str, payload: dict) -> bool:
+        """True if what this proposal says already stands in the graph, from its own chunk."""
+        where = {"workspace_id": ctx.workspace_id, "chunk_id": payload["chunk_id"], "type": payload["type"]}
+        with self._driver.session() as session:
+            if kind == "add_entity":
+                found = session.run(
+                    """
+                    MATCH (:Chunk {id: $chunk_id, workspace_id: $workspace_id})
+                          -[:MENTIONS]->(e:Entity {name: $name, type: $type, workspace_id: $workspace_id})
+                    RETURN count(e) AS n
+                    """,
+                    name=payload["name"], **where,
+                )
+            else:
+                found = session.run(
+                    """
+                    MATCH (:Entity {name: $source, workspace_id: $workspace_id})
+                          -[r {chunk_id: $chunk_id}]->(:Entity {name: $target, workspace_id: $workspace_id})
+                    WHERE type(r) = $type
+                    RETURN count(r) AS n
+                    """,
+                    source=payload["source"], target=payload["target"], **where,
+                )
+            return found.single()["n"] > 0
+
+    def raise_chunk_level(self, ctx: GraphContext, chunk_ids: list[UUID | str], level: int) -> None:
+        """Close these passages to everybody below `level`, and with them every fact they prove. Never opens one."""
+        with self._driver.session() as session:
+            session.run(
+                """
+                UNWIND $ids AS cid
+                MATCH (c:Chunk {id: cid, workspace_id: $workspace_id})
+                WHERE c.sensitivity < $level
+                SET c.sensitivity = $level
+                """,
+                ids=[str(c) for c in chunk_ids], workspace_id=ctx.workspace_id, level=level,
+            ).consume()
+
+    def move_alias(self, ctx: GraphContext, source: str, target: str, *, from_chunk: str, to_chunk: str, quote: str) -> None:
+        """Let an approved "these two are the same" rest on the other of its two passages, the one that is closed now."""
+        with self._driver.session() as session:
+            session.run(
+                """
+                MATCH (:Entity {name: $source, workspace_id: $workspace_id})
+                      -[r:ALIAS_OF {chunk_id: $from_chunk}]->(:Entity {name: $target, workspace_id: $workspace_id})
+                SET r.chunk_id = $to_chunk, r.quote = $quote
+                """,
+                source=source, target=target, from_chunk=from_chunk, to_chunk=to_chunk, quote=quote,
+                workspace_id=ctx.workspace_id,
+            ).consume()
 
     def delete_chunk_nodes(self, ctx: GraphContext, chunk_ids: list[UUID | str]) -> int:
         """Remove bridge ``(:Chunk)`` nodes by id, within this workspace only.

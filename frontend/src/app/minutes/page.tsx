@@ -11,6 +11,7 @@ import { Said, useSaid } from "@/components/ui/said";
 import { ListLoading } from "@/components/ui/list-loading";
 import { LoadFailed, asApiError } from "@/components/ui/load-failed";
 import { useFilter } from "@/lib/use-filter";
+import { useSaved } from "@/lib/saved";
 import { StatusFilter } from "@/components/ui/status-filter";
 import type { ApiError } from "@/lib/http";
 import { Card } from "@/components/ui/card";
@@ -74,6 +75,7 @@ export default function MinutesPage() {
       // A failed request is not an empty list.
       .catch((e) => setError(asApiError(e))), []);
   useEffect(() => void load(), [load]);
+  useSaved(load);
   usePlace(minutes !== null);
 
   async function draftFrom({ meeting_id }: Record<string, string>) {
