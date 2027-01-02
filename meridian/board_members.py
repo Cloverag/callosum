@@ -54,7 +54,13 @@ RECUSED = "recused"
 ALLOWED_VOTING = frozenset({VOTING, NON_VOTING, RECUSED})
 
 #: One address and nothing else: no name, no list, no comment in brackets, no second line.
-ONE_ADDRESS = re.compile(r'[^@\s,;:<>()\[\]\\"]+@[^@\s,;:<>()\[\]\\"]+')
+_NOT_IN_ADDRESS = re.compile(r'[\s,;:<>()\[\]\\"]')
+
+
+def is_one_address(text: str) -> bool:
+    name, _, site = text.partition("@")
+    return bool(name and site) and "@" not in site and not _NOT_IN_ADDRESS.search(text)
+
 
 # Sentinel so `update_member(..., organization=None)` can clear a field, which is
 # distinguishable from omitting the argument. Same idiom as `decisions.py`.
@@ -215,7 +221,7 @@ def _validate(full_name: str | None, role: str | None, voting: str | None, conta
     if voting is not None and voting not in ALLOWED_VOTING:
         raise BoardMemberValidationError(f"unknown voting status: {voting!r}")
     # Found out here, and not by whoever later wants to send a reminder.
-    if contact_email and contact_email.strip() and not ONE_ADDRESS.fullmatch(contact_email.strip()):
+    if contact_email and contact_email.strip() and not is_one_address(contact_email.strip()):
         raise BoardMemberValidationError("The contact e-mail must be one address, such as name@company.com.")
 
 

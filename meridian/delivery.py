@@ -34,7 +34,7 @@ from callosum.config import settings
 from callosum.identity import ROLE_TO_CLEARANCE
 from meridian import audit, commitments
 from meridian.api.config import api_settings
-from meridian.board_members import ONE_ADDRESS
+from meridian.board_members import is_one_address
 from meridian.workspaces import EDITOR_ROLES
 
 #: For one step of the network, and for a whole sending: a server that answers one byte at a time never
@@ -189,7 +189,7 @@ def _words(conn, commitment_id, kind: str, clearance: int, workspace_id: str) ->
     if not row["active"]:
         raise DeliveryLockedError("The owner has left the board. Give the work to somebody else first.")
     address = (row["contact_email"] or "").strip()
-    if not ONE_ADDRESS.fullmatch(address):
+    if not is_one_address(address):
         raise DeliveryLockedError("The owner has no usable contact e-mail.")
     if restricted:
         subject = _UNNAMED
