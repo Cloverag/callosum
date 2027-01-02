@@ -132,7 +132,9 @@ test("one decision, whole: what it rests on, who stood where, its outcome, and t
   // Only words that are in the document are taken.
   await page.getByRole("button", { name: "Add evidence" }).click();
   const form = page.getByRole("dialog");
-  await form.getByLabel("Document").selectOption({ label: "Harbor notes" });
+  // The notes were corrected, so there are two of them, told apart.
+  const notes = form.getByLabel("Document").getByRole("option", { name: /^Harbor notes \(version 2, / });
+  await form.getByLabel("Document").selectOption((await notes.getAttribute("value"))!);
   await fill(page, { "The words": "because the port is closed in winter" });
   await expect(page.locator(".mark-found", { hasText: "because the port is closed in winter" })).toBeVisible();
 
@@ -284,7 +286,7 @@ test("a founder describes the company, and brings in a real file", async ({ page
   await page.getByRole("button", { name: "Edit your details" }).click();
   await fill(page, { "Job title": "Chief executive" });
   await page.reload();
-  await expect(page.getByText("Aster Logistics")).toBeVisible();
+  await expect(page.getByRole("main").getByText("Aster Logistics")).toBeVisible();
   await expect(page.getByText("Chief executive")).toBeVisible();
 
   await page.goto("/documents");
