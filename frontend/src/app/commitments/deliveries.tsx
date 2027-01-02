@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogCancel } from "@/components/ui/dialog";
 import { asApiError } from "@/components/ui/load-failed";
@@ -121,7 +122,9 @@ export function Deliveries({ commitment, channels, reachable, canSend, onChanged
     setFailed(null);
   };
 
-  if (offered.length === 0 && commitment.deliveries.length === 0) return null;
+  // A missing button says nothing about what to do.
+  const noAddress = open && channels?.reminder && !reachable;
+  if (offered.length === 0 && commitment.deliveries.length === 0 && !noAddress) return null;
   return (
     <div className="mt-4">
       {commitment.deliveries.length > 0 && (
@@ -156,6 +159,7 @@ export function Deliveries({ commitment, channels, reachable, canSend, onChanged
           ))}
         </div>
       )}
+      {noAddress && <p className="mt-2 text-sm text-muted-foreground">No reminder can be sent: the owner has no email address on the <Link href="/people" className="text-accent-emphasis underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">People page</Link>, or has left the board.</p>}
       {failed && !words && !again && <p role="alert" className="mt-2 text-sm text-danger-emphasis">{failed}</p>}
 
       {words && (

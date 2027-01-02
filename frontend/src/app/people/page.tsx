@@ -144,7 +144,10 @@ export default function PeoplePage() {
       done: "Invitation made.",
       fields: [
         { name: "name", label: "Name", required: true, maxLength: 120 },
-        { name: "email", label: "Email they sign in with", kind: "email", required: true },
+        {
+          name: "email", label: "Email they sign in with", kind: "email", required: true,
+          warn: (typed) => invited.some((i) => i.email.toLowerCase() === typed.trim().toLowerCase()) && "They have an open invitation. A new link stops the one you sent before.",
+        },
         { name: "role", label: "Role", kind: "select", required: true, options: ACCESS_ROLES },
       ],
       save: (values) => makeLink({ name: values.name!, email: values.email!, role: values.role! }),
@@ -225,7 +228,7 @@ export default function PeoplePage() {
                 }
                 name={m.full_name}
                 detail={[m.organization, m.contact_email].filter(Boolean).join(". ")}
-                warning={m.active && m.role === "observer" && m.voting === "voting" ? "Observers do not usually vote: check this seat"
+                warning={!canEdit ? undefined : m.active && m.role === "observer" && m.voting === "voting" ? "Observers do not usually vote: check this seat"
                   : people && m.active && m.role === "director" && !m.principal_id ? "No login is connected, so they cannot vote or report. Once they have joined, edit this and choose their login" : undefined}
               >
                 {canEdit && m.active && (

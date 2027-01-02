@@ -31,7 +31,7 @@ export function OwnWords({ facts, names = 0 }: { facts: ApprovedFact[] | null; /
         <p className="mt-4 max-w-prose text-sm text-muted-foreground">
           {canEdit ? <>No facts are approved yet. <Link href="/documents" className="text-accent-emphasis underline underline-offset-2">Add a document</Link>, approve
           what is found in it, and the words that prove each fact appear here.</>
-            : "No facts are approved yet. Once they are, the words that prove each one appear here."}
+            : "There is no approved fact that you can read yet. Once there is, the words that prove it appear here."}
         </p>
       ) : (
         <>

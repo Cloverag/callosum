@@ -121,7 +121,8 @@ class GraphGateway:
         (``rules.md`` §2). An entity is readable only if a readable chunk mentions it or a
         readable edge touches it. An approved edge goes to every entity of that name, whatever its
         type, so a name shared by several counts only through a mention: an open edge to the one
-        would otherwise show that the other exists. A missing chunk, chunk id, sensitivity or quote compares as
+        would otherwise show that the other exists. Two names that are one thing are counted as one,
+        as the page draws them, or two people would read different totals. A missing chunk, chunk id, sensitivity or quote compares as
         null in Cypher, which is not true, so each of them withholds.
 
         Withheld rows leave the store only inside ``count()``. Entity attributes are never
@@ -160,12 +161,12 @@ class GraphGateway:
                 OPTIONAL MATCH (src:Chunk {id: r.chunk_id, workspace_id: $workspace_id})
                 WHERE src.sensitivity <= $clearance AND r.quote <> ''
                 WITH shared, e, mentions, count(src.id) AS degree, collect(DISTINCT src.id) AS linked
-                WITH e.name AS name, e.type AS type, degree,
+                WITH e.name AS name, e.type AS type, degree, EXISTS { (e)-[:ALIAS_OF]->() } AS alias,
                      CASE WHEN size(mentions) > 0 OR NOT e.name IN shared
                           THEN mentions + [c IN linked WHERE NOT c IN mentions] ELSE [] END AS chunk_ids
                 ORDER BY degree DESC, name, type
                 RETURN count(CASE WHEN size(chunk_ids) > 0 THEN 1 END) AS readable,
-                       count(CASE WHEN size(chunk_ids) = 0 THEN 1 END) AS withheld,
+                       count(CASE WHEN size(chunk_ids) = 0 AND NOT alias THEN 1 END) AS withheld,
                        collect(CASE WHEN size(chunk_ids) > 0
                                     THEN [type + ':' + name, name, type, chunk_ids] END)[..$limit] AS rows
                 """,
@@ -187,7 +188,7 @@ class GraphGateway:
                      coalesce(src.sensitivity <= $clearance AND r.quote <> '', false) AS readable
                 ORDER BY source, relation, target, chunk_id
                 RETURN count(CASE WHEN readable THEN 1 END) AS readable,
-                       count(CASE WHEN NOT readable THEN 1 END) AS withheld,
+                       count(CASE WHEN NOT readable AND relation <> 'ALIAS_OF' THEN 1 END) AS withheld,
                        collect(CASE WHEN readable AND ($ids IS NULL OR source IN $ids AND target IN $ids)
                                     THEN [source, relation, target, quote, chunk_id] END)[..$limit] AS rows
                 """,

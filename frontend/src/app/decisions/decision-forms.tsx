@@ -8,7 +8,7 @@ import { RecordHistory } from "@/components/record-history";
 import { useCanEdit, useSession } from "@/components/session-gate";
 import { Button } from "@/components/ui/button";
 import { useSaid } from "@/components/ui/said";
-import type { BoardMember } from "@/lib/board-members";
+import { namedApart, type BoardMember } from "@/lib/board-members";
 import {
   addDecision,
   decisionsApi,
@@ -115,11 +115,11 @@ export function useDecisionWork(meetings: Meeting[] | null, members: BoardMember
   }
 
   function fields(form: Editing): RecordField[] {
-    if (form.to === "settle") return settleFields;
+    if (form.to === "settle") return settleFields((meetings ?? []).find((m) => m.id === form.was.meeting_id));
     if (form.to === "correct") return decisionFields(form.was, "title", "Decision", members ?? []);
     if (form.to === "position")
       return [
-        { name: "board_member_id", label: "Person", kind: "select", required: true, value: voters.length === 1 ? voters[0].id : null, options: voters.map((m) => ({ id: m.id, label: voters.some((o) => o.id !== m.id && o.full_name === m.full_name) ? `${m.full_name}, ${m.organization ?? m.role}` : m.full_name })) },
+        { name: "board_member_id", label: "Person", kind: "select", required: true, value: voters.length === 1 ? voters[0].id : null, options: namedApart(voters) },
         { name: "stance", label: "Position", kind: "select", required: true, options: (Object.keys(STANCE_LABEL) as Stance[]).map((s) => ({ id: s, label: stanceLabel(s, form.was.title) })) },
         { name: "comment", label: "Comment", kind: "long" },
       ];
@@ -127,7 +127,7 @@ export function useDecisionWork(meetings: Meeting[] | null, members: BoardMember
     return [
       meetingField(openMeetings),
       ...decisionFields(form.to === "revisit" ? form.was : null, isNew ? "new_title" : "title", isNew ? "New decision" : "Decision", members ?? []),
-      ...(isNew ? [] : [settledField]),
+      ...(isNew ? [] : [settledField(openMeetings)]),
     ];
   }
 

@@ -23,6 +23,7 @@ import type { BadgeTone } from "@/components/ui/badge";
 import { apiGet, apiPatch, apiPost } from "@/lib/http";
 import type { CommitmentStatus } from "@/lib/commitments";
 import type { RecordHistory } from "@/lib/corrections";
+import { readableTitle } from "@/lib/utils";
 import type { ResolutionStatus } from "@/lib/resolutions";
 
 export type DecisionStatus =
@@ -279,7 +280,8 @@ export const decisionsApi = {
   },
 
   async record(id: string): Promise<DecisionRecord> {
-    return apiGet<DecisionRecord>(`/decisions/${encodeURIComponent(id)}/record`);
+    const record = await apiGet<DecisionRecord>(`/decisions/${encodeURIComponent(id)}/record`);
+    return { ...record, evidence: record.evidence.map((e) => ({ ...e, document_title: readableTitle(e.document_title) })) };
   },
 
   async withoutWork(): Promise<WithoutWork> {

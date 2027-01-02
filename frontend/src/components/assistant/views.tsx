@@ -169,10 +169,10 @@ function Commitments({ about: done, lateOnly = false, owner: whose }: { about?: 
 }
 
 function Decisions() {
-  const read = useLive(readDecided);
+  const read = useLive(readToSettle);
   const canEdit = useCanEdit();
   const [settling, setSettling] = useState<Decision | null>(null);
-  const [all, graph] = read.data ?? [[], null];
+  const [[all, graph], meetings] = read.data ?? [[[], null], []];
   const waiting = all.filter((d) => d.status === "proposed").length;
   // What still needs an outcome first; the sort is stable, so newest first holds within each group.
   const rows = [...all].sort((a, b) => Number(b.status === "proposed") - Number(a.status === "proposed")).slice(0, MOST);
@@ -204,7 +204,7 @@ function Decisions() {
           record={settling.id}
           saveLabel="Record outcome"
           description="This cannot be undone. An approved decision can only be replaced by a new one."
-          fields={settleFields}
+          fields={settleFields(meetings.find((m) => m.id === settling.meeting_id))}
           onSave={async (values) => {
             await decisionsApi.settle(settling.id, values.new_status as DecisionOutcome, settling.version, values.new_status === "approved" ? values.effective_date ?? undefined : undefined);
             setSettling(null);
@@ -333,10 +333,13 @@ function NextMeeting() {
 
 const readNeeds = async (canEdit: boolean) => {
   const [late, proposed, facts, { next }, meetings] = await Promise.all([
-    commitmentsApi.page({ limit: 1, today: todayLocal(), overdue_only: true }), decisionsApi.brief({ status: "proposed" }), canEdit ? factsApi.list() : null, readNext(), meetingsApi.list(),
+    // Who only reads can chase nobody: what is late there is their own work.
+    canEdit ? commitmentsApi.page({ limit: 1, today: todayLocal(), overdue_only: true }).then((p) => p.total)
+      : commitmentsApi.mine(todayLocal()).then((m) => m.items.filter((c) => c.reasons.includes("overdue")).length),
+    canEdit ? decisionsApi.brief({ status: "proposed" }) : [], canEdit ? factsApi.list() : null, readNext(), meetingsApi.list(),
   ]);
   return {
-    late: late.total,
+    late,
     waiting: proposed.filter((d) => awaitsOutcome(d, meetings)).length,
     facts: facts?.total ?? 0,
     unclosed: canEdit ? meetings.filter(isPast) : [],
@@ -349,14 +352,15 @@ function Needs({ say }: { say: (text: string) => void }) {
   const read = useLive(useCallback(() => readNeeds(canEdit), [canEdit]));
   const n = read.data;
   const rows = n ? [
-    n.late && { text: `${plural(n.late, "commitment")} overdue`, ask: "Show overdue commitments", go: "Chase" },
+    n.late && (canEdit ? { text: `${plural(n.late, "commitment")} overdue`, ask: "Show overdue commitments", go: "Chase" }
+      : { text: `${plural(n.late, "commitment")} of yours overdue`, ask: "What am I on the hook for?", go: "See" }),
     n.waiting && { text: `${plural(n.waiting, "decision")} waiting for an outcome`, ask: "Show decisions", go: "Settle" },
     n.facts && { text: `${plural(n.facts, "fact")} to approve`, ask: "Approve facts", go: "Review" },
-    n.next && { text: `${n.next.title}, ${formatDate(n.next.scheduled_start)}`, ask: "Show the next meeting", go: "Prepare" },
+    n.next && { text: `${n.next.title}, ${formatDate(n.next.scheduled_start)}`, ask: "Show the next meeting", go: canEdit ? "Prepare" : "See" },
   ].filter((r) => !!r) : [];
   const unclosed = n?.unclosed ?? [];
   return (
-    <View what="What needs you" read={read} says={rows.length + unclosed.length === 0 ? "Nothing is waiting for you." : "This is waiting for you:"}>
+    <View what="What needs you" read={read} says={rows.length + unclosed.length === 0 ? "Nothing is waiting for you." : canEdit || n?.late ? "This is waiting for you:" : "This is coming up:"}>
       {rows.length + unclosed.length > 0 && (
         <Rows>
           {rows.map((r) => (
@@ -538,6 +542,8 @@ export function Matches({ question: asked, after, title = "Here is what is on re
 }
 
 const readDecided = () => Promise.all([decisionsApi.list(), graphApi.get().catch(() => null)]);
+
+const readToSettle = () => Promise.all([readDecided(), meetingsApi.list().catch(() => [])]);
 
 const readOutcome = async () => {
   const [[decisions, graph], commitments, members] = await Promise.all([readDecided(), commitmentsApi.brief(), boardMembersApi.list({ active: "all" }).catch(() => [])]);

@@ -277,7 +277,10 @@ Looked at and left: approving 50 ticked facts takes 1.2 to 2.6 s, because each i
 so that one that fails does not take the others with it. Comparing names is in the frozen engine. Also left: an answer
 that cites nothing reads the record once now and not twice, counted in a test and not timed.
 
-Not measured: a page of commitments, and pages in Chrome, because nothing was built for it. `scripts/flame.py` counted the server's own start
+Later that day, pages in Chrome, middle of 5, until nothing on them changes: Settings 288 ms, facts 346, calendar 355,
+Commitments 356, memory 396, documents 418, Dashboard 482, Decisions 482 (slowest 765), one meeting 526, the list of
+meetings 764 (slowest 845). They are lower than the times above for the same pages, and the laptop was less busy, so
+the two are not a comparison. Not measured: the API read behind a page of commitments. `scripts/flame.py` counted the server's own start
 as part of a request; it does not any more, so a graph drawn before today shows too much of Neo4j.
 
 ## What is left, in this order

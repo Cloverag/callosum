@@ -73,6 +73,7 @@ export function PackCard({
           <h3 className="font-semibold text-foreground">For the meeting</h3>
           <p className="mt-1 break-words text-muted-foreground">
             {meetingTitle ? <Link href={`/meetings/${pack.meeting_id}`} className={cn(link, "max-sm:inline-block max-sm:py-3")}>{meetingTitle}</Link> : "Meeting not found"}
+            {meetingStatus === "cancelled" && <span className="block">This meeting was cancelled.</span>}
           </p>
           {trail.length > 1 && (
             <nav

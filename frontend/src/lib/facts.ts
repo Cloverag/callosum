@@ -1,5 +1,6 @@
 import { nodeTypeLabel } from "@/lib/graph";
 import { apiGet, apiPost } from "@/lib/http";
+import { readableTitle } from "@/lib/utils";
 
 /** Facts the AI read in documents, waiting for a person. Mirrors `meridian/facts.py`. */
 export type Fact = {
@@ -40,7 +41,8 @@ export type RejectedFact = Fact & { reason: string | null; decided_by: string | 
 
 export const factsApi = {
   async list(): Promise<FactQueue> {
-    return apiGet<FactQueue>("/facts");
+    const queue = await apiGet<FactQueue>("/facts");
+    return { ...queue, facts: queue.facts.map((f) => ({ ...f, document_title: readableTitle(f.document_title) })) };
   },
   async decide(id: string, action: "approve" | "reject", reason?: string): Promise<void> {
     await apiPost(`/facts/${encodeURIComponent(id)}/${action}`, reason ? { reason } : undefined);

@@ -36,6 +36,7 @@ import { commitmentFields, progressFields } from "@/lib/record-fields";
 import { useSaved } from "@/lib/saved";
 import { useFilter } from "@/lib/use-filter";
 import { placed, usePlace } from "@/lib/use-place";
+import { cn } from "@/lib/utils";
 import { CommitmentCard } from "./commitment-card";
 
 /** `filter` is "statuses|outstanding". */
@@ -100,6 +101,8 @@ export default function CommitmentsPage() {
     await load(); // before the form closes, or the next click sends a version that is gone
     setUpdating(null);
     setAnnouncement("Update recorded.");
+    // Finished work has no "Record update" button to go back to.
+    setTimeout(() => document.activeElement === document.body && document.getElementById(updating.id)?.focus());
   }
 
   const loadMembers = useCallback(() => {
@@ -185,7 +188,7 @@ export default function CommitmentsPage() {
           <Card>
             <ul className="divide-y divide-border">
               {visible.map((c) => (
-                <li key={c.id} id={c.id} className={placed}>
+                <li key={c.id} id={c.id} tabIndex={-1} className={cn(placed, "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus")}>
                   <CommitmentCard
                     commitment={c}
                     members={members}

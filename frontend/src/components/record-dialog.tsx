@@ -30,7 +30,7 @@ export type RecordField = {
   /** Filling it in alone is not a change to the record. */
   aside?: boolean;
   /** What to look at again in what was typed. It does not stop anybody. */
-  warn?: (value: string) => string | false | undefined;
+  warn?: (value: string, values: Record<string, string>) => string | false | undefined;
   /** Height of a "long" field. */
   rows?: number;
   maxLength?: number;
@@ -104,6 +104,7 @@ export function RecordDialog({
   const needed = [
     ...fields.filter((f) => f.required && values[f.name].trim() === "").map((f) => f.label.toLowerCase()),
     ...(mustChange && fields.every((f) => f.aside || values[f.name].trim() === (f.value ?? "").trim()) ? ["a change"] : []),
+    ...(badEmail ? ["a whole email address"] : []),
     ...(correcting && reason.trim() === "" ? ["why you are changing it"] : []),
   ];
 
@@ -172,7 +173,7 @@ export function RecordDialog({
       footer={
         <>
           <DialogCancel />
-          <Button variant={danger ? "danger" : "primary"} onClick={save} disabled={needed.length > 0 || badEmail || filling || stale} loading={busy}>
+          <Button variant={danger ? "danger" : "primary"} onClick={save} disabled={needed.length > 0 || filling || stale} loading={busy}>
             {saveLabel}
           </Button>
         </>
@@ -228,7 +229,7 @@ export function RecordDialog({
               ))}
               {f.fill && unfilled && <p role="alert" className="text-sm text-danger-emphasis">No draft was made. {unfilled}</p>}
               {draft.note?.field === f.name && <p role="status" className="text-sm text-muted-foreground">{draft.note.text}</p>}
-              {f.warn?.(values[f.name]) && <p role="status" className="text-sm text-warning-emphasis">{f.warn(values[f.name])}</p>}
+              {f.warn?.(values[f.name], values) && <p role="status" className="text-sm text-warning-emphasis">{f.warn(values[f.name], values)}</p>}
               {wrong && <p id={`${id}-${f.name}-wrong`} role="alert" className="text-sm text-danger-emphasis">This is not a whole email address.</p>}
               {!wrong && refused === f.name && <p id={`${id}-${f.name}-wrong`} className="text-sm text-danger-emphasis">This was not accepted. Check it and save again.</p>}
             </div>

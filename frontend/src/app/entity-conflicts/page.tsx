@@ -62,9 +62,10 @@ export default function DuplicateNamesPage() {
     }
   }
 
+  const canEdit = useCanEdit();
   return (
     <div className="page">
-      <PageHeader title="Duplicate names" description={conflicts?.length === 0 ? "When two names look alike, you say here whether they are the same." : "These names look alike. Read where each one appears, and say whether they are the same."} />
+      <PageHeader title="Duplicate names" description={!canEdit ? "When two names look alike, a founder, an admin or an executive says here whether they are the same." : conflicts?.length === 0 ? "When two names look alike, you say here whether they are the same." : "These names look alike. Read where each one appears, and say whether they are the same."} />
 
       {writeError && (
         <p role="alert" className="mt-6 text-sm text-danger-emphasis">
@@ -79,7 +80,7 @@ export default function DuplicateNamesPage() {
         ) : conflicts === null ? (
           <ListLoading what="duplicate names" />
         ) : conflicts.length === 0 ? (
-          <EmptyList title="No new duplicate names to settle">Names that look alike appear here as you approve facts. The ones already settled are joined in Memory.</EmptyList>
+          <EmptyList title="No new duplicate names to settle">Names that look alike appear here as facts are approved. The ones already settled are joined in Memory.</EmptyList>
         ) : (
           <Card>
             <ul className="divide-y divide-border">

@@ -50,7 +50,7 @@ it("approves only the facts somebody ticked, and says at each why it could not b
   fireEvent.click(screen.getByRole("checkbox", { name: "Select: Pat Lee" }));
   fireEvent.click(screen.getByRole("button", { name: "Approve 2 facts" }));
   expect(await screen.findByText("Not approved. Approve both names first.")).toBeInTheDocument();
-  expect(screen.getByText("1 approved, 1 could not be.")).toBeInTheDocument();
+  expect(screen.getByText(/^1 approved, 1 could not be: Pat Lee .+ Plan B\.$/)).toBeInTheDocument();
   expect(posts(server).map(([url, body]) => [url, [...body.fact_ids].sort()])).toEqual([["/api/facts/approve", ["f1", "f2"]]]);
   // Read again, so that what somebody else decided meanwhile is gone. What still waits stays ticked.
   expect(all()).toEqual([false, true]);

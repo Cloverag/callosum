@@ -130,7 +130,7 @@ function DocumentView({ id }: { id: string }) {
             {memory === null
               ? "They could not be loaded. Reload the page to try again."
               : proofs.length === 0
-                ? "No approved fact comes from this document yet."
+                ? memory.nodes.some((n) => n.documentId === id) ? "Approved names come from this document, but no approved statement yet." : "No approved fact comes from this document yet."
                 : "A person approved what each one proves. Marked words were found here, letter for letter."}
           </p>
           {proofs.length > 0 && (

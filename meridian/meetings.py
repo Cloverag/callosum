@@ -268,7 +268,9 @@ def update_meeting(
             (meeting_uuid, expected_version),
         ).fetchone()
         if current is None:
-            _raise_stale_or_missing(conn, meeting_id)
+            _raise_stale_or_missing(conn, meeting_id, expected_version)
+        if current["status"] == CANCELLED:
+            raise InvalidTransition("This meeting was cancelled, so it stays as it is. Make a new one.")
 
         new_start = scheduled_start if scheduled_start is not _UNSET else current["scheduled_start"]
         new_end = scheduled_end if scheduled_end is not _UNSET else current["scheduled_end"]
@@ -291,7 +293,7 @@ def update_meeting(
             params,
         ).fetchone()
         if row is None:
-            _raise_stale_or_missing(conn, meeting_id)
+            _raise_stale_or_missing(conn, meeting_id, expected_version)
         changed = [
             n for n, v in (("title", title), ("scheduled_start", scheduled_start),
                            ("scheduled_end", scheduled_end), ("location", location),
@@ -363,7 +365,7 @@ def transition_status(
     return _row_to_meeting(row)
 
 
-def _raise_stale_or_missing(conn, meeting_id: str) -> None:
+def _raise_stale_or_missing(conn, meeting_id: str, expected_version: int) -> None:
     """A guarded UPDATE hit 0 rows: decide whether it was absent or a version mismatch."""
     exists = conn.execute(
         "SELECT version FROM meeting WHERE id = %s", (uuid.UUID(str(meeting_id)),)
@@ -371,7 +373,7 @@ def _raise_stale_or_missing(conn, meeting_id: str) -> None:
     if exists is None:
         raise MeetingNotFound(str(meeting_id))
     raise StaleMeetingError(
-        f"meeting {meeting_id}: version mismatch (current {exists['version']})"
+        f"meeting {meeting_id}: expected version {expected_version}, current {exists['version']}"
     )
 
 

@@ -859,3 +859,24 @@ def test_the_refused_set_is_derived_from_the_enum_not_listed():
     assert RECUSED in resolutions._CANNOT_CAST
     assert NON_VOTING in resolutions._CANNOT_CAST
     assert VOTING not in resolutions._CANNOT_CAST
+
+
+def test_a_cancelled_meeting_settles_nothing_and_stays_as_it_is():
+    ws = _new_workspace()
+    try:
+        m = meetings.create_meeting("Called off", workspace_id=ws)
+        dec = decisions.create_decision(m.id, "Sell the van", workspace_id=ws)
+        res = resolutions.create_resolution(dec.id, "Resolved", "The van is sold.", workspace_id=ws)
+        m = meetings.transition_status(m.id, meetings.CANCELLED, expected_version=1, workspace_id=ws)
+
+        for outcome in (decisions.APPROVED, decisions.REJECTED):
+            with pytest.raises(decisions.DecisionLockedError, match="cancelled"):
+                decisions.transition_decision_status(dec.id, outcome, expected_version=1, workspace_id=ws)
+        with pytest.raises(resolutions.ResolutionLockedError, match="cancelled"):
+            resolutions.transition_resolution(res.id, resolutions.ADOPTED, expected_version=res.version, workspace_id=ws)
+        with pytest.raises(meetings.InvalidTransition):
+            meetings.update_meeting(m.id, expected_version=m.version, title="Not any more", workspace_id=ws)
+        # The way on: put it off, and take it up at another meeting.
+        assert decisions.transition_decision_status(dec.id, decisions.DEFERRED, expected_version=1, workspace_id=ws).status == "deferred"
+    finally:
+        _cleanup(ws)

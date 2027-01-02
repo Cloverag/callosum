@@ -1,5 +1,6 @@
 import { RecordLink } from "@/components/ui/record-link";
 import { AlarmClock, CalendarCheck, CalendarDays, Combine, Gavel, Highlighter, ListTodo, UserPlus, Vote, type LucideIcon } from "lucide-react";
+import { useCanEdit } from "@/components/session-gate";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/vendor/skeleton";
 import { cn } from "@/lib/utils";
@@ -42,6 +43,7 @@ const focus = "focus-visible:outline-none focus-visible:ring-2 focus-visible:rin
 
 /** Only what is waiting, or could not be counted. A row that says 0 is one more line to read past. */
 export function NeedsYou({ counts, first = {}, more = false, steps = [] }: { /** What a new company still has to put in. */ steps?: { href: string; label: string; why: string }[]; counts: ActionCounts | null; first?: FirstOf; /** Something is listed for this reader elsewhere on the page. */ more?: boolean }) {
+  const canEdit = useCanEdit();
   const waiting = counts && ROWS.filter((r) => counts[r.key] !== undefined && counts[r.key] !== 0);
   return (
     <Card className="flex flex-col overflow-hidden">
@@ -63,7 +65,7 @@ export function NeedsYou({ counts, first = {}, more = false, steps = [] }: { /**
               <>
                 <Icon className={cn("size-5 shrink-0 text-accent-emphasis", key === "overdue" && "text-danger-emphasis")} aria-hidden />
                 <span className="mr-auto min-w-0">
-                  <span className="block">{label}</span>
+                  <span className="block">{key === "meetings" && !canEdit ? "Read before a meeting" : label}</span>
                   {named && <span className={cn("mt-0.5 block text-sm font-normal break-words text-muted-foreground", key === "overdue" && "text-danger-emphasis")}>{named.what}</span>}
                 </span>
                 {counts![key] === null ? (

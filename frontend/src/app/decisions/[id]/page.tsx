@@ -23,11 +23,12 @@ import { commitmentState, isOpen } from "@/lib/commitments";
 import { decisionsApi, DECISION_STATUS_LABEL, type DecisionRecord, type Evidence } from "@/lib/decisions";
 import { documentsApi, SENSITIVITY_LABEL, type Document } from "@/lib/documents";
 import type { ApiError } from "@/lib/http";
+import { replacedBy } from "@/lib/graph";
 import { meetingsApi, type Meeting } from "@/lib/meetings";
 import { RESOLUTION_STATUS_LABEL, RESOLUTION_STATUS_TONE } from "@/lib/resolutions";
 import { useSaved } from "@/lib/saved";
 import { useMemory } from "@/lib/use-memory";
-import { formatDate, formatDay } from "@/lib/utils";
+import { formatDate, formatDay, toldApart } from "@/lib/utils";
 import { AlsoSaid } from "../decision-card";
 import { DecisionActions, useDecisionWork } from "../decision-forms";
 
@@ -129,7 +130,7 @@ function DecisionView({ id }: { id: string }) {
       <Section title="What it replaces">
         <ReplacedNote decision={d} all={[]} memory={memory ?? null} />
         {record.replaces.length === 0 && !record.replaced_by && !record.replaced_by_withheld && (
-          <p className={quiet}>It replaces nothing, and nothing has replaced it.</p>
+          <p className={quiet}>{d.status === "approved" && replacedBy(memory ?? null, d.title) ? "It replaces nothing. What replaced it is in the documents, and nobody has recorded that here." : "It replaces nothing, and nothing has replaced it."}</p>
         )}
         <ul className="space-y-1 text-sm text-foreground">
           {record.replaces.map((r) => (
@@ -314,7 +315,7 @@ function EvidenceSection({ record, canEdit, reload }: { record: DecisionRecord; 
           about={record.decision.title}
           record={id}
           fields={[
-            { name: "document_id", label: "Document", kind: "select", required: true, options: documents.map((d) => ({ id: d.id, label: d.title })) },
+            { name: "document_id", label: "Document", kind: "select", required: true, options: toldApart(documents, (d) => d.title, (d) => `version ${d.revision}, added ${formatDate(d.ingested_at)}`) },
             { name: "quote", label: "The words", kind: "long", required: true, rows: 5 },
           ]}
           onSave={async (values) => {

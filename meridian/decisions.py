@@ -1124,6 +1124,13 @@ def transition_decision_status(
             raise DecisionLockedError(
                 f"cannot transition decision from {current['status']!r} to {new_status!r}"
             )
+        if new_status in (APPROVED, REJECTED) and conn.execute(
+            "SELECT 1 FROM meeting WHERE id = %s AND status = 'cancelled' FOR SHARE", (current["meeting_id"],)
+        ).fetchone():
+            raise DecisionLockedError(
+                "The meeting was cancelled, so the board did not settle this there. "
+                "Defer it, and take it up again at another meeting."
+            )
 
         row = conn.execute(
             f"""

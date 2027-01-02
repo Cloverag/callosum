@@ -280,7 +280,7 @@ export function SessionGate({ children, initial = null }: { children: ReactNode;
             onSignOut={signOut}
             stale={state.stale}
             // Not this page, which is the other company's.
-            instead={state.instead && (() => window.location.replace("/dashboard"))}
+            instead={state.instead}
           />
         ) : (
           <Failed error={state.error} onRetry={check} />
@@ -431,7 +431,7 @@ const SIGN_IN_TROUBLE: Record<string, string> = {
  * It is a convenience on this device, never an assertion of access — the server
  * re-verifies membership on selection and again on every subsequent request.
  */
-function ChooseWorkspace({ onSelected, onSignOut, stale, instead }: { onSelected: () => void; onSignOut: () => void; stale?: boolean; /** Stays in the company they are signed in to. */ instead?: () => void }) {
+function ChooseWorkspace({ onSelected, onSignOut, stale, instead }: { onSelected: () => void; onSignOut: () => void; stale?: boolean; /** The company they are signed in to, where they may stay. */ instead?: AuthContext }) {
   const [value, setValue] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -485,10 +485,10 @@ function ChooseWorkspace({ onSelected, onSignOut, stale, instead }: { onSelected
         distinguish those (a membership oracle), and a client that guessed would
         leak exactly what the API withholds.
       */}
-      <p className="mt-2 text-sm text-muted-foreground">
+      <p className="mt-2 text-sm wrap-anywhere text-muted-foreground">
         {creating
           ? "A workspace holds one company’s board. You will be its founder."
-          : instead && !typed ? "This link belongs to another of your companies. Press Continue to open it there."
+          : instead && !typed ? `You are in ${instead.company?.name ?? "one company"}, and this link is about another one. If you belong to it, press Continue to open it there.`
           : stale
           ? "The workspace you were using is no longer available to you. Choose one to continue."
           : value && !typed ? "You are signed in. Press Continue to open your company."
@@ -519,7 +519,7 @@ function ChooseWorkspace({ onSelected, onSignOut, stale, instead }: { onSelected
       <Button type="submit" className="mt-4 w-full" loading={busy} disabled={!(creating ? name : value).trim()}>
         {creating ? "Create" : "Continue"}
       </Button>
-      {instead && <Button type="button" variant="secondary" className="mt-2 w-full" disabled={busy} onClick={instead}>Stay where I am</Button>}
+      {instead && <Button type="button" variant="secondary" className="mt-2 w-full" disabled={busy} onClick={() => window.location.replace("/dashboard")}>Stay where I am</Button>}
       <Button
         type="button"
         variant="ghost"

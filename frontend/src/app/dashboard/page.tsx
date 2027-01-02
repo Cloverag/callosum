@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
 import { LoadFailed, asApiError } from "@/components/ui/load-failed";
 import type { ApiError } from "@/lib/http";
-import { packsApi } from "@/lib/packs";
+import { packsApi, type BoardPack } from "@/lib/packs";
 import {
   isPast,
   meetingsApi,
@@ -35,6 +35,11 @@ type Source = "Your votes" | "Commitments" | "Meetings" | "Decisions" | "Work fo
 
 /** A cancelled or finished meeting is not one to get ready for. */
 const isAhead = (m: Meeting) => m.status !== "cancelled" && m.status !== "completed";
+
+type Pack = Pick<BoardPack, "id" | "meeting_id" | "status"> & { items?: unknown[] };
+/** The published pack of a meeting, if this reader may open anything in it. */
+const packOf = (packs: Pack[] | null | undefined, meeting: string) =>
+  packs?.find((p) => p.meeting_id === meeting && p.status === "published" && p.items?.length !== 0)?.id;
 
 export default function DashboardPage() {
   const [meetings, setMeetings] = useState<Meeting[] | null>(null);
@@ -94,23 +99,25 @@ export default function DashboardPage() {
     return scheduledOnly(meetings ?? []).filter((m) => new Date(m.scheduled_start) >= now && isAhead(m));
   }, [meetings]);
 
+  const toPrepare = useMemo(() => upcoming.filter((m) => m.status === "draft" || m.status === "scheduled"), [upcoming]);
+
   /** The next meeting, once it is near: everything else is there to be ready for it. */
   const near = useMemo(() => {
     const [next] = [...upcoming].sort((a, b) => a.scheduled_start.localeCompare(b.scheduled_start));
     return next && new Date(next.scheduled_start) < addDays(startOfDay(new Date()), 15) ? next : undefined;
   }, [upcoming]);
   // The most urgent thing there is, a week before a board meets. Unknown counts as no news.
-  const [packed, setPacked] = useState<{ id: string; any: boolean; /** The published one. */ pack?: string } | null>(null);
+  const [packed, setPacked] = useState<Pack[] | null | undefined>(undefined); // null: could not be read
   const nearId = near?.id;
   useEffect(() => {
-    if (!nearId) return;
     let live = true;
-    packsApi.list({ meeting_id: nearId }).then((packs) => live && setPacked({ id: nearId, any: packs.length > 0, pack: packs.find((p) => p.status === "published")?.id }), () => {});
+    // Only a reader needs to know what is in them.
+    (canEdit ? packsApi.brief() : packsApi.list()).then((all) => live && setPacked(all), () => live && setPacked(null));
     return () => {
       live = false;
     };
-  }, [nearId]);
-  const packMissing = canEdit && nearId !== undefined && packed?.id === nearId && !packed.any;
+  }, [canEdit]);
+  const packMissing = canEdit && nearId !== undefined && !!packed && !packed.some((p) => p.meeting_id === nearId);
 
   const mySay = useMemo(() => {
     if (role !== "director" || !seat || !asked || !meetings || !decisions) return null;
@@ -126,6 +133,7 @@ export default function DashboardPage() {
     // One list that fails takes only its own row with it.
     if ((!meetings && !errors.Meetings) || (!conflicts && !errors["Duplicate names"])) return null;
     const asksMe = role === "director" && (members === null || seat); // whether they have a seat is not known yet
+    if (!canEdit && packed === undefined) return null;
     if (asksMe && !mySay && !errors["Your votes"] && !errors.Decisions && !errors.Meetings) return null; // or "All clear" would be said before it is known
     return {
       votes: asksMe && (!seat || seat.voting === "voting") ? (mySay?.votes.length ?? null) : undefined,
@@ -137,10 +145,11 @@ export default function DashboardPage() {
       facts: canEdit ? facts : undefined,
       requests: seesAccess ? requests : undefined,
       conflicts: canEdit ? (conflicts?.length ?? null) : undefined,
-      meetings: meetings && upcoming.filter((m) => m.status === "draft" || m.status === "scheduled").length,
+      // A reader has something to do only once a pack is out.
+      meetings: meetings && (canEdit ? toPrepare.length : packed ? toPrepare.filter((m) => packOf(packed, m.id)).length : null),
       unclosed: canEdit ? (meetings?.filter(isPast).length ?? null) : undefined,
     };
-  }, [meetings, conflicts, overdue, decisions, bare, upcoming, facts, requests, canEdit, seesAccess, errors, mySay, role, seat, members]);
+  }, [meetings, conflicts, overdue, decisions, bare, toPrepare, packed, facts, requests, canEdit, seesAccess, errors, mySay, role, seat, members]);
 
   /** What a new company has not done yet. Only what is known to be missing: a list that failed is not an empty one. */
   const steps = useMemo(() => !canEdit ? [] : [
@@ -166,8 +175,8 @@ export default function DashboardPage() {
     const past = (meetings ?? []).filter(isPast);
     const forgotten = past[0] && decisions ? unrecorded(memory ?? null, past[0].title, decisions.map((d) => d.title), []).decisions.length : 0;
     /** A reader goes straight to what they came to read. */
-    const packToRead = (id: string) => (!canEdit && packed?.id === id && packed.pack ? `/packs#${packed.pack}` : undefined);
-    const next = upcoming.filter((m) => m.status === "draft" || m.status === "scheduled");
+    const packToRead = (id: string) => (!canEdit && packOf(packed, id) ? `/packs#${packOf(packed, id)}` : undefined);
+    const next = canEdit ? toPrepare : toPrepare.filter((m) => packOf(packed, m.id));
     return {
       ...(mySay?.votes[0] && { votes: { what: mySay.votes[0].title + more(mySay.votes.length), href: `/resolutions#${mySay.votes[0].id}` } }),
       ...(mySay?.positions[0] && { positions: { what: mySay.positions[0].title + more(mySay.positions.length), href: `/decisions/${mySay.positions[0].id}` } }),
@@ -186,10 +195,10 @@ export default function DashboardPage() {
       }),
       ...(fact && { facts: { what: (fact.target ? sentence(fact.source, fact.type, fact.target) : fact.source) + more(queue!.total), href: "/facts" } }),
       ...(pair && { conflicts: { what: `${pair.name_a} and ${pair.name_b}${more(conflicts!.length)}`, href: "/entity-conflicts" } }),
-      ...(next[0] && { meetings: { what: `${next[0].title}, ${relativeDay(new Date(next[0].scheduled_start)).toLowerCase()}${packMissing ? ", no board pack yet" : packToRead(next[0].id) ? ", its board pack is ready to read" : ""}${more(next.length)}`, href: packToRead(next[0].id) ?? `/prepare?meeting=${next[0].id}` } }),
+      ...(next[0] && { meetings: { what: `${next[0].title}, ${relativeDay(new Date(next[0].scheduled_start)).toLowerCase()}${packMissing ? ", no board pack yet" : packToRead(next[0].id) ? ", its board pack is ready to read" : ""}${more(next.length)}`, href: packToRead(next[0].id) ?? (canEdit ? `/prepare?meeting=${next[0].id}` : `/meetings/${next[0].id}`) } }),
       ...(past[0] && { unclosed: { what: `${past[0].title}${forgotten ? `, ${forgotten} ${forgotten === 1 ? "decision" : "decisions"} in its documents not recorded` : ""}${more(past.length)}`, href: `/meetings/${past[0].id}` } }),
     };
-  }, [late, members, decisions, bare, queue, conflicts, upcoming, meetings, packMissing, memory, mySay, packed, canEdit]);
+  }, [late, members, decisions, bare, queue, conflicts, upcoming, toPrepare, meetings, packMissing, memory, mySay, packed, canEdit]);
 
   /**
    * The orientation line, assembled here rather than stored as prose.

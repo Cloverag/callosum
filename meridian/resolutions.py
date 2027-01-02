@@ -220,11 +220,16 @@ def _assert_decision_stands(conn, decision_id_uuid: uuid.UUID) -> None:
 
     `FOR SHARE`, so the decision cannot be settled the other way before this commits.
     """
-    row = conn.execute("SELECT status FROM decision WHERE id = %s FOR SHARE", (decision_id_uuid,)).fetchone()
+    row = conn.execute(
+        "SELECT d.status, m.status AS meeting FROM decision d JOIN meeting m ON m.id = d.meeting_id"
+        " WHERE d.id = %s FOR SHARE OF d", (decision_id_uuid,)
+    ).fetchone()
     if row is None:
         raise DecisionNotFound(str(decision_id_uuid))
     if row["status"] in ("rejected", "superseded", "withdrawn"):
         raise ResolutionLockedError(f"The board's decision is {row['status']}, so no resolution can carry it out.")
+    if row["meeting"] == "cancelled" and row["status"] != "approved":
+        raise ResolutionLockedError("The meeting was cancelled before the board settled this decision, so nothing can carry it out.")
 
 
 def _assert_meeting_mutable(conn, decision_id_uuid: uuid.UUID) -> None:

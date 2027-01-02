@@ -10,7 +10,7 @@ export const ACCESS_ROLES = [
   { id: "director", label: "Director: reads up to confidential, votes for their own seat" },
   { id: "advisor", label: "Advisor: reads up to internal" },
   { id: "investor", label: "Investor: reads everything not marked higher than Investor, with who voted for what" },
-  { id: "observer", label: "Observer: reads everything not restricted, with decisions, votes, notes on work and minutes" },
+  { id: "observer", label: "Observer: reads public documents only, with decisions, votes, notes on work and minutes that are not marked higher" },
 ];
 
 export type Person = { principal_id: string; name: string; role: string; job_title?: string | null; time_zone?: string | null };

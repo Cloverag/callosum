@@ -243,7 +243,7 @@ function Preparation({ data, onPack, onAgenda }: { data: Loaded; onPack: (pack: 
         )}
         <div className="px-5 pt-3 pb-6 sm:px-6">
           {packs.length > 0 ? (
-            <Link href={`/packs#${packs[0].id}`} className={buttonVariants({ variant: "secondary", size: "sm" })}>{canEdit ? "Add documents to the pack" : "Open the pack"}</Link>
+            <Link href={`/packs#${packs[0].id}`} className={buttonVariants({ variant: "secondary", size: "sm" })}>{canEdit && packs[0].status === "draft" ? "Add documents to the pack" : "Open the pack"}</Link>
           ) : (
             canEdit && <Button size="sm" onClick={() => setMaking(true)}>Create the pack</Button>
           )}

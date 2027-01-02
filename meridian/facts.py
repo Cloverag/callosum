@@ -391,7 +391,7 @@ def _missing_name(conn, payload: dict, clearance: int) -> str:
     ).fetchall()
     rejected = next((n for n in names if n["rejected"]), None)
     if rejected is None and names:
-        return "Approve " + " and ".join(f'"{n["name"]}"' for n in names) + " first. It is a name in this list."
+        return "Approve " + " and ".join(f'"{n["name"]}"' for n in names) + " first. " + ("They are names" if len(names) > 1 else "It is a name") + " in this list."
     if rejected is None:
         return "Approve both names first. One of them is not in the memory yet."
     return (f"The name \"{rejected['name']}\" was rejected, so this cannot be approved. "

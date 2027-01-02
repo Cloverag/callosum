@@ -198,9 +198,10 @@ function DocumentList({ documents, onAdd, onRevise, onRetry, expanded, onToggle 
   if (documents.length === 0) {
     return (
       <>
-        <EmptyList title="No documents yet">
-          Add a transcript, a memo or an email. The AI lists what it finds, and you approve what goes on record.
-        </EmptyList>
+        {/* Somebody who may not read them is told so, and not that there are none. */}
+        {canEdit
+          ? <EmptyList title="No documents yet">Add a transcript, a memo or an email. The AI lists what it finds, and you approve what goes on record.</EmptyList>
+          : <EmptyList title="No documents that you can read">A founder, an admin or an executive adds them, and chooses who may read each one.</EmptyList>}
         {canEdit && <Button variant="secondary" className="mt-4" onClick={onAdd}>Add a document</Button>}
       </>
     );
@@ -255,7 +256,7 @@ function DocumentList({ documents, onAdd, onRevise, onRetry, expanded, onToggle 
                 {/* Read is what every document should be. Only what is not needs a word. */}
                 <p className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm empty:hidden">
                   {memory && (proofs.length === 0
-                    ? <span className="text-muted-foreground">Nothing on record yet</span>
+                    ? <span className="text-muted-foreground">{memory.nodes.some((n) => n.documentId === doc.id) ? "Names on record, but no statement yet" : "Nothing on record yet"}</span>
                     : <DocumentLink id={doc.id}>{proofs.length} {proofs.length === 1 ? "passage" : "passages"} on record</DocumentLink>)}
                   {/* A list is read over a shoulder. What few may read is a click away. */}
                   {best && doc.sensitivity >= 3 && <span className="text-muted-foreground">Not shown in the list, because few may read it</span>}

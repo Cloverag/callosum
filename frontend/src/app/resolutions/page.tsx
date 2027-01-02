@@ -25,9 +25,10 @@ import {
   type ResolutionStatus,
   type Vote,
 } from "@/lib/resolutions";
-import { boardMembersApi, type BoardMember } from "@/lib/board-members";
+import { boardMembersApi, namedApart, type BoardMember } from "@/lib/board-members";
 import { commitmentsApi, type CommitmentBrief } from "@/lib/commitments";
-import { DECISION_LOCKED_MEETING_STATUSES, decisionsApi, takesWork, type DecisionBrief } from "@/lib/decisions";
+import { toldApart } from "@/lib/utils";
+import { DECISION_LOCKED_MEETING_STATUSES, DECISION_STATUS_LABEL, decisionsApi, takesWork, type DecisionBrief } from "@/lib/decisions";
 import { meetingsApi } from "@/lib/meetings";
 import { loadFailedText } from "@/lib/error-text";
 import type { ApiError } from "@/lib/http";
@@ -231,13 +232,12 @@ export default function ResolutionsPage() {
 
 function fieldsFor(editing: Editing, writable: Writable | null, members: BoardMember[], voters: BoardMember[]): RecordField[] {
   const decisions = writable?.decisions ?? [];
-  const people = (list: BoardMember[]) => list.map((m) => ({ id: m.id, label: m.full_name }));
   const mayVote = (m: BoardMember) => m.voting === "voting";
   if (editing.to === "vote")
     return [
       {
         name: "board_member_id", label: "Board member", kind: "select", required: true,
-        options: voters.map((m) => ({ id: m.id, label: mayVote(m) ? m.full_name : `${m.full_name} (only “Recused”)` })),
+        options: namedApart(voters).map(({ id, label }, i) => ({ id, label: mayVote(voters[i]) ? label : `${label} (only “Recused”)` })),
         value: voters.length === 1 ? voters[0].id : null,
       },
       { name: "vote", label: "Vote", kind: "select", required: true, options: VOTE_ORDER.filter((v) => v === "recused" || voters.some(mayVote)).map((v) => ({ id: v, label: VOTE_LABEL[v] })) },
@@ -252,7 +252,7 @@ function fieldsFor(editing: Editing, writable: Writable | null, members: BoardMe
     }];
   if (editing.to === "commit")
     return [
-      { name: "owner_board_member_id", label: "Owner", kind: "select", required: true, options: people(members) },
+      { name: "owner_board_member_id", label: "Owner", kind: "select", required: true, options: namedApart(members) },
       { name: "due_date", label: "Due date", kind: "date" },
     ];
   const was = "was" in editing ? editing.was : null;
@@ -262,7 +262,7 @@ function fieldsFor(editing: Editing, writable: Writable | null, members: BoardMe
       : [{
           name: "decision_id", label: "Decision it carries out", kind: "select" as const, required: true,
           value: decisions.some((d) => d.id === was?.decision_id) ? was?.decision_id : null,
-          options: decisions.map((d) => ({ id: d.id, label: d.title })),
+          options: toldApart(decisions, (d) => d.title, (d) => DECISION_STATUS_LABEL[d.status].toLowerCase()),
         }]),
     { name: "title", label: "Title", required: true, value: was?.title },
     { name: "body", label: "Text", kind: "long", rows: 8, required: true, value: was?.body },

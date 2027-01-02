@@ -57,7 +57,9 @@ export function IntakeDialog({
   // A flag, not the server's message: that could name the document it matched (#147).
   const [isDuplicate, setIsDuplicate] = useState(false);
 
-  const ready = title.trim() !== "" && rawText.trim() !== "" && sensitivity !== null && !reading;
+  /** Only a web address can be opened again from the document's page. */
+  const badLink = sourceUri.trim() !== "" && !/^https?:\/\/\S+$/i.test(sourceUri.trim());
+  const ready = !badLink && title.trim() !== "" && rawText.trim() !== "" && sensitivity !== null && !reading;
 
   function reset() {
     setTitle("");
@@ -108,7 +110,7 @@ export function IntakeDialog({
   return (
     <Dialog
       open={open}
-      needed={[...(title.trim() === "" ? ["title"] : []), ...(sensitivity === null ? ["who may read it"] : []), ...(rawText.trim() === "" ? ["source text"] : [])]}
+      needed={[...(title.trim() === "" ? ["title"] : []), ...(sensitivity === null ? ["who may read it"] : []), ...(rawText.trim() === "" ? ["source text"] : []), ...(badLink ? ["a source link that starts with https://"] : [])]}
       onClose={() => {
         reset(); // it stays mounted, and the next document must not find this one's text
         onClose();

@@ -109,7 +109,8 @@ export function MeetingForm({
   const mayWait = base !== null && !base.scheduled_start && status !== "scheduled";
   /** What the inputs say, for a meeting as it is on record. */
   const shown = (m: Meeting) => [m.scheduled_start ? toDateInput(m.scheduled_start) : "", m.scheduled_start ? toTimeInput(m.scheduled_start) : "09:00", m.scheduled_end ? toTimeInput(m.scheduled_end) : "10:00"];
-  const moved = base === null || shown(base).join() !== [date, start, end].join();
+  const moves = (m: Meeting) => shown(m).join() !== [date, start, end].join();
+  const moved = base === null || moves(base);
   /** Seen from another time zone it can run past midnight, which the one date field does not show. */
   const overnight = !!base?.scheduled_start && !!base.scheduled_end && toDateInput(base.scheduled_start) !== toDateInput(base.scheduled_end);
   const nextDay = overnight && end !== "" && end <= start;
@@ -181,13 +182,19 @@ export function MeetingForm({
   }
 
   async function handleSaveError(error: unknown) {
-    if (!(error instanceof ApiError)) {
-      setSaveError("Something went wrong saving this meeting.");
+    // "http_error" is a server in between: Meridian's own refusals have a name, and were not saved.
+    if (!(error instanceof ApiError) || error.status === 0 || (error.status >= 500 && error.code === "http_error")) {
+      // The answer was lost, which says nothing about the save. What is on record does.
+      const now = editing && (await meetingsApi.get(editing.id).catch(() => null));
+      onSaved?.();
+      if (now && now.version !== editing.version && now.status === status && !moves(now) && now.title === title.trim() && (now.location ?? "") === location.trim()) return onClose();
+      setSaveError(editing ? "Meridian did not answer, so this may not have been saved. Save it again." : "Meridian did not answer, so this meeting may have been made. Look in the calendar before you save it again.");
       return;
     }
 
     // The one refusal the reader can settle, so it is shown as a choice, with what is there now.
     if (error.isStale && editing) {
+      onSaved?.(); // what is behind this form is out of date, and "Edit" would open it again
       // If their version cannot be read either, the message below still says what happened.
       const theirs = await meetingsApi.get(editing.id).catch(() => null);
       const versions = error.versions;

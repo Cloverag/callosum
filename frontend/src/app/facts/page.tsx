@@ -72,7 +72,9 @@ export default function FactsPage() {
     try {
       const got = await factsApi.approveSeveral([...picked]);
       setLeft(Object.fromEntries(got.left.map((l) => [l.id, l.why])));
-      setAnnouncement(`${got.approved.length} approved${got.left.length > 0 ? `, ${got.left.length} could not be` : ""}.`);
+      // By name: one that somebody else settled leaves the list, and would be gone without a word.
+      const kept = got.left.map((l) => queue?.facts.find((f) => f.id === l.id)).filter((f) => !!f).map(nameOf);
+      setAnnouncement(`${got.approved.length} approved${got.left.length > 0 ? `, ${got.left.length} could not be: ${new Intl.ListFormat("en").format(kept)}` : ""}.`);
       if (got.left.length > 0) {
         // Somebody else may have decided some of them: only what still waits stays, and stays ticked.
         const now = await factsApi.list();
@@ -152,7 +154,9 @@ export default function FactsPage() {
     <div className="page">
       <PageHeader
         title="Facts to approve"
-        description="What the AI found in your documents. Nothing enters the memory until you approve it, and then it stays. For a name, check that it is real and spelled right. For a statement, check it against the marked words."
+        description={canEdit
+          ? "What the AI found in your documents. Nothing enters the memory until you approve it, and then it stays. For a name, check that it is real and spelled right. For a statement, check it against the marked words."
+          : "What the AI found in your documents. A founder, an admin or an executive checks each one, and only then does it enter the memory."}
       />
       <Said>{announcement}</Said>
       {failed && failed.id !== "several" && queue && !queue.facts.some((f) => f.id === failed.id) && <p role="alert" className="mt-4 text-sm text-foreground">That one is settled already, so it has left this list. {serverMessage(failed.error)}</p>}
@@ -356,7 +360,7 @@ function FactEntry({ fact, onKeep, onBoard, decided, busy, disabled, failed, lef
             </label>
           )
           : canEdit && <DecideFact name={name} busy={busy} disabled={disabled} onDecide={onDecide} />}
-      margin={<><span>{formatDate(fact.created_at)}</span><DocumentLink id={fact.document_id}>{fact.document_title}</DocumentLink>{fact.replaced && <Badge tone="warning">Replaced by a newer version</Badge>}</>}
+      margin={<><span>{formatDate(fact.created_at)}</span><DocumentLink id={fact.document_id}>{fact.document_title}</DocumentLink>{fact.replaced && <Badge tone="warning" className="whitespace-normal">Replaced by a newer version</Badge>}</>}
     >
       <p className="text-lg font-semibold break-words text-foreground">{name}</p>
       {!fact.target && (

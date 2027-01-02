@@ -8,7 +8,7 @@ export function DocumentLink({ id, at, of, children }: { id: string; at?: string
       href={`/documents/${encodeURIComponent(id)}${at ? `#${encodeURIComponent(at)}` : ""}`}
       data-alone={children === "See the source" || undefined}
       aria-label={of && `${children}: ${of}`}
-      className={cn(children === "See the source" && "whitespace-nowrap", "py-1 break-words max-sm:inline-block max-sm:-my-2 max-sm:py-3 text-accent-emphasis underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus")}
+      className={cn(children === "See the source" && "whitespace-nowrap", "py-1 wrap-anywhere max-sm:inline-block max-sm:-my-2 max-sm:py-3 text-accent-emphasis underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus")}
     >
       {children}
     </RecordLink>

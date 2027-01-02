@@ -341,6 +341,8 @@ class TestConcurrency:
             )
             assert conflict.status_code == 409
             assert conflict.json()["error"]["code"] == "stale_resource"
+            # The form offers "Keep my changes" only when it can read both numbers (`ApiError.versions`).
+            assert f"expected version {created['version']}, current {created['version'] + 1}" in conflict.json()["error"]["detail"]
         finally:
             _cleanup([pid], [ws])
 

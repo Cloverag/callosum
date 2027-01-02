@@ -103,7 +103,7 @@ describe('EntityConflictsPage', () => {
       expect(screen.getByText('No new duplicate names to settle')).toBeInTheDocument();
     });
     expect(
-      screen.getByText(/^Names that look alike appear here as you approve facts\./),
+      screen.getByText(/^Names that look alike appear here as facts are approved\./),
     ).toBeInTheDocument();
     // The empty state is not a skeleton that finished loading.
     expect(document.querySelectorAll('.animate-pulse')).toHaveLength(0);

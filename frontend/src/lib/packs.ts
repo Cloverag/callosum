@@ -3,6 +3,7 @@ import { apiDeleteReturning, apiGet, apiGetOrNull, apiPatch, apiPost } from "@/l
 import { todayLocal } from "@/lib/commitments";
 import type { DecisionStatus } from "@/lib/decisions";
 import type { Document } from "@/lib/documents";
+import { readableTitle } from "@/lib/utils";
 
 /**
  * Board packs — the pre-read package circulated before a meeting.
@@ -283,7 +284,12 @@ export const packsApi = {
   /** The P5-C review of the meeting's latest pack. Read-only. */
   async review(meetingId: string): Promise<PackReview> {
     // The reader's own day decides what is overdue: UTC's is already tomorrow on an American evening.
-    return apiGet<PackReview>(`/meetings/${encodeURIComponent(meetingId)}/pack-review`, { today: todayLocal() });
+    const review = await apiGet<PackReview>(`/meetings/${encodeURIComponent(meetingId)}/pack-review`, { today: todayLocal() });
+    return {
+      ...review,
+      stale: (review.stale ?? []).map((s) => ({ ...s, title: readableTitle(s.title), successor_title: readableTitle(s.successor_title) })),
+      assigned_not_in_pack: (review.assigned_not_in_pack ?? []).map((d) => ({ ...d, title: readableTitle(d.title) })),
+    };
   },
 
   // --- Writes (P5 CP5B) -------------------------------------------------------

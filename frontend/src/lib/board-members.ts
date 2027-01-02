@@ -1,5 +1,6 @@
 import type { BadgeTone } from "@/components/ui/badge";
 import { apiGet, apiPatch, apiPost } from "@/lib/http";
+import { toldApart } from "@/lib/utils";
 
 /**
  * The board directory — who participates, in what capacity.
@@ -92,6 +93,10 @@ export function nameOf(id: string | null, members: BoardMember[]): string | null
   if (!id) return null;
   return members.find((m) => m.id === id)?.full_name ?? null;
 }
+
+/** People to choose from. Two of one name also say where they are from and what they are. */
+export const namedApart = (members: BoardMember[]) =>
+  toldApart(members, (m) => m.full_name, (m) => [m.organization, BOARD_ROLE_LABEL[m.role].toLowerCase(), !m.active && "left the board"].filter(Boolean).join(", "));
 
 // --- API client ------------------------------------------------------------
 

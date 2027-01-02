@@ -262,7 +262,8 @@ export function joinAliases(view: GraphView): GraphView {
     .map((e) => ({ ...e, source: to(e.source), target: to(e.target), sourceLabel: label.get(to(e.source)) ?? e.sourceLabel, targetLabel: label.get(to(e.target)) ?? e.targetLabel }));
   const nodes = view.nodes.filter((n) => to(n.id) === n.id).map((n) => ({
     ...n,
-    also: view.nodes.filter((o) => o.id !== n.id && to(o.id) === n.id).map((o) => o.label),
+    // One name can be there twice, as two types.
+    also: [...new Set(view.nodes.filter((o) => o.id !== n.id && to(o.id) === n.id && o.label !== n.label).map((o) => o.label))],
     degree: edges.filter((e) => e.source === n.id || e.target === n.id).length,
   }));
   return { ...view, nodes, edges };

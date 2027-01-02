@@ -7,7 +7,7 @@ import type { AuthContext } from "../src/lib/auth";
 jest.mock("next/navigation", () => ({ usePathname: () => "/decisions/x1" }));
 
 const [A, B] = ["a", "b"].map((c) => c.repeat(8) + "-0000-4000-8000-" + c.repeat(12));
-const context = (workspace_id: string) => ({ principal_id: "p", name: "Pat", role: "director", clearance: 3, workspace_id }) as AuthContext;
+const context = (workspace_id: string) => ({ principal_id: "p", name: "Pat", role: "director", clearance: 3, workspace_id, company: { name: "Aster" } }) as AuthContext;
 let chosen: string;
 let server: jest.Mock;
 beforeEach(() => {
@@ -26,7 +26,8 @@ const open = (address: string, initial: AuthContext | null = null) => {
 
 it.each([["asked from the browser", false], ["known to the server", true]])("asks before it opens another company (%s)", async (_how, known) => {
   open(`/decisions/x1?company=${B}`, known ? context(A) : null);
-  expect(await screen.findByText(/belongs to another of your companies/)).toBeInTheDocument();
+  // It may not be theirs at all, and only the server knows.
+  expect(await screen.findByText(/You are in Aster, and this link is about another one\. If you belong to it/)).toBeInTheDocument();
   expect(screen.queryByText("The record")).not.toBeInTheDocument();
   await waitFor(() => expect(screen.getByLabelText("Workspace ID")).toHaveValue(B));
   expect(chosen).toBe(A); // nothing switched by itself

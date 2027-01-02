@@ -842,13 +842,38 @@ and speed. They also found that two of the new tests could not have worked; CI s
 | 85 | Recording somebody's position again, on a decision that more people can read, opened a position that had been closed | **Fixed.** It keeps the higher of the two levels |
 | 86 | When the answer to "Send this" was lost, the page said "not sent". A second press could send the same reminder twice | **Fixed.** It says that it may have been sent, and looks |
 | 87 | "Send again" on a failed sending used the old words, also when the date or the owner had changed since | **Fixed.** It is refused, and a new one shows the words first |
-| 88 | "Keep my changes" on a meeting could ask the same question for ever, or call a save failed that had worked | **Fixed.** |
+| 88 | "Keep my changes" on a meeting could ask the same question for ever, or call a save failed that had worked | **Fixed**, but only after a second try: see rows 96 and 97 |
 | 89 | A pair of names that somebody else had settled stayed on the page, with "the pair is still waiting" | **Fixed.** |
 | 90 | "Copy reminder" put the title of restricted work into a message, which the e-mail never does | **Fixed.** It names nothing then |
 | 91 | A director's home page loaded every decision of the company to count the open ones | **Fixed.** It asks for the open ones |
 | 92 | A question whose answer cites nothing read the whole record twice | **Fixed.** Once |
 | 93 | Twenty names approved one by one compared all names twenty times, side by side | **Fixed.** One comparison at a time for each company, and one more for what came meanwhile |
 | 94 | Smaller ones in the fixes of the fourth audit: choosing a third company hung; a director whose seat was not known yet still read "All clear"; "Nothing was closed" was not always true | **Fixed.** |
+
+**Tried in a browser, 2027-01-02.** Four testers used the whole product in Chrome as a founder, an executive, a director, an investor
+and an observer, with a made-up company and a real chat model. No page failed, and nobody saw anything above their clearance.
+
+| # | What | Where it stands |
+|---|---|---|
+| 95 | A meeting could not be cancelled anywhere: the calendar sent people to the meeting's page, which had no button | **Fixed.** It says first what cancelling closes |
+| 96 | Two people changed one meeting: the second was told to open it again, and found the old one there. The server and the page did not agree on the words of that refusal | **Fixed**, and a test now reads the server's own words |
+| 97 | A meeting saved while the answer was lost was called failed | **Fixed.** What is on record decides |
+| 98 | No page said which company somebody is in, and a link to a company that is not theirs was called "another of your companies" | **Fixed.** The name is in the side menu, and the question names the one they are in |
+| 99 | A decision said "Later replaced by" and, under it, "nothing has replaced it" | **Fixed** |
+| 100 | Somebody who may not read the documents or the facts was told that there are none, was told to approve facts, and was offered "Chase" and "Prepare" | **Fixed** |
+| 101 | The invitation said that an observer reads "everything not restricted". They read public documents only | **Fixed.** What they read of hand-written records is row 62 |
+| 102 | Marking somebody present moved the row, and a second click marked the next person | **Fixed.** The list keeps its order |
+| 103 | On "Facts to approve" a long document name, and a label, ran over the fact | **Fixed** |
+| 104 | Nobody was warned that an outcome was being recorded for a meeting still to come | **Fixed.** A warning, not a ban |
+| 105 | An action in corrected notes could be recorded a second time without a word | **Fixed.** A warning. It does not find the first one |
+| 106 | A reminder that cannot be sent had no button and no reason; "Approve" on a suggestion was grey without one | **Fixed** |
+| 107 | Two people read different totals of names and connections, because another name for the same thing was counted for one of them | **Fixed** |
+| 108 | Smaller ones: a published pack offered to add documents; two choices that looked the same; one name listed twice; "Nothing on record" after names were approved; "Decided at this meeting" over what was not; a second invitation that stops the first; a source link that could never be opened; "1 could not be" without its name | **Fixed** |
+| 109 | After a meeting was cancelled, its open decisions could still be passed, and the meeting itself could still be edited | **Fixed**, on the server too. An open decision can be deferred or withdrawn |
+| 110 | "Read before a meeting" counted meetings with nothing to read, and a meeting's page said "no decision" to somebody who may not see it | **Fixed** |
+| 111 | A very long company name broke the "Choose a workspace" question and the side menu | **Fixed** |
+| 112 | Two people of one name looked the same when an owner was chosen and in the list of who was there | **Fixed.** Their organisation and role are added |
+| 113 | A decision whose replacement stands only in a document can still be replaced by another | **Left on purpose.** Only a person says what replaced it |
 
 ## P9 — Product quality gates and operations
 

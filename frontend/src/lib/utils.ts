@@ -46,3 +46,10 @@ export function readableTitle(title: string): string {
     .trim();
   return words ? words[0].toUpperCase() + words.slice(1) : title;
 }
+
+/** What a list offers to choose from. Two of one name also say what tells them apart. */
+export function toldApart<T extends { id: string }>(items: T[], name: (item: T) => string, more: (item: T) => string): { id: string; label: string }[] {
+  const times = new Map<string, number>();
+  for (const item of items) times.set(name(item), (times.get(name(item)) ?? 0) + 1);
+  return items.map((item) => ({ id: item.id, label: times.get(name(item))! > 1 ? `${name(item)} (${more(item)})` : name(item) }));
+}
