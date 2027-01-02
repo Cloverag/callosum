@@ -41,7 +41,7 @@ const VIEWS: [ViewId, RegExp][] = [
   ["late", /^(?:(?:show|list|see)(?: me)? )?(?:(?:all|the|my|our|what|who|is|everything) |what's |who's )*(?:overdue|late)(?: (?:commitments|actions|action items|tasks|work|items))?$/i],
   ["commitments", new RegExp(`^(?:${SEE}(?:commitments|actions|action items|tasks)|(?:what(?:'s| is) |what are we |(?:show|list|see)(?: me)? (?:what(?:'s| is) )?(?:everything )?)(?:overdue|late|outstanding|still open)|who (?:owes|is late|has overdue)(?: what)?)$`, "i")],
   ["decisions", new RegExp(`^${SEE}decisions$`, "i")],
-  ["facts", /^(?:(?:show|list|see|review|approve|check)(?: me)? )?(?:(?:the|new|waiting) )*facts(?: to approve| waiting)?$/i],
+  ["facts", /^(?:(?:show|list|see|review|approve|check)(?: me)? )?(?:(?:all|the|new|waiting) )*facts(?: to approve| waiting)?$/i],
   ["meeting", /^(?:(?:when|what)(?:'s| is) |show(?: me)? )?(?:the |our |my )?next (?:board )?meeting$/i],
   ["help", /^(?:help|what can you do|what is (?:this|meridian)(?: app| for)?|what does (?:this|meridian)(?: app)? do|how does (?:this|meridian) work)$/i],
 ];
@@ -54,7 +54,7 @@ export function readCommand(text: string): Command | null {
     .replace(/[?.!]+$/, "")
     .replace(/^(?:please|can you|could you|i want to|i need to|let's) /i, "");
 
-  const made = /^(?:add|create|record|log|make|new|draft|write|schedule|plan|book|upload|paste) (?:(?:a|an|the|my|our|new|some|next) )*(.+)$/i.exec(said);
+  const made = /^(?:add|create|record|log|make|new|draft|write|schedule|plan|book|set up|upload|paste) (?:(?:a|an|the|my|our|new|some|next) )*(.+)$/i.exec(said);
   if (made) {
     for (const [form, name] of FORMS) {
       if (!name.test(made[1])) continue;
@@ -67,6 +67,9 @@ export function readCommand(text: string): Command | null {
     const page = MADE_ON_A_PAGE.find(([name]) => name.test(made[1]))?.[1];
     if (page) return go(page);
   }
+  // "Add Priya to the board", "Invite Ana": both are done on the page with the people.
+  if (/^(?:add|put|bring) .+ (?:to|on|onto) (?:the|our|my) board$|^invite \S/i.test(said)) return go("/people");
+  if (/^(?:approve|finali[sz]e|finish|sign) (?:the |our |my )?(?:.* )?minutes$/i.test(said)) return go("/minutes");
 
   if (/^(?:prepare|get (?:me |us )?ready|prep|help me (?:prepare|get ready))(?: me| us)? (?:for )?(?:(?!.*\b(?:packs?|minutes|agenda|deck|notes)\b).*\b(?:meeting|board|q[1-4])\b.*|(?:(?:the|our|my|a) )?(?:next )?(?:board )?meeting)$/i.test(said)) return go("/prepare");
   if (/^(?:what|how) (?:should|do|must|can|shall) (?:i|we) .*\b(?:ready|prepare|prep)\b/i.test(said)) return go("/prepare");
@@ -97,6 +100,9 @@ export function readCommand(text: string): Command | null {
   const met = /^what (?:did (?:we|the board|our board) (?:decide|agree|approve)(?: on)?|was decided|happened) (?:in|at|during) ((?:.*\bmeeting\b.*|.*\bboard\b.*))$/i.exec(said);
   if (met) return { kind: "view", view: "met", about: met[1] };
 
+  // "What do I owe the board, and by when?", "my commitments": their own work, from the record and not from a document.
+  if (/^what (?:do|did|have|am) i (?:still |already )?(?:owe|owed|promised?|commit(?:ted)? to|on the hook for)(?! .*\b(?:about|in|at) )\b/i.test(said) || /^(?:(?:show|list|see|what are)(?: me)? )?my (?:own |open |overdue |late )*(?:commitments|promises|tasks|actions|action items)$/i.test(said)) return { kind: "view", view: "owes", about: ME };
+
   // "Is Priya behind on anything?", "Priya's commitments": what one person owes.
   const theirs = /^(?:is|has) (.+?) (?:(?:behind|late|overdue|slipping|on track|fallen behind)(?: (?:on|with) .+)?)$/i.exec(said) ?? /^(?:(?:show|list|see)(?: me)? )?(.+?)'s (?:open |overdue |late )?(?:commitments|promises|tasks|actions|action items|to-?dos?)$/i.exec(said) ?? /^what(?:'s| is) on (.+?)'s (?:plate|list)$/i.exec(said);
   if (theirs && !NOBODY.test(theirs[1])) return { kind: "view", view: "owes", about: justTheName(theirs[1]) };
@@ -115,7 +121,7 @@ export function readCommand(text: string): Command | null {
     return { kind: "form", form: "commitment", title: `For ${promise[1]} to ${promise[2]}` };
   }
   // "Ana to call Northwind next week" is work for somebody. The form opens, and a person checks it.
-  if (/^[A-Z][\p{L}'-]+(?: [A-Z][\p{L}'-]+)? (?:to|should|must|needs to|has to) (?!not\b|never\b)\p{L}/u.test(said) && !NOT_A_NAME.test(said)) {
+  if (!/\?\s*$/.test(text) && /^[A-Z][\p{L}'-]+(?: [A-Z][\p{L}'-]+)? (?:to|should|must|needs to|has to) (?!not\b|never\b)\p{L}/u.test(said) && !NOT_A_NAME.test(said)) {
     return { kind: "form", form: "commitment", title: `For ${said.replace(/ (?:should|must|needs to|has to) /, " to ")}` };
   }
 
@@ -137,7 +143,10 @@ const NOBODY = /^(?:any|every|some|no|what|who)|^(?:it|this|that|they|we|i)$|\b(
 const justTheName = (who: string) => who.replace(/\s+(?:still|now|currently|actually|also|already|really|even)\b/gi, "").trim();
 
 /** What starts a sentence with a capital and is nobody. */
-const NOT_A_NAME = /^(?:What|Who|When|Why|Where|Which|How|We|I|It|This|That|There|They|The|Our|My|Move|Need|Want)\b/;
+const NOT_A_NAME = /^(?:What|Who|When|Why|Where|Which|How|We|I|It|This|That|There|They|The|Our|My|Move|Need|Want|Add|Invite|Time|(?:Any|Some|Every|No)(?:thing|body|one)?)\b/;
+
+/** Whoever asks. No name can be this. */
+export const ME = "\u0000me";
 
 const OTHER_NAMES: Record<string, string> = {
   home: "/dashboard", "institutional memory": "/memory", "prepare meeting": "/prepare", "meeting notes": "/notes", packs: "/packs", facts: "/facts",

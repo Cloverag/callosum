@@ -28,6 +28,7 @@ Design contract:
   - No clearance column. Clearance is `membership`'s, by the P1 design.
 """
 
+import re
 import uuid
 from dataclasses import dataclass
 from datetime import datetime
@@ -51,6 +52,9 @@ NON_VOTING = "non_voting"
 RECUSED = "recused"
 
 ALLOWED_VOTING = frozenset({VOTING, NON_VOTING, RECUSED})
+
+#: One address and nothing else: no name, no list, no comment in brackets, no second line.
+ONE_ADDRESS = re.compile(r'[^@\s,;:<>()\[\]\\"]+@[^@\s,;:<>()\[\]\\"]+')
 
 # Sentinel so `update_member(..., organization=None)` can clear a field, which is
 # distinguishable from omitting the argument. Same idiom as `decisions.py`.
@@ -113,25 +117,26 @@ def assert_may_act_for(
     actor_principal_id: str | None,
     member_id: uuid.UUID | None = None,
     full_name: str | None = None,
-) -> None:
+) -> bool:
     """Refuses a write made in a board member's name by someone who is not them (#249).
 
     Allowed for an editor (the company secretary case, for directors with no login) or when
     the member's login IS the actor. The member is named by `member_id`, or by `full_name`
     for a stance, which records a name rather than a seat. `actor_principal_id=None` is the
-    non-HTTP caller (CLI, tests); every API route passes the resolved principal.
+    non-HTTP caller (CLI, tests); every API route passes the resolved principal. True for an
+    editor or such a caller, False for somebody who may because the seat is theirs.
 
     The role is read from the active membership on this RLS-scoped connection, never taken
     from the caller.
     """
     if actor_principal_id is None:
-        return
+        return True
     actor = uuid.UUID(str(actor_principal_id))
     m = conn.execute(
         "SELECT role FROM membership WHERE principal_id = %s AND active", (actor,)
     ).fetchone()
     if m is not None and m["role"] in EDITOR_ROLES:
-        return
+        return True
     seat = conn.execute(
         "SELECT 1 FROM board_member WHERE principal_id = %s AND active"
         " AND (id = %s OR full_name = %s)",
@@ -139,6 +144,7 @@ def assert_may_act_for(
     ).fetchone()
     if seat is None:
         raise ActingForMemberDenied("you may only record this for your own board seat")
+    return False
 
 
 # ---------------------------------------------------------------------------
@@ -201,13 +207,16 @@ def _audit_payload(row: dict) -> dict:
     }
 
 
-def _validate(full_name: str | None, role: str | None, voting: str | None) -> None:
+def _validate(full_name: str | None, role: str | None, voting: str | None, contact_email: str | None = None) -> None:
     if full_name is not None and not full_name.strip():
         raise BoardMemberValidationError("full_name must not be empty")
     if role is not None and role not in ALLOWED_ROLES:
         raise BoardMemberValidationError(f"unknown board role: {role!r}")
     if voting is not None and voting not in ALLOWED_VOTING:
         raise BoardMemberValidationError(f"unknown voting status: {voting!r}")
+    # Found out here, and not by whoever later wants to send a reminder.
+    if contact_email and contact_email.strip() and not ONE_ADDRESS.fullmatch(contact_email.strip()):
+        raise BoardMemberValidationError("The contact e-mail must be one address, such as name@company.com.")
 
 
 # ---------------------------------------------------------------------------
@@ -230,7 +239,7 @@ def create_member(
     `principal_id` is optional by design: a director with no login is still a
     board member.
     """
-    _validate(full_name, role, voting)
+    _validate(full_name, role, voting, contact_email)
 
     with store.pg(workspace_id) as conn:
         p_uuid = uuid.UUID(str(principal_id)) if principal_id else None
@@ -339,6 +348,7 @@ def update_member(
         full_name if full_name is not _UNSET else None,
         role if role is not _UNSET else None,
         voting if voting is not _UNSET else None,
+        contact_email if contact_email is not _UNSET else None,
     )
 
     sets: list[str] = []

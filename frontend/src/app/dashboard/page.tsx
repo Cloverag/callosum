@@ -19,7 +19,7 @@ import { boardMembersApi, nameOf, type BoardMember } from "@/lib/board-members";
 import { factsApi, type FactQueue } from "@/lib/facts";
 import { peopleApi } from "@/lib/people";
 import { useCanEdit, useSession } from "@/components/session-gate";
-import { awaitsOutcome, decisionsApi, type DecisionBrief, type WithoutWork } from "@/lib/decisions";
+import { awaitsOutcome, DECISION_LOCKED_MEETING_STATUSES, decisionsApi, type Decision, type DecisionBrief, type WithoutWork } from "@/lib/decisions";
 import { useSaved } from "@/lib/saved";
 import { addDays, formatDayFull, startOfDay } from "@/lib/calendar";
 import type { MemoLine } from "@/components/memo";
@@ -27,9 +27,11 @@ import { AskHero } from "./ask-hero";
 import { BoardTimeline, relativeDay } from "./board-timeline";
 import { NeedsYou, type ActionCounts, type FirstOf } from "./needs-you";
 import { OwnWords } from "./own-words";
+import { SeatNotice, useMySeat } from "@/components/seat-notice";
+import { resolutionsApi, type Resolution } from "@/lib/resolutions";
 import { YourWork } from "./your-work";
 
-type Source = "Commitments" | "Meetings" | "Decisions" | "Work for decisions" | "Your commitments" | "Facts to approve" | "Access requests" | "Duplicate names" | "Memory";
+type Source = "Your votes" | "Commitments" | "Meetings" | "Decisions" | "Work for decisions" | "Your commitments" | "Facts to approve" | "Access requests" | "Duplicate names" | "Memory";
 
 /** A cancelled or finished meeting is not one to get ready for. */
 const isAhead = (m: Meeting) => m.status !== "cancelled" && m.status !== "completed";
@@ -46,9 +48,13 @@ export default function DashboardPage() {
   const facts = queue?.total ?? null;
   const [requests, setRequests] = useState<number | null>(null);
 
+  /** What waits for this director's own say: a vote, or a position on a decision. */
+  const [asked, setAsked] = useState<{ decisions: Decision[]; resolutions: Resolution[] } | null>(null);
+
   /** How many are overdue, and the one that has waited longest. */
   const [late, setLate] = useState<CommitmentPage | null>(null);
-  const [members, setMembers] = useState<BoardMember[]>([]);
+  const [members, setMembers] = useState<BoardMember[] | null>(null);
+  const seat = useMySeat(members);
   const overdue = late?.total ?? null;
   const canEdit = useCanEdit();
   const memory = useMemory();
@@ -70,12 +76,16 @@ export default function DashboardPage() {
     apiClient.getPendingConflicts().then(setConflicts).catch(failed("Duplicate names"));
     insightsApi.get().then(setInsights).catch(failed("Memory"));
     commitmentsApi.mine(todayLocal()).then((got) => setMine(got.items)).catch(failed("Your commitments"));
+    if (role === "director") Promise.all([decisionsApi.list(), resolutionsApi.list()]).then(([d, r]) => setAsked({ decisions: d, resolutions: r })).catch(failed("Your votes"));
     if (canEdit) decisionsApi.withoutWork().then(setBare).catch(failed("Work for decisions"));
     if (canEdit) factsApi.list().then(setQueue).catch(failed("Facts to approve"));
     if (seesAccess) peopleApi.requests().then((list) => setRequests(list.length)).catch(failed("Access requests"));
-  }, [canEdit, seesAccess]);
+  }, [canEdit, seesAccess, role]);
   useEffect(load, [load]);
-  useSaved(load);
+  useSaved(useCallback(() => {
+    setErrors({}); // one that could not be read may be read now
+    load();
+  }, [load]));
 
   const upcoming = useMemo(() => {
     const now = startOfDay(new Date());
@@ -89,39 +99,58 @@ export default function DashboardPage() {
     return next && new Date(next.scheduled_start) < addDays(startOfDay(new Date()), 15) ? next : undefined;
   }, [upcoming]);
   // The most urgent thing there is, a week before a board meets. Unknown counts as no news.
-  const [packed, setPacked] = useState<{ id: string; any: boolean } | null>(null);
+  const [packed, setPacked] = useState<{ id: string; any: boolean; /** The published one. */ pack?: string } | null>(null);
   const nearId = near?.id;
   useEffect(() => {
-    if (!nearId || !canEdit) return;
+    if (!nearId) return;
     let live = true;
-    packsApi.list({ meeting_id: nearId }).then((packs) => live && setPacked({ id: nearId, any: packs.length > 0 }), () => {});
+    packsApi.list({ meeting_id: nearId }).then((packs) => live && setPacked({ id: nearId, any: packs.length > 0, pack: packs.find((p) => p.status === "published" && !p.superseded_by_id)?.id }), () => {});
     return () => {
       live = false;
     };
-  }, [nearId, canEdit]);
-  const packMissing = nearId !== undefined && packed?.id === nearId && !packed.any;
+  }, [nearId]);
+  const packMissing = canEdit && nearId !== undefined && packed?.id === nearId && !packed.any;
+
+  const mySay = useMemo(() => {
+    if (role !== "director" || !seat || !asked || !meetings) return null;
+    const open = (meetingId?: string) => meetings.some((m) => m.id === meetingId && !DECISION_LOCKED_MEETING_STATUSES.has(m.status));
+    return {
+      positions: asked.decisions.filter((d) => d.status === "proposed" && open(d.meeting_id) && !d.stances.some((s) => s.board_member_id === seat.id)),
+      votes: seat.voting !== "voting" ? [] : asked.resolutions.filter((r) => r.status === "draft" && !r.votes.some((v) => v.board_member_id === seat.id) && open(asked.decisions.find((d) => d.id === r.decision_id)?.meeting_id)),
+    };
+  }, [role, seat, asked, meetings]);
 
   const counts: ActionCounts | null = useMemo(() => {
     // Not gated on `insights`: a graph outage must not hide the work that is waiting.
     // One list that fails takes only its own row with it.
     if ((!meetings && !errors.Meetings) || (!conflicts && !errors["Duplicate names"])) return null;
     return {
-      overdue,
-      decisions: decisions?.filter((d) => awaitsOutcome(d, meetings ?? [])).length ?? null,
+      votes: mySay ? mySay.votes.length : undefined,
+      positions: mySay ? mySay.positions.length : undefined,
+      // Only an editor can chase, record an outcome or settle a name. A reader's own late work is listed above.
+      overdue: canEdit ? overdue : undefined,
+      decisions: canEdit ? (decisions?.filter((d) => awaitsOutcome(d, meetings ?? [])).length ?? null) : undefined,
       work: canEdit ? (bare?.items.length ?? null) : undefined,
       facts: canEdit ? facts : undefined,
       requests: seesAccess ? requests : undefined,
-      conflicts: conflicts?.length ?? null,
+      conflicts: canEdit ? (conflicts?.length ?? null) : undefined,
       meetings: meetings && upcoming.filter((m) => m.status === "draft" || m.status === "scheduled").length,
       unclosed: canEdit ? (meetings?.filter(isPast).length ?? null) : undefined,
     };
-  }, [meetings, conflicts, overdue, decisions, bare, upcoming, facts, requests, canEdit, seesAccess, errors]);
+  }, [meetings, conflicts, overdue, decisions, bare, upcoming, facts, requests, canEdit, seesAccess, errors, mySay]);
+
+  /** What a new company has not done yet. Only what is known to be missing: a list that failed is not an empty one. */
+  const steps = useMemo(() => !canEdit ? [] : [
+    ...(insights?.memory.entities === 0 && facts === 0 ? [{ href: "/documents", label: "Add a document", why: "Last quarter’s notes are a good first one. What is in them can be found, with the words that prove it." }] : []),
+    ...(members?.length === 0 ? [{ href: "/people", label: "Add your board", why: "Yourself too, if you owe the board work. Only people on this list can own it or vote." }] : []),
+    ...(meetings?.length === 0 ? [{ href: "/calendar", label: "Plan your next meeting", why: "Its agenda, pack, notes and decisions are kept together." }] : []),
+  ], [canEdit, insights, facts, members, meetings]);
 
   /** What each count holds, by name. A number says how much; this says what. */
   const first: FirstOf = useMemo(() => {
     const more = (n: number) => (n > 1 ? `, and ${n - 1} more` : "");
     const work = late?.items[0];
-    const owner = work && nameOf(work.owner_board_member_id, members);
+    const owner = work && nameOf(work.owner_board_member_id, members ?? []);
     const days = work && Math.round((Date.parse(todayLocal()) - Date.parse(work.due_date!)) / 86_400_000);
     // Not late yet: the board settles it when it meets.
     const meetingLater = (d: DecisionBrief) => {
@@ -133,8 +162,12 @@ export default function DashboardPage() {
     const [pair] = conflicts ?? [];
     const past = (meetings ?? []).filter(isPast);
     const forgotten = past[0] && decisions ? unrecorded(memory ?? null, past[0].title, decisions.map((d) => d.title), []).decisions.length : 0;
+    /** A reader goes straight to what they came to read. */
+    const packToRead = (id: string) => (!canEdit && packed?.id === id && packed.pack ? `/packs#${packed.pack}` : undefined);
     const next = upcoming.filter((m) => m.status === "draft" || m.status === "scheduled");
     return {
+      ...(mySay?.votes[0] && { votes: { what: mySay.votes[0].title + more(mySay.votes.length), href: `/resolutions#${mySay.votes[0].id}` } }),
+      ...(mySay?.positions[0] && { positions: { what: mySay.positions[0].title + more(mySay.positions.length), href: `/decisions/${mySay.positions[0].id}` } }),
       ...(work && { overdue: { what: `${work.title}${owner ? `, ${owner}` : ""}, ${days} ${days === 1 ? "day" : "days"} late${more(late!.total)}`, href: `/commitments#${work.id}` } }),
       ...(waiting[0] && { decisions: { what: waiting[0].title + (waiting.length === 1 ? meetingLater(waiting[0]) : more(waiting.length)), href: `/decisions/${waiting[0].id}` } }),
       ...(bare?.items.length && {
@@ -150,10 +183,10 @@ export default function DashboardPage() {
       }),
       ...(fact && { facts: { what: (fact.target ? sentence(fact.source, fact.type, fact.target) : fact.source) + more(queue!.total), href: "/facts" } }),
       ...(pair && { conflicts: { what: `${pair.name_a} and ${pair.name_b}${more(conflicts!.length)}`, href: "/entity-conflicts" } }),
-      ...(next[0] && { meetings: { what: `${next[0].title}, ${relativeDay(new Date(next[0].scheduled_start)).toLowerCase()}${packMissing ? ", no board pack yet" : ""}${more(next.length)}`, href: `/prepare?meeting=${next[0].id}` } }),
+      ...(next[0] && { meetings: { what: `${next[0].title}, ${relativeDay(new Date(next[0].scheduled_start)).toLowerCase()}${packMissing ? ", no board pack yet" : packToRead(next[0].id) ? ", its board pack is ready to read" : ""}${more(next.length)}`, href: packToRead(next[0].id) ?? `/prepare?meeting=${next[0].id}` } }),
       ...(past[0] && { unclosed: { what: `${past[0].title}${forgotten ? `, ${forgotten} ${forgotten === 1 ? "decision" : "decisions"} in its documents not recorded` : ""}${more(past.length)}`, href: `/meetings/${past[0].id}` } }),
     };
-  }, [late, members, decisions, bare, queue, conflicts, upcoming, meetings, packMissing, memory]);
+  }, [late, members, decisions, bare, queue, conflicts, upcoming, meetings, packMissing, memory, mySay, packed, canEdit]);
 
   /**
    * The orientation line, assembled here rather than stored as prose.
@@ -165,20 +198,23 @@ export default function DashboardPage() {
     if ((!meetings && !errors.Meetings) || (!conflicts && !errors["Duplicate names"]) || (overdue === null && !errors.Commitments)) return null;
     const clauses: string[] = [];
     if (packMissing) clauses.push("No board pack yet");
-    if (overdue) clauses.push(`${overdue} overdue commitment${overdue === 1 ? "" : "s"}`);
+    if (canEdit && overdue) clauses.push(`${overdue} overdue commitment${overdue === 1 ? "" : "s"}`);
     if (facts) clauses.push(`${facts} fact${facts === 1 ? "" : "s"} to approve`);
-    if (conflicts?.length) {
+    if (mySay?.votes.length) clauses.push(`${mySay.votes.length} vote${mySay.votes.length === 1 ? "" : "s"} waiting for you`);
+    if (mySay?.positions.length) clauses.push(`${mySay.positions.length} decision${mySay.positions.length === 1 ? "" : "s"} without your position`);
+    if (canEdit && conflicts?.length) {
       clauses.push(`${conflicts.length} duplicate name${conflicts.length === 1 ? "" : "s"} to settle`);
     }
-    const waiting = clauses.length ? new Intl.ListFormat("en").format(clauses) : overdue === null ? undefined : "Nothing is overdue";
+    const waiting = clauses.length ? new Intl.ListFormat("en").format(clauses) : !canEdit || overdue === null ? undefined : "Nothing is overdue";
 
     if (near) {
       const when = relativeDay(new Date(near.scheduled_start)).toLowerCase();
       return { lead: `${near.title} is ${when}`, rest: waiting && `${waiting}.` };
     }
     if (!meetings) return { lead: waiting ?? "Today" };
+    if (steps.length === 3 && !clauses.length) return { lead: "Your board’s record starts here", rest: "Three things to begin with, in any order." };
     return { lead: waiting ?? "No meeting in the next two weeks", rest: waiting && "No meeting in the next two weeks." };
-  }, [meetings, conflicts, overdue, facts, near, packMissing, errors]);
+  }, [meetings, conflicts, overdue, facts, near, packMissing, errors, steps, canEdit, mySay]);
 
   // A held meeting with no recorded decision, whose documents name some.
   const untold = decisions && Object.entries(insights?.decidedIn ?? {}).find(([title]) => {
@@ -190,9 +226,9 @@ export default function DashboardPage() {
   const lines: MemoLine[] = [
     ...(packMissing ? [{ text: `${near!.title} has no board pack yet. Shall we start it?`, ask: "Prepare for the next meeting" }] : []),
     ...(untold ? [{ text: `${untold[0]} made ${untold[1].count} ${untold[1].count === 1 ? "decision" : "decisions"} that nobody has recorded. I read it in the transcript.`, ask: `What did we decide in ${untold[0]}?` }] : []),
-    ...(first.overdue ? [{ text: `${first.overdue.what}. I can write the reminder.`, ask: "Show overdue commitments" }] : []),
+    ...(canEdit && first.overdue ? [{ text: `${first.overdue.what}. I can write the reminder.`, ask: "Show overdue commitments" }] : []),
     ...(first.facts ? [{ text: `${facts} ${facts === 1 ? "fact needs" : "facts need"} your yes before I may remember ${facts === 1 ? "it" : "them"}.`, ask: "Approve facts" }] : []),
-    ...(first.decisions ? [{ text: `Still waiting for an outcome: ${first.decisions.what}.`, ask: "What needs me?" }] : []),
+    ...(canEdit && first.decisions ? [{ text: `Still waiting for an outcome: ${first.decisions.what}.`, ask: "What needs me?" }] : []),
     { text: "I am Memo. I never forget a decision, or who opposed it.", ask: "Who opposed a decision?" },
   ];
 
@@ -210,12 +246,13 @@ export default function DashboardPage() {
         </div>
       )}
 
+      <SeatNotice members={members} />
       <YourWork items={mine} />
 
       {/* What to do on the left, what is proved on the right. */}
       <div className="rise-in mt-6 grid gap-6 *:only:col-span-full @4xl:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
-        <NeedsYou counts={counts} first={first} more={mine.length > 0} />
-        {!errors["Memory"] && <OwnWords facts={insights?.approvedFacts ?? null} />}
+        <NeedsYou counts={counts} first={first} more={mine.length > 0} steps={steps} />
+        {!errors["Memory"] && <OwnWords facts={insights?.approvedFacts ?? null} names={insights?.memory.entities} />}
       </div>
 
       {!errors.Meetings && (

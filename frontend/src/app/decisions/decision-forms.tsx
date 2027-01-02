@@ -101,14 +101,15 @@ export function useDecisionWork(meetings: Meeting[] | null, members: BoardMember
   // An editor records anybody's position; a director only their own.
   const voters = (members ?? []).filter((m) => m.active && (canEdit || (me?.role === "director" && m.principal_id === me.principal_id)));
 
-  function movesFor(d: Decision): Moves {
+  /** `replacement`: what this one's link leads to. One that was deferred replaces nothing, so another may be proposed. */
+  function movesFor(d: Decision, replacement?: { status: string } | null): Moves {
     const open = openMeetings.some((m) => m.id === d.meeting_id);
     const to = (kind: Exclude<Editing["to"], "add">, when: boolean) => (when ? () => setEditing({ to: kind, was: d }) : undefined);
     return {
       onCorrect: to("correct", canEdit && d.status === "proposed" && open),
       onSettle: to("settle", canEdit && d.status === "proposed"),
       onPosition: to("position", d.status === "proposed" && open && voters.length > 0),
-      onReplace: to("replace", canEdit && d.status === "approved" && !d.superseded_by_id && openMeetings.length > 0),
+      onReplace: to("replace", canEdit && d.status === "approved" && (!d.superseded_by_id || replacement?.status === "deferred") && openMeetings.length > 0),
       onRevisit: to("revisit", canEdit && d.status === "deferred" && !d.superseded_by_id && openMeetings.length > 0),
     };
   }
@@ -118,7 +119,7 @@ export function useDecisionWork(meetings: Meeting[] | null, members: BoardMember
     if (form.to === "correct") return decisionFields(form.was, "title", "Decision", members ?? []);
     if (form.to === "position")
       return [
-        { name: "person_name", label: "Person", kind: "select", required: true, value: voters.length === 1 ? voters[0].full_name : null, options: voters.map((m) => ({ id: m.full_name, label: m.full_name })) },
+        { name: "board_member_id", label: "Person", kind: "select", required: true, value: voters.length === 1 ? voters[0].id : null, options: voters.map((m) => ({ id: m.id, label: voters.some((o) => o.id !== m.id && o.full_name === m.full_name) ? `${m.full_name}, ${m.organization ?? m.role}` : m.full_name })) },
         { name: "stance", label: "Position", kind: "select", required: true, options: (Object.keys(STANCE_LABEL) as Stance[]).map((s) => ({ id: s, label: stanceLabel(s, form.was.title) })) },
         { name: "comment", label: "Comment", kind: "long" },
       ];
@@ -139,7 +140,7 @@ export function useDecisionWork(meetings: Meeting[] | null, members: BoardMember
       if (editing.to === "correct") await decisionsApi.correct(id, { expected_version, reason, ...values } as DecisionCorrection);
       else if (editing.to === "settle")
         await decisionsApi.settle(id, values.new_status as DecisionOutcome, expected_version, values.new_status === "approved" ? values.effective_date ?? undefined : undefined);
-      else if (editing.to === "position") await decisionsApi.stance(id, values as { person_name: string; stance: Stance; comment: string | null });
+      else if (editing.to === "position") await decisionsApi.stance(id, values as { board_member_id: string; stance: Stance; comment: string | null });
       else await decisionsApi.replace(id, { expected_version, ...values } as DecisionReplacement);
     }
     await reload(); // before the form closes, or the next click sends a version that is gone

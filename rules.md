@@ -23,7 +23,8 @@ Related: [PRD.md](./PRD.md) · [ROADMAP.md](./ROADMAP.md) · [AGENTS.md](./AGENT
 - Postgres: RLS `ENABLE` + `FORCE`, runtime as non-superuser `callosum_app`.
 - Neo4j: `workspace_id` in MERGE identity; every access goes through the gateway (`src/callosum/graph.py`). New Neo4j operations go in the gateway, never in `store.py`. The raw-Cypher allowlist only shrinks.
 - `workspace_id` and `clearance` come from the session, never from a client (enforced by the OpenAPI test).
-- **Founders, admins and execs change board records. Everyone else reads**, except that a director may vote and record a position for their own seat. New write routes get this by default (`deps.current_principal`, enforced by `test_write_roles.py`). Decided by Devguru, 2026-12-22.
+- **Founders, admins and execs change board records. Everyone else reads**, except that a director may vote and record a position for their own seat, and report on work they own (not call it off). New write routes get this by default (`deps.current_principal`, enforced by `test_write_roles.py`). Decided by Devguru, 2026-12-22 and, for the work, 2027-01-02.
+- **Facts:** a person approves one fact, or ticks several and approves those. Each is signed on its own in the trail. Nothing is ticked for them, and facts that need a look are never ticked by "Select all shown". Decided by Devguru, 2027-01-02.
 
 ## 4. How we ship
 

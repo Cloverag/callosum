@@ -1,7 +1,12 @@
 import type { ReactNode } from "react";
 
-/** "**Margin**" in the model's hand is a bold word here. Built from text nodes, so nothing in a reply can become markup. */
-const bold = (line: string): ReactNode[] => line.split(/\*\*(.+?)\*\*/g).map((part, i) => (i % 2 ? <strong key={i} className="font-semibold">{part}</strong> : part));
+/** One star on each side of some words. Not "2 * 3 * 4", and not a star in the middle of a word. */
+const ONE_STAR = /(?<![\w*])\*([^\s*](?:[^*]*[^\s*])?)\*(?![\w*])/g;
+
+/** "**Margin**" in the model's hand is a bold word here, and "*why*" a slanted one. Built from text nodes, so nothing in a reply can become markup. */
+const bold = (line: string): ReactNode[] => line.split(/\*\*(.+?)\*\*/g).flatMap((part, i): ReactNode[] =>
+  i % 2 ? [<strong key={i} className="font-semibold">{part}</strong>]
+    : part.split(ONE_STAR).map((p, n) => (n % 2 ? <em key={`${i}-${n}`}>{p}</em> : p)));
 
 const ONE = "(?:sources?\\s*)?\\d{1,3}(?:†[\\w–-]+)?";
 const CITED = new RegExp(`\\s*[\\[【](${ONE}(?:\\s*[,;]\\s*${ONE})*)[\\]】]`, "gi");
@@ -14,7 +19,7 @@ export const plainMarks = (text: string, sources: number) =>
   }).replace(/((?:\[\d+\])+)(?: \1)+/g, "$1");
 
 /** The whole reply without its marks, for the clipboard. */
-export const plainText = (text: string, sources: number) => plainMarks(text, sources).replace(/\*\*(.+?)\*\*/g, "$1").replace(/^#{1,4} /gm, "").replace(/^(\s*)[*-] /gm, "$1• ").replace(/[ \t]+$/gm, "");
+export const plainText = (text: string, sources: number) => plainMarks(text, sources).replace(/\*\*(.+?)\*\*/g, "$1").replace(ONE_STAR, "$1").replace(/^#{1,4} /gm, "").replace(/^(\s*)[*-] /gm, "$1• ").replace(/[ \t]+$/gm, "");
 
 /** A reply as paragraphs, headings and lists, from the few marks models use for them. */
 export function AnswerText({ text, sources }: { text: string; /** How many are listed under it. */ sources: number }) {

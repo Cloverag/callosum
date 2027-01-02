@@ -58,8 +58,8 @@ export type PrepSource =
  *
  * Undated meetings sort last, explicitly: a meeting with no scheduled start cannot be
  * "next". A dated one that has passed without being closed sorts after them: an old draft
- * used to win over the real next meeting. Falls back to the first meeting of any status so
- * a workspace whose meetings are all completed still has something to show.
+ * used to win over the real next meeting. None when nothing is to come: a closed meeting takes no agenda
+ * and no pack.
  */
 export function nextMeetingToPrepare<T extends { status: string; scheduled_start: string | null }>(
   meetings: T[],
@@ -78,7 +78,7 @@ export function nextMeetingToPrepare<T extends { status: string; scheduled_start
   return (
     upcoming.find((m) => m.scheduled_start && new Date(m.scheduled_start) >= today) ??
     upcoming.find((m) => !m.scheduled_start) ??
-    upcoming[0] ?? meetings[0] ?? null
+    upcoming[0] ?? null
   );
 }
 

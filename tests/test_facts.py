@@ -159,7 +159,7 @@ def test_the_queue_lists_names_first_and_counts_what_it_withholds(b):
 @pytest.mark.integration
 def test_an_approved_fact_is_in_the_graph_under_the_reviewers_name(b):
     early = b.exec.post(f"/api/facts/{b.edge}/approve")
-    assert early.status_code == 409 and "both names" in early.json()["error"]["detail"]
+    assert early.status_code == 409 and 'Approve "Raj Malhotra" and "Raj Malhotraa" first' in early.json()["error"]["detail"]
     for fact in (b.raj, b.rajesh, b.edge):
         assert b.exec.post(f"/api/facts/{fact}/approve").status_code == 204
 
@@ -243,3 +243,21 @@ def test_a_fact_from_a_replaced_document_says_so(b):
     _admin("UPDATE document SET superseded_by_id = (SELECT id FROM document WHERE workspace_id = %s AND sensitivity = 4)"
            " WHERE workspace_id = %s AND sensitivity = 1", (b.ws, b.ws))
     assert {f["replaced"] for f in b.exec.get("/api/facts").json()["facts"]} == {True}
+
+
+@pytest.mark.integration
+def test_several_ticked_facts_are_approved_one_by_one_and_one_that_cannot_be_does_not_hold_the_others(b):
+    """In any order: a relationship waits for its two names. Each has its own line in the trail."""
+    [loose] = b.document("Other memo", 1, {"source": "Raj Malhotra", "type": "ATTENDED", "target": "Nobody Yet", "quote": "Other memo"})
+    ticked = [b.edge, loose, b.rajesh, b.raj, b.secret]
+    assert b.director.post("/api/facts/approve", json={"fact_ids": ticked}).status_code == 403
+    assert b.exec.post("/api/facts/approve", json={"fact_ids": []}).status_code == 422
+
+    got = b.exec.post("/api/facts/approve", json={"fact_ids": ticked})
+    assert got.status_code == 200 and sorted(got.json()["approved"]) == sorted([b.edge, b.rajesh, b.raj])
+    left = {r["id"]: r["why"] for r in got.json()["left"]}
+    assert set(left) == {loose, b.secret} and "both names" in left[loose] and SECRET not in got.text
+    assert len(graph.read_graph(workspace_id=b.ws, clearance=4).relationships) == 1
+    assert _admin("SELECT count(*), count(DISTINCT aggregate_id) FROM audit_event WHERE workspace_id = %s AND action = 'approved'", (b.ws,)) == [(3, 3)]
+    # Nothing but what was ticked.
+    assert sorted(str(r[0]) for r in _admin("SELECT id FROM proposed_change WHERE workspace_id = %s AND status = 'pending'", (b.ws,))) == sorted([loose, b.secret])

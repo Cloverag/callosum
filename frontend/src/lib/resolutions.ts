@@ -41,7 +41,7 @@ import { apiGet, apiPatch, apiPost } from "@/lib/http";
 export type ResolutionStatus = "draft" | "adopted" | "rejected" | "superseded";
 
 export const RESOLUTION_STATUS_LABEL: Record<ResolutionStatus, string> = {
-  draft: "Draft",
+  draft: "Not settled",
   adopted: "Adopted",
   rejected: "Rejected",
   superseded: "Superseded",

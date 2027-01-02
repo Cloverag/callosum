@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { RecordDialog } from "@/components/record-dialog";
 import { Button } from "@/components/ui/button";
@@ -39,6 +39,9 @@ export default function SettingsPage() {
   const [editing, setEditing] = useState<"you" | "company" | null>(null);
   const [said, setSaid] = useSaid();
   const company = ctx?.company;
+  // Known in the browser only, so the first HTML has none.
+  const site = useSyncExternalStore(() => () => {}, () => window.location.origin, () => "");
+  const address = site && ctx && ctx.can_edit_self !== false && `${site}/dashboard?company=${ctx.workspace_id}`;
 
   const you: Row[] = [
     ["Name", ctx?.name ?? "—"],
@@ -92,6 +95,12 @@ export default function SettingsPage() {
         />
       )}
       <Section title="This device" rows={device} />
+
+      {address && (
+        <p className="mt-4 text-sm text-foreground">
+          To sign in on another phone or computer, open <span className="font-medium break-all select-all">{address}</span>
+        </p>
+      )}
 
       <details className="mt-4 text-sm text-muted-foreground">
         <summary className="w-fit cursor-pointer py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">Details for support</summary>

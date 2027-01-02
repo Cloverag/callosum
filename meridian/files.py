@@ -101,6 +101,15 @@ def _docx(data: bytes, _max_chars: int) -> ReadFile:
     from docx.table import Table
 
     document = docx.Document(io.BytesIO(data))
+    # The reader passes over what stands inside one of these: words added with "Track Changes", and the fields
+    # of a template. Their words move up into the paragraph or the page. Deleted words stay out.
+    for wrap in document.element.body.xpath(
+        ".//w:ins | .//w:moveTo | .//w:sdt | .//w:sdtContent | .//w:smartTag | .//w:fldSimple | .//w:customXml"
+    ):
+        for inner in list(wrap):
+            if not inner.tag.endswith(("}sdtPr", "}sdtEndPr", "}customXmlPr", "}smartTagPr")):
+                wrap.addprevious(inner)
+        wrap.getparent().remove(wrap)
     parts: list[str] = []
     for block in document.iter_inner_content():  # a table stays where the writer put it
         if isinstance(block, Table):

@@ -22,6 +22,7 @@ import { entityTypeDistribution, relationTypeDistribution } from "@/lib/graph-st
 import type { ApiError } from "@/lib/http";
 import { insightsOf } from "@/lib/insights";
 import { provenanceOf } from "@/lib/provenance";
+import { useSaves } from "@/lib/saved";
 import { EvidencePanel } from "./evidence-panel";
 import { FindName } from "./find-name";
 import { GraphQualityPanel } from "./graph-quality";
@@ -65,6 +66,7 @@ const focusOf = (value: string) => {
  * to what the reader may see and says how much it held back.
  */
 export default function MemoryPage() {
+  const canEdit = useCanEdit();
   const [view, setView] = useState<GraphView | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
   // Only one of these narrows the graph at a time.
@@ -87,6 +89,7 @@ export default function MemoryPage() {
     loadGraph().then((g) => setGraph(() => g), (e) => setGraph(() => { throw e; }));
   }, [roomy]);
 
+  const saves = useSaves(); // a fact approved in the panel is in the memory now
   useEffect(() => {
     let live = true;
     graphApi.get().then(
@@ -106,7 +109,7 @@ export default function MemoryPage() {
     return () => {
       live = false;
     };
-  }, []);
+  }, [saves]);
 
   /** What is shown is kept in the address, so that Back brings it back. */
   function keep(change: Record<string, string | null>) {
@@ -154,8 +157,8 @@ export default function MemoryPage() {
             <EmptyList title="Nothing here is readable at your clearance.">{withheldBadge}</EmptyList>
           ) : (
             <EmptyList title="No approved facts yet.">
-              <Link href="/documents" className="text-accent-emphasis underline underline-offset-2">Add a document</Link>. What is
-              found in it appears here once someone approves it.
+              {canEdit ? <><Link href="/documents" className="text-accent-emphasis underline underline-offset-2">Add a document</Link>. What is found in it appears</>
+                : "What is found in your company’s documents appears"} here once someone approves it.
             </EmptyList>
           )}
         </div>

@@ -165,7 +165,7 @@ export default function PacksPage() {
 
       {creating && (
         <PackCreateDialog
-          meetings={meetings ?? []}
+          meetings={without}
           meeting={creating === true ? undefined : creating}
           onClose={() => setCreating(false)}
           onCreated={(created) => {

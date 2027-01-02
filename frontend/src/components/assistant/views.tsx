@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import Link from "next/link";
 import { ReplacedNote } from "@/components/replaced-note";
 import { RecordDialog } from "@/components/record-dialog";
-import { useCanEdit } from "@/components/session-gate";
+import { useCanEdit, useMayReport, useSession } from "@/components/session-gate";
 import { DecisionBadge } from "@/components/decision-badge";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -19,7 +19,7 @@ import { RecordText } from "@/components/ui/record-text";
 import { CopyReminder } from "@/components/copy-reminder";
 import { boardMembersApi, nameOf } from "@/lib/board-members";
 import { formatDayFull, formatTime, startOfDay } from "@/lib/calendar";
-import { matching, topicOf, type ViewId } from "@/lib/commands";
+import { matching, ME, topicOf, type ViewId } from "@/lib/commands";
 import { COMMITMENT_TRANSITIONS, COMMITMENT_STATUS_LABEL, COMMITMENT_STATUS_TONE, commitmentState, commitmentsApi, isOverdue, todayLocal, type CommitmentBrief, type CommitmentProgress } from "@/lib/commitments";
 import { awaitsOutcome, decisionsApi, stanceLabel, type Decision, type DecisionOutcome } from "@/lib/decisions";
 import { documentsApi } from "@/lib/documents";
@@ -28,7 +28,8 @@ import { loadFailedText } from "@/lib/error-text";
 import { factsApi } from "@/lib/facts";
 import { graphApi, joinAliases, nodeTypeLabel, proofsOf, replacedBy, unrecorded, saidBy, sidesOn, sentence, type GraphView } from "@/lib/graph";
 import type { ApiError } from "@/lib/http";
-import { isPast, meetingsApi, scheduledOnly } from "@/lib/meetings";
+import { isPast, meetingsApi, scheduledOnly, type Meeting } from "@/lib/meetings";
+import { nextMeetingToPrepare } from "@/lib/prep";
 import { nextQuestions } from "@/lib/next-questions";
 import { progressFields, settleFields } from "@/lib/record-fields";
 import { announceSaved, useSaved } from "@/lib/saved";
@@ -81,10 +82,13 @@ function Commitments({ about: done, lateOnly = false, owner: whose }: { about?: 
   const canEdit = useCanEdit();
   const [updating, setUpdating] = useState<CommitmentBrief | null>(null);
   const [everyone, members] = read.data ?? [[], []];
+  const mayReport = useMayReport(members);
+  const me = useSession()?.context.principal_id;
+  const mine = whose === ME;
   const called = (whole: boolean) => members.filter(({ full_name }) => (whole ? [full_name.toLowerCase()] : full_name.toLowerCase().split(" ")).includes(whose?.toLowerCase() ?? ""));
   // The whole name is that person. A first name can be two people's.
-  const people = called(true).length > 0 ? called(true) : called(false);
-  const unfinished = people.length > 0 ? everyone.filter((c) => people.some((m) => m.id === c.owner_board_member_id)) : everyone;
+  const people = mine ? members.filter((m) => me && m.principal_id === me) : called(true).length > 0 ? called(true) : called(false);
+  const unfinished = mine || people.length > 0 ? everyone.filter((c) => people.some((m) => m.id === c.owner_board_member_id)) : everyone;
   // Asked for what is late, and something is: only that.
   const isLate = unfinished.filter((c) => isOverdue(c, todayLocal()));
   const all = lateOnly && isLate.length > 0 ? isLate : unfinished;
@@ -97,7 +101,9 @@ function Commitments({ about: done, lateOnly = false, owner: whose }: { about?: 
   // Soonest first, so what is late leads. No date sorts last.
   const rows = meant ? [meant] : [...all].sort((a, b) => (a.due_date ?? "9999").localeCompare(b.due_date ?? "9999")).slice(0, MOST);
   const open = all === isLate ? `${plural(late, "commitment")} overdue.` : `${plural(all.length, "commitment")} still open${late ? `, and ${late} overdue` : ", none overdue"}.`;
-  const says = whose && people.length === 0 ? `I find nobody called ${whose} on the board. Everything still open:`
+  const says = mine && people.length === 0 ? "You have no seat on the board here, so no commitment can be in your name. Somebody who edits can add you under People."
+    : mine ? `You have ${all.length ? plural(all.length, "commitment") : "no commitment"} still open${late ? `, ${late} overdue` : ""}.`
+    : whose && people.length === 0 ? `I find nobody called ${whose} on the board. Everything still open:`
     : people.length > 0 ? `${people.length > 1 ? `More than one person is called ${whose}. ` : ""}${new Intl.ListFormat("en").format(people.map((m) => m.full_name))} ${people.length > 1 ? "together have" : "has"} ${all.length ? plural(all.length, "commitment") : "no commitment"} still open${late ? `, ${late} overdue` : ""}.`
     : all.length === 0 ? "Nothing is outstanding. Every commitment is done."
     : done === undefined ? open
@@ -127,9 +133,9 @@ function Commitments({ about: done, lateOnly = false, owner: whose }: { about?: 
                   </p>
                   <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
                     <Badge tone={COMMITMENT_STATUS_TONE[c.status]}>{COMMITMENT_STATUS_LABEL[c.status]}</Badge>
-                    {canEdit && (
+                    {mayReport(c.owner_board_member_id) && (
                       <span className="flex flex-wrap gap-2">
-                        {overdue && owner && c.due_date && !meant && <CopyReminder title={c.title} owner={owner} due={c.due_date} />}
+                        {canEdit && overdue && owner && c.due_date && !meant && <CopyReminder title={c.title} owner={owner} due={c.due_date} />}
                         <Button size="sm" variant={meant ? "primary" : "secondary"} onClick={() => setUpdating(c)} aria-label={`${mayFinish ? "Record as done" : "Record update"}: ${c.title}`}>{mayFinish ? "Record as done" : "Record update"}</Button>
                       </span>
                     )}
@@ -147,7 +153,7 @@ function Commitments({ about: done, lateOnly = false, owner: whose }: { about?: 
           about={updating.title}
           record={updating.id}
           description="It is added to the trail and cannot be edited afterwards."
-          fields={progressFields(updating, updating === meant && mayFinish ? "completed" : undefined)}
+          fields={progressFields(updating, updating === meant && mayFinish ? "completed" : undefined, canEdit)}
           onSave={async (values) => {
             await commitmentsApi.update(updating.id, { expected_version: updating.version, ...values } as CommitmentProgress);
             setUpdating(null);
@@ -213,7 +219,7 @@ function Decisions() {
 
 const readFacts = () => factsApi.list();
 
-/** One at a time, as on the page: each is a judgement somebody signs. */
+/** One at a time here. Several are approved on the page. */
 /** Takes the focus once, when it appears. */
 function Landing({ children }: { children: ReactNode }) {
   const ref = useRef<HTMLParagraphElement>(null);
@@ -420,7 +426,7 @@ const readAll = async () => {
     graph,
     meetings,
     people: [...new Set([...members.map((m) => m.full_name), ...(graph?.nodes ?? []).filter((n) => n.type === "Person").map((n) => n.label)])],
-    decisions: decisions.map((d) => ({ d, title: d.title, words: `${d.title} ${d.rationale ?? ""}` })),
+    decisions: decisions.map((d) => ({ d, title: d.title, words: `${d.title} ${d.rationale ?? ""} ${d.requested_approval ?? ""} ${d.topic ?? ""}` })),
     // A merged name is a person's choice, not something the board said, and a quote that is only a name says nothing.
     proofs: (graph?.edges ?? []).filter((e) => e.quote.split(" ").length > 3 && e.relation !== "ALIAS_OF" && e.relation !== "ABOUT").map((edge) => ({ edge, words: `${sentence(edge.sourceLabel, edge.relation, edge.targetLabel)} ${edge.quote}` })),
     records: [
@@ -567,10 +573,20 @@ const readMet = async () => {
 const shortName = (title: string) => title.toLowerCase().replace(/^(?:the |our )*(?:board )?/, "").replace(/ (?:board )?meeting$/, "").trim();
 const readMeetings = () => meetingsApi.list();
 
+/** The meeting a sentence names: by its title, or "the last" and "the next" one. */
+function meetingCalled(about: string, meetings: Meeting[]): Meeting | undefined {
+  const name = shortName(about);
+  const when = (m: Meeting) => Date.parse(m.scheduled_start ?? m.created_at);
+  return meetings.find((m) => shortName(m.title) === name)
+    ?? (/^(?:last|latest|previous|most recent)$/.test(name) ? meetings.filter((m) => m.status === "completed" || (m.status !== "cancelled" && m.scheduled_start && when(m) < Date.now())).sort((a, b) => when(b) - when(a))[0]
+      : /^(?:next|upcoming|coming)$/.test(name) ? nextMeetingToPrepare(meetings) ?? undefined
+        : undefined);
+}
+
 /** "Close Board Meeting 14": the way to where that is done. */
 function Run({ about }: { about: string }) {
   const read = useLive(readMeetings);
-  const m = read.data?.find((x) => shortName(x.title) === shortName(about));
+  const m = meetingCalled(about, read.data ?? []);
   return (
     <View what="Meetings" read={read} says={m ? `${m.title} is started, closed and changed on its own page.` : "I cannot tell which meeting you mean. Choose it on the Meetings page."} more={m ? undefined : { href: "/meetings", label: "All meetings" }}>
       {m && <Link href={`/meetings/${m.id}`} className={buttonVariants({ size: "sm" })}>Open {m.title}</Link>}
@@ -582,7 +598,7 @@ function Run({ about }: { about: string }) {
 function Met({ about }: { about: string }) {
   const read = useLive(readMet);
   const { decisions = [], graph = null, meetings = [], commitments = [] } = read.data ?? {};
-  const m = meetings.find((x) => shortName(x.title) === shortName(about));
+  const m = meetingCalled(about, meetings);
   const made = decisions.filter((d) => m && d.meeting_id === m.id);
   const left = unrecorded(m ? graph : null, m?.title ?? "", made.map((d) => d.title), commitments.map((c) => c.title));
   const named = countLeftOut(left);

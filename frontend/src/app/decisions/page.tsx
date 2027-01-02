@@ -20,6 +20,7 @@ import {
   decisionsApi,
   type DecisionBrief,
   type DecisionStatus,
+  supersededBy,
 } from "@/lib/decisions";
 import { meetingsApi, type Meeting } from "@/lib/meetings";
 import { unrecorded } from "@/lib/graph";
@@ -203,7 +204,7 @@ export default function DecisionsPage() {
                     members={members ?? []}
                     meetingTitle={meetingById.get(d.meeting_id)?.title}
                     meetingDate={meetingById.get(d.meeting_id)?.scheduled_start}
-                    {...movesFor(d)}
+                    {...movesFor(d, supersededBy(d, names ?? decisions ?? []))}
                   />
                 </li>
               ))}

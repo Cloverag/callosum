@@ -865,11 +865,19 @@ def record_update(
 
     with store.pg(workspace_id) as conn:
         current = conn.execute(
-            "SELECT status, version FROM commitment WHERE id = %s AND sensitivity <= %s FOR UPDATE",
+            "SELECT status, version, owner_board_member_id FROM commitment WHERE id = %s AND sensitivity <= %s FOR UPDATE",
             (c_uuid, clearance),
         ).fetchone()
         if current is None:
             raise CommitmentNotFound(str(commitment_id))
+
+        from meridian import board_members
+        # A director reports on their own work (Devguru, 2027-01-02). Calling it off is for an editor.
+        editor = board_members.assert_may_act_for(
+            conn, member_id=current["owner_board_member_id"], actor_principal_id=actor_principal_id
+        )
+        if new_status == CANCELLED and not editor:
+            raise board_members.ActingForMemberDenied("only a founder, an admin or an exec may cancel work")
 
         if current["version"] != expected_version:
             raise StaleCommitmentError(
@@ -890,7 +898,6 @@ def record_update(
 
         if author_uuid is not None:
             _assert_active_member(conn, author_uuid)
-            from meridian import board_members
             board_members.assert_may_act_for(
                 conn, member_id=author_uuid, actor_principal_id=actor_principal_id,
             )

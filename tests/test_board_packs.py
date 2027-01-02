@@ -414,3 +414,24 @@ def test_pack_item_positions_leave_no_hole_where_an_item_was_withheld():
         assert [i.position for i in full.items] == [1, 2, 3]
     finally:
         _cleanup(ws)
+
+
+def test_a_meeting_gets_one_pack_however_many_press_create():
+    """An empty second one used to hide the published pack from the review."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    ws = _new_workspace()
+    try:
+        m = meetings.create_meeting("Twice", workspace_id=ws)
+
+        def create(n):
+            try:
+                return packs.create_pack(m.id, f"Pack {n}", workspace_id=ws).title
+            except BoardPackLockedError as exc:
+                return str(exc)
+
+        with ThreadPoolExecutor(3) as pool:
+            got = sorted(pool.map(create, range(3)))
+        assert sum(t.startswith("Pack ") for t in got) == 1 and sum("already has a pack" in t for t in got) == 2
+    finally:
+        _cleanup(ws)

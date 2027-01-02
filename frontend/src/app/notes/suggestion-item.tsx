@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRef, useState } from "react";
 import { asApiError } from "@/components/ui/load-failed";
 import { useCanEdit } from "@/components/session-gate";
@@ -184,7 +185,11 @@ export function SuggestionItem({
                     ))}
                   </select>
                   <p className="text-xs text-muted-foreground">
-                    {s.person ? `The notes name ${s.person}.` : "The notes do not name anyone."}
+                    {s.person ? `The notes name ${s.person}.` : "The notes do not name anyone."}{" "}
+                    {/* A founder is not on the board's list until somebody puts them there. */}
+                    {!(s.person && members.some((m) => m.full_name.toLowerCase().includes(s.person!.toLowerCase()))) && (
+                      <>Not in this list? <Link href="/people" className="text-accent-emphasis underline underline-offset-2">Add them to the board</Link>, yourself too.</>
+                    )}
                   </p>
                 </div>
               </div>

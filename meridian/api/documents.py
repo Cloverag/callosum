@@ -17,6 +17,7 @@ from pydantic import AfterValidator, BaseModel, ConfigDict, Field
 from meridian import documents as domain
 from meridian import files, paging
 from meridian.api.deps import CurrentPrincipal
+from meridian.api.later import after
 
 router = APIRouter(prefix="/api/documents", tags=["documents"])
 
@@ -252,7 +253,7 @@ def intake_document(
         author_principal_id=principal.id,
         source_uri=req.source_uri,
         # Extraction runs after the 201 is sent; the document is committed either way.
-        schedule=background.add_task,
+        schedule=after(background),
     )
 
 
@@ -308,7 +309,7 @@ def supersede_document(
         workspace_id=principal.workspace_id,
         author_principal_id=principal.id,
         source_uri=req.source_uri,
-        schedule=background.add_task,
+        schedule=after(background),
     )
     return new_document
 
@@ -321,5 +322,5 @@ def retry_extraction(document_id: uuid.UUID, principal: CurrentPrincipal, backgr
         clearance=principal.clearance,
         workspace_id=principal.workspace_id,
         actor_principal_id=str(principal.id),
-        schedule=background.add_task,
+        schedule=after(background),
     )

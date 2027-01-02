@@ -810,9 +810,8 @@ def test_the_refusal_names_which_standing_status_refused_it():
         with pytest.raises(ResolutionValidationError) as recused_err:
             resolutions.record_vote(res.id, conflicted.id, VOTE_FOR, workspace_id=ws)
 
-        assert NON_VOTING in str(observer_err.value)
-        assert RECUSED in str(recused_err.value)
-        assert NON_VOTING not in str(recused_err.value)
+        assert "Observer has no vote on this board" in str(observer_err.value)
+        assert "Recused Director is recused" in str(recused_err.value)
     finally:
         _cleanup(ws)
 

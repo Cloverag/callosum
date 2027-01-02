@@ -32,6 +32,11 @@ async function open(switches: Switches = {}, Page = CommitmentsPage, as: object 
   const ordinary = server.getMockImplementation()!;
   server.mockImplementation(async (input, init) => {
     const reply = await ordinary(input, init);
+    // A director here sits on the board: Pat Lee's seat is theirs.
+    if (String(input).startsWith("/api/board-members") && "role" in as && as.role === "director") {
+      const members = await reply.json();
+      return { ...reply, json: async () => members.map((m: object) => ({ ...m, principal_id: "p" })) } as Response;
+    }
     if (String(input) !== "/auth/context") return reply;
     const context = await reply.json();
     return { ...reply, json: async () => ({ ...context, ...as }) } as Response;
@@ -77,6 +82,19 @@ it("offers a reader no way to add, and says why", async () => {
   await say("show commitments");
   expect(await panel().findByText("Send the forecast")).toBeInTheDocument();
   expect(panel().queryByRole("button", { name: /Record update/ })).toBeNull();
+  expect(writes(server)).toEqual([]);
+});
+
+it("lets a director report on their own work, here and on the page, but not call it off or send it", async () => {
+  const server = await open({}, CommitmentsPage, { role: "director", clearance: 3, can_edit: false });
+  await say("show commitments");
+  fireEvent.click(await panel().findByRole("button", { name: "Record update: Send the forecast" }));
+  const choices = within(await screen.findByRole("dialog")).getAllByRole("option").map((o) => o.textContent);
+  expect(choices).toContain("In progress");
+  expect(choices).not.toContain("Cancelled");
+  const page = within(screen.getByRole("main"));
+  expect(page.getByRole("button", { name: "Record update: Send the forecast", hidden: true })).toBeInTheDocument();
+  expect(page.queryByRole("button", { name: /^(Correct|Remind|Create|Copy)/, hidden: true })).toBeNull();
   expect(writes(server)).toEqual([]);
 });
 

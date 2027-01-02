@@ -60,6 +60,7 @@ def _cleanup(*workspace_ids: str) -> None:
         # transaction, and the workspace row cannot go while those rows reference it.
         _admin("DELETE FROM audit_event WHERE workspace_id = %s", (ws,))
         _admin("DELETE FROM decision_stance WHERE workspace_id = %s", (ws,))
+        _admin("DELETE FROM board_member WHERE workspace_id = %s", (ws,))
         _admin("DELETE FROM decision WHERE workspace_id = %s", (ws,))
         _admin("DELETE FROM agenda_item WHERE workspace_id = %s", (ws,))
         _admin("DELETE FROM meeting WHERE workspace_id = %s", (ws,))
@@ -137,11 +138,10 @@ def test_a_namesake_cannot_overwrite_a_position():
         board_members.create_member("J Smith", "director", workspace_id=ws)
         decisions.record_stance(dec.id, "J Smith", STANCE_OPPOSED, workspace_id=ws)
         board_members.create_member("J Smith", "director", workspace_id=ws)
-        with pytest.raises(decisions.DecisionValidationError, match="Add an initial"):
+        with pytest.raises(decisions.DecisionValidationError, match="Say which one"):
             decisions.record_stance(dec.id, "J Smith", STANCE_SUPPORTED, workspace_id=ws)
         assert [s.stance for s in decisions.get_decision(dec.id, workspace_id=ws).stances] == [STANCE_OPPOSED]
     finally:
-        _admin("DELETE FROM board_member WHERE workspace_id = %s", (ws,))
         _cleanup(ws)
 
 
@@ -379,8 +379,10 @@ def test_a_later_meeting_replaces_a_decision_only_by_approving_the_new_one(outco
         if outcome == APPROVED:
             assert (after.status, after.superseded_by_id) == (SUPERSEDED, new.id)
         else:
-            assert (after.status, after.superseded_by_id) == (APPROVED, None)
-            propose(meeting_id=later.id)
+            # A replacement that was put off may be taken up again, so it keeps its link until another is proposed.
+            assert (after.status, after.superseded_by_id) == (APPROVED, new.id if outcome == DEFERRED else None)
+            another, _ = propose(meeting_id=later.id)
+            assert decisions.get_decision(old.id, workspace_id=ws).superseded_by_id == another.id
     finally:
         _cleanup(ws)
 

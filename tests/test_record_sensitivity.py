@@ -27,6 +27,7 @@ from meridian.api import deps, errors
 #: Public functions that reach these records without asking who is reading, and why.
 NO_READER = {
     "create_decision": "makes a new record",
+    "position_of": "no route; gives the level to its callers, which refuse",
     "tally": "counts an object the caller already holds",
     "record_delivery_attempt": "no route; P8 dispatch",
 }

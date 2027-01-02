@@ -160,7 +160,7 @@ def test_a_login_without_an_invitation_still_creates_nobody(company):
     secret, _ = c.invite(email)
     # The right address, and even the link was looked at. But nobody pressed Join.
     client, refused = arrive(secret, email, press=False)
-    assert refused.status_code == 403
+    assert refused.headers["location"] == "/dashboard?signin=unknown"
     assert people_with(email) == [] and client.get("/auth/me").status_code == 401
 
 
@@ -201,7 +201,7 @@ def test_a_link_works_once_and_inviting_again_replaces_it(company):
     c, email = company(), address()
     old, _ = c.invite(email)
     new, _id = c.invite(email, "observer")
-    assert arrive(old, email)[1].status_code == 403
+    assert arrive(old, email)[1].headers["location"] == "/dashboard?signin=unknown"
     assert [i["id"] for i in c.client.get("/api/invitations").json()] == [_id]
     subject = f"sub-{uuid.uuid4()}"
     assert arrive(new, email, subject=subject)[1].headers["location"] == "/"
@@ -222,7 +222,7 @@ def test_removing_somebody_also_ends_the_link_they_had_not_used(company):
            (c.ws, email, spare[1], c.founder))
     workspaces.revoke_membership(person, workspace_id=c.ws, actor_principal_id=c.founder)
     client, landed = arrive(spare[0], email)
-    assert landed.status_code == 403, "the link was dead before they pressed Join, so this is an ordinary login"
+    assert landed.headers["location"] == "/dashboard?signin=unknown", "the link was dead before they pressed Join, so this is an ordinary login"
     assert c.roles()[person] == ("director", False)
 
     # A new invitation is a decision to let them back, in the role it names.
@@ -344,9 +344,15 @@ def test_the_join_asks_the_provider_to_sign_in_afresh(company):
     auth._client = lambda request: _Provider({})
     client.get("/auth/login")
     assert _Provider.asked == {}
-    client.post("/auth/invitation/accept", json={"secret": c.invite(address())[0]})
-    client.get("/auth/login")
+    email = address()
+    secret = c.invite(email)[0]
+    client.post("/auth/invitation/accept", json={"secret": secret})
+    client.get("/auth/login?join=true")
     assert _Provider.asked == {"prompt": "login"}
+    # Said yes to, and left. Whoever signs in next in this browser is not caught by it.
+    client.get("/auth/login")
+    auth._client = lambda request: _Provider({"sub": "x", "iss": ISSUER, "email": email, "email_verified": True})
+    assert client.get("/auth/callback").headers["location"] == "/dashboard?signin=unknown" and people_with(email) == []
 
 
 def test_opening_links_is_limited(monkeypatch):

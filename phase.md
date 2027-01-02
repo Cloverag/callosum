@@ -17,7 +17,7 @@ CI run 51089683945. The previous snapshot was `7306cd5` (2026-12-11): 1145 backe
 | P6.5 | Ready for a first founder, not a counted phase. File upload, invitations, company and personal profiles and the default privacy level are built; usage numbers [wait for both maintainers](./docs/proposals/2026-12-27-p6-5-invitations-and-usage-numbers.md) |
 | P7 | Built 2027-01-02 (`0040`), not accepted: decision page with evidence, search, minutes drafted from the records, reasons and a way back for rejected facts, database locks on settled records |
 | P8 | Built 2027-01-02 (`0041`), not accepted: work or a reason for every passed decision, own work on the dashboard, reminders and tasks a person confirms (off until set up), what changed since the last meeting, `docs/resolution-policy.md` |
-| P8.5 | What was found while building P7 and P8 and by two deep audits, with what was done: [ROADMAP](./ROADMAP.md) P8.5. Not a counted phase |
+| P8.5 | What was found while building P7 and P8, by three deep audits, and by trying it with real systems, with what was done: [ROADMAP](./ROADMAP.md) P8.5. Not a counted phase |
 | Public demo | [callosum-demo.vercel.app/demo](https://callosum-demo.vercel.app/demo) |
 | Backend | gated **1218 passed** / 5 llm-deselected / 0 failed (CI run 51089683945); ungated collection not re-measured at this pin |
 | Frontend | **371** tests, 30 suites, Next **16.5.1**; ESLint runs in CI since #290 |

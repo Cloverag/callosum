@@ -17,7 +17,7 @@ naming it.
 Writes follow the three CP-D rules set in `meetings.py`. Two things are specific here:
 
 **`record_stance` has no `expected_version`.** It does not mutate the decision — it
-upserts a row in `decision_stance` keyed on `(decision_id, person_name)`, so two
+upserts a row in `decision_stance` keyed on the decision and the person, so two
 directors recording stances concurrently do not contend. What it *does* check is the
 decision's status: stances may only be recorded while a decision is `proposed`, which
 is the guard added in review of #22. A stance on an approved decision is 409, because
@@ -74,7 +74,9 @@ class DecisionPatch(BaseModel):
 class StanceRecord(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    person_name: str
+    #: One of the two: a board member, or the name of somebody who is not on the board.
+    board_member_id: uuid.UUID | None = None
+    person_name: str | None = None
     stance: str
     comment: str | None = None
 
@@ -296,7 +298,7 @@ def record_stance(
     """Records or changes one director's stance.
 
     No `expected_version`: this writes `decision_stance`, not the decision, and the
-    upsert is keyed on `(decision_id, person_name)` so two directors voting at once do
+    upsert is keyed on the decision and the person, so two directors voting at once do
     not contend. The guard that does apply is the decision's status — see the module
     docstring.
     """
@@ -304,6 +306,7 @@ def record_stance(
         str(decision_id),
         body.person_name,
         body.stance,
+        board_member_id=str(body.board_member_id) if body.board_member_id else None,
         workspace_id=principal.workspace_id,
         clearance=principal.clearance,
         comment=body.comment,

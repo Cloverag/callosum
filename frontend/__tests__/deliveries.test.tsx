@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
 import { SESSION, onePage, serve, stubBrowser } from "../test-support/server";
 import { SessionGate } from "../src/components/session-gate";
@@ -24,7 +24,7 @@ const commitment = (more: object = {}) => ({
   id: "c1", decision_id: "x1", decision_title: "Adopt the plan", decision_status: "approved", owner_board_member_id: "b1", accountable_team: null,
   title: "Send the forecast", detail: null, due_date: "2026-01-01", status: "open", completed_at: null, sensitivity: 0, version: 1,
   updates: [{ id: "u1", note: "Started.", new_status: null, author_board_member_id: null, written_by: null, created_at: "2026-07-01T09:00:00Z" }],
-  deliveries: [], ...more,
+  deliveries: [] as object[], ...more,
 });
 
 function open({ channels = ON as object, record = commitment(), canEdit = true } = {}) {
@@ -78,12 +78,16 @@ it("says each state in words, asks before repeating an unclear one, and links on
         delivery("v4", "delivered", { finished_at: "2026-07-02T09:00:00Z" }),
         delivery("v5", "delivered", { kind: "task", recipient: "Linear", external_url: "https://linear.app/T-1" }),
         delivery("v7", "cancelled"),
+        delivery("v8", "waiting", { last_error: "The mail server could not be reached." }),
+        delivery("v9", "delivered", { kind: "task", recipient: "Linear", external_id: "T-9" }),
         delivery("v6", "cancelled", { kind: "task", last_error: "x", external_url: "javascript:alert(1)" }),
       ],
     }),
   });
   const list = within(await screen.findByRole("list", { name: "Sent from this commitment" }));
-  await waitFor(() => expect(list.getAllByText("Task in Linear")).toHaveLength(2));
+  await waitFor(() => expect(list.getAllByText("Task in Linear")).toHaveLength(3));
+  expect(list.getByText(/Not sent yet: The mail server could not be reached. It is tried again/)).toBeInTheDocument();
+  expect(list.getByText(/Its number there is T-9/)).toBeInTheDocument();
   expect(list.getByText(/It may or may not have arrived: The line dropped/)).toBeInTheDocument();
   expect(list.getByText(/Not sent: Refused/)).toBeInTheDocument();
   expect(list.getByText(/Cancelled: The work was closed/)).toBeInTheDocument();
@@ -118,4 +122,25 @@ it("shows a reader without edit rights what was sent, and no way to send", async
   open({ canEdit: false, record: commitment({ deliveries: [delivery("v1", "failed", { last_error: "Refused" }), delivery("v2", "waiting")] }) });
   expect(await screen.findByText(/Not sent: Refused/)).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: /^(Send|Cancel sending|Copy reminder)/ })).not.toBeInTheDocument();
+});
+
+it("looks again by itself while something is on its way, and stops when it has arrived", async () => {
+  jest.useFakeTimers();
+  try {
+    const record = commitment();
+    record.deliveries = [delivery("v1", "waiting", { attempts: 0 })];
+    const server = open({ record });
+    const reads = () => server.mock.calls.filter(([url]) => String(url).startsWith("/api/commitments/page")).length;
+    await screen.findByText(/Waiting to be sent/);
+    const before = reads();
+    record.deliveries = [delivery("v1", "delivered")];
+    await act(() => jest.advanceTimersByTimeAsync(5000));
+    await screen.findByText(/Sent to pat@example.com/);
+    const after = reads();
+    expect(after).toBeGreaterThan(before);
+    await act(() => jest.advanceTimersByTimeAsync(20000));
+    expect(reads()).toBe(after);
+  } finally {
+    jest.useRealTimers();
+  }
 });

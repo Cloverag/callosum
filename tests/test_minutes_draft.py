@@ -108,9 +108,19 @@ def test_only_what_everybody_may_read_goes_in(ws):
             "Owner: Maya Chen\nTakes effect: 1 February 2027\nWhy: Cheaper\n"
             'Positions\n  Maya Chen: backed it. "Go"\n'
             "Commitments\n  Find the office. Owner: Maya Chen. Due 1 March 2027",
+            "Other decisions are on record that not everybody may read. They are not written here.",
         ]),
     }
     assert _admin("SELECT count(*) FROM minutes WHERE workspace_id = %s", (ws,))[0][0] == 0
+
+
+def test_minutes_never_say_that_nothing_was_decided_when_something_was(ws):
+    """Found by walking through the real product: two Internal decisions, and final minutes that denied them."""
+    meeting = _meeting(ws)
+    _new("decision", ws, meeting_id=meeting, title=f"{SECRET} pilot", sensitivity=1)
+    got = _client(ws, "founder").get(f"/api/minutes/draft?meeting_id={meeting}").json()
+    assert "No decisions" not in got["body"] and "Decisions are on record that not everybody may read" in got["body"]
+    assert SECRET not in got["body"] and got["left_out"] == 1
 
 
 def test_an_empty_meeting_says_only_that_nothing_was_decided(ws):

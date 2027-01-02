@@ -180,9 +180,13 @@ def draft_minutes(meeting_id: str, *, workspace_id: str = DEFAULT_WORKSPACE_ID) 
             one,
         ),
         (
-            "SELECT s.decision_id, s.person_name, s.stance, s.comment FROM decision_stance s"
-            f" JOIN decision d ON d.id = s.decision_id WHERE {used} AND s.sensitivity <= 0"
-            " ORDER BY s.person_name",
+            # Two people of one name on one decision: what they are on the board tells them apart.
+            "SELECT s.decision_id, s.stance, s.comment, s.person_name || CASE"
+            " WHEN count(*) OVER (PARTITION BY s.decision_id, s.person_name) > 1"
+            " THEN ' (' || coalesce(m.organization, m.role, 'not known which') || ')' ELSE '' END AS person_name"
+            " FROM decision_stance s JOIN decision d ON d.id = s.decision_id"
+            " LEFT JOIN board_member m ON m.id = s.board_member_id"
+            f" WHERE {used} AND s.sensitivity <= 0 ORDER BY s.person_name, s.created_at, s.id",
             one,
         ),
         (
@@ -197,8 +201,9 @@ def draft_minutes(meeting_id: str, *, workspace_id: str = DEFAULT_WORKSPACE_ID) 
             " + (SELECT count(*) FROM decision_stance s JOIN decision d ON d.id = s.decision_id"
             f"     WHERE {used} AND s.sensitivity > 0)"
             " + (SELECT count(*) FROM commitment c JOIN decision d ON d.id = c.decision_id"
-            f"     WHERE {used} AND c.sensitivity > 0) AS n",
-            one * 3,
+            f"     WHERE {used} AND c.sensitivity > 0) AS n,"
+            " EXISTS (SELECT 1 FROM decision d WHERE d.meeting_id = %s AND d.sensitivity > 0) AS decisions",
+            one * 4,
         ),
     )
     meeting = meeting.fetchone()
@@ -226,7 +231,9 @@ def draft_minutes(meeting_id: str, *, workspace_id: str = DEFAULT_WORKSPACE_ID) 
         blocks.append("\n".join(["Agenda", *titles]))
 
     decisions, stances, commitments = decisions.fetchall(), stances.fetchall(), commitments.fetchall()
-    blocks.append("Decisions" if decisions else "No decisions are recorded.")
+    withheld = withheld.fetchone()
+    if decisions or not withheld["decisions"]:
+        blocks.append("Decisions" if decisions else "No decisions are recorded.")
     for d in decisions:
         lines = [d["title"], f"Outcome: {_OUTCOMES[d['status']]}"]
         lines += [
@@ -259,7 +266,10 @@ def draft_minutes(meeting_id: str, *, workspace_id: str = DEFAULT_WORKSPACE_ID) 
             lines += ["Commitments", *owed]
         blocks.append("\n".join(lines))
 
-    return MinutesDraft(body="\n\n".join(blocks), left_out=withheld.fetchone()["n"])
+    # Minutes become the record. They may leave something out, and never say that it did not happen.
+    if withheld["decisions"]:
+        blocks.append(f"{'Other decisions' if decisions else 'Decisions'} are on record that not everybody may read. They are not written here.")
+    return MinutesDraft(body="\n\n".join(blocks), left_out=withheld["n"])
 
 
 def _audit_minutes(conn, row: dict, action: str, actor_principal_id, workspace_id, **extra) -> None:

@@ -37,6 +37,8 @@ class Source:
     #: The model's wording, which the reviewer may have changed before approving.
     suggested_text: str
     approved_by: str | None
+    #: The notes were corrected since. Nothing here changes by itself, so somebody has to look.
+    notes_corrected: bool = False
 
 
 @dataclass(frozen=True)
@@ -91,14 +93,16 @@ def history(
         SELECT d.title AS notes_title, s.quote, s.suggested_text, p.name AS approved_by,
                -- The rule of `documents.read_text`.
                CASE WHEN NOT EXISTS (SELECT 1 FROM chunk c WHERE c.document_id = d.id AND c.sensitivity > %s)
-                    THEN d.id::text END AS document_id
+                    THEN d.id::text END AS document_id,
+               EXISTS (SELECT 1 FROM meeting_note newer JOIN document nd ON nd.id = newer.document_id
+                        WHERE newer.corrects_id = n.id AND nd.sensitivity <= %s) AS notes_corrected
           FROM note_suggestion s
           JOIN meeting_note n ON n.id = s.note_id
           JOIN document d ON d.id = n.document_id
           LEFT JOIN principal p ON p.id = s.decided_by
          WHERE s.result_id = %s AND s.status = 'approved' AND d.sensitivity <= %s AND EXISTS ({visible})
         """,
-        (clearance, record_id, clearance, *params),
+        (clearance, clearance, record_id, clearance, *params),
     ), (
         f"""
         SELECT c.id, c.changes, c.reason, p.name AS corrected_by, c.corrected_at

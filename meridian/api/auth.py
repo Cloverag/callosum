@@ -13,7 +13,9 @@ The flow, and where each ADR lands:
                            unprovisioned subject -> 403      (ADR-011), unless they
                            came by an invitation             (ADR-021)
                            identity written to the session   (ADR-009)
+                           anything else -> a page that says what went wrong, never an error as text
     POST /auth/logout   -> clear the session
+    GET  /auth/other-account -> sign out at the provider, to come back as somebody else
     GET  /auth/me       -> who the session says you are
 
 **No workspace is selected here.** A successful login leaves the session holding an
@@ -26,9 +28,12 @@ stops. Clearance comes from a membership, per request, once a workspace exists.
 """
 
 import asyncio
+import logging
 import time
 from typing import TYPE_CHECKING, Annotated, Any
+from urllib.parse import urlencode, urljoin
 
+import httpx
 from fastapi import APIRouter, HTTPException, Request, status
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse, RedirectResponse
@@ -46,6 +51,8 @@ from meridian.tenancy import WorkspaceRequired
 # `build_oauth` while starting, so on such a server a missing package still stops the start.
 if TYPE_CHECKING:
     from authlib.integrations.starlette_client import OAuth
+
+log = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -100,9 +107,21 @@ def _client(request: Request):
     return oauth.create_client(_OIDC)
 
 
+def _back(why: str) -> RedirectResponse:
+    """To the sign-in screen, which says why (`SIGN_IN_TROUBLE` in `session-gate.tsx`).
+
+    The browser shows what these routes answer as a page, so an error in JSON was the end of the road.
+    """
+    return RedirectResponse(url=f"/dashboard?signin={why}", status_code=status.HTTP_303_SEE_OTHER)
+
+
+#: The provider does not answer, or not with what OpenID Connect promises.
+_UNREACHABLE = (httpx.HTTPError, ValueError)
+
+
 @router.get("/login")
-async def login(request: Request):
-    """Starts the authorization-code flow.
+async def login(request: Request, join: bool = False):
+    """Starts the authorization-code flow. `join`: from the page of an invitation.
 
     `authorize_redirect` puts the `state` and PKCE verifier in the session, which is
     what the callback checks the provider's response against. That is why the session
@@ -112,8 +131,36 @@ async def login(request: Request):
     settings = api_settings()
     # Somebody joining may be signed in to the provider with another address than the invited one.
     # Without this it would answer with that account every time, and never ask.
-    fresh = {"prompt": "login"} if request.session.get(sess.INVITATION) else {}
-    return await client.authorize_redirect(request, settings.oidc_redirect_url, **fresh)
+    fresh = {"prompt": "login"} if join else {}
+    if not join:
+        # Said yes to, and then left. It must not catch the next person who signs in here.
+        request.session.pop(sess.INVITATION, None)
+    try:
+        return await client.authorize_redirect(request, settings.oidc_redirect_url, **fresh)
+    except _UNREACHABLE:
+        log.exception("the login provider could not be reached")
+        return _back("down")
+
+
+@router.get("/other-account")
+async def other_account(request: Request):
+    """Signs out at the login provider, which otherwise answers with the same person every time.
+
+    `logout` leaves that session alone, because other applications may share it. This is for who asks:
+    on a shared computer, or signed in with the wrong account. Meridian's own session is not touched, so
+    another site that links here ends nothing.
+    """
+    client = _client(request)
+    settings = api_settings()
+    try:
+        end = (await client.load_server_metadata()).get("end_session_endpoint")
+        if not end:  # not every provider has one; these let the person choose
+            return await client.authorize_redirect(request, settings.oidc_redirect_url, prompt="select_account")
+    except _UNREACHABLE:
+        log.exception("the login provider could not be reached")
+        return _back("down")
+    back = {"client_id": settings.oidc_client_id, "post_logout_redirect_uri": urljoin(settings.oidc_redirect_url, "/")}
+    return RedirectResponse(url=f"{end}?{urlencode(back)}", status_code=status.HTTP_303_SEE_OTHER)
 
 
 class InvitationSecret(BaseModel):
@@ -169,10 +216,15 @@ async def callback(request: Request):
     try:
         token = await client.authorize_access_token(request)
     except OAuthError as exc:
-        # A failed exchange is the caller's problem (bad or replayed code, state
-        # mismatch), not the server's. `exc.description` is the provider's message and
-        # is safe to relay; it is about the request that was just made.
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail=str(exc.description or exc)) from exc
+        # Sign in pressed in two tabs, the Back button, a code used twice, or the person said no.
+        log.info("sign-in did not finish: %s", exc.error)
+        if request.session.pop(sess.INVITATION, None):
+            return RedirectResponse(url="/join?problem=again", status_code=status.HTTP_303_SEE_OTHER)
+        # Whoever is signed in already has what they wanted.
+        return _back("failed") if sess.read(request.session) is None else RedirectResponse(url="/", status_code=303)
+    except _UNREACHABLE:
+        log.exception("the login provider could not be reached")
+        return _back("down")
 
     claims: dict[str, Any] = token.get("userinfo") or {}
     subject = claims.get("sub")
@@ -181,9 +233,8 @@ async def callback(request: Request):
     if not subject:
         # Every OIDC provider must return `sub`. Its absence means the token is not
         # what we think it is, and continuing would mean authenticating nobody.
-        raise HTTPException(
-            status.HTTP_400_BAD_REQUEST, detail="Identity provider returned no subject claim."
-        )
+        log.error("the login provider returned no subject claim")
+        return _back("failed")
 
     if secret := request.session.pop(sess.INVITATION, None):
         return await _join(request, secret, claims, issuer, subject)
@@ -201,14 +252,12 @@ async def callback(request: Request):
     # request in the process, so run it on the thread pool (#249 finding 18).
     try:
         principal_id = await run_in_threadpool(_resolve)
-    except IdentityNotProvisioned as exc:
+    except IdentityNotProvisioned:
         # ADR-011 and ADR-021. The provider authenticated them; this system has no record
         # of them, and a login without an invitation does not create one. Safe to be specific: they proved
         # control of this subject, so they learn only about their own account.
-        raise HTTPException(
-            status.HTTP_403_FORBIDDEN,
-            detail="You have no account here yet. Ask the company's founder for an invitation link.",
-        ) from exc
+        sess.clear(request.session)  # or the page would show whoever was signed in here before
+        return _back("unknown")
 
     sess.establish(request.session, principal_id=str(principal_id), provider=issuer, subject=subject)
 
@@ -221,8 +270,8 @@ async def logout(request: Request):
     """Ends the local session.
 
     Deliberately does not perform provider-side single logout. Ending the Keycloak SSO
-    session too is a product decision — it would sign the user out of every
-    application sharing that realm — and it is not this checkpoint's to make.
+    session too would sign the user out of every application sharing that realm. The
+    screen that follows says so, and offers it (`other_account`).
     """
     sess.clear(request.session)
     return JSONResponse({"status": "logged_out"})

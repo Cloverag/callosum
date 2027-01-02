@@ -81,7 +81,7 @@ function DecisionView({ id }: { id: string }) {
   if (!record) return <div className="page"><ListLoading what="the decision" /></div>;
 
   const d = record.decision;
-  const replacedLabel = d.status === "superseded" ? "Replaced by" : d.status === "deferred" ? "Taken up again as" : "Replacement proposed:";
+  const replacedLabel = d.status === "superseded" ? "Replaced by" : d.status === "deferred" ? "Taken up again as" : record.replaced_by?.status === "deferred" ? "Replacement put off:" : "Replacement proposed:";
   const facts: [string, ReactNode][] = [
     ["Outcome", <DecisionBadge key="o" decision={d} memory={memory} />],
     ["Settled", d.status === "proposed" ? "Not settled yet"
@@ -107,7 +107,7 @@ function DecisionView({ id }: { id: string }) {
       </div>
       <Said>{announcement}</Said>
       <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1">
-        <DecisionActions decision={d} members={members ?? []} {...movesFor(d)} />
+        <DecisionActions decision={d} members={members ?? []} {...movesFor(d, record.replaced_by)} />
       </div>
 
       <Card className="mt-6 px-5 py-5 sm:px-6">

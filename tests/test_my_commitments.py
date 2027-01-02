@@ -36,7 +36,7 @@ def _client(b, clearance: int = 4) -> TestClient:
     app.include_router(commitments_api.router)
     errors.install_exception_handlers(app)
     who = Principal(id=uuid.UUID(b.actor), name="Raj", role="founder", clearance=clearance, workspace_id=b.ws)
-    app.dependency_overrides[deps.current_principal] = lambda: who
+    app.dependency_overrides[deps.current_principal] = app.dependency_overrides[deps.current_voter] = lambda: who
     return TestClient(app)
 
 

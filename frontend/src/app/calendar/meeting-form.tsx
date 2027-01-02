@@ -8,7 +8,6 @@ import { Button } from "@/components/ui/button";
 import { dayKey } from "@/lib/calendar";
 import { formatDate } from "@/lib/utils";
 import {
-  MEETING_STATUSES,
   MEETING_STATUS_LABEL,
   changesBetween,
   meetingsApi,
@@ -77,8 +76,9 @@ export function MeetingForm({
   // version after a conflict. Saving against `editing` again would be refused as stale.
   const [newer, setNewer] = React.useState<Meeting | null>(null);
   const base = newer ?? editing;
-  // The only two a new meeting can be: the rest describe one that has happened.
-  const statuses = editing ? MEETING_STATUSES : (["draft", "scheduled"] as const);
+  // The only two that can be chosen here. Starting, closing and cancelling are final or nearly so: they are
+  // done on the meeting's own page, which says what each of them means.
+  const statuses: readonly MeetingStatus[] = editing && !["draft", "scheduled"].includes(editing.status) ? [editing.status] : ["draft", "scheduled"];
 
   React.useEffect(() => {
     if (!open) return;

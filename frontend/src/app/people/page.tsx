@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { RecordDialog, type RecordField } from "@/components/record-dialog";
-import { useCanEdit, useSession } from "@/components/session-gate";
+import { useCanEdit, useRefreshSession, useSession } from "@/components/session-gate";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -50,6 +50,7 @@ const roleName = (role: string) => role.charAt(0).toUpperCase() + role.slice(1);
  */
 export default function PeoplePage() {
   const context = useSession()?.context;
+  const refreshSession = useRefreshSession();
   const canEdit = useCanEdit();
   const seesAccess = context?.role === "founder" || context?.role === "admin";
 
@@ -150,6 +151,9 @@ export default function PeoplePage() {
     });
   }
 
+  /** One's own access has changed, so what the whole app offers has as well. */
+  const mine = (person: Person) => (person.principal_id === context?.principal_id ? refreshSession() : undefined);
+
   function changeRole(to: Person) {
     setForm({
       title: `Change ${to.name}'s role`,
@@ -158,7 +162,7 @@ export default function PeoplePage() {
       saveLabel: "Change role",
       done: "Role changed.",
       fields: [{ name: "role", label: "Role", kind: "select", required: true, value: to.role, options: ACCESS_ROLES }],
-      save: (values) => peopleApi.grant(to.principal_id, values.role!),
+      save: (values) => peopleApi.grant(to.principal_id, values.role!).then(() => mine(to)),
     });
   }
 
@@ -181,7 +185,7 @@ export default function PeoplePage() {
       danger: true,
       done: "Access removed.",
       fields: [],
-      save: () => peopleApi.remove(person.principal_id),
+      save: () => peopleApi.remove(person.principal_id).then(() => mine(person)),
     });
   }
 
@@ -221,7 +225,8 @@ export default function PeoplePage() {
                 }
                 name={m.full_name}
                 detail={[m.organization, m.contact_email].filter(Boolean).join(". ")}
-                warning={m.active && m.role === "observer" && m.voting === "voting" ? "Observers do not usually vote: check this seat" : undefined}
+                warning={m.active && m.role === "observer" && m.voting === "voting" ? "Observers do not usually vote: check this seat"
+                  : people && m.active && m.role === "director" && !m.principal_id ? "No login is connected, so they cannot vote or report. Once they have joined, edit this and choose their login" : undefined}
               >
                 {canEdit && m.active && (
                   <Button size="sm" variant="secondary" disabled={busy} onClick={() => editMember(m)} aria-label={`Edit ${m.full_name}`}>

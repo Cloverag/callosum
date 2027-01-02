@@ -25,9 +25,12 @@ import { DecideFact } from "./decide-fact";
 import { useSaved } from "@/lib/saved";
 import { formatDate } from "@/lib/utils";
 
+/** Ticked with the others by "Select all shown"? Not when something about it needs a look of its own. */
+const isPlain = (fact: Fact) => fact.in_text && !fact.replaced;
+
 /**
- * What the AI read in the documents, one fact at a time. Nothing here is in the memory yet,
- * and there is no "approve all": each one is a judgement somebody signs.
+ * What the AI read in the documents. Nothing here is in the memory yet. A person approves one fact, or
+ * ticks several and approves those: each is still signed on its own, and what was not ticked still waits.
  */
 export default function FactsPage() {
   const [queue, setQueue] = useState<FactQueue | null>(null);
@@ -40,6 +43,11 @@ export default function FactsPage() {
   /** How many were rejected here, so that the list of them is read again. */
   const [rejections, setRejections] = useState(0);
   const listRef = useRef<HTMLDivElement>(null);
+  /** The ticked ones, or null while facts are decided one at a time. */
+  const [picked, setPicked] = useState<ReadonlySet<string> | null>(null);
+  /** Why a ticked one could not be approved. */
+  const [left, setLeft] = useState<Record<string, string>>({});
+  const canEdit = useCanEdit();
 
   const load = useCallback(() => factsApi.list().then(setQueue).catch((e) => setError(asApiError(e))), []);
   useEffect(() => void load(), [load]);
@@ -47,20 +55,50 @@ export default function FactsPage() {
   const [people, setPeople] = useState(new Set<string>());
   useEffect(() => void boardMembersApi.list({ active: "all" }).then((all) => setPeople(new Set(all.map((m) => m.full_name.toLowerCase()))), () => {}), []);
 
+  async function settle(settled: typeof decided) {
+    // The next ones, once all of these are done.
+    if (queue && waitingIn(queue, settled) > 0 && queue.facts.every((f) => settled[f.id])) {
+      await load();
+      setDecided({});
+    } else setDecided(settled);
+  }
+
+  async function approvePicked() {
+    if (busy || !picked?.size) return;
+    setBusy("several");
+    setFailed(null);
+    setLeft({});
+    try {
+      const got = await factsApi.approveSeveral([...picked]);
+      setLeft(Object.fromEntries(got.left.map((l) => [l.id, l.why])));
+      setAnnouncement(`${got.approved.length} approved${got.left.length > 0 ? `, ${got.left.length} could not be` : ""}.`);
+      if (got.left.length > 0) {
+        // Somebody else may have decided some of them: only what still waits stays, and stays ticked.
+        const now = await factsApi.list();
+        setQueue(now);
+        setDecided({});
+        setPicked(new Set(got.left.map((l) => l.id).filter((id) => now.facts.some((f) => f.id === id))));
+      } else {
+        setPicked(null);
+        await settle({ ...decided, ...Object.fromEntries(got.approved.map((id) => [id, "approve" as const])) });
+      }
+      listRef.current?.focus({ preventScroll: true }); // the button that had focus may have gone
+    } catch (e) {
+      setFailed({ id: "several", error: asApiError(e) });
+    } finally {
+      setBusy(null);
+    }
+  }
+
   async function decide(fact: Fact, action: "approve" | "reject", reason?: string) {
     if (busy) return; // one at a time, without greying out the others
     setBusy(fact.id);
     setFailed(null);
     try {
       await factsApi.decide(fact.id, action, reason);
-      const settled = { ...decided, [fact.id]: action };
       if (action === "reject") setRejections((n) => n + 1);
       setAnnouncement(`${action === "approve" ? "Approved" : "Rejected"}: ${nameOf(fact)}.`);
-      // The next ones, once all of these are done.
-      if (queue && waitingIn(queue, settled) > 0 && queue.facts.every((f) => settled[f.id])) {
-        await load();
-        setDecided({});
-      } else setDecided(settled);
+      await settle({ ...decided, [fact.id]: action });
       // The button that had focus has gone. On to the next one, or to the list when there is none.
       setTimeout(() => {
         const row = document.getElementById(`fact-${fact.id}`);
@@ -78,6 +116,8 @@ export default function FactsPage() {
   }
 
   const waiting = queue ? waitingIn(queue, decided) : 0;
+  const shown = queue?.facts.filter((f) => !decided[f.id]) ?? [];
+  const plain = shown.filter(isPlain);
 
   return (
     <div className="page">
@@ -86,7 +126,7 @@ export default function FactsPage() {
         description="What the AI found in your documents. Nothing enters the memory until you approve it, and then it stays. For a name, check that it is real and spelled right. For a statement, check it against the marked words."
       />
       <Said>{announcement}</Said>
-      {failed && queue && !queue.facts.some((f) => f.id === failed.id) && <p role="alert" className="mt-4 text-sm text-foreground">That one is settled already, so it has left this list. {serverMessage(failed.error)}</p>}
+      {failed && failed.id !== "several" && queue && !queue.facts.some((f) => f.id === failed.id) && <p role="alert" className="mt-4 text-sm text-foreground">That one is settled already, so it has left this list. {serverMessage(failed.error)}</p>}
 
       <div ref={listRef} tabIndex={-1} role="region" aria-label="Facts to approve" className="mt-6 rounded-(--radius-card) focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-4 focus-visible:ring-offset-surface focus-visible:outline-none">
         {error ? (
@@ -105,6 +145,19 @@ export default function FactsPage() {
                 )}
                 {queue.withheld > 0 && <Badge tone="warning">{queue.withheld} above your clearance</Badge>}
                 {queue.facts.some((f) => f.quote) && <span className="text-xs">Marked words were found, letter for letter, in the document.</span>}
+                {canEdit && !picked && shown.length > 1 && <Button size="sm" variant="secondary" className="ml-auto" onClick={() => setPicked(new Set())}>Select several</Button>}
+              </div>
+            )}
+            {picked && (
+              <div role="group" aria-label="Approve several facts" className="sticky top-0 z-10 mb-3 flex flex-wrap items-center gap-2 rounded-(--radius-card) border border-border bg-surface-raised px-4 py-3 text-sm">
+                <span className="mr-auto text-foreground">{picked.size} selected</span>
+                <Button size="sm" variant="ghost" disabled={busy !== null} onClick={() => setPicked(new Set(plain.map((f) => f.id)))}>Select all shown</Button>
+                <Button size="sm" variant="ghost" disabled={busy !== null} onClick={() => { setPicked(null); setLeft({}); setFailed(null); }}>Cancel</Button>
+                <Button size="sm" loading={busy === "several"} disabled={picked.size === 0} onClick={approvePicked}>Approve {picked.size} {picked.size === 1 ? "fact" : "facts"}</Button>
+                <p className="w-full text-xs text-muted-foreground">
+                  You sign each one you tick.{plain.length < shown.length && ` “Select all shown” leaves out ${shown.length - plain.length} that ${shown.length - plain.length === 1 ? "needs" : "need"} a look: not in the document, or from a replaced one.`}
+                </p>
+                {failed?.id === "several" && <p role="alert" className="w-full text-sm text-danger-emphasis"><SaveFailed error={failed.error} what="recorded" /></p>}
               </div>
             )}
             {queue.facts.length === 0 ? (
@@ -123,6 +176,14 @@ export default function FactsPage() {
                         busy={busy === f.id}
                         disabled={busy === f.id}
                         failed={failed?.id === f.id ? failed.error : null}
+                        left={left[f.id]}
+                        picked={picked && picked.has(f.id)}
+                        onPick={(on) => setPicked((was) => {
+                          const next = new Set(was);
+                          if (on) next.add(f.id);
+                          else next.delete(f.id);
+                          return next;
+                        })}
                         onDecide={(action, reason) => decide(f, action, reason)}
                       />
                     </li>
@@ -233,13 +294,18 @@ const waitingIn = (queue: FactQueue, decided: Record<string, unknown>) => queue.
 
 const nameOf = (fact: Fact) => (fact.target ? sentence(fact.source, fact.type, fact.target) : fact.source);
 
-function FactEntry({ fact, onBoard, decided, busy, disabled, failed, onDecide }: {
+function FactEntry({ fact, onBoard, decided, busy, disabled, failed, left, picked, onPick, onDecide }: {
   fact: Fact;
   onBoard: boolean;
   decided?: "approve" | "reject";
   busy: boolean;
   disabled: boolean;
   failed: ApiError | null;
+  /** Why it could not be approved with the others. */
+  left?: string;
+  /** Null while facts are decided one at a time. */
+  picked: boolean | null;
+  onPick: (on: boolean) => void;
   onDecide: (action: "approve" | "reject", reason?: string) => void;
 }) {
   const canEdit = useCanEdit();
@@ -250,7 +316,14 @@ function FactEntry({ fact, onBoard, decided, busy, disabled, failed, onDecide }:
       className="py-6 sm:py-7"
       actions={decided
         ? <div className="flex min-h-8 items-center max-sm:min-h-11"><Badge tone={decided === "approve" ? "success" : "neutral"}>{decided === "approve" ? "Approved" : "Rejected"}</Badge></div>
-        : canEdit && <DecideFact name={name} busy={busy} disabled={disabled} onDecide={onDecide} />}
+        : picked !== null
+          ? (
+            <label className="flex min-h-8 items-center gap-2 text-sm text-foreground max-sm:min-h-11">
+              <input type="checkbox" className="size-5 accent-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus" checked={picked} onChange={(e) => onPick(e.target.checked)} aria-label={`Select: ${name}`} />
+              Select
+            </label>
+          )
+          : canEdit && <DecideFact name={name} busy={busy} disabled={disabled} onDecide={onDecide} />}
       margin={<><span>{formatDate(fact.created_at)}</span><DocumentLink id={fact.document_id}>{fact.document_title}</DocumentLink>{fact.replaced && <Badge tone="warning">Replaced by a newer version</Badge>}</>}
     >
       <p className="text-lg font-semibold break-words text-foreground">{name}</p>
@@ -259,13 +332,14 @@ function FactEntry({ fact, onBoard, decided, busy, disabled, failed, onDecide }:
       )}
       {/* All of it goes into the memory, so all of it is shown. */}
       {Object.entries(fact.attributes).map(([key, value]) => (
-        <p key={key} className="mt-1 text-sm break-words text-muted-foreground">{key}: {String(value)}</p>
+        <p key={key} className="mt-1 text-sm break-words text-muted-foreground">{key.charAt(0).toUpperCase() + key.slice(1).replaceAll("_", " ")}: {String(value)}</p>
       ))}
       {!fact.in_text && <Badge tone="warning" className="mt-2">This name is not in the document</Badge>}
       {fact.quote && <Passage verified={fact.in_text} quote={fact.quote} source={fact.speaker && `Under “${fact.speaker}:” in the transcript`} className="mt-3 max-w-prose" />}
       {fact.line && <SourceLine line={fact.line} words={fact.source} className="mt-3 max-w-prose" />}
       {(fact.quote || fact.in_text) && <LinesAround documentId={fact.document_id} words={fact.quote ?? fact.source} />}
       {failed && <p role="alert" className="mt-3 text-sm text-danger-emphasis"><SaveFailed error={failed} what="recorded" /></p>}
+      {left && <p className="mt-3 text-sm text-danger-emphasis">Not approved. {left}</p>}
     </Entry>
   );
 }

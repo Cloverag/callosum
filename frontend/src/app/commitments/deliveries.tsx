@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogCancel } from "@/components/ui/dialog";
 import { asApiError } from "@/components/ui/load-failed";
@@ -10,15 +10,16 @@ import { deliveriesApi, type Channels, type Delivery, type DeliveryKind, type Wo
 import { serverMessage } from "@/lib/error-text";
 import { formatDate } from "@/lib/utils";
 
-/** The server sends right after it has answered, so what became of it is read a moment later. */
+/** The server sends right after it has answered, so what became of it is read a moment later, and again while it is under way. */
 const SOON = 4000;
+const LOOKS = 10;
 const LIVE: Delivery["status"][] = ["waiting", "sending", "delivered", "unclear"];
 
 function state(d: Delivery): string {
   switch (d.status) {
-    case "waiting": return "Waiting to be sent";
+    case "waiting": return d.last_error ? `Not sent yet: ${d.last_error} It is tried again by itself.` : "Waiting to be sent";
     case "sending": return "Being sent";
-    case "delivered": return `Sent to ${d.recipient} on ${formatDate(d.finished_at ?? d.confirmed_at)} by ${d.confirmed_by}`;
+    case "delivered": return `Sent to ${d.recipient} on ${formatDate(d.finished_at ?? d.confirmed_at)} by ${d.confirmed_by}${d.external_id && !d.external_url ? `. Its number there is ${d.external_id}` : ""}`;
     case "failed": return `Not sent: ${d.last_error}`;
     case "unclear": return `It may or may not have arrived: ${d.last_error}`;
     // No reason when a person cancelled it.
@@ -45,6 +46,15 @@ export function Deliveries({ commitment, channels, reachable, canSend, onChanged
   const [busy, setBusy] = useState<string | null>(null);
   const [failed, setFailed] = useState<ReactNode>(null);
 
+  const moving = commitment.deliveries.some((d) => d.status === "sending" || (d.status === "waiting" && !d.last_error));
+  const looks = useRef(0);
+  useEffect(() => {
+    if (!moving) looks.current = 0;
+    if (!moving || looks.current >= LOOKS) return;
+    const timer = setTimeout(() => { looks.current += 1; void onChanged(); }, SOON);
+    return () => clearTimeout(timer);
+  }, [moving, commitment.deliveries, onChanged]);
+
   const taskName = channels?.task_name ?? "Tasks";
   const open = canSend && isOpen(commitment);
   // What the server would refuse is not offered: a second one on its way, nobody to write to, restricted work elsewhere.
@@ -59,7 +69,6 @@ export function Deliveries({ commitment, channels, reachable, canSend, onChanged
     try {
       await call();
       await onChanged();
-      setTimeout(onChanged, SOON);
       setAgain(null);
     } catch (e) {
       setFailed(<SaveFailed error={asApiError(e)} what="done" />);
@@ -88,7 +97,6 @@ export function Deliveries({ commitment, channels, reachable, canSend, onChanged
       await deliveriesApi.send(commitment.id, words.kind, words.words);
       setWords(null);
       await onChanged();
-      setTimeout(onChanged, SOON);
     } catch (e) {
       const error = asApiError(e);
       // The words moved on: show the new ones, and let the reader decide again.

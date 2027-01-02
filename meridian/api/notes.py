@@ -15,6 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from meridian import notes as domain
 from meridian.api.deps import CurrentPrincipal
+from meridian.api.later import after
 from meridian.api.documents import MAX_RAW_TEXT_CHARS
 
 router = APIRouter(prefix="/api/notes", tags=["notes"])
@@ -84,7 +85,7 @@ def add_notes(body: NotesCreate, principal: CurrentPrincipal, background: Backgr
         author_clearance=principal.clearance,
         workspace_id=principal.workspace_id,
         actor_principal_id=str(principal.id),
-        schedule=background.add_task,
+        schedule=after(background),
     ))
 
 
@@ -100,7 +101,7 @@ def correct_notes(
         clearance=principal.clearance,
         workspace_id=principal.workspace_id,
         actor_principal_id=str(principal.id),
-        schedule=background.add_task,
+        schedule=after(background),
     ))
 
 
@@ -112,7 +113,7 @@ def retry_notes(note_id: uuid.UUID, principal: CurrentPrincipal, background: Bac
         clearance=principal.clearance,
         workspace_id=principal.workspace_id,
         actor_principal_id=str(principal.id),
-        schedule=background.add_task,
+        schedule=after(background),
     )
 
 

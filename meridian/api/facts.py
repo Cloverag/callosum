@@ -13,6 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from meridian import facts as domain
 from meridian.api.deps import CurrentPrincipal
+from meridian.api.later import after
 
 router = APIRouter(prefix="/api/facts", tags=["facts"])
 
@@ -21,6 +22,12 @@ class FactReview(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     reason: str | None = Field(None, max_length=1000)
+
+
+class FactsToApprove(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    fact_ids: list[uuid.UUID] = Field(min_length=1, max_length=domain.PAGE)
 
 
 @router.get("")
@@ -35,6 +42,20 @@ def list_rejected(principal: CurrentPrincipal) -> domain.RejectedFacts:
     return domain.list_rejected(clearance=principal.clearance, workspace_id=principal.workspace_id)
 
 
+@router.post("/approve")
+def approve_facts(
+    payload: FactsToApprove, principal: CurrentPrincipal, background: BackgroundTasks
+) -> domain.ApprovedFacts:
+    """Put the facts a person ticked into institutional memory. What could not be approved comes back with the reason."""
+    return domain.approve_facts(
+        [str(i) for i in payload.fact_ids],
+        clearance=principal.clearance,
+        workspace_id=principal.workspace_id,
+        actor_principal_id=str(principal.id),
+        schedule=after(background),
+    )
+
+
 @router.post("/{fact_id}/approve", status_code=status.HTTP_204_NO_CONTENT)
 def approve_fact(
     fact_id: uuid.UUID, principal: CurrentPrincipal, background: BackgroundTasks, payload: FactReview | None = None
@@ -45,7 +66,7 @@ def approve_fact(
         clearance=principal.clearance,
         workspace_id=principal.workspace_id,
         actor_principal_id=str(principal.id),
-        schedule=background.add_task,
+        schedule=after(background),
         reason=payload.reason if payload else None,
     )
 

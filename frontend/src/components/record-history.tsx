@@ -63,6 +63,7 @@ export function RecordHistory({
                         ? <>From the notes <DocumentLink id={data.source.document_id}>“{data.source.notes_title}”</DocumentLink>. The AI wrote: {data.source.suggested_text}</>
                         : `From the notes “${data.source.notes_title}”. The AI wrote: ${data.source.suggested_text}`}
                     />
+                    {data.source.notes_corrected && <p className="mt-2 text-warning-emphasis">These notes were corrected later. Check that this still agrees with them.</p>}
                   </Entry>
               </li>}
               {data.corrections.length === 0 && <li className="text-muted-foreground">{data.source ? "No corrections on record." : "No corrections on record, and no meeting notes you can read are linked to it."}</li>}

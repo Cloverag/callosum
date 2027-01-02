@@ -82,6 +82,13 @@ it("says so when the replacement is above the reader's clearance, and when a sec
   expect(screen.getByText("No resolutions or commitments yet.")).toBeInTheDocument();
 });
 
+it.each([["deferred", true], ["proposed", false]])("offers another replacement when the one proposed was %s: %s", async (status, offered) => {
+  serve({ got: { ...record, decision: { ...decision, status: "approved", superseded_by_id: "x2" }, replaced_by: { id: "x2", title: "Newer plan", status } } });
+  open();
+  expect(await screen.findByText(offered ? /put off/ : /Replacement proposed/)).toBeInTheDocument();
+  await waitFor(() => expect(screen.queryAllByRole("button", { name: /^(Add evidence|Replace)/ })).toHaveLength(offered ? 2 : 1));
+});
+
 it("adds and removes evidence", async () => {
   serve();
   open();
@@ -124,10 +131,10 @@ it("records a position for any director when the reader edits", async () => {
   open();
   fireEvent.click(await screen.findByRole("button", { name: /^Record a position/ }));
   const form = await dialog();
-  choose(form, "Person", "Sam Roy");
+  choose(form, "Person", "b2");
   choose(form, "Position", "OPPOSED");
   fireEvent.click(form.getByRole("button", { name: "Record position" }));
-  await waitFor(() => expect(posts()).toEqual([["/api/decisions/x1/stance", { person_name: "Sam Roy", stance: "OPPOSED", comment: null }]]));
+  await waitFor(() => expect(posts()).toEqual([["/api/decisions/x1/stance", { board_member_id: "b2", stance: "OPPOSED", comment: null }]]));
 });
 
 it("offers a director only their own seat", async () => {

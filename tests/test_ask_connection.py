@@ -16,7 +16,7 @@ from meridian.api import ask
 def test_no_connection_is_held_while_a_model_is_asked(monkeypatch, streamed):
     held, asked, workspaces, logged = [], [], [], []
     chunk = uuid.uuid4()
-    row = {"id": chunk, "title": "Minutes", "text": "Yes.", "head": "", "replaced": False,
+    row = {"id": chunk, "document_id": uuid.uuid4(), "title": "Minutes", "text": "Yes.", "head": "", "replaced": False,
            "score": 1.0, "near": 1, "said": None, "n": 2}
 
     class _Cursor:

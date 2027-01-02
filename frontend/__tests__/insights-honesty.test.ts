@@ -18,6 +18,11 @@ describe("figures come from the graph the server sent", () => {
     ]);
   });
 
+  it("shows another approved fact when nobody approved, opposed or owns anything yet", () => {
+    const { relationships } = response();
+    expect(of({ relationships: [relationships[1]] }).approvedFacts.map((f) => f.id)).toEqual(["r1"]);
+  });
+
   it("counts it, and ends the growth chart where the totals say", () => {
     const { memory, memoryGrowth } = of();
     expect(memory).toMatchObject({ entities: 3, edges: 2, relationTypes: 2, documents: 2, verifiedPct: 100, partial: false });

@@ -394,7 +394,7 @@ it("approves and rejects facts one at a time, and shows all of each", async () =
     "POST /api/facts/f2/reject": [409, { error: { code: "conflict", detail: "Somebody already decided this one." } }],
   });
   render(<FactsPage />);
-  expect(await screen.findByText("role: CFO")).toBeInTheDocument();
+  expect(await screen.findByText("Role: CFO")).toBeInTheDocument();
   expect(screen.getAllByText("This name is not in the document")).toHaveLength(1); // only the invented one
   expect(screen.getByText("Pat takes Plan B.")).toBeInTheDocument();
   expect(screen.getByText(/1 above your clearance/)).toBeInTheDocument();
@@ -403,7 +403,7 @@ it("approves and rejects facts one at a time, and shows all of each", async () =
   fireEvent.click(screen.getByRole("button", { name: "Yes, approve: Pat Lee" }));
   // It keeps its place: were the list to close up, a second click would approve the next one unread.
   expect(await screen.findByText("Approved")).toBeInTheDocument();
-  expect(screen.getByText("role: CFO")).toBeInTheDocument();
+  expect(screen.getByText("Role: CFO")).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Approve: Pat Lee" })).toBeNull();
   // Turned down for good, so it asks first.
   fireEvent.click(screen.getByRole("button", { name: "Reject: Pat Lee assigned to Plan B" }));

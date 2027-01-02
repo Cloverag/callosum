@@ -130,7 +130,7 @@ export function PackCard({
                 {document ? (
                   <>
                     <DocumentLink id={document.id}>{document.title}</DocumentLink>
-                    <p className="text-xs text-muted-foreground">{DOC_TYPE_LABEL[document.doc_type]}. {WHO_SEES[document.sensitivity]}.</p>
+                    <p className="text-xs text-muted-foreground">{DOC_TYPE_LABEL[document.doc_type] ?? "Document"}. {WHO_SEES[document.sensitivity]}.</p>
                   </>
                 ) : (
                   // A broken link, not a withheld document: those never arrive.

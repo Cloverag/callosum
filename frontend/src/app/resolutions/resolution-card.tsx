@@ -17,6 +17,7 @@ import {
   type Resolution,
   type Vote,
 } from "@/lib/resolutions";
+import { DECISION_NOTE } from "@/lib/commitments";
 import type { Decision } from "@/lib/decisions";
 import { DocumentLink } from "@/components/ui/document-link";
 import { saidOtherwise, type GraphView } from "@/lib/graph";
@@ -115,8 +116,8 @@ export function ResolutionCard({
           <Link href={`/decisions/${decision.id}`} className="break-words max-sm:inline-block max-sm:py-3 text-accent-emphasis underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">{decision.title}</Link>
         </p>
       )}
-      {decision?.status === "proposed" && resolution.status === "adopted" && (
-        <p className="mt-1 text-sm text-warning-emphasis">This text is adopted, but the decision still waits for its outcome.</p>
+      {decision && DECISION_NOTE[decision.status] && resolution.status === "adopted" && (
+        <p className="mt-1 text-sm text-warning-emphasis">This text is adopted. {DECISION_NOTE[decision.status]}.</p>
       )}
       <RecordText className="mt-2">{resolution.body}</RecordText>
 

@@ -11,7 +11,7 @@ jest.mock("../src/lib/http", () => ({
   apiPostLines: async function* (path: string, body: unknown) { yield await mockPost(path, body); },
 }));
 let context = { principal_id: "p1", workspace_id: "w1", name: "Ana Ito" };
-jest.mock("../src/components/session-gate", () => ({ useSession: () => ({ context }), useCanEdit: () => true }));
+jest.mock("../src/components/session-gate", () => ({ useSession: () => ({ context }), useCanEdit: () => true, useMayReport: () => () => true }));
 jest.mock("next/navigation", () => ({ useRouter: () => ({ push: jest.fn() }) }));
 
 const post = mockPost;
@@ -54,12 +54,13 @@ describe("the assistant rail asks the live engine", () => {
   it("cites the returned facts, and numbers each source as the answer does", async () => {
     post.mockResolvedValue(
       answer({
+        text: "Ana did [1][3], and the minutes agree [2].",
         withheld: 1,
         graph_facts: [
           'Ana —APPROVED→ Lease  (evidence: "I said "yes" to it")',
           "path: Ana —APPROVED→ Lease ←ABOUT— Memo",
         ],
-        evidence: ["Lease memo", "Minutes", "Lease memo"].map((document_title) => ({ document_title, replaced: document_title === "Minutes" })),
+        evidence: ["Lease memo", "Minutes", "Lease memo"].map((document_title) => ({ document_id: document_title === "Minutes" ? "d2" : "d1", document_title, replaced: document_title === "Minutes" })),
       })
     );
     render(<AssistantRail open />);
@@ -67,10 +68,24 @@ describe("the assistant rail asks the live engine", () => {
     expect(screen.getByText("Ana approved “Lease”.")).toBeInTheDocument();
     expect(screen.getByText(/I said "yes" to it/)).toBeInTheDocument();
     expect(screen.queryByText(/path:/)).not.toBeInTheDocument();
-    expect(screen.getByText("[1][3] Lease memo")).toBeInTheDocument();
-    expect(screen.getByText("[2] Minutes")).toHaveTextContent("replaced by a newer version");
-    expect(screen.getByText("[1][3] Lease memo")).not.toHaveTextContent("replaced");
+    const source = (title: string) => screen.getByRole("link", { name: title });
+    expect(source("Lease memo")).toHaveAttribute("href", "/documents/d1");
+    expect(source("Lease memo").closest("li")).toHaveTextContent(/^\[1\]\[3\] Lease memo$/);
+    expect(source("Minutes").closest("li")).toHaveTextContent("[2] Minutes (replaced by a newer version)");
+    expect(screen.queryByText(/rests on a document that a newer version/)).not.toBeInTheDocument();
     expect(screen.getByText(/1 source withheld/)).toBeInTheDocument();
+  });
+
+  it("warns when all it cites was replaced, and shows the record when it cites nothing", async () => {
+    post.mockResolvedValue(answer({ text: "It was 300 000 [1].", evidence: [{ document_id: "d1", document_title: "Old notes", replaced: true }] }));
+    const { unmount } = render(<AssistantRail open />);
+    await ask();
+    expect(screen.getByText(/rests on a document that a newer version has replaced/)).toBeInTheDocument();
+    unmount();
+    post.mockResolvedValue(answer({ text: "The provided documents do not contain any information about it.", evidence: [{ document_id: "d3", document_title: "Confidential plan", replaced: false }] }));
+    render(<AssistantRail open />);
+    await ask();
+    expect(screen.queryByText("Confidential plan")).not.toBeInTheDocument();
   });
 
   it("renders the reply as text, never as markup", async () => {

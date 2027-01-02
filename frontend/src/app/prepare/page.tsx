@@ -136,6 +136,7 @@ function Preparation({ data, onPack, onAgenda }: { data: Loaded; onPack: (pack: 
   const unfinished = suggestAgenda(commitments, decisions, [], today, review?.changed_commitments);
   const [shown, more] = useFirst(unfinished);
   const notOnAgenda = new Set(suggestAgenda(commitments, decisions, agenda, today).map((s) => s.id));
+  const readable = packs.find((p) => p.status === "published" && !p.superseded_by_id);
   const ready = prepReadiness(agenda, packs, commitments, decisions, today);
 
   /** Throws when it is refused: the row that was pressed says why. */
@@ -160,6 +161,8 @@ function Preparation({ data, onPack, onAgenda }: { data: Loaded; onPack: (pack: 
         )}
         , {ready.openDecisions} {ready.openDecisions === 1 ? "decision" : "decisions"} not settled.
       </p>
+      {/* What a director comes for. An editor works from top to bottom. */}
+      {!canEdit && readable && <Link href={`/packs#${readable.id}`} className={buttonVariants({ className: "mt-4" })}>Read the board pack</Link>}
       <Stages />
 
       {review ? (

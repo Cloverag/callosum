@@ -35,6 +35,7 @@ export function CommitmentCard({
   onChanged,
   onCorrect,
   onUpdate,
+  canSend,
 }: {
   commitment: Commitment;
   /** `null` until the directory has loaded, or if it could not be. */
@@ -48,6 +49,8 @@ export function CommitmentCard({
   /** Absent when the reader may not change it, or the work is closed. */
   onCorrect?: () => void;
   onUpdate?: () => void;
+  /** An editor. A director may report on their own work, not send it. */
+  canSend: boolean;
 }) {
   const overdue = isOverdue(commitment, today);
   const owner = nameOf(commitment.owner_board_member_id, members ?? []);
@@ -83,7 +86,7 @@ export function CommitmentCard({
       }
       actions={
         <>
-          {onUpdate && !(channels?.reminder && reachable) && overdue && owner && commitment.due_date && <CopyReminder title={commitment.title} decision={commitment.decision_title} owner={owner} due={commitment.due_date} />}
+          {canSend && onUpdate && !(channels?.reminder && reachable) && overdue && owner && commitment.due_date && <CopyReminder title={commitment.title} decision={commitment.decision_title} owner={owner} due={commitment.due_date} />}
           {onUpdate && <Button size="sm" variant="secondary" onClick={onUpdate} aria-label={`Record update: ${commitment.title}`}>Record update</Button>}
           {onCorrect && <Button size="sm" variant="ghost" onClick={onCorrect} aria-label={`Correct: ${commitment.title}`}>Correct</Button>}
           <RecordHistory
@@ -147,7 +150,7 @@ export function CommitmentCard({
           </ol>
         </details>
       )}
-      <Deliveries commitment={commitment} channels={channels} reachable={reachable} canSend={!!onUpdate} onChanged={onChanged} />
+      <Deliveries commitment={commitment} channels={channels} reachable={reachable} canSend={canSend && !!onUpdate} onChanged={onChanged} />
     </Entry>
   );
 }

@@ -30,6 +30,8 @@ log = logging.getLogger(__name__)
 #: One page of the queue. `total` says how many there are.
 PAGE = 50
 
+_NO_GRAPH = "Institutional memory is not available right now, so this still waits. Try again later."
+
 #: A fact is read under the clearance of both its document and its chunk, like `graph.py`.
 _SOURCE = """
       FROM proposed_change p
@@ -261,41 +263,108 @@ def approve_fact(
 
     Raises `GraphStoreError` (503) when Neo4j is unavailable; the fact stays waiting.
     """
-    reason = (reason or "").strip() or None
     try:
         # Not the 60 s default, which suits a CLI run: an outage must not hold a worker.
-        with store.neo(wait=2.0) as driver, store.pg(workspace_id) as conn:
-            fact = _waiting(conn, fact_id, clearance)
-            try:
-                store.approve(conn, driver, fact["id"], uuid.UUID(str(actor_principal_id)))
-            except ValueError as exc:
-                if fact["kind"] != "add_relationship":
-                    raise
-                # The row is locked and waiting, so what is left is a missing endpoint.
-                raise FactLockedError(_missing_name(conn, fact["payload"], clearance)) from exc
-            # `store.approve` is frozen, so the reason goes in beside it, in the same transaction.
-            conn.execute("UPDATE proposed_change SET review_reason = %s WHERE id = %s", (reason, fact["id"]))
-            _audit_fact(conn, fact, "approved", actor_principal_id, workspace_id, reason_chars=len(reason or ""))
+        with store.neo(wait=2.0) as driver:
+            kind = _approve(
+                driver, fact_id, clearance=clearance, workspace_id=workspace_id,
+                actor_principal_id=actor_principal_id, reason=(reason or "").strip() or None,
+            )
     except (DriverError, Neo4jError, OSError) as exc:
         log.exception("could not write an approved fact to the graph")
-        raise graph.GraphStoreError(
-            "Institutional memory is not available right now, so this still waits. Try again later."
-        ) from exc
-    if fact["kind"] == "add_entity":
+        raise graph.GraphStoreError(_NO_GRAPH) from exc
+    if kind == "add_entity":
         (schedule or (lambda fn, *args: fn(*args)))(scan_for_duplicates, workspace_id)
+
+
+def _approve(driver, fact_id, *, clearance: int, workspace_id: str, actor_principal_id: str, reason: str | None = None) -> str:
+    """One fact, one transaction, one audit event. Returns its kind."""
+    with store.pg(workspace_id) as conn:
+        fact = _waiting(conn, fact_id, clearance)
+        try:
+            store.approve(conn, driver, fact["id"], uuid.UUID(str(actor_principal_id)))
+        except ValueError as exc:
+            if fact["kind"] != "add_relationship":
+                raise
+            # The row is locked and waiting, so what is left is a missing endpoint.
+            raise FactLockedError(_missing_name(conn, fact["payload"], clearance)) from exc
+        # `store.approve` is frozen, so the reason goes in beside it, in the same transaction.
+        conn.execute("UPDATE proposed_change SET review_reason = %s WHERE id = %s", (reason, fact["id"]))
+        _audit_fact(conn, fact, "approved", actor_principal_id, workspace_id, reason_chars=len(reason or ""))
+        return fact["kind"]
+
+
+@dataclass(frozen=True)
+class NotApproved:
+    id: str
+    why: str
+
+
+@dataclass(frozen=True)
+class ApprovedFacts:
+    approved: list[str]
+    left: list[NotApproved]
+
+
+def approve_facts(
+    fact_ids: list[str],
+    *,
+    clearance: int,
+    workspace_id: str,
+    actor_principal_id: str,
+    schedule: Callable[..., Any] | None = None,
+) -> ApprovedFacts:
+    """The facts a person ticked, each approved on its own (Devguru, 2027-01-02).
+
+    One that cannot be approved does not hold up the others, and comes back with the reason. Names go
+    first, because a relationship needs its two.
+    """
+    names = {
+        str(r["id"]) for r in store.read(workspace_id, (
+            "SELECT id FROM proposed_change WHERE id = ANY(%s) AND kind = 'add_entity'",
+            ([uuid.UUID(str(i)) for i in fact_ids],),
+        ))[0].fetchall()
+    }
+    approved: list[str] = []
+    left: list[NotApproved] = []
+    scan = False
+    try:
+        with store.neo(wait=2.0) as driver:
+            for fact_id in sorted(dict.fromkeys(map(str, fact_ids)), key=lambda i: i not in names):
+                try:
+                    scan |= _approve(
+                        driver, fact_id, clearance=clearance, workspace_id=workspace_id, actor_principal_id=actor_principal_id
+                    ) == "add_entity"
+                    approved.append(fact_id)
+                except FactNotFound:
+                    left.append(NotApproved(fact_id, "It is not in the list any more."))
+                except FactLockedError as exc:
+                    left.append(NotApproved(fact_id, str(exc)))
+    except (DriverError, Neo4jError, OSError) as exc:
+        log.exception("could not write approved facts to the graph")
+        if not approved:
+            raise graph.GraphStoreError(_NO_GRAPH) from exc
+        done = {*approved, *(n.id for n in left)}
+        left += [NotApproved(i, _NO_GRAPH) for i in dict.fromkeys(map(str, fact_ids)) if i not in done]
+    if scan:
+        (schedule or (lambda fn, *args: fn(*args)))(scan_for_duplicates, workspace_id)
+    return ApprovedFacts(approved, left)
 
 
 def _missing_name(conn, payload: dict, clearance: int) -> str:
     """Why a relationship cannot be approved: a name still waits, or was turned down for good."""
-    rejected = conn.execute(
+    names = conn.execute(
         f"""
-        SELECT p.payload->>'name' AS name {_SOURCE}
+        SELECT p.payload->>'name' AS name, bool_and(p.status = 'rejected') AS rejected {_SOURCE}
          WHERE p.kind = 'add_entity' AND p.payload->>'name' = ANY(%s)
            AND d.sensitivity <= %s AND c.sensitivity <= %s
-         GROUP BY 1 HAVING bool_and(p.status = 'rejected')
+         GROUP BY 1 HAVING NOT bool_or(p.status = 'approved') ORDER BY 1
         """,
         ([payload["source"], payload["target"]], clearance, clearance),
-    ).fetchone()
+    ).fetchall()
+    rejected = next((n for n in names if n["rejected"]), None)
+    if rejected is None and names:
+        return "Approve " + " and ".join(f'"{n["name"]}"' for n in names) + " first. It is a name in this list."
     if rejected is None:
         return "Approve both names first. One of them is not in the memory yet."
     return (f"The name \"{rejected['name']}\" was rejected, so this cannot be approved. "
@@ -326,9 +395,7 @@ def reject_fact(
             _audit_fact(conn, fact, "rejected", actor_principal_id, workspace_id, reason_chars=len(reason or ""))
     except (DriverError, Neo4jError, OSError) as exc:
         log.exception("could not ask the graph about a rejected fact")
-        raise graph.GraphStoreError(
-            "Institutional memory is not available right now, so this still waits. Try again later."
-        ) from exc
+        raise graph.GraphStoreError(_NO_GRAPH) from exc
 
 
 def _approved_twin(conn, fact: dict) -> bool:

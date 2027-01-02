@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AddCommitment } from "@/components/add-commitment";
 import { RecordDialog } from "@/components/record-dialog";
-import { useCanEdit } from "@/components/session-gate";
+import { useCanEdit, useMayReport } from "@/components/session-gate";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page-header";
 import { Said, useSaid } from "@/components/ui/said";
@@ -55,6 +55,7 @@ export default function CommitmentsPage() {
   const today = useMemo(() => todayLocal(), []);
 
   const canEdit = useCanEdit();
+  const mayReport = useMayReport(members);
   // The commitment as it was when "Correct" was pressed, or the decisions a new one can hang on.
   const [editing, setEditing] = useState<{ was: Commitment } | { decisions: DecisionBrief[] } | null>(null);
   const [updating, setUpdating] = useState<Commitment | null>(null);
@@ -192,7 +193,8 @@ export default function CommitmentsPage() {
                     channels={channels}
                     onChanged={load}
                     onCorrect={canEdit && members && !isTerminal(c.status) ? () => setEditing({ was: c }) : undefined}
-                    onUpdate={canEdit && !isTerminal(c.status) ? () => setUpdating(c) : undefined}
+                    onUpdate={mayReport(c.owner_board_member_id) && !isTerminal(c.status) ? () => setUpdating(c) : undefined}
+                    canSend={canEdit}
                   />
                 </li>
               ))}
@@ -211,7 +213,7 @@ export default function CommitmentsPage() {
           about={updating.title}
           record={updating.id}
           description="It is added to the trail and cannot be edited afterwards."
-          fields={progressFields(updating)}
+          fields={progressFields(updating, undefined, canEdit)}
           onSave={saveUpdate}
           onStale={load}
           onClose={() => setUpdating(null)}

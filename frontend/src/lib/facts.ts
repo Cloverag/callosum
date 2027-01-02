@@ -42,6 +42,10 @@ export const factsApi = {
   async decide(id: string, action: "approve" | "reject", reason?: string): Promise<void> {
     await apiPost(`/facts/${encodeURIComponent(id)}/${action}`, reason ? { reason } : undefined);
   },
+  /** Each is approved on its own; what could not be comes back with the reason. */
+  async approveSeveral(fact_ids: string[]): Promise<{ approved: string[]; left: { id: string; why: string }[] }> {
+    return apiPost("/facts/approve", { fact_ids });
+  },
   async rejected(): Promise<{ facts: RejectedFact[]; total: number; withheld: number }> {
     return apiGet("/facts/rejected");
   },

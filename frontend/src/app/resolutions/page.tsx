@@ -32,6 +32,7 @@ import { meetingsApi } from "@/lib/meetings";
 import { loadFailedText } from "@/lib/error-text";
 import type { ApiError } from "@/lib/http";
 import { useMemory } from "@/lib/use-memory";
+import { SeatNotice } from "@/components/seat-notice";
 import { ResolutionCard } from "./resolution-card";
 
 /** What the open form is for, and the resolution it is about. */
@@ -167,6 +168,7 @@ export default function ResolutionsPage() {
       />
       <p className="mt-2 text-sm text-muted-foreground">Meridian keeps the record of votes and outcomes. It does not collect signatures or check legal requirements.</p>
       <Said>{announcement}</Said>
+      <SeatNotice members={members} />
 
       <div className="mt-6 flex flex-wrap items-center gap-2 empty:hidden">
         <StatusFilter statuses={RESOLUTION_STATUSES} label={RESOLUTION_STATUS_LABEL} tone={RESOLUTION_STATUS_TONE} counts={resolutions && counts} active={active} onChange={setActive} />
@@ -230,13 +232,15 @@ export default function ResolutionsPage() {
 function fieldsFor(editing: Editing, writable: Writable | null, members: BoardMember[], voters: BoardMember[]): RecordField[] {
   const decisions = writable?.decisions ?? [];
   const people = (list: BoardMember[]) => list.map((m) => ({ id: m.id, label: m.full_name }));
+  const mayVote = (m: BoardMember) => m.voting === "voting";
   if (editing.to === "vote")
     return [
       {
-        name: "board_member_id", label: "Board member", kind: "select", required: true, options: people(voters),
+        name: "board_member_id", label: "Board member", kind: "select", required: true,
+        options: voters.map((m) => ({ id: m.id, label: mayVote(m) ? m.full_name : `${m.full_name} (only “Recused”)` })),
         value: voters.length === 1 ? voters[0].id : null,
       },
-      { name: "vote", label: "Vote", kind: "select", required: true, options: VOTE_ORDER.map((v) => ({ id: v, label: VOTE_LABEL[v] })) },
+      { name: "vote", label: "Vote", kind: "select", required: true, options: VOTE_ORDER.filter((v) => v === "recused" || voters.some(mayVote)).map((v) => ({ id: v, label: VOTE_LABEL[v] })) },
     ];
   if (editing.to === "settle")
     return [{

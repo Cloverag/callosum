@@ -16,12 +16,13 @@ from threading import Thread
 from typing import Annotated
 
 import httpx
+import psycopg
 from fastapi import APIRouter, Header, HTTPException, status
 from fastapi.responses import StreamingResponse
 from neo4j.exceptions import DriverError, Neo4jError
 from pydantic import BaseModel, ConfigDict, StringConstraints
 
-from callosum import llm, retrieve
+from callosum import llm, retrieve, store
 from callosum.ingest import locate
 from callosum.retrieve import Principal
 from meridian.api import errors
@@ -90,6 +91,8 @@ class AskRequest(BaseModel):
 
 
 class AskEvidence(BaseModel):
+    #: To open it. Whether this reader may see all of it is asked again there (ADR-020).
+    document_id: str | None
     document_title: str
     #: A newer version has replaced this document, so what it says may be out of date.
     replaced: bool
@@ -163,6 +166,18 @@ def _lines(question: str, principal: Principal) -> Iterator[str]:
         yield json.dumps(line, ensure_ascii=False) + "\n"
 
 
+def _documents_of(evidence: list[retrieve.Evidence], workspace_id: str) -> dict:
+    """The document of each passage. The engine gives its title only, and two documents can share one."""
+    if not evidence:
+        return {}
+    try:
+        rows, = store.read(workspace_id, ("SELECT id, document_id FROM chunk WHERE id = ANY(%s)", ([e.chunk_id for e in evidence],)))
+        return {r["id"]: str(r["document_id"]) for r in rows.fetchall()}
+    except psycopg.Error:
+        logging.getLogger(__name__).exception("could not look up the sources of an answer")
+        return {}  # the answer stands, its sources cannot be opened
+
+
 def _answer(question: str, principal: Principal, say: Callable[[dict], None] | None = None) -> AskResponse:
     facts: list[str] = []
     passages: list[str] = []
@@ -194,6 +209,7 @@ def _answer(question: str, principal: Principal, say: Callable[[dict], None] | N
             status.HTTP_503_SERVICE_UNAVAILABLE,
             detail={"code": "service_unavailable", "detail": "Answers are not available right now. Try again later."},
         ) from exc
+    home = _documents_of(answer.evidence, principal.workspace_id)
     sourced = bool(answer.evidence or answer.graph_facts)
     return AskResponse(
         text=cite_passages(answer.text, answer.graph_facts, [e.text for e in answer.evidence]) if sourced else NO_SOURCES_TEXT,
@@ -202,6 +218,7 @@ def _answer(question: str, principal: Principal, say: Callable[[dict], None] | N
         graph_facts=list(answer.graph_facts),
         evidence=[
             AskEvidence(
+                document_id=home.get(item.chunk_id),
                 document_title=item.document_title,
                 replaced=item.replaced,
                 source=item.source,

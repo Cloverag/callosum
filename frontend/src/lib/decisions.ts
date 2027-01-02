@@ -298,7 +298,7 @@ export const decisionsApi = {
   },
 
   /** Recording again for the same person replaces what they said before. */
-  async stance(id: string, body: { person_name: string; stance: Stance; comment: string | null }): Promise<void> {
+  async stance(id: string, body: { board_member_id: string; stance: Stance; comment: string | null }): Promise<void> {
     await apiPost(`/decisions/${encodeURIComponent(id)}/stance`, body);
   },
 

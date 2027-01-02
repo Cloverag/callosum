@@ -116,7 +116,7 @@ def test_an_owner_must_be_an_active_member_of_this_board_but_may_stay_after_leav
     assert kept.owner_name == "Sam Roy"
 
 
-@pytest.mark.parametrize("outcome", ["rejected", "deferred", "withdrawn"])
+@pytest.mark.parametrize("outcome", ["rejected", "withdrawn"])
 @pytest.mark.parametrize("first", ["approved", "deferred"])
 def test_a_refused_replacement_frees_what_it_would_have_replaced(b, first, outcome):
     old = _move(b, _new(b), first)
@@ -131,6 +131,39 @@ def test_a_refused_replacement_frees_what_it_would_have_replaced(b, first, outco
             resolutions.create_resolution(new.id, "R", "text", workspace_id=b.ws)
     freed = decisions.get_decision(old.id, workspace_id=b.ws)
     assert (freed.superseded_by_id, freed.status) == (None, first)
+
+
+def _again(b, d, title):
+    now = decisions.get_decision(d.id, workspace_id=b.ws)
+    return decisions.supersede_decision(d.id, title, expected_version=now.version, workspace_id=b.ws)[0]
+
+
+def _stand(b, *ds):
+    now = [decisions.get_decision(d.id, workspace_id=b.ws) for d in ds]
+    return [(d.status, d.superseded_by_id) for d in now]
+
+
+def test_a_replacement_that_was_put_off_still_replaces_when_it_is_taken_up_and_passed(b):
+    """Otherwise two decisions that contradict each other are both in force."""
+    old = _move(b, _new(b), "approved")
+    off = _move(b, _again(b, old, "New price"), "deferred")
+    assert _stand(b, old, off) == [("approved", off.id), ("deferred", None)]
+    refused = _move(b, _again(b, off, "New price, again"), "rejected")
+    assert _stand(b, old, off, refused) == [("approved", off.id), ("deferred", None), ("rejected", None)]
+    last = _again(b, off, "New price, at last")
+    assert _stand(b, old, off) == [("approved", last.id), ("deferred", last.id)]
+    _move(b, last, "approved")
+    assert _stand(b, old, off) == [("superseded", last.id), ("deferred", last.id)]
+
+
+def test_a_decision_in_force_can_get_another_replacement_while_the_first_is_put_off(b):
+    old = _move(b, _new(b), "approved")
+    off = _move(b, _again(b, old, "Later"), "deferred")
+    other = _again(b, old, "Now")
+    with pytest.raises(decisions.DecisionLockedError):
+        _again(b, old, "A third")
+    _move(b, other, "approved")
+    assert _stand(b, old, off) == [("superseded", other.id), ("deferred", None)]
 
 
 def test_withdrawn_is_only_from_proposed_and_is_final(b):

@@ -85,10 +85,14 @@ export type MemoryGrowthPoint = {
 /** Somebody speaking for themselves: "I", "we", "my call". */
 const FIRST_PERSON = /\b(?:I|I[’']\w+|we|we[’']\w+|my|our)\b/;
 
-/** Up to five facts about who approved, opposed or owns something: people's own words first, then the newest. */
+/** Who approved, opposed or owns something: what a reader comes for. */
+const TELLING = new Set(["APPROVED", "OPPOSED", "SUPPORTED", "SUPERSEDES", "OWNS"]);
+
+/** Up to five approved facts: the telling ones, or any when there are none yet. People's own words first, then the newest. */
 function approvedFactsOf(view: GraphView): ApprovedFact[] {
-  return view.edges
-    .filter((e) => e.quote && ["APPROVED", "OPPOSED", "SUPPORTED", "SUPERSEDES", "OWNS"].includes(e.relation))
+  const quoted = view.edges.filter((e) => e.quote);
+  const telling = quoted.filter((e) => TELLING.has(e.relation));
+  return (telling.length > 0 ? telling : quoted)
     .reverse()
     .sort((a, b) => Number(FIRST_PERSON.test(b.quote)) - Number(FIRST_PERSON.test(a.quote)))
     .slice(0, 5)

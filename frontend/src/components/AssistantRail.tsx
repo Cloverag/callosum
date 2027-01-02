@@ -15,10 +15,11 @@ import { Button } from "@/components/ui/button";
 import { asApiError } from "@/components/ui/load-failed";
 import { Passage } from "@/components/ui/passage";
 import { serverMessage } from "@/lib/error-text";
-import { assistantApi, citationsOf, doing, sourcesOf, type AssistantAnswer, type Writing } from "@/lib/assistant";
+import { assistantApi, citationsOf, citedIn, doing, sourcesOf, type AssistantAnswer, type Writing } from "@/lib/assistant";
 import { leansOnLast, readCommand, type Command, type FormId } from "@/lib/commands";
 import { announceSaved } from "@/lib/saved";
 import { useCanEdit, useSession } from "@/components/session-gate";
+import { DocumentLink } from "@/components/ui/document-link";
 
 const loadViews = () => import("@/components/assistant/views");
 const loadForms = () => import("@/components/assistant/forms");
@@ -200,7 +201,10 @@ function Rail({ open = false, onOpenChange, sayRef }: Props) {
           settle(t.id, { ...t.reply, closed: false });
           setForm({ turn: t.id, form: t.reply.form, title: t.reply.title, rest: t.reply.rest });
         }}
-        restart={() => setTurns([])}
+        restart={() => {
+          asking.current?.abort();
+          setTurns([]);
+        }}
         close={() => onOpenChange?.(false)}
       />
       {form && (
@@ -377,7 +381,7 @@ function Panel({ turns, input, setInput, waiting, canEdit, say, stop, reopen, re
             )}
           </div>
         </div>
-        <p role="status" className={cn("mt-2 text-center text-xs text-muted-foreground", waiting && input.trim() && "font-medium text-foreground")}>{waiting && input.trim() ? "Press stop to ask this now, or send it once the answer is in." : "AI can be wrong. Check the marked words."}</p>
+        <p role="status" className={cn("mt-2 text-center text-xs text-muted-foreground", waiting && input.trim() && "font-medium text-foreground")}>{waiting && input.trim() ? "Press stop to ask this now, or send it once the answer is in." : "AI can be wrong. Check its sources."}</p>
       </form>
     </>
   );
@@ -483,7 +487,7 @@ function ReplyBody({ turn: { said, after, reply }, say, reopen }: { turn: Assist
         <div className="space-y-6">
           <Answer answer={reply.answer} asked={after ? `${after} ${said}` : said} />
           {/* The AI reads documents and approved facts. What only the board's own record says is still worth showing. */}
-          {reply.answer.abstained && <Matches question={said} after={after} title="This is on record:" />}
+          {(reply.answer.abstained || citedIn(reply.answer).size === 0) && <Matches question={said} after={after} title="This is on record:" />}
         </div>
       );
     case "error":
@@ -580,6 +584,11 @@ function Answer({ answer, asked }: { answer: AssistantAnswer; asked: string }) {
         </p>
       )}
 
+      {/* The newer one is often found too, and the model does not always prefer it. */}
+      {sources.length > 0 && sources.every((s) => s.replaced) && (
+        <p role="note" className="text-sm text-warning-emphasis">This rests on a document that a newer version has replaced. Check the newer one before you rely on it.</p>
+      )}
+
       {citations.slice(0, MAX_CITATIONS).map((c) => (
         <Passage key={`${c.statement}${c.quote}`} verified quote={c.quote} source={<span className="break-words">{c.statement}</span>} />
       ))}
@@ -593,9 +602,9 @@ function Answer({ answer, asked }: { answer: AssistantAnswer; asked: string }) {
         <div>
           <p className="text-xs font-medium text-foreground">Sources</p>
           <ul className="mt-1.5 space-y-1">
-            {sources.map(({ title, replaced, numbers }) => (
+            {sources.map(({ id, title, replaced, numbers }) => (
               <li key={numbers[0]} className="text-xs break-words text-muted-foreground">
-                {numbers.map((n) => `[${n}]`).join("")} {title}
+                {numbers.map((n) => `[${n}]`).join("")} {id ? <DocumentLink id={id}>{title}</DocumentLink> : title}
                 {replaced && <span className="font-medium text-warning-emphasis"> (replaced by a newer version)</span>}
               </li>
             ))}

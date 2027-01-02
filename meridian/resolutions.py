@@ -536,7 +536,7 @@ def record_vote(
         _assert_meeting_mutable(conn, res["decision_id"])
 
         member = conn.execute(
-            "SELECT voting, active FROM board_member WHERE id = %s", (member_uuid,)
+            "SELECT full_name, voting, active FROM board_member WHERE id = %s", (member_uuid,)
         ).fetchone()
         if member is None or not member["active"]:
             # Inactive is conflated with absent on purpose: both mean "not eligible
@@ -563,9 +563,8 @@ def record_vote(
         # and those are different facts in minutes.
         if member["voting"] in _CANNOT_CAST and vote != VOTE_RECUSED:
             raise ResolutionValidationError(
-                f"board member {board_member_id} is {member['voting']} and cannot cast "
-                f"{vote!r}; only {VOTE_RECUSED!r} may be recorded for a standing "
-                f"{member['voting']} member"
+                f"{member['full_name']} {'is recused' if member['voting'] == 'recused' else 'has no vote on this board'},"
+                " so only “Recused” can be recorded for them."
             )
 
         row = conn.execute(

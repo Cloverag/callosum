@@ -37,7 +37,8 @@ callosum eval-mechanism              → — (not run; not in CI)
 ## 4. Not covered by this evidence
 
 - No real mail server and no real task system was used. The tests use a stand-in for the mail server and a small web
-  server on the same machine.
+  server on the same machine. A real mail server and a real task system, both on one laptop, were tried afterwards in
+  P8.5 (ROADMAP, rows 43 to 46); no hosted one has been.
 - Reminders are never sent by themselves. FR-EXEC-04 says "according to configured policy"; here the policy is how many
   days ahead work is listed on its owner's dashboard. An e-mail goes only when a person sends it.
 - An owner who cannot sign in sees no dashboard, and hears of their work only if somebody sends a reminder.

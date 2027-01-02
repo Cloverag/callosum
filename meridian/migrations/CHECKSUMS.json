@@ -213,5 +213,10 @@
     "downgrade": "a9e7fe06c5800a67db3c220d63586f5f57fe88e1eb5595ccb50de6f5d0033942",
     "header": "f2731b2c345742ee01ca4daad9585e4a847d6082624314e22f1e79a82597c7e7",
     "upgrade": "b75a8825d04a9004ca8d78a8e8e0f8e119f00e89e669f7a83a17ebed409e43dc"
+  },
+  "0044_position_by_person": {
+    "downgrade": "e0b82e94255a808ccf46ca0b40c39b18d05378ca03fefabafd558c231691a6ab",
+    "header": "e7469b5f384207a31ccc3a31e7d1bb9b9da36c9b31fea9678c3d7b595f2fc015",
+    "upgrade": "a40285a589a0e4a1d1b11c0e1d12a251b70d9b861b0e12fc5394e665aeeb244c"
   }
 }

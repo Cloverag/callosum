@@ -19,8 +19,11 @@ import time
 import uuid
 from contextlib import suppress
 from dataclasses import dataclass
-from datetime import datetime
-from email.message import EmailMessage
+from datetime import date, datetime
+from email.charset import QP, Charset
+from email.header import Header
+from email.mime.text import MIMEText
+from email.utils import formataddr, formatdate, parseaddr
 from typing import NamedTuple
 
 import httpx
@@ -31,6 +34,7 @@ from callosum.config import settings
 from callosum.identity import ROLE_TO_CLEARANCE
 from meridian import audit, commitments
 from meridian.api.config import api_settings
+from meridian.board_members import ONE_ADDRESS
 from meridian.workspaces import EDITOR_ROLES
 
 #: For one step of the network, and for a whole sending: a server that answers one byte at a time never
@@ -44,7 +48,8 @@ WAITS = (60, 300, 1800, 7200)
 EVERY = 30
 #: Confirmed sends per company and hour: a taken-over account must not turn Meridian into a spam machine.
 PER_HOUR = 60
-_ONE_ADDRESS = re.compile(r'[^@\s,;<>"]+@[^@\s,;<>"]+')
+_TEXT = Charset("utf-8")
+_TEXT.body_encoding = QP  # readable as it is for plain English; base64 looks like something hidden
 
 _HALFWAY = "The sending stopped halfway, so it may or may not have arrived."
 _CHANGED = "The words have changed. Look at them again."
@@ -133,6 +138,10 @@ def _one_line(text: str) -> str:
     return " ".join(text.split())
 
 
+def _day(value: date) -> str:
+    return f"{value.day} {value:%B %Y}"
+
+
 def _words(conn, commitment_id, kind: str, clearance: int, workspace_id: str) -> Words:
     """What would be sent now. Locks the commitment, so it cannot close before a confirmation is stored."""
     row = conn.execute(
@@ -160,6 +169,7 @@ def _words(conn, commitment_id, kind: str, clearance: int, workspace_id: str) ->
     site = api_settings().site_url.rstrip("/")
     restricted = row["sensitivity"] > 0
     link = f"{site}/commitments" if restricted else f"{site}/decisions/{row['decision_id']}"
+    link += f"?company={workspace_id}"  # or a reader who signs in on a new device is asked for this id
     link = link if site else ""
     due = row["due_date"]
 
@@ -179,11 +189,11 @@ def _words(conn, commitment_id, kind: str, clearance: int, workspace_id: str) ->
     if not row["active"]:
         raise DeliveryLockedError("The owner has left the board. Give the work to somebody else first.")
     address = (row["contact_email"] or "").strip()
-    if not _ONE_ADDRESS.fullmatch(address):
+    if not ONE_ADDRESS.fullmatch(address):
         raise DeliveryLockedError("The owner has no usable contact e-mail.")
     if restricted:
         subject = _UNNAMED
-        what = (f"One of your board commitments is due on {due.isoformat()}." if due
+        what = (f"One of your board commitments is due on {_day(due)}." if due
                 else "One of your board commitments needs your attention.")
         text = f"Hello,\n\n{what}\n"
     else:
@@ -197,7 +207,7 @@ def _words(conn, commitment_id, kind: str, clearance: int, workspace_id: str) ->
         text = (
             f"Hello {_one_line(row['owner'])},\n\nThis is a reminder about a commitment you own.\n\n"
             f"Commitment: {_one_line(row['title'])}\nDecision: {_one_line(row['decision'])}\n"
-            f"Due: {due.isoformat() if due else 'no date'}\nWhy this is sent: {why}.\n"
+            f"Due: {_day(due) if due else 'no date'}\nWhy this is sent: {why}.\n"
         )
     return Words(address, subject, text + (f"\nOpen Meridian: {link}\n" if link else ""))
 
@@ -425,23 +435,34 @@ def _post(row: dict) -> _Outcome:
         given = None
     given = str(given) if type(given) in (str, int) else ""
     if not given.strip() or len(given) > 200 or not given.isprintable():
-        return _Outcome("retry", "The other system did not say which task it made.")
+        # It took it, so asking again could make a second one: a system that gives no number may not know the key.
+        return _Outcome("unclear", "The other system took it, but did not say which task it made.")
     url = got.get("url")
     safe = isinstance(url, str) and url.startswith("https://") and len(url) <= 2000 and url.isprintable()
     return _Outcome("delivered", external_id=given, external_url=url if safe else None)
 
 
+def _message(row: dict, sender: str) -> MIMEText:
+    """Not `EmailMessage`: it folds a long subject in two scripts so that words arrive with a space too many."""
+    name, address = parseaddr(sender)
+    local, _, domain = row["recipient"].rpartition("@")
+    message = MIMEText(row["body"], "plain", _TEXT)
+    message["Date"] = formatdate(localtime=True)
+    message["From"] = formataddr((name, address))
+    local.encode("ascii")  # letters with accents before the @ need a server and a reader that few have
+    message["To"] = f"{local}@{domain.encode('idna').decode()}"
+    message["Subject"] = Header(row["subject"], None if row["subject"].isascii() else "utf-8")
+    message["Message-ID"] = f"<{row['id']}@{address.rpartition('@')[2] or 'meridian'}>"
+    return message
+
+
 def _mail(row: dict) -> _Outcome:
     s = api_settings()
+    log = logging.getLogger(__name__)
     handing_over = False
     smtp = None
     try:
-        message = EmailMessage()  # refuses a newline in any header
-        message["From"] = s.smtp_from
-        message["To"] = row["recipient"]
-        message["Subject"] = row["subject"]
-        message["Message-ID"] = f"<{row['id']}@meridian>"
-        message.set_content(row["body"])
+        message = _message(row, s.smtp_from)
         if s.smtp_port == 465:  # TLS from the first byte, by convention
             smtp = smtplib.SMTP_SSL(s.smtp_host, s.smtp_port, timeout=TIMEOUT, context=ssl.create_default_context())
         else:
@@ -451,18 +472,28 @@ def _mail(row: dict) -> _Outcome:
         if s.smtp_username:
             smtp.login(s.smtp_username, s.smtp_password)
         handing_over = True
-        smtp.send_message(message, to_addrs=[row["recipient"]])
+        smtp.send_message(message, to_addrs=[message["To"]])
         return _Outcome("delivered")
     except smtplib.SMTPRecipientsRefused as exc:
         if exc.recipients and all(code < 500 for code, _ in exc.recipients.values()):
             return _Outcome("retry", "The mail server asked to try again later.")
         return _Outcome("failed", "The mail server refused the address.")
+    except UnicodeError:
+        return _Outcome("failed", "Meridian cannot send to an address with these letters.")
     except smtplib.SMTPNotSupportedError:
-        return _Outcome("failed", "The mail server cannot do what this e-mail needs.")
-    except smtplib.SMTPResponseException:  # it said no, so it did not take the message
-        return _Outcome("retry", "The mail server refused the message.")
+        log.error("smtp: the mail server does not offer what our settings ask for")
+        return _Outcome("failed", "The mail server cannot do what sending needs. Whoever runs Meridian must look at it.")
+    except smtplib.SMTPAuthenticationError as exc:
+        # Ours to put right, so it is tried again meanwhile. The server's words stay out: they may hold the name.
+        log.error("smtp: the mail server refused our user name and password (%s)", exc.smtp_code)
+        return _Outcome("retry", "Meridian could not sign in to the mail server. Whoever runs it must look at it.")
+    except smtplib.SMTPResponseException as exc:  # it said no, so it did not take the message
+        log.warning("smtp: refused with %s", exc.smtp_code)
+        if exc.smtp_code >= 500:  # for good: the same message would be refused again
+            return _Outcome("failed", f"The mail server refused the message ({exc.smtp_code}).")
+        return _Outcome("retry", "The mail server asked to try again later.")
     except Exception as exc:
-        logging.getLogger(__name__).warning("smtp: %s", type(exc).__name__)
+        log.warning("smtp: %s", type(exc).__name__)
         if handing_over:
             return _Outcome("unclear", "The mail server went quiet, so it may or may not have arrived.")
         return _Outcome("retry", "The mail server could not be reached.")

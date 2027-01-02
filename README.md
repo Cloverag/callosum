@@ -356,9 +356,9 @@ the tests that need no database run.
   - **The vector-search change needs an evaluation run.** It touches frozen
     `retrieve.py`; `scripts/eval.sh` has to be run and compared before it is treated as
     measured.
-  - **Stances are recorded by name.** A decision stance is keyed by `person_name`, not by a
-    login. Since #318 a member who cannot edit may record a stance only for their own board
-    seat, but the row still holds just the name.
+  - **A stance names a board member, not who typed it.** Since `0044` it belongs to the board seat,
+    so a renamed member keeps one. Who recorded it is in the audit trail only. Somebody who is not
+    on the board is still kept by name.
 
 ## Repository map
 

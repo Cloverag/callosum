@@ -188,8 +188,13 @@ function MeetingView({ id }: { id: string }) {
   );
 }
 
-/** The two moves made in the room. Neither can be undone, so each says what it closes first. */
+/** The moves of a meeting. None can be undone, so each says first what it closes. */
 const MOVES = {
+  draft: {
+    to: "scheduled",
+    label: "Schedule meeting",
+    warning: "Its date is set from then on, and it can be started. Meridian tells nobody about it.",
+  },
   scheduled: {
     to: "in_progress",
     label: "Start meeting",
@@ -219,7 +224,11 @@ function StatusControl({ meeting, quiet, onChange }: { meeting: Meeting; /** Som
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<ReactNode>(null);
-  const move: Move | null = isPast(meeting) ? MOVES.past : meeting.status === "scheduled" || meeting.status === "in_progress" ? MOVES[meeting.status] : null;
+  const move: Move | null = isPast(meeting) ? MOVES.past
+    : meeting.status === "scheduled" || meeting.status === "in_progress" || (meeting.status === "draft" && isScheduled(meeting)) ? MOVES[meeting.status] : null;
+  // Started or ended days early by a wrong click, it would stand on the record with a day that has not come.
+  const early = asked && asked.to !== "scheduled" && isScheduled(meeting) && startOfDay(new Date(meeting.scheduled_start)) > new Date()
+    ? `It is planned for ${formatDayFull(new Date(meeting.scheduled_start))}, which has not come yet. ` : "";
   if (!canEdit || !move) return null;
 
   async function confirm() {
@@ -264,7 +273,7 @@ function StatusControl({ meeting, quiet, onChange }: { meeting: Meeting; /** Som
         open={asking}
         onClose={close}
         title={`${asked?.label}?`}
-        description={asked?.warning}
+        description={asked && early + asked.warning}
         failed={failed}
         footer={
           <>

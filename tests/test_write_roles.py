@@ -1,8 +1,8 @@
 """Who may change board records: founders, admins and execs.
 
-Directors may also vote and record a position, for their own seat only. Advisors,
-investors, observers and every public-demo session read. Decided by Devguru as
-co-maintainer on 2026-12-22.
+Directors may also vote and record a position for their own seat, and report on work they own.
+Advisors, investors, observers and every public-demo session read. Decided by Devguru as
+co-maintainer on 2026-12-22 and, for the work, 2027-01-02.
 """
 
 from __future__ import annotations
@@ -39,6 +39,7 @@ EXEMPT = {
     ("PATCH", "/api/profile"): "own profile",
     ("POST", "/api/resolutions/{resolution_id}/vote"): "current_voter",
     ("POST", "/api/decisions/{decision_id}/stance"): "current_voter",
+    ("POST", "/api/commitments/{commitment_id}/updates"): "current_voter",
 }
 
 

@@ -63,7 +63,7 @@ it("a commitment opens with its latest update and keeps the earlier ones", () =>
     updates: [update("1", "Started.", "in_progress"), update("2", "Stuck.", "blocked")],
     deliveries: [],
   } as unknown as Commitment;
-  render(<CommitmentCard commitment={commitment} members={members} today="2026-07-02" channels={null} onChanged={() => {}} />);
+  render(<CommitmentCard commitment={commitment} members={members} today="2026-07-02" channels={null} canSend={false} onChanged={() => {}} />);
   expect(screen.getByText("Overdue")).toBeInTheDocument();
   expect(screen.getByText("Stuck.").closest("details")).toBeNull();
   expect(screen.getByText("Jul 1, 2026, Pat Lee, moved to blocked")).toBeInTheDocument();

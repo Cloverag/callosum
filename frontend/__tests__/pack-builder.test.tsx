@@ -33,11 +33,11 @@ jest.mock("../src/lib/packs", () => {
 });
 jest.mock("../src/lib/meetings", () => {
   const actual = jest.requireActual("../src/lib/meetings");
-  return { ...actual, meetingsApi: { material: jest.fn() } };
+  return { ...actual, meetingsApi: { material: jest.fn(), assignMaterial: jest.fn() } };
 });
 
 const packs = packsApi as unknown as Record<string, jest.Mock>;
-const meetings = meetingsApi as unknown as { material: jest.Mock };
+const meetings = meetingsApi as unknown as { material: jest.Mock; assignMaterial: jest.Mock };
 
 function doc(id: string, title: string): Document {
   return {
@@ -148,10 +148,24 @@ describe("adding and removing", () => {
     expect(packs.removeItem).toHaveBeenCalledWith("i-1");
   });
 
-  it("says so when the meeting has no material, rather than showing an empty list", async () => {
+  it("adds any document on file, and makes it the meeting's material too", async () => {
+    // Nothing in the product could do this until somebody tried to build a pack from nothing.
     meetings.material.mockResolvedValue({ documents: [], withheld: 0 });
+    meetings.assignMaterial.mockResolvedValue({ documents: [memo], withheld: 0 });
+    packs.addItem.mockResolvedValue({});
+    packs.get.mockResolvedValue(pack({ version: 2 }, ["d-2"]));
     setup(pack());
-    expect(await screen.findByText(/No material has been assigned/i)).toBeInTheDocument();
+    fireEvent.change(await screen.findByLabelText("A document on file"), { target: { value: "d-2" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add to the pack" }));
+    await waitFor(() => expect(packs.addItem).toHaveBeenCalledWith("p-1", { document_id: "d-2" }));
+    expect(meetings.assignMaterial).toHaveBeenCalledWith("m-1", "d-2");
+    await waitFor(() => expect(screen.queryByRole("option", { name: "CFO memo" })).not.toBeInTheDocument());
+  });
+
+  it("does not call an empty pack ready", async () => {
+    setup(pack());
+    expect(await screen.findByText(/This pack has no documents/)).toBeInTheDocument();
+    expect(screen.queryByText("Nothing to fix")).not.toBeInTheDocument();
   });
 });
 

@@ -53,7 +53,7 @@ it("records a decision in the reviewer's words", async () => {
 it("makes the reviewer choose an action's decision, owner and date", async () => {
   const { server } = await review("Send the budget");
   expect(screen.getByLabelText("Owner")).toHaveValue("");
-  expect(screen.getByText("The notes name Priya.")).toBeInTheDocument();
+  expect(screen.getByText(/^The notes name Priya\./)).toBeInTheDocument();
   pick("Decision it belongs to", "x1");
   pick("Owner", "b1");
   expect(button("Approve")).toBeDisabled();

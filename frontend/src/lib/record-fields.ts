@@ -30,11 +30,13 @@ export const commitmentFields = (members: BoardMember[], was?: Partial<Commitmen
   { name: "detail", label: "Detail", kind: "long", value: was?.detail },
 ];
 
-export const progressFields = (commitment: Pick<Commitment, "status">, to?: CommitmentStatus): RecordField[] => [
+export const progressFields = (commitment: Pick<Commitment, "status">, to?: CommitmentStatus, mayCancel = true): RecordField[] => [
   { name: "note", label: "What happened", kind: "long", required: true },
   {
     name: "new_status", label: "New status", kind: "select", value: to,
-    options: COMMITMENT_TRANSITIONS[commitment.status].map((s) => ({ id: s, label: COMMITMENT_STATUS_LABEL[s] })),
+    options: COMMITMENT_TRANSITIONS[commitment.status].filter((s) => mayCancel || s !== "cancelled").map((s) => ({ id: s, label: COMMITMENT_STATUS_LABEL[s] })),
+    // The rule is the record's: finished work has a start.
+    hint: COMMITMENT_TRANSITIONS[commitment.status].includes("completed") ? undefined : "Is it done already? Save it as In progress first, and then as Completed.",
   },
 ];
 

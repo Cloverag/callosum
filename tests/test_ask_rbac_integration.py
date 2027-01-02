@@ -127,6 +127,7 @@ def test_a_confidential_link_reaches_neither_the_reader_nor_the_model(scene, liv
     # The open first link is still answered; nothing past a confidential one is, in either order.
     assert low.body["graph_facts"] == ['Priya —OWNS→ Budget  (evidence: "Priya owns the budget")']
     assert [e["document_title"] for e in low.body["evidence"]] == ["Open minutes"]
+    assert all(e["document_id"] for e in low.body["evidence"])  # so that it can be opened
     assert low.body["withheld"] == 1
 
 

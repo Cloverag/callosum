@@ -540,18 +540,18 @@ def intake_document(
             "SELECT id, sensitivity FROM document WHERE workspace_id = %s AND content_hash = %s",
             (ws_uuid, hash_val),
         ).fetchone()
-        if existing:
-            _record_duplicate_refusal(
-                workspace_id=ws_uuid,
-                existing_id=existing["id"],
-                existing_sensitivity=existing["sensitivity"],
-                actor_principal_id=author_principal_id,
-                author_clearance=author_clearance,
-                content_hash=hash_val,
-            )
-            raise DuplicateDocumentError(
-                f"Document with content hash '{hash_val}' already exists in this workspace"
-            )
+    if existing:  # after the connection is given back: recording it takes one of its own
+        _record_duplicate_refusal(
+            workspace_id=ws_uuid,
+            existing_id=existing["id"],
+            existing_sensitivity=existing["sensitivity"],
+            actor_principal_id=author_principal_id,
+            author_clearance=author_clearance,
+            content_hash=hash_val,
+        )
+        raise DuplicateDocumentError(
+            f"Document with content hash '{hash_val}' already exists in this workspace"
+        )
 
     # Chunk text preserving exact character offsets.
     chunks = ingest.add_context(_chunk(clean_text), title=title, doc_type=doc_type.strip().lower(), text=clean_text)
@@ -1062,10 +1062,14 @@ def _audit_race_refusal(
 
 _FAILURE = """ef.id, ef.workspace_id, ef.document_id, ef.chunk_id, ef.source, ef.relation, ef.target, ef.quote,
     ef.confidence, ef.reason, ef.detail, ef.provider, ef.extractor_model, ef.created_at"""
+# A passage that could not be read, and then was: the row stays (never discarded), and there is nothing left to do about it.
 _READABLE_FAILURES = """
     FROM extraction_failure ef
     JOIN document d ON d.id = ef.document_id AND d.workspace_id = ef.workspace_id
-   WHERE ef.workspace_id = %s AND d.sensitivity <= %s"""
+   WHERE ef.workspace_id = %s AND d.sensitivity <= %s
+     AND NOT (ef.reason = 'extraction_error' AND CASE WHEN ef.prompt_version LIKE 'notes%%'
+              THEN EXISTS (SELECT 1 FROM meeting_note n WHERE n.document_id = d.id AND n.workspace_id = d.workspace_id AND n.status = 'done')
+              ELSE d.metadata->>'extraction' = 'done' END)"""
 
 
 def list_quarantine(

@@ -22,3 +22,10 @@ it("cites the facts that bear on the question, as sentences", () => {
   const graph_facts = ['Raj —ATTENDED→ Offsite  (evidence: "Raj was at the offsite")', 'Marcus —OPPOSED→ Reject Pricing Model B  (evidence: "I push back")', 'Pricing —ALIAS_OF→ Pricing Model B  (evidence: "Model B")'];
   expect(citationsOf({ graph_facts } as AssistantAnswer, "Who was against Pricing Model B?")).toEqual([{ statement: "Marcus opposed rejecting Pricing Model B.", quote: "I push back" }]);
 });
+
+it("slants words between single stars, and leaves other stars alone", () => {
+  const { container } = render(<AnswerText text={"*Why*: cash. 2 * 3 * 4 and **bold *in* it**, a*b*c"} sources={0} />);
+  expect([...container.querySelectorAll("em")].map((e) => e.textContent)).toEqual(["Why"]);
+  expect(container).toHaveTextContent("Why: cash. 2 * 3 * 4 and bold *in* it, a*b*c");
+  expect(plainText("*Why*: 2 * 3 * 4", 0)).toBe("Why: 2 * 3 * 4");
+});

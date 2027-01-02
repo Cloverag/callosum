@@ -35,6 +35,28 @@ it("sends the reason typed for a rejection", async () => {
   await waitFor(() => expect(posts(server)).toEqual([["/api/facts/f1/reject", { reason: "Wrong person" }]]));
 });
 
+it("approves only the facts somebody ticked, and says at each why it could not be", async () => {
+  const server = open(<FactsPage />, {
+    "POST /api/facts/approve": [200, { approved: ["f1"], left: [{ id: "f2", why: "Approve both names first." }] }],
+  });
+  expect(screen.queryByRole("checkbox")).toBeNull();
+  fireEvent.click(await screen.findByRole("button", { name: "Select several" }));
+  const all = () => screen.getAllByRole<HTMLInputElement>("checkbox").map((c) => c.checked);
+  expect(all()).toEqual([false, false]); // nothing is ticked for them
+  expect(screen.getByRole("button", { name: "Approve 0 facts" })).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", { name: "Select all shown" }));
+  expect(all()).toEqual([false, true]); // the first is a name that is not in the document
+  expect(screen.getByText(/leaves out 1 that needs a look/)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("checkbox", { name: "Select: Pat Lee" }));
+  fireEvent.click(screen.getByRole("button", { name: "Approve 2 facts" }));
+  expect(await screen.findByText("Not approved. Approve both names first.")).toBeInTheDocument();
+  expect(screen.getByText("1 approved, 1 could not be.")).toBeInTheDocument();
+  expect(posts(server).map(([url, body]) => [url, [...body.fact_ids].sort()])).toEqual([["/api/facts/approve", ["f1", "f2"]]]);
+  // Read again, so that what somebody else decided meanwhile is gone. What still waits stays ticked.
+  expect(all()).toEqual([false, true]);
+  expect(server.mock.calls.filter(([url]) => url === "/api/facts")).toHaveLength(2);
+});
+
 it("lists what was rejected only when opened, with who and why, and puts one back", async () => {
   const server = open(<FactsPage />, {
     "GET /api/facts/rejected": [200, { facts: [rejected], total: 1, withheld: 3 }],

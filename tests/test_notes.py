@@ -363,6 +363,9 @@ def test_a_model_outage_is_shown_and_can_be_retried(b, monkeypatch):
     [note] = notes.list_notes(clearance=4, workspace_id=b.ws).notes
     assert (note.status, note.unread_parts, len(note.suggestions)) == ("done", 0, 1)
     assert b.api.post(f"/api/notes/{note.id}/retry").status_code == 409
+    # It was read after all. The row is kept, and nobody is told to do something about it any more.
+    assert documents.list_quarantine(workspace_id=b.ws, clearance=4) == []
+    assert _admin("SELECT count(*) FROM extraction_failure WHERE workspace_id = %s", (b.ws,))[0][0] == 1
 
 
 @pytest.mark.integration
@@ -420,7 +423,9 @@ def _notes(b) -> dict[str, dict]:
 def test_corrected_notes_replace_the_old_ones_and_ask_nothing_twice(b):
     first = _file(b)
     old = first["decision"]["note_id"]
-    b.api.post(f"/api/notes/suggestions/{first['decision']['id']}/approve", json={"text": "Move it"})
+    decided = b.api.post(f"/api/notes/suggestions/{first['decision']['id']}/approve", json={"text": "Move it"}).json()["result_id"]
+    source = lambda clearance=4: decisions.decision_history(decided, workspace_id=b.ws, clearance=clearance).source  # noqa: E731
+    assert source().notes_corrected is False
     b.api.post(f"/api/notes/suggestions/{first['action']['id']}/reject", json={"reason": "Not agreed"})
     better = TEXT.replace("because of cash", "because of hiring")
     url = f"/api/notes/{old}/correct"
@@ -445,6 +450,10 @@ def test_corrected_notes_replace_the_old_ones_and_ask_nothing_twice(b):
     assert b.api.post(url, json={"raw_text": "Something else", "reason": "Again"}).status_code == 409
     back = b.api.post(f"/api/notes/{new['id']}/correct", json={"raw_text": TEXT, "reason": "It was right"})
     assert back.status_code == 409 and "add a line" in back.json()["error"]["detail"]
+    # The decision is as it was, and its history says that somebody should look again, if the reader may know it.
+    assert source().notes_corrected is True
+    _admin("UPDATE document SET sensitivity = 4 WHERE id = %s", (new["document_id"],))
+    assert source(3).notes_corrected is False
     # Nothing is lost: both texts are on file, and the old one says that it was replaced.
     chain = documents.version_chain(before["document_id"], workspace_id=b.ws, clearance=4)
     assert [d.id for d in chain.revisions] == [before["document_id"], new["document_id"]]
@@ -471,6 +480,17 @@ def test_what_nobody_decided_on_is_suggested_again_from_the_corrected_notes(b):
     notes_now = _notes(b)
     assert {s["kind"] for s in notes_now[made["id"]]["suggestions"]} == {"decision", "action", "position"}
     assert notes_now[old]["suggestions"] == []
+
+
+@pytest.mark.integration
+def test_two_people_in_one_sentence_are_two_suggestions_and_deciding_one_leaves_the_other(b, monkeypatch):
+    _model(monkeypatch, *(_c("position", "Against March", LINE_POSITION, person=p, stance="OPPOSED") for p in ("Marcus", "Raj")))
+    b.api.post("/api/notes", json=_body(b.meeting, raw_text=TEXT.replace("Marcus said", "Marcus and Raj said")))  # not in this one
+    created = b.api.post("/api/notes", json=_body(b.meeting, raw_text=TEXT + "\nRaj too.", title="Two")).json()
+    marcus = next(s for s in _notes(b)[created["id"]]["suggestions"] if s["person"] == "Marcus")
+    assert b.api.post(f"/api/notes/suggestions/{marcus['id']}/reject", json={}).status_code in (200, 204)
+    made = b.api.post(f"/api/notes/{created['id']}/correct", json={"raw_text": TEXT + "\nRaj too. End.", "reason": "Cut short"}).json()
+    assert [s["person"] for s in _notes(b)[made["id"]]["suggestions"]] == ["Raj"]
 
 
 @pytest.mark.integration

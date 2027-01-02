@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import logging
 import uuid
+from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date, datetime
@@ -417,7 +418,9 @@ def _read_notes(note_id: str, workspace_id: str) -> None:
             return
         decided = _decided_before(conn, note_uuid)
         for f in found:
-            if (f["kind"], f["quote"]) in decided:
+            this = (f["kind"], f["quote"], f["person"])
+            if decided[this]:  # one sentence can hold two, and only one of them may be decided
+                decided[this] -= 1
                 continue
             conn.execute(
                 """
@@ -452,7 +455,7 @@ def _read_notes(note_id: str, workspace_id: str) -> None:
             )
 
 
-def _decided_before(conn: psycopg.Connection, note_id: uuid.UUID) -> set[tuple[str, str]]:
+def _decided_before(conn: psycopg.Connection, note_id: uuid.UUID) -> Counter[tuple[str, str, str | None]]:
     """What a person already approved or rejected in the notes that these correct."""
     rows = conn.execute(
         """
@@ -461,12 +464,12 @@ def _decided_before(conn: psycopg.Connection, note_id: uuid.UUID) -> set[tuple[s
             UNION ALL
             SELECT n.corrects_id FROM meeting_note n JOIN earlier e ON n.id = e.id
         )
-        SELECT s.kind, s.quote FROM note_suggestion s JOIN earlier e ON s.note_id = e.id
+        SELECT s.kind, s.quote, s.person FROM note_suggestion s JOIN earlier e ON s.note_id = e.id
          WHERE s.status <> 'pending'
         """,
         (note_id,),
     ).fetchall()
-    return {(r["kind"], r["quote"]) for r in rows}
+    return Counter((r["kind"], r["quote"], r["person"]) for r in rows)
 
 
 def suggest(
@@ -506,7 +509,7 @@ def suggest(
             start, end = (chunk["start_char"] + offset for offset in checked["span"])
             # Neighbouring parts overlap, so the same sentence can be read twice.
             if any(
-                f["chunk"] != chunk["id"] and f["kind"] == checked["kind"]
+                f["chunk"] != chunk["id"] and (f["kind"], f["person"]) == (checked["kind"], checked["person"])
                 and f["start"] < end and start < f["end"]
                 for f in found
             ):
@@ -731,13 +734,12 @@ def _record_position(conn, decision_id: str, board_member_id: str, stance: str, 
         raise NoteValidationError("Choose an active board member.")
     # `record_stance` replaces what is there. A line in the notes must not replace a position
     # somebody recorded on purpose.
-    if conn.execute(
-        "SELECT 1 FROM decision_stance WHERE decision_id = %s AND person_name = %s",
-        (uuid.UUID(str(decision_id)), member["full_name"]),
-    ).fetchone():
+    if decisions.position_of(
+        conn, uuid.UUID(str(decision_id)), uuid.UUID(str(board_member_id)), member["full_name"].strip()
+    ):
         raise NoteLockedError(f"{member['full_name']} already has a recorded position on this decision.")
     return decisions.record_stance(
-        decision_id, member["full_name"], stance, comment=comment, conn=conn, **who
+        decision_id, None, stance, board_member_id=board_member_id, comment=comment, conn=conn, **who
     ).id
 
 

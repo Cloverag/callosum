@@ -82,7 +82,8 @@ MARKS = frozenset(
 )
 
 #: Records read whole or not at all: whoever may read one may read every update or vote on it.
-WHOLE = frozenset({"Commitment", "History", "Resolution"})
+#: `ApprovedFacts` answers for every id the caller sent: one they may not read is "not in the list any more".
+WHOLE = frozenset({"ApprovedFacts", "Commitment", "History", "Resolution"})
 
 
 def _domain_modules():
