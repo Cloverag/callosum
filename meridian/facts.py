@@ -53,6 +53,16 @@ class FactLockedError(FactError):
 
 
 @dataclass(frozen=True)
+class Twin:
+    """The same name under another type. The engine finds things by name alone, so a statement goes to both."""
+
+    type: str
+    #: The ids of those that still wait.
+    waiting: list[str]
+    approved: bool
+
+
+@dataclass(frozen=True)
 class Fact:
     """A name (`source` and `type`) or a relationship (`source`, `type`, `target`)."""
 
@@ -63,6 +73,8 @@ class Fact:
     target: str | None
     #: What else the model recorded about a name. It goes into the graph, so it is shown.
     attributes: dict[str, Any]
+    #: For a name that waits: what else has it, as far as the caller may read.
+    twins: list[Twin]
     #: The exact words that support a relationship. A name has none.
     quote: str | None
     #: The label of the turn the quote stands in. Only for a transcript, and None when it cannot be told.
@@ -105,12 +117,24 @@ def list_facts(*, clearance: int, workspace_id: str) -> FactQueue:
                 SELECT count(*) FILTER (WHERE readable) AS total,
                        count(*) FILTER (WHERE NOT readable) AS withheld
                   FROM waiting
+            ), page AS MATERIALIZED (
+                SELECT * FROM waiting WHERE readable
+                 ORDER BY ingested_at, document_id, kind, ordinal, created_at, id LIMIT %(page)s
+            ), named AS MATERIALIZED (
+                SELECT p.payload->>'name' AS name, p.payload->>'type' AS type, bool_or(p.status = 'approved') AS approved,
+                       coalesce(array_agg(p.id::text ORDER BY p.id) FILTER (WHERE p.status = 'pending'), '{{}}') AS waiting
+                {_SOURCE}
+                 WHERE p.kind = 'add_entity' AND p.status IN ('pending', 'approved')
+                   AND greatest(d.sensitivity, c.sensitivity) <= %(c)s
+                   AND p.payload->>'name' IN (SELECT payload->>'name' FROM page WHERE kind = 'add_entity')
+                 GROUP BY 1, 2
             )
-            SELECT counts.total, counts.withheld, w.*
+            SELECT counts.total, counts.withheld, w.*,
+                   CASE WHEN w.kind = 'add_entity' THEN (
+                       SELECT jsonb_agg(jsonb_build_object('type', n.type, 'waiting', n.waiting, 'approved', n.approved) ORDER BY n.type)
+                         FROM named n WHERE n.name = w.payload->>'name' AND n.type <> w.payload->>'type') END AS twins
               FROM counts
-              LEFT JOIN (SELECT * FROM waiting WHERE readable
-                          ORDER BY ingested_at, document_id, kind, ordinal, created_at, id
-                          LIMIT %(page)s) w ON true
+              LEFT JOIN page w ON true
              ORDER BY w.ingested_at, w.document_id, w.kind, w.ordinal, w.created_at, w.id
             """,
         {"c": clearance, "page": PAGE},
@@ -202,6 +226,7 @@ def _fact(row: dict) -> Fact:
         type=payload.get("type") or "",
         target=payload.get("target"),
         attributes=payload.get("attributes") or {},
+        twins=[Twin(**t) for t in row.get("twins") or []],
         quote=row["quote"],
         speaker=None if said is None else extract.speaker_at(row["text"], said),
         in_text=not name or span is not None,

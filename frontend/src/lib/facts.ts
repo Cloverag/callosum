@@ -1,3 +1,4 @@
+import { nodeTypeLabel } from "@/lib/graph";
 import { apiGet, apiPost } from "@/lib/http";
 
 /** Facts the AI read in documents, waiting for a person. Mirrors `meridian/facts.py`. */
@@ -9,6 +10,8 @@ export type Fact = {
   type: string;
   target: string | null;
   attributes: Record<string, unknown>;
+  /** For a name that waits: the same name under another type, as far as the reader may see. */
+  twins: { type: string; /** Ids of those still waiting. */ waiting: string[]; approved: boolean }[];
   /** The exact words that support a relationship. A name has none. */
   quote: string | null;
   /** The label of the turn the quote stands in, in a transcript. Null when it cannot be told. */
@@ -41,6 +44,12 @@ export const factsApi = {
   },
   async decide(id: string, action: "approve" | "reject", reason?: string): Promise<void> {
     await apiPost(`/facts/${encodeURIComponent(id)}/${action}`, reason ? { reason } : undefined);
+  },
+  /** The name is one thing, and this is its type: the others are turned down, each on its own. It waits on itself. */
+  async keepOnly(fact: Fact): Promise<string[]> {
+    const others = fact.twins.flatMap((t) => t.waiting);
+    for (const id of others) await factsApi.decide(id, "reject", `Kept as ${nodeTypeLabel(fact.type)}`);
+    return others;
   },
   /** Each is approved on its own; what could not be comes back with the reason. */
   async approveSeveral(fact_ids: string[]): Promise<{ approved: string[]; left: { id: string; why: string }[] }> {

@@ -22,11 +22,12 @@ import { factsApi, type Fact, type FactQueue } from "@/lib/facts";
 import { nodeTypeLabel, sentence } from "@/lib/graph";
 import type { ApiError } from "@/lib/http";
 import { DecideFact } from "./decide-fact";
+import { SameName } from "./same-name";
 import { useSaved } from "@/lib/saved";
 import { formatDate } from "@/lib/utils";
 
 /** Ticked with the others by "Select all shown"? Not when something about it needs a look of its own. */
-const isPlain = (fact: Fact) => fact.in_text && !fact.replaced;
+const isPlain = (fact: Fact) => fact.in_text && !fact.replaced && fact.twins.length === 0;
 
 /**
  * What the AI read in the documents. Nothing here is in the memory yet. A person approves one fact, or
@@ -115,8 +116,35 @@ export default function FactsPage() {
     }
   }
 
+  async function keep(fact: Fact) {
+    if (busy || !queue) return;
+    setBusy(fact.id);
+    setFailed(null);
+    try {
+      const gone = await factsApi.keepOnly(fact);
+      setRejections((n) => n + 1);
+      setAnnouncement(`${fact.source} is kept as ${nodeTypeLabel(fact.type)}. Approve it when you are ready.`);
+      // Those further down than this page reaches are not in the list, and wait no more either.
+      const beyond = gone.filter((id) => !queue.facts.some((f) => f.id === id)).length;
+      setQueue({ ...queue, total: queue.total - beyond });
+      setDecided({ ...decided, ...Object.fromEntries(gone.map((id) => [id, "reject" as const])) });
+      setTimeout(() => document.getElementById(`fact-${fact.id}`)?.querySelector<HTMLElement>("[data-approve]")?.focus({ preventScroll: true }));
+    } catch (e) {
+      setFailed({ id: fact.id, error: asApiError(e) });
+      await load(); // some of them may be settled, by this or by somebody else
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  /** As things stand after what was decided here. */
+  const now = (fact: Fact): Fact => ({
+    ...fact,
+    twins: fact.twins.map((t) => ({ ...t, waiting: t.waiting.filter((id) => !decided[id]), approved: t.approved || t.waiting.some((id) => decided[id] === "approve") }))
+      .filter((t) => t.approved || t.waiting.length > 0),
+  });
   const waiting = queue ? waitingIn(queue, decided) : 0;
-  const shown = queue?.facts.filter((f) => !decided[f.id]) ?? [];
+  const shown = queue?.facts.filter((f) => !decided[f.id]).map(now) ?? [];
   const plain = shown.filter(isPlain);
 
   return (
@@ -155,7 +183,7 @@ export default function FactsPage() {
                 <Button size="sm" variant="ghost" disabled={busy !== null} onClick={() => { setPicked(null); setLeft({}); setFailed(null); }}>Cancel</Button>
                 <Button size="sm" loading={busy === "several"} disabled={picked.size === 0} onClick={approvePicked}>Approve {picked.size} {picked.size === 1 ? "fact" : "facts"}</Button>
                 <p className="w-full text-xs text-muted-foreground">
-                  You sign each one you tick.{plain.length < shown.length && ` “Select all shown” leaves out ${shown.length - plain.length} that ${shown.length - plain.length === 1 ? "needs" : "need"} a look: not in the document, or from a replaced one.`}
+                  You sign each one you tick.{plain.length < shown.length && ` “Select all shown” leaves out ${shown.length - plain.length} that ${shown.length - plain.length === 1 ? "needs" : "need"} a look: not in the document, from a replaced one, or one name with two types.`}
                 </p>
                 {failed?.id === "several" && <p role="alert" className="w-full text-sm text-danger-emphasis"><SaveFailed error={failed.error} what="recorded" /></p>}
               </div>
@@ -170,7 +198,8 @@ export default function FactsPage() {
                   {queue.facts.map((f) => (
                     <li key={f.id} id={`fact-${f.id}`}>
                       <FactEntry
-                        fact={f}
+                        fact={now(f)}
+                        onKeep={() => keep(now(f))}
                         onBoard={f.type === "Person" && people.has(f.source.toLowerCase())}
                         decided={decided[f.id]}
                         busy={busy === f.id}
@@ -294,8 +323,10 @@ const waitingIn = (queue: FactQueue, decided: Record<string, unknown>) => queue.
 
 const nameOf = (fact: Fact) => (fact.target ? sentence(fact.source, fact.type, fact.target) : fact.source);
 
-function FactEntry({ fact, onBoard, decided, busy, disabled, failed, left, picked, onPick, onDecide }: {
+function FactEntry({ fact, onKeep, onBoard, decided, busy, disabled, failed, left, picked, onPick, onDecide }: {
   fact: Fact;
+  /** Turns down the same name under every other type. */
+  onKeep: () => void;
   onBoard: boolean;
   decided?: "approve" | "reject";
   busy: boolean;
@@ -338,6 +369,7 @@ function FactEntry({ fact, onBoard, decided, busy, disabled, failed, left, picke
       {fact.quote && <Passage verified={fact.in_text} quote={fact.quote} source={fact.speaker && `Under “${fact.speaker}:” in the transcript`} className="mt-3 max-w-prose" />}
       {fact.line && <SourceLine line={fact.line} words={fact.source} className="mt-3 max-w-prose" />}
       {(fact.quote || fact.in_text) && <LinesAround documentId={fact.document_id} words={fact.quote ?? fact.source} />}
+      {!decided && <SameName fact={fact} busy={busy} onKeep={canEdit ? onKeep : undefined} />}
       {failed && <p role="alert" className="mt-3 text-sm text-danger-emphasis"><SaveFailed error={failed} what="recorded" /></p>}
       {left && <p className="mt-3 text-sm text-danger-emphasis">Not approved. {left}</p>}
     </Entry>

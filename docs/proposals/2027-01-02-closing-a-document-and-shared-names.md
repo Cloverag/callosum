@@ -1,8 +1,8 @@
-# Two open decisions: closing a document, and names with two types
+# Two decisions: closing a document, and names with two types
 
 **Status:** 1 was decided by Devguru on 2027-01-02 with the recommendation, and is built (`0045`): founders
-and admins may do it, and only who may still read a document sees that it was closed. 2 is proposed, and
-nothing of it is built. ROADMAP P8.5, rows 30 and 29.
+and admins may do it, and only who may still read a document sees that it was closed. 2 was decided by Devguru the same day, with D, and is
+built. ROADMAP P8.5, rows 30 and 29.
 
 ## 1. A document was filed at too low a level (row 30)
 

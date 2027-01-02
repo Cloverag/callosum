@@ -35,6 +35,7 @@ import { progressFields, settleFields } from "@/lib/record-fields";
 import { announceSaved, useSaved } from "@/lib/saved";
 import { cn, formatDate, formatDay } from "@/lib/utils";
 import { DecideFact } from "@/app/facts/decide-fact";
+import { SameName } from "@/app/facts/same-name";
 import { Proof } from "@/app/memory/proof";
 
 /** Reads a list now, and again whenever something is saved. `read` must be stable. */
@@ -227,7 +228,7 @@ function Landing({ children }: { children: ReactNode }) {
   return <p ref={ref} tabIndex={-1} className="text-sm text-muted-foreground outline-none">{children}</p>;
 }
 
-function Facts() {
+export function Facts() {
   const read = useLive(readFacts);
   const canEdit = useCanEdit();
   const [busy, setBusy] = useState(false);
@@ -253,6 +254,20 @@ function Facts() {
     }
   }
 
+  async function keep() {
+    if (!fact) return;
+    setBusy(true);
+    setFailed(null);
+    try {
+      await factsApi.keepOnly(fact);
+    } catch (e) {
+      setFailed(asApiError(e));
+    } finally {
+      announceSaved(); // read again: this one still waits, and after a failure some of the others may be settled
+      setBusy(false);
+    }
+  }
+
   return (
     <View
       what="Facts"
@@ -274,6 +289,7 @@ function Facts() {
           {fact.quote && <Passage verified={fact.in_text} quote={fact.quote} className="mt-3" />}
           {fact.line && <SourceLine line={fact.line} words={fact.source} className="mt-3" />}
           {(fact.quote || fact.in_text) && <LinesAround key={fact.id} documentId={fact.document_id} words={fact.quote ?? fact.source} />}
+          <SameName fact={fact} busy={busy} onKeep={canEdit ? keep : undefined} />
           {canEdit && (
             <div className="mt-4"><DecideFact key={fact.id} name={name!} busy={busy} disabled={busy} onDecide={decide} /></div>
           )}

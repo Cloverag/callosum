@@ -261,3 +261,27 @@ def test_several_ticked_facts_are_approved_one_by_one_and_one_that_cannot_be_doe
     assert _admin("SELECT count(*), count(DISTINCT aggregate_id) FROM audit_event WHERE workspace_id = %s AND action = 'approved'", (b.ws,)) == [(3, 3)]
     # Nothing but what was ticked.
     assert sorted(str(r[0]) for r in _admin("SELECT id FROM proposed_change WHERE workspace_id = %s AND status = 'pending'", (b.ws,))) == sorted([loose, b.secret])
+
+
+@pytest.mark.integration
+def test_a_name_with_two_types_says_so_and_never_names_a_hidden_one(b):
+    """The engine finds things by name alone, so a statement about the name would be written to both."""
+    plan, topic = b.document("Plan", 1, {"name": "Kestrel", "type": "Decision"}, {"name": "Kestrel", "type": "Topic"})
+    [again] = b.document("Later", 1, {"name": "Kestrel", "type": "Topic"})
+    [hidden] = b.document("Hidden", 4, {"name": "Kestrel", "type": "Organisation"})
+
+    def twins(client, fact=plan):
+        [found] = [f for f in client.get("/api/facts").json()["facts"] if f["id"] == fact]
+        return found["twins"]
+
+    topics = {"type": "Topic", "waiting": sorted([topic, again]), "approved": False}
+    assert twins(b.exec) == [topics]
+    assert twins(b.exec, topic) == [{"type": "Decision", "waiting": [plan], "approved": False}]
+    assert twins(b.founder) == [{"type": "Organisation", "waiting": [hidden], "approved": False}, topics]
+    assert twins(b.exec, b.raj) == [] and twins(b.exec, b.edge) == []
+
+    # Kept as a topic somewhere: the other one is told that the memory has it.
+    assert b.exec.post(f"/api/facts/{again}/approve").status_code == 204
+    assert twins(b.exec) == [{"type": "Topic", "waiting": [topic], "approved": True}]
+    assert b.exec.post(f"/api/facts/{topic}/reject").status_code == 204
+    assert twins(b.exec) == [{"type": "Topic", "waiting": [], "approved": True}]

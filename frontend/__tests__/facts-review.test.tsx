@@ -10,7 +10,7 @@ import MeetingViewPage from "../src/app/meetings/[id]/page";
 jest.mock("next/navigation", () => ({ usePathname: () => "/facts", useRouter: () => ({ push: jest.fn() }), useParams: () => ({ id: "m1" }) }));
 
 const rejected = {
-  id: "f9", kind: "add_entity", source: "Acme", type: "Organisation", target: null, attributes: {}, quote: null, in_text: true, line: null,
+  id: "f9", kind: "add_entity", source: "Acme", type: "Organisation", target: null, attributes: {}, twins: [], quote: null, in_text: true, line: null,
   document_id: "d1", document_title: "Board deck", created_at: "2026-07-01T09:00:00Z",
   reason: "Not a real company", decided_by: "Sam Roy", decided_at: "2026-07-02T09:00:00Z",
 };
