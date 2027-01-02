@@ -46,6 +46,7 @@ const RECORDS: Record<string, unknown> = {
   "/api/documents": [deck, memo],
   "/api/documents/d1/text": { text: "Board deck\n\nPat takes\nPlan B.\n\nSAM: Is it cheaper?\n\nPAT: Let us adopt it. We start in March.\n\nThe end." },
   "/api/documents/d1/versions": { revisions: [deck, { ...memo, revision: 2 }], withheld: 0, current_id: "d2" },
+  "/api/documents/d1/level-history": { raised: [], written_from: [], withheld: 0 },
   "/api/documents/quarantine": [
     { id: "q1", workspace_id: W, document_id: "d1", document_title: "Board deck", chunk_id: null, source: "Priya", relation: "APPROVED", target: "Plan B", quote: "Maybe later.", confidence: 0.6, reason: "quote_not_found", detail: null, provider: "ollama", extractor_model: "m", created_at: T },
   ],

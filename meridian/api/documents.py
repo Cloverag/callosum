@@ -324,3 +324,25 @@ def retry_extraction(document_id: uuid.UUID, principal: CurrentPrincipal, backgr
         actor_principal_id=str(principal.id),
         schedule=after(background),
     )
+
+
+class RaiseLevelRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    sensitivity: int
+    reason: str = Field(min_length=1, max_length=1000)
+
+
+@router.post("/{document_id}/raise-level", response_model=DocumentResponse)
+def raise_level(document_id: uuid.UUID, req: RaiseLevelRequest, principal: CurrentPrincipal) -> domain.Document:
+    """Close a document to more people. A founder or an admin, with a reason. It is never opened again."""
+    return domain.raise_level(
+        str(document_id), req.sensitivity, req.reason,
+        author_clearance=principal.clearance, workspace_id=principal.workspace_id, actor_principal_id=str(principal.id),
+    )
+
+
+@router.get("/{document_id}/level-history")
+def get_level_history(document_id: uuid.UUID, principal: CurrentPrincipal) -> domain.LevelHistory:
+    """Who closed it further, when and why, and what was written from it and is open to more people."""
+    return domain.level_history(str(document_id), clearance=principal.clearance, workspace_id=principal.workspace_id)

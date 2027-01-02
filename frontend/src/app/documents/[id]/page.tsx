@@ -24,6 +24,7 @@ import { placed, usePlace } from "@/lib/use-place";
 import { formatDate } from "@/lib/utils";
 import { useSaves } from "@/lib/saved";
 import { WHO_SEES } from "../who-sees";
+import { Level } from "../level";
 import { VersionChain } from "../version-chain";
 
 type Loaded = { doc: Document | undefined; text: string | null; memory: GraphView | null; packs: BoardPack[] | null; waiting: Fact[] | null; waitingCount: number; leftOut: QuarantineItem[] | null; /** The record of each decision, by its title. */ decisions: Record<string, string> };
@@ -58,6 +59,7 @@ function DocumentView({ id }: { id: string }) {
   const [error, setError] = useState<ApiError | null>(null);
 
   const saves = useSaves();
+  const [raised, setRaised] = useState(0);
   useEffect(() => {
     let live = true;
     // Only the document decides whether there is a page. The rest is said to be missing where it belongs.
@@ -80,7 +82,7 @@ function DocumentView({ id }: { id: string }) {
     return () => {
       live = false;
     };
-  }, [id, canEdit, saves]);
+  }, [id, canEdit, saves, raised]);
   usePlace(data !== null);
 
   if (error) return <div className="page"><LoadFailed what="This document" error={error} /></div>;
@@ -185,9 +187,11 @@ function DocumentView({ id }: { id: string }) {
               {leftOut.length > 3 && <p className="mt-3 text-muted-foreground">And {leftOut.length - 3} more, under Documents, Left out.</p>}
             </section>
           )}
+          <Level doc={doc} onRaised={() => setRaised((n) => n + 1)} />
           <section>
             <h2 className="mb-2 font-semibold text-foreground">Versions</h2>
-            <VersionChain document={doc} />
+            {/* Read again once it was closed further: newer versions close with it. */}
+            <VersionChain key={doc.sensitivity} document={doc} />
           </section>
         </Card>
 

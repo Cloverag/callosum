@@ -20,8 +20,8 @@ one of them, they win. Fix this file.
   exception, confirmed sends in `meridian/delivery.py`, off by default). Issues found while building P7 and
   P8, by three deep audits, and by trying it with a real mail server, task system, login provider and model, are in ROADMAP P8.5 (`0042`: the application cannot delete the record; `0043`: words for
   the decision search; `0044`: a position belongs to a person). Decided by Devguru on 2027-01-02: a person may approve
-  several ticked facts, and a director reports on their own work. Open there for both maintainers: 29 and 30
-  (options in `docs/proposals/2027-01-02-closing-a-document-and-shared-names.md`), 41, 49, 52, 61, 62, 65 and 66.
+  several ticked facts, a director reports on their own work, and a founder or an admin may close a document further,
+  never open it (`0045`). Open there for both maintainers: 29 (options in `docs/proposals/2027-01-02-closing-a-document-and-shared-names.md`), 41, 49, 52, 61, 62, 65 and 66.
 - The frontend was redesigned in #339 ("the pen and the highlighter", `frontend/DESIGN.md`). README
   clips and screenshots, and the public demo, still show the old look.
 - Decided by Devguru, 2026-12-26: a commitment always belongs to a decision; a document's text

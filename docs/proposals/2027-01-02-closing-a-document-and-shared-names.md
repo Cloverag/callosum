@@ -1,7 +1,8 @@
 # Two open decisions: closing a document, and names with two types
 
-**Status:** proposed on 2027-01-02. Nothing here is built. ROADMAP P8.5, rows 30 and 29. Both
-maintainers decide. Answer each with the recommendation or with something else.
+**Status:** 1 was decided by Devguru on 2027-01-02 with the recommendation, and is built (`0045`): founders
+and admins may do it, and only who may still read a document sees that it was closed. 2 is proposed, and
+nothing of it is built. ROADMAP P8.5, rows 30 and 29.
 
 ## 1. A document was filed at too low a level (row 30)
 
@@ -18,8 +19,9 @@ it: a level is set once, and nothing is deleted.
 **Recommendation: A.** It is the only one that uses the check every read already makes. An approved fact
 that is simply *wrong* is a different question, and A does not answer it.
 
-**To decide:** who may do it (recommended: founders and admins), and whether readers see that the level
-was raised (recommended: only those who may still read it).
+**Found while building it:** a question about two similar names keeps a quote and a level of its own, so it
+had to close too. A newer version closes with the document, because a version is never more open than the one
+before it.
 
 ## 2. One relationship, two things of the same name (row 29)
 

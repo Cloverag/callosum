@@ -221,6 +221,19 @@ class GraphGateway:
                 )
             return found.single()["n"] > 0
 
+    def raise_chunk_level(self, ctx: GraphContext, chunk_ids: list[UUID | str], level: int) -> None:
+        """Close these passages to everybody below `level`, and with them every fact they prove. Never opens one."""
+        with self._driver.session() as session:
+            session.run(
+                """
+                UNWIND $ids AS cid
+                MATCH (c:Chunk {id: cid, workspace_id: $workspace_id})
+                WHERE c.sensitivity < $level
+                SET c.sensitivity = $level
+                """,
+                ids=[str(c) for c in chunk_ids], workspace_id=ctx.workspace_id, level=level,
+            ).consume()
+
     def delete_chunk_nodes(self, ctx: GraphContext, chunk_ids: list[UUID | str]) -> int:
         """Remove bridge ``(:Chunk)`` nodes by id, within this workspace only.
 

@@ -218,5 +218,10 @@
     "downgrade": "e0b82e94255a808ccf46ca0b40c39b18d05378ca03fefabafd558c231691a6ab",
     "header": "e7469b5f384207a31ccc3a31e7d1bb9b9da36c9b31fea9678c3d7b595f2fc015",
     "upgrade": "a40285a589a0e4a1d1b11c0e1d12a251b70d9b861b0e12fc5394e665aeeb244c"
+  },
+  "0045_raise_document_level": {
+    "downgrade": "fd69e8c59cee779b2a629ac675689a6959b20adfa8a08a3d939e782c0e5ab3f1",
+    "header": "bd6e841411c488e4193b675afe555c9b7accc2fc3a66e9cb602fc58d6ecba9f1",
+    "upgrade": "c14260d0d5aac2a0c431b20eee7d074fda6c09b3b4ab19bcc036cfb6c1b18cc0"
   }
 }

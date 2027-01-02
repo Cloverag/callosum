@@ -1,4 +1,5 @@
 import { ApiError, apiGet, apiPost, apiPostFile } from "@/lib/http";
+import type { Correction } from "@/lib/corrections";
 import { readableTitle } from "@/lib/utils";
 
 /**
@@ -247,6 +248,14 @@ export const FILE_KINDS = ["pdf", "docx", "txt", "md", "vtt"] as const;
 export type FileKind = (typeof FILE_KINDS)[number];
 export const MAX_FILE_BYTES = 10 * 1024 * 1024;
 
+/** Mirrors `LevelHistory` in `meridian/documents.py`. */
+export type LevelHistory = {
+  raised: Correction[];
+  /** Records a person made from it that more people can read than the document. */
+  written_from: { kind: "decision" | "commitment"; id: string; title: string }[];
+  withheld: number;
+};
+
 export const documentsApi = {
   /** The words in a file, to look over before they are saved. The server keeps nothing. */
   readFile: (file: File, kind: FileKind) =>
@@ -270,6 +279,15 @@ export const documentsApi = {
       if (error instanceof ApiError && (error.status === 404 || error.status === 422)) return null;
       throw error;
     }
+  },
+
+  /** Closes it to more people, for good. Founders and admins. */
+  async raiseLevel(id: string, sensitivity: Sensitivity, reason: string): Promise<Document> {
+    return apiPost<Document>(`/documents/${encodeURIComponent(id)}/raise-level`, { sensitivity, reason });
+  },
+
+  async levelHistory(id: string): Promise<LevelHistory> {
+    return apiGet<LevelHistory>(`/documents/${encodeURIComponent(id)}/level-history`);
   },
 
   /** The document's own words. 404 unless the caller may read all of it (ADR-020). */

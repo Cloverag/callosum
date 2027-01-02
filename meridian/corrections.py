@@ -1,7 +1,7 @@
 """What a record said before somebody changed it, and why (P6-C, FR-LIVE-04).
 
-`decisions.update_decision`, `commitments.update_commitment` and `attendance.correct_attendee` call `record` in the
-transaction that makes the change, so neither can happen without the other. Their
+`decisions.update_decision`, `commitments.update_commitment`, `attendance.correct_attendee` and
+`documents.raise_level` call `record` in the transaction that makes the change, so neither can happen without the other. Their
 `*_history` functions tell `history` what makes the record readable.
 """
 
@@ -13,7 +13,7 @@ from typing import Any, Literal
 
 from callosum import store
 
-Kind = Literal["decision", "commitment", "attendee"]
+Kind = Literal["decision", "commitment", "attendee", "document"]
 
 
 @dataclass(frozen=True)
