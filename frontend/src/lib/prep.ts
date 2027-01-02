@@ -1,7 +1,7 @@
 import { COMMITMENT_STATUS_LABEL, isOpen, isOverdue, type CommitmentBrief as Commitment } from "@/lib/commitments";
 import { DECISION_STATUS_LABEL, type DecisionBrief as Decision } from "@/lib/decisions";
 import type { AgendaItem } from "@/lib/agenda";
-import type { BoardPack } from "@/lib/packs";
+import type { BoardPack, ChangedCommitment } from "@/lib/packs";
 import { startOfDay } from "@/lib/calendar";
 import { formatDay } from "@/lib/utils";
 
@@ -155,8 +155,11 @@ export function openDecisions(decisions: Decision[]): Decision[] {
 }
 
 /** Why a commitment is on, or proposed for, the agenda, as the record stands now. */
-function commitmentReason(c: Commitment, today: string): string {
+function commitmentReason(c: Commitment, today: string, changed?: ChangedCommitment): string {
   if (!isOpen(c)) return `Commitment, now ${COMMITMENT_STATUS_LABEL[c.status].toLowerCase()}.`;
+  if (c.status === "blocked") return "Blocked work.";
+  const moved = changed?.changes.find((x) => x.what === "due_date" && x.from && x.to);
+  if (moved) return `Its due date moved from ${formatDay(moved.from!)} to ${formatDay(moved.to!)}.`;
   return c.due_date && isOverdue(c, today)
     ? `Open commitment, past its due date of ${formatDay(c.due_date)}.`
     : "Open commitment, not yet complete.";
@@ -211,6 +214,8 @@ export function suggestAgenda(
   decisions: Decision[],
   existing: AgendaItem[],
   today: string,
+  /** What moved since the last meeting, to say so in the reason. */
+  changed: ChangedCommitment[] = [],
 ): AgendaSuggestion[] {
   const already = new Set(existing.map((i) => i.source_commitment_id ?? i.source_decision_id));
   const suggestions: AgendaSuggestion[] = [];
@@ -220,7 +225,7 @@ export function suggestAgenda(
     suggestions.push({
       id: `commitment:${c.id}`,
       title: c.title,
-      reason: commitmentReason(c, today),
+      reason: commitmentReason(c, today, changed.find((x) => x.id === c.id)),
       source: { kind: "commitment", id: c.id, label: "Commitment" },
     });
   }

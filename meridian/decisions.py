@@ -75,6 +75,8 @@ _CLEARED_FOR_ALL = (
     "d.sensitivity <= %s AND NOT EXISTS (SELECT 1 FROM chunk c WHERE c.document_id = d.id AND c.sensitivity > %s)"
 )
 
+_NO_WORK_COLUMNS = "reason, (SELECT name FROM principal WHERE id = said_by) AS said_by, said_at"
+
 _EVIDENCE_COLUMNS = (
     "id, document_id, (SELECT title FROM document WHERE id = document_id) AS document_title, quote,"
     " (SELECT name FROM principal WHERE id = added_by) AS added_by, added_at"
@@ -530,7 +532,7 @@ def decision_record(decision_id: str, *, workspace_id: str = DEFAULT_WORKSPACE_I
     dec_uuid = uuid.UUID(str(decision_id))
     seen = "SELECT id FROM decision WHERE id = %s AND sensitivity <= %s"
     one = (dec_uuid, clearance)
-    found, stances, replaces, replaced_by, evidence, resolutions, commitments = store.read(
+    found, stances, replaces, replaced_by, evidence, resolutions, commitments, no_work = store.read(
         workspace_id,
         (f"""
          SELECT {_COLUMNS},
@@ -563,6 +565,7 @@ def decision_record(decision_id: str, *, workspace_id: str = DEFAULT_WORKSPACE_I
           WHERE c.decision_id IN ({seen})
           ORDER BY c.due_date, c.created_at, c.id
          """, (clearance, *one)),
+        (f"SELECT {_NO_WORK_COLUMNS} FROM decision_no_work WHERE decision_id IN ({seen}) AND lifted_at IS NULL", one),
     )
     row = found.fetchone()
     if row is None:
@@ -590,7 +593,97 @@ def decision_record(decision_id: str, *, workspace_id: str = DEFAULT_WORKSPACE_I
         "resolutions": split(resolutions)[0],
         "commitments": work,
         "commitments_withheld": work_withheld,
+        "no_work": no_work.fetchone(),
     }
+
+
+def decisions_without_work(*, workspace_id: str = DEFAULT_WORKSPACE_ID, clearance: int = 0) -> dict:
+    """Approved decisions with neither work nor a recorded reason for none, oldest first.
+
+    Work the reader may not see still counts as work: they are never told there is none.
+    """
+    rows = store.read(workspace_id, (
+        """
+        SELECT v.* FROM decision d
+          LEFT JOIN LATERAL (
+               SELECT d.id, d.title, d.meeting_id,
+                      (SELECT title FROM meeting WHERE meeting.id = d.meeting_id) AS meeting_title, d.settled_at
+                WHERE d.sensitivity <= %s
+          ) v ON true
+         WHERE d.status = 'approved'
+           AND NOT EXISTS (SELECT 1 FROM commitment c WHERE c.decision_id = d.id AND c.status <> 'cancelled')
+           AND NOT EXISTS (SELECT 1 FROM decision_no_work n WHERE n.decision_id = d.id AND n.lifted_at IS NULL)
+         ORDER BY d.settled_at NULLS FIRST, d.created_at, d.id
+        """, (clearance,),
+    ))[0].fetchall()
+    items = [{**r, "id": str(r["id"]), "meeting_id": str(r["meeting_id"])} for r in rows if r["id"] is not None]
+    return {"items": items, "withheld": len(rows) - len(items)}
+
+
+def say_no_work(
+    decision_id: str,
+    reason: str,
+    *,
+    workspace_id: str = DEFAULT_WORKSPACE_ID,
+    clearance: int = 0,
+    actor_principal_id: str | None = None,
+) -> dict:
+    """Records why an approved decision needs no work. Adding work, or `lift_no_work`, lifts it."""
+    reason = _words(reason)
+    if not reason or len(reason) > 1000:
+        raise DecisionValidationError("reason must be 1 to 1000 characters")
+    dec_uuid = uuid.UUID(str(decision_id))
+
+    with store.pg(workspace_id) as conn:
+        # FOR UPDATE: adding work holds the decision FOR SHARE, so the two cannot pass each other.
+        decision = conn.execute(
+            "SELECT status FROM decision WHERE id = %s AND sensitivity <= %s FOR UPDATE", (dec_uuid, clearance)
+        ).fetchone()
+        if decision is None:
+            raise DecisionNotFound(str(decision_id))
+        if decision["status"] != APPROVED:
+            raise DecisionLockedError("Only an approved decision can be marked as needing no work.")
+        # Work the caller may not see counts too, so the refusal does not say which it was.
+        if conn.execute(
+            "SELECT 1 FROM commitment WHERE decision_id = %s AND status <> 'cancelled' LIMIT 1", (dec_uuid,)
+        ).fetchone():
+            raise DecisionLockedError("This decision cannot be marked as needing no work.")
+        if conn.execute(
+            "SELECT 1 FROM decision_no_work WHERE decision_id = %s AND lifted_at IS NULL", (dec_uuid,)
+        ).fetchone():
+            raise DecisionLockedError("A reason for no work is already recorded.")
+        row = conn.execute(
+            "INSERT INTO decision_no_work (workspace_id, decision_id, reason, said_by) VALUES (%s, %s, %s, %s)"
+            f" RETURNING {_NO_WORK_COLUMNS}",
+            (workspace_id, dec_uuid, reason, actor_principal_id),
+        ).fetchone()
+        audit.record_audit_event(
+            conn, aggregate_type="decision", aggregate_id=dec_uuid, action="recorded",
+            actor_principal_id=actor_principal_id, payload={"no_work": "said", "reason_chars": len(reason)},
+            workspace_id=workspace_id,
+        )
+    return row
+
+
+def lift_no_work(
+    decision_id: str,
+    *,
+    workspace_id: str = DEFAULT_WORKSPACE_ID,
+    clearance: int = 0,
+    actor_principal_id: str | None = None,
+) -> None:
+    dec_uuid = uuid.UUID(str(decision_id))
+    with store.pg(workspace_id) as conn:
+        if conn.execute(
+            "UPDATE decision_no_work SET lifted_by = %s, lifted_at = now() WHERE lifted_at IS NULL"
+            " AND decision_id IN (SELECT id FROM decision WHERE id = %s AND sensitivity <= %s) RETURNING id",
+            (actor_principal_id, dec_uuid, clearance),
+        ).fetchone() is None:
+            raise DecisionNotFound(str(decision_id))
+        audit.record_audit_event(
+            conn, aggregate_type="decision", aggregate_id=dec_uuid, action="updated",
+            actor_principal_id=actor_principal_id, payload={"no_work": "lifted"}, workspace_id=workspace_id,
+        )
 
 
 def add_evidence(

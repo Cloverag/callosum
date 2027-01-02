@@ -227,7 +227,13 @@ export type DecisionRecord = {
   resolutions: { id: string; title: string; status: ResolutionStatus }[];
   commitments: { id: string; title: string; status: CommitmentStatus; owner_name: string | null; due_date: string | null }[];
   commitments_withheld: number;
+  /** Why a passed decision needs no work, where somebody said so. */
+  no_work: NoWork | null;
 };
+
+export type NoWork = { reason: string; said_by: string | null; said_at: string };
+/** Passed decisions with neither work nor a reason for none, oldest first. */
+export type WithoutWork = { items: { id: string; title: string; meeting_id: string; meeting_title: string; settled_at: string | null }[]; withheld: number };
 
 /**
  * Adds a decision and, where the board has settled it already, its outcome. These are two writes. When
@@ -269,6 +275,18 @@ export const decisionsApi = {
 
   async record(id: string): Promise<DecisionRecord> {
     return apiGet<DecisionRecord>(`/decisions/${encodeURIComponent(id)}/record`);
+  },
+
+  async withoutWork(): Promise<WithoutWork> {
+    return apiGet<WithoutWork>("/decisions/without-work");
+  },
+
+  async noWork(id: string, reason: string): Promise<void> {
+    await apiPost(`/decisions/${encodeURIComponent(id)}/no-work`, { reason });
+  },
+
+  async liftNoWork(id: string): Promise<void> {
+    await apiPost(`/decisions/${encodeURIComponent(id)}/no-work/lift`);
   },
 
   async addEvidence(id: string, body: { document_id: string; quote: string }): Promise<void> {

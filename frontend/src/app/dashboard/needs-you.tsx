@@ -1,5 +1,5 @@
 import { RecordLink } from "@/components/ui/record-link";
-import { AlarmClock, CalendarCheck, CalendarDays, Combine, Gavel, Highlighter, UserPlus, type LucideIcon } from "lucide-react";
+import { AlarmClock, CalendarCheck, CalendarDays, Combine, Gavel, Highlighter, ListTodo, UserPlus, type LucideIcon } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/vendor/skeleton";
 import { cn } from "@/lib/utils";
@@ -8,6 +8,8 @@ import { cn } from "@/lib/utils";
 export type ActionCounts = {
   overdue?: number | null;
   decisions: number | null;
+  /** Passed decisions with neither work nor a reason for none. */
+  work?: number | null;
   facts?: number | null;
   requests?: number | null;
   conflicts: number | null;
@@ -19,6 +21,7 @@ export type ActionCounts = {
 const ROWS: { key: keyof ActionCounts; label: string; href: string; icon: LucideIcon }[] = [
   { key: "overdue", label: "Chase overdue commitments", href: "/commitments", icon: AlarmClock },
   { key: "decisions", label: "Record outcomes", href: "/decisions", icon: Gavel },
+  { key: "work", label: "Give passed decisions their work", href: "/decisions?status=approved", icon: ListTodo },
   { key: "facts", label: "Approve facts", href: "/facts", icon: Highlighter },
   { key: "requests", label: "Answer access requests", href: "/people", icon: UserPlus },
   { key: "conflicts", label: "Settle duplicate names", href: "/entity-conflicts", icon: Combine },
@@ -27,10 +30,13 @@ const ROWS: { key: keyof ActionCounts; label: string; href: string; icon: Lucide
 ];
 
 /** The first thing in each count, by name, and where it is. */
-export type FirstOf = Partial<Record<keyof ActionCounts, { what: string; href: string }>>;
+export type FirstOf = Partial<Record<keyof ActionCounts, { what: string; href: string; /** The first few, each with its own link. */ each?: { what: string; href: string }[] }>>;
+
+const row = "flex flex-1 items-center gap-4 px-5 py-3.5 text-base font-medium text-foreground sm:px-6";
+const focus = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus";
 
 /** Only what is waiting, or could not be counted. A row that says 0 is one more line to read past. */
-export function NeedsYou({ counts, first = {} }: { counts: ActionCounts | null; first?: FirstOf }) {
+export function NeedsYou({ counts, first = {}, more = false }: { counts: ActionCounts | null; first?: FirstOf; /** Something is listed for this reader elsewhere on the page. */ more?: boolean }) {
   const waiting = counts && ROWS.filter((r) => counts[r.key] !== undefined && counts[r.key] !== 0);
   return (
     <Card className="flex flex-col overflow-hidden">
@@ -42,29 +48,47 @@ export function NeedsYou({ counts, first = {} }: { counts: ActionCounts | null; 
       ) : waiting.length === 0 ? (
         <div className="px-5 pt-3 pb-6 sm:px-6">
           <p className="text-lg font-semibold text-foreground">All clear</p>
-          <p className="mt-1 text-sm text-muted-foreground">Nothing is waiting for you.</p>
+          <p className="mt-1 text-sm text-muted-foreground">{more ? "Nothing else is waiting for you." : "Nothing is waiting for you."}</p>
         </div>
       ) : (
         <ul className="flex flex-1 flex-col divide-y divide-border border-t border-border">
-          {waiting.map(({ key, label, href, icon: Icon }) => (
-            <li key={key} className="flex flex-1">
-              <RecordLink
-                href={first[key]?.href ?? href}
-                className="flex flex-1 items-center gap-4 px-5 py-3.5 text-base font-medium text-foreground transition-colors duration-(--duration-hover) hover:bg-surface-alt focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus sm:px-6"
-              >
+          {waiting.map(({ key, label, href, icon: Icon }) => {
+            const named = first[key];
+            const inner = (
+              <>
                 <Icon className={cn("size-5 shrink-0 text-accent-emphasis", key === "overdue" && "text-danger-emphasis")} aria-hidden />
                 <span className="mr-auto min-w-0">
                   <span className="block">{label}</span>
-                  {first[key] && <span className={cn("mt-0.5 block text-sm font-normal break-words text-muted-foreground", key === "overdue" && "text-danger-emphasis")}>{first[key].what}</span>}
+                  {named && <span className={cn("mt-0.5 block text-sm font-normal break-words text-muted-foreground", key === "overdue" && "text-danger-emphasis")}>{named.what}</span>}
                 </span>
                 {counts![key] === null ? (
                   <span className="text-muted-foreground" title="Not counted: the list could not be read">—</span>
                 ) : (
                   <span className={cn("text-xl font-bold tabular-nums", key === "overdue" && "text-danger-emphasis")}>{counts![key]}</span>
                 )}
-              </RecordLink>
-            </li>
-          ))}
+              </>
+            );
+            return (
+              <li key={key} className={cn("flex flex-1", named?.each && "flex-col")}>
+                {named?.each ? (
+                  <>
+                    <div className={row}>{inner}</div>
+                    <ul className="-mt-2 pr-5 pb-3 pl-14 text-sm sm:pl-15">
+                      {named.each.map((e) => (
+                        <li key={e.href}>
+                          <RecordLink href={e.href} className={`inline-block py-1 break-words text-accent-emphasis underline-offset-4 hover:underline ${focus}`}>{e.what}</RecordLink>
+                        </li>
+                      ))}
+                    </ul>
+                  </>
+                ) : (
+                  <RecordLink href={named?.href ?? href} className={`${row} transition-colors duration-(--duration-hover) hover:bg-surface-alt ${focus}`}>
+                    {inner}
+                  </RecordLink>
+                )}
+              </li>
+            );
+          })}
         </ul>
       )}
     </Card>

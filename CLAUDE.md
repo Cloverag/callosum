@@ -16,7 +16,8 @@ one of them, they win. Fix this file.
 - P6.5, ready for a first founder, sits between P6 and P7 and is not a counted phase. File upload, the
   company and personal profiles and the default privacy level are built (`0038`), and so are invitations
   (`0039`, ADR-021). Usage numbers wait for both maintainers (`docs/proposals/2026-12-27-p6-5-invitations-and-usage-numbers.md`).
-- P7 is built (`0040`: decision fields, evidence, database locks) and **not accepted**. Issues found while building P7 and
+- P7 is built (`0040`: decision fields, evidence, database locks) and **not accepted**. So is P8 (`0041`: work or a recorded
+  exception, confirmed sends in `meridian/delivery.py`, off by default). Issues found while building P7 and
   P8 are listed in ROADMAP P8.5.
 - The frontend was redesigned in #339 ("the pen and the highlighter", `frontend/DESIGN.md`). README
   clips and screenshots, and the public demo, still show the old look.

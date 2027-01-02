@@ -31,12 +31,15 @@ import {
  * an update trail that never carries a status change without a note) are pinned
  * server-side against the real database in `tests/test_d2c_write_api.py`:
  *   · `test_an_update_requires_a_note_even_without_a_status_change`
- *   · `test_there_is_no_delivery_endpoint`
+ *   · `test_nobody_can_say_by_hand_that_a_commitment_was_delivered`
  *   · `test_blocked_is_not_terminal`
  */
 const COMMITMENT = (over: Partial<Commitment> = {}): Commitment => ({
   id: "cmt-1",
   decision_id: "d-1",
+  decision_title: "Hire a CFO",
+  decision_status: "approved",
+  deliveries: [],
   resolution_id: null,
   owner_board_member_id: "bm-priya",
   accountable_team: "Finance",
@@ -132,7 +135,7 @@ describe("delivery is inert until P8", () => {
     // Modelled and returned, doing nothing until P8 — serialised as stored rather
     // than hidden, because a field reading `not_dispatched` is honest and a silently
     // withheld one is not. That nothing drives it is asserted server-side by
-    // `test_there_is_no_delivery_endpoint`.
+    // `test_nobody_can_say_by_hand_that_a_commitment_was_delivered`.
     const c = COMMITMENT();
     expect(c.delivery_status).toBe("not_dispatched");
     expect(c.delivery_attempts).toBe(0);

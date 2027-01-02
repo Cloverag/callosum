@@ -13,6 +13,7 @@ authenticates against the wrong thing.
 
 from functools import lru_cache
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -63,6 +64,26 @@ class ApiSettings(BaseSettings):
     #: Set false only for local HTTP development. Cookies must be Secure in anything
     #: reachable over a network.
     session_https_only: bool = True
+
+    # --- Sending (P8) ------------------------------------------------------
+    #
+    # An empty value means that channel is off.
+
+    #: Where people open Meridian, for the link in a message. Empty: no link.
+    site_url: str = ""
+
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_username: str = ""
+    smtp_password: str = Field("", repr=False)
+    smtp_from: str = ""
+    smtp_starttls: bool = True
+
+    task_webhook_url: str = Field("", repr=False)  # some systems put a token in it
+    task_webhook_secret: str = Field("", repr=False)
+    task_webhook_name: str = "Tasks"
+    #: The one company the webhook serves: it is set per installation, so no other company may use it.
+    task_webhook_workspace: str = ""
 
     def oidc_configured(self) -> bool:
         """True when enough is set to attempt a login.

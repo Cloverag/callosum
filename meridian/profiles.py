@@ -41,6 +41,8 @@ class Company:
     board_meets: str | None
     #: The level a form starts on for a new document or note. None: every one is asked.
     default_sensitivity: int | None
+    #: How many days before its due date work counts as due soon.
+    reminder_days: int
     version: int
 
 
@@ -51,7 +53,7 @@ class PersonProfile:
     time_zone: str | None
 
 
-_COMPANY = "name, stage, industry, time_zone, board_meets, default_sensitivity, version"
+_COMPANY = "name, stage, industry, time_zone, board_meets, default_sensitivity, reminder_days, version"
 _PERSON = "name, job_title, time_zone"
 
 

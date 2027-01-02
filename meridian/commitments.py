@@ -63,6 +63,14 @@ DELIVERY_STATUSES = frozenset({NOT_DISPATCHED, PENDING, DELIVERED, FAILED})
 
 _UNSET = object()
 
+#: A commitment with its decision's title and state, which are NULL above the reader's level: a
+#: decision can be restricted after its work was made. For SELECT and RETURNING; takes the clearance twice.
+_COLUMNS = (
+    "commitment.*,"
+    " (SELECT title FROM decision d WHERE d.id = commitment.decision_id AND d.sensitivity <= %s) AS decision_title,"
+    " (SELECT status FROM decision d WHERE d.id = commitment.decision_id AND d.sensitivity <= %s) AS decision_status"
+)
+
 
 # ---------------------------------------------------------------------------
 # Typed Domain Exceptions
@@ -118,6 +126,25 @@ class CommitmentUpdate:
     author_board_member_id: str | None
     created_at: datetime
     workspace_id: str
+    #: Who was signed in. `author_board_member_id` is whom it is said for.
+    written_by: str | None
+
+
+@dataclass(frozen=True)
+class Delivery:
+    """A send a person confirmed (`meridian/delivery.py` makes and moves them)."""
+
+    id: str
+    kind: str
+    status: str
+    recipient: str
+    confirmed_by: str | None
+    confirmed_at: datetime
+    attempts: int
+    last_error: str | None
+    external_id: str | None
+    external_url: str | None
+    finished_at: datetime | None
 
 
 @dataclass(frozen=True)
@@ -143,6 +170,10 @@ class Commitment:
     #: Who may read this record: at least its decision's level. 0 is everyone.
     sensitivity: int
     updates: list[CommitmentUpdate]
+    decision_title: str | None
+    decision_status: str | None
+    #: Newest first.
+    deliveries: list[Delivery]
 
     @property
     def is_open(self) -> bool:
@@ -172,10 +203,13 @@ def _row_to_update(row: dict) -> CommitmentUpdate:
         ),
         created_at=row["created_at"],
         workspace_id=str(row["workspace_id"]),
+        written_by=row["written_by_name"],
     )
 
 
-def _row_to_commitment(row: dict, updates: list[CommitmentUpdate]) -> Commitment:
+def _row_to_commitment(
+    row: dict, updates: list[CommitmentUpdate], deliveries: list[Delivery] | None = None
+) -> Commitment:
     return Commitment(
         id=str(row["id"]),
         decision_id=str(row["decision_id"]),
@@ -197,6 +231,9 @@ def _row_to_commitment(row: dict, updates: list[CommitmentUpdate]) -> Commitment
         workspace_id=str(row["workspace_id"]),
         sensitivity=row["sensitivity"],
         updates=updates,
+        decision_title=row["decision_title"],
+        decision_status=row["decision_status"],
+        deliveries=deliveries or [],
     )
 
 
@@ -215,13 +252,39 @@ def _assert_active_member(conn, member_uuid: uuid.UUID) -> None:
 
 def _updates_statement(pick: str, params: tuple) -> tuple[str, tuple]:
     """The update trails of the commitments `pick` names."""
-    return f"SELECT * FROM commitment_update WHERE commitment_id {pick} ORDER BY created_at ASC", params
+    return (
+        "SELECT *, (SELECT name FROM principal WHERE id = commitment_update.written_by) AS written_by_name"
+        f" FROM commitment_update WHERE commitment_id {pick} ORDER BY created_at ASC"
+    ), params
 
 
-def _fetch_updates(conn, commitment_uuids: list[uuid.UUID]) -> dict[str, list[CommitmentUpdate]]:
-    if not commitment_uuids:
-        return {}
-    return _updates_by_commitment(conn.execute(*_updates_statement("= ANY(%s)", (commitment_uuids,))).fetchall())
+def _deliveries_statement(pick: str, params: tuple) -> tuple[str, tuple]:
+    """The sends of the commitments `pick` names."""
+    return (
+        "SELECT id, commitment_id, kind, status, recipient,"
+        " (SELECT name FROM principal WHERE id = delivery.confirmed_by) AS confirmed_by, confirmed_at,"
+        " attempts, last_error, external_id, external_url, finished_at"
+        f" FROM delivery WHERE commitment_id {pick} ORDER BY confirmed_at DESC, id"
+    ), params
+
+
+def _deliveries_by_commitment(rows) -> dict[str, list[Delivery]]:
+    out: dict[str, list[Delivery]] = {}
+    for r in rows:
+        values = {**r, "id": str(r["id"])}
+        out.setdefault(str(values.pop("commitment_id")), []).append(Delivery(**values))
+    return out
+
+
+def _written(conn, row: dict) -> Commitment:
+    """The whole commitment after a write, on the writer's own transaction."""
+    one = ("= %s", (row["id"],))
+    key = str(row["id"])
+    return _row_to_commitment(
+        row,
+        updates=_updates_by_commitment(conn.execute(*_updates_statement(*one)).fetchall()).get(key, []),
+        deliveries=_deliveries_by_commitment(conn.execute(*_deliveries_statement(*one)).fetchall()).get(key, []),
+    )
 
 
 def _updates_by_commitment(rows) -> dict[str, list[CommitmentUpdate]]:
@@ -335,7 +398,7 @@ def insert_commitment(
     # cross-workspace id, but as a ForeignKeyViolation — callers should not have
     # to catch psycopg exceptions to handle a missing parent.
     decision = conn.execute(
-        "SELECT sensitivity, status FROM decision WHERE id = %s AND sensitivity <= %s FOR SHARE",
+        "SELECT sensitivity, status, title FROM decision WHERE id = %s AND sensitivity <= %s FOR SHARE",
         (dec_uuid, clearance),
     ).fetchone()
     if decision is None:
@@ -384,7 +447,20 @@ def insert_commitment(
 
     _audit_commitment(conn, row, "created", actor_principal_id, workspace_id, **(audit_extra or {}))
 
-    return _row_to_commitment(row, updates=[])
+    # Work now exists, so a recorded "no work needed" no longer holds.
+    if conn.execute(
+        "UPDATE decision_no_work SET lifted_by = %s, lifted_at = now()"
+        " WHERE decision_id = %s AND lifted_at IS NULL RETURNING id",
+        (actor_principal_id, dec_uuid),
+    ).fetchone():
+        audit.record_audit_event(
+            conn, aggregate_type="decision", aggregate_id=dec_uuid, action="updated",
+            actor_principal_id=actor_principal_id, payload={"no_work": "lifted"}, workspace_id=workspace_id,
+        )
+
+    return _row_to_commitment(
+        {**row, "decision_title": decision["title"], "decision_status": decision["status"]}, updates=[]
+    )
 
 
 def get_commitment(
@@ -392,16 +468,22 @@ def get_commitment(
 ) -> Commitment:
     """Fetches one commitment with its update trail."""
     c_uuid = uuid.UUID(str(commitment_id))
-    one = ("SELECT * FROM commitment WHERE id = %s AND sensitivity <= %s", (c_uuid, clearance))
-    found, updates = store.read(
+    theirs = ("IN (SELECT id FROM commitment WHERE id = %s AND sensitivity <= %s)", (c_uuid, clearance))
+    found, updates, sent = store.read(
         workspace_id,
-        one,
-        _updates_statement("IN (SELECT id FROM commitment WHERE id = %s AND sensitivity <= %s)", one[1]),
+        (f"SELECT {_COLUMNS} FROM commitment WHERE id = %s AND sensitivity <= %s",
+         (clearance, clearance, c_uuid, clearance)),
+        _updates_statement(*theirs),
+        _deliveries_statement(*theirs),
     )
     row = found.fetchone()
     if row is None:
         raise CommitmentNotFound(str(commitment_id))
-    return _row_to_commitment(row, updates=_updates_by_commitment(updates.fetchall()).get(str(c_uuid), []))
+    return _row_to_commitment(
+        row,
+        updates=_updates_by_commitment(updates.fetchall()).get(str(c_uuid), []),
+        deliveries=_deliveries_by_commitment(sent.fetchall()).get(str(c_uuid), []),
+    )
 
 
 def list_commitments(
@@ -424,9 +506,10 @@ def list_commitments(
     `open_only` selects outstanding work (`open`, `in_progress`, `blocked`) — the
     question a board actually asks, which no single status answers.
     """
-    columns = "id, decision_id, resolution_id, owner_board_member_id, title, status, due_date, version" if brief else "*"
+    columns = "id, decision_id, resolution_id, owner_board_member_id, title, status, due_date, version" if brief else _COLUMNS
     query = f"SELECT {columns} FROM commitment WHERE sensitivity <= %s"
-    params: list = [clearance]
+    named = [] if brief else [clearance, clearance]  # what the columns themselves take
+    params: list = [*named, clearance]
 
     if decision_id is not None:
         query += " AND decision_id = %s"
@@ -438,7 +521,7 @@ def list_commitments(
 
     # Whose trails to read, in the same trip. Only by what never changes on a commitment: one that
     # changed owner or status between the two statements must not come back with no trail.
-    theirs = (f"IN (SELECT id{query.removeprefix(f'SELECT {columns}')})", tuple(params))
+    theirs = (f"IN (SELECT id{query.removeprefix(f'SELECT {columns}')})", tuple(params[len(named):]))
 
     if owner_board_member_id is not None:
         query += " AND owner_board_member_id = %s"
@@ -461,19 +544,27 @@ def list_commitments(
         return store.read(workspace_id, (f"{query} ORDER BY {order}", params))[0].fetchall()
 
     if owner_board_member_id is None and status is None and not open_only:
-        found, trails = store.read(workspace_id, (f"{query} ORDER BY {order}", params), _updates_statement(*theirs))
-        updates = _updates_by_commitment(trails.fetchall())
-        return [_row_to_commitment(r, updates=updates.get(str(r["id"]), [])) for r in found.fetchall()]
+        found, trails, sent = store.read(
+            workspace_id, (f"{query} ORDER BY {order}", params),
+            _updates_statement(*theirs), _deliveries_statement(*theirs),
+        )
+        updates, sends = _updates_by_commitment(trails.fetchall()), _deliveries_by_commitment(sent.fetchall())
+        return [
+            _row_to_commitment(r, updates=updates.get(str(r["id"]), []), deliveries=sends.get(str(r["id"])))
+            for r in found.fetchall()
+        ]
 
     # Owner and status can change, so here one statement reads the records and their trails
     # together: only the trails that are shown, and from the same moment.
-    rows = store.read(workspace_id, (f"""
+    found, sent = store.read(workspace_id, (f"""
         SELECT c.*, u.id AS u_id, u.note AS u_note, u.new_status AS u_new_status,
-               u.author_board_member_id AS u_author, u.created_at AS u_created_at
+               u.author_board_member_id AS u_author, u.created_at AS u_created_at,
+               (SELECT name FROM principal WHERE id = u.written_by) AS u_written_by
           FROM ({query}) c
           LEFT JOIN commitment_update u ON u.commitment_id = c.id
          ORDER BY {order}, u.created_at
-    """, params))[0].fetchall()
+    """, params), _deliveries_statement(*theirs))
+    rows, sends = found.fetchall(), _deliveries_by_commitment(sent.fetchall())
     found_rows: dict[uuid.UUID, dict] = {}
     trail: dict[uuid.UUID, list[CommitmentUpdate]] = {}
     for r in rows:
@@ -482,9 +573,12 @@ def list_commitments(
             trail.setdefault(r["id"], []).append(_row_to_update({
                 "id": r["u_id"], "commitment_id": r["id"], "note": r["u_note"], "new_status": r["u_new_status"],
                 "author_board_member_id": r["u_author"], "created_at": r["u_created_at"],
-                "workspace_id": r["workspace_id"],
+                "workspace_id": r["workspace_id"], "written_by_name": r["u_written_by"],
             }))
-    return [_row_to_commitment(r, updates=trail.get(i, [])) for i, r in found_rows.items()]
+    return [
+        _row_to_commitment(r, updates=trail.get(i, []), deliveries=sends.get(str(i)))
+        for i, r in found_rows.items()
+    ]
 
 
 def page_commitments(
@@ -508,8 +602,8 @@ def page_commitments(
         raise CommitmentValidationError(f"unknown commitment status: {unknown[0]!r}")
     still_open = ("open", "in_progress", "blocked")
     late = f"status IN {still_open} AND due_date < %s"
-    query = "SELECT * FROM commitment WHERE sensitivity <= %s"
-    params: list = [clearance]
+    query = f"SELECT {_COLUMNS} FROM commitment WHERE sensitivity <= %s"
+    params: list = [clearance, clearance, clearance]
     if wanted:
         query += " AND status = ANY(%s)"
         params.append(wanted)
@@ -535,12 +629,17 @@ def page_commitments(
     tallies = counted.fetchall()
     more, rows = len(rows) > limit, rows[:limit]
     # By the ids that were picked: one that changed meanwhile still has its trail.
-    updates = _updates_by_commitment(store.read(
-        workspace_id, _updates_statement("= ANY(%s)", ([r["id"] for r in rows],))
-    )[0].fetchall()) if rows else {}
+    updates, sends = {}, {}
+    if rows:
+        theirs = ("= ANY(%s)", ([r["id"] for r in rows],))
+        trails, sent = store.read(workspace_id, _updates_statement(*theirs), _deliveries_statement(*theirs))
+        updates, sends = _updates_by_commitment(trails.fetchall()), _deliveries_by_commitment(sent.fetchall())
     last = rows[-1] if rows else None
     return {
-        "items": [_row_to_commitment(r, updates=updates.get(str(r["id"]), [])) for r in rows],
+        "items": [
+            _row_to_commitment(r, updates=updates.get(str(r["id"]), []), deliveries=sends.get(str(r["id"])))
+            for r in rows
+        ],
         "total": sum(
             t["late" if overdue_only else "n"] for t in tallies
             if (not wanted or t["status"] in wanted) and (not open_only or t["status"] in still_open)
@@ -549,6 +648,46 @@ def page_commitments(
         "overdue": sum(t["late"] for t in tallies),
         "next": f"{last['due_date'] or ''}|{last['created_at'].isoformat()}|{last['id']}" if more else None,
     }
+
+
+def my_commitments(
+    *, today: date, principal_id: str, workspace_id: str = DEFAULT_WORKSPACE_ID, clearance: int = 0
+) -> dict:
+    """The caller's own open work that needs a look, soonest due first, and why (FR-EXEC-04)."""
+    company, found = store.read(
+        workspace_id,
+        ("SELECT reminder_days FROM workspace WHERE id = %s", (workspace_id,)),
+        ("""
+         SELECT c.id, c.title, c.status, c.due_date, c.decision_id, d.title AS decision_title,
+                d.status AS decision_status,
+                c.due_date < %s AS overdue,
+                c.due_date BETWEEN %s AND %s::date + w.reminder_days AS due_soon,
+                EXISTS (SELECT 1 FROM record_correction r
+                         WHERE r.commitment_id = c.id AND r.corrected_by IS DISTINCT FROM %s
+                           AND r.corrected_at > now() - make_interval(days => w.reminder_days)) AS changed
+           FROM commitment c
+           JOIN workspace w ON w.id = c.workspace_id
+           LEFT JOIN decision d ON d.id = c.decision_id AND d.sensitivity <= %s
+          WHERE c.sensitivity <= %s AND c.status IN ('open', 'in_progress', 'blocked')
+            AND c.owner_board_member_id IN (SELECT id FROM board_member WHERE principal_id = %s)
+          ORDER BY c.due_date, c.created_at DESC, c.id
+         """, (today, today, today, principal_id, clearance, clearance, principal_id)),
+    )
+    items = []
+    for r in found.fetchall():
+        reasons = [name for name, holds in (
+            ("overdue", r["overdue"]),
+            ("due_soon", r["due_soon"]),
+            ("blocked", r["status"] == BLOCKED),
+            ("changed", r["changed"]),
+            ("decision_replaced", r["decision_status"] == "superseded"),
+        ) if holds]
+        if reasons:
+            items.append({
+                "id": str(r["id"]), "title": r["title"], "status": r["status"], "due_date": r["due_date"],
+                "decision_id": str(r["decision_id"]), "decision_title": r["decision_title"], "reasons": reasons,
+            })
+    return {"items": items, "reminder_days": company.fetchone()["reminder_days"]}
 
 
 def update_commitment(
@@ -635,13 +774,13 @@ def update_commitment(
             sets.append("owner_board_member_id = %s")
             params.append(owner_uuid)
 
-        params.extend([c_uuid, expected_version])
+        params.extend([c_uuid, expected_version, clearance, clearance])
         row = conn.execute(
             f"""
             UPDATE commitment
                SET {', '.join(sets)}, version = version + 1, updated_at = now()
              WHERE id = %s AND version = %s
-            RETURNING *
+            RETURNING {_COLUMNS}
             """,
             params,
         ).fetchone()
@@ -675,9 +814,9 @@ def update_commitment(
             changed_fields=changed, **prior,
         )
 
-        updates = _fetch_updates(conn, [c_uuid]).get(str(c_uuid), [])
+        written = _written(conn, row)
 
-    return _row_to_commitment(row, updates=updates)
+    return written
 
 
 def commitment_history(
@@ -755,34 +894,34 @@ def record_update(
         conn.execute(
             """
             INSERT INTO commitment_update
-                (commitment_id, note, new_status, author_board_member_id, workspace_id)
-            VALUES (%s, %s, %s, %s, %s)
+                (commitment_id, note, new_status, author_board_member_id, written_by, workspace_id)
+            VALUES (%s, %s, %s, %s, %s, %s)
             """,
-            (c_uuid, note.strip(), new_status, author_uuid, workspace_id),
+            (c_uuid, note.strip(), new_status, author_uuid, actor_principal_id, workspace_id),
         )
 
         if new_status is not None:
             row = conn.execute(
-                """
+                f"""
                 UPDATE commitment
                    SET status = %s,
                        completed_at = CASE WHEN %s = 'completed' THEN now() ELSE completed_at END,
                        version = version + 1,
                        updated_at = now()
                  WHERE id = %s AND version = %s
-                RETURNING *
+                RETURNING {_COLUMNS}
                 """,
-                (new_status, new_status, c_uuid, expected_version),
+                (new_status, new_status, c_uuid, expected_version, clearance, clearance),
             ).fetchone()
         else:
             row = conn.execute(
-                """
+                f"""
                 UPDATE commitment
                    SET version = version + 1, updated_at = now()
                  WHERE id = %s AND version = %s
-                RETURNING *
+                RETURNING {_COLUMNS}
                 """,
-                (c_uuid, expected_version),
+                (c_uuid, expected_version, clearance, clearance),
             ).fetchone()
 
         if row is None:
@@ -795,23 +934,20 @@ def record_update(
         # update is attributed TO, not who submitted it. Same distinction as
         # `board_member_id` on a resolution vote.
         #
-        # The action and payload are otherwise left exactly as they were, so old and new
-        # events for the same act agree. That includes `note`, which is free text in the
-        # trail where `minutes` and `resolutions` carry only a length — reported on the
-        # PR for D7 rather than changed here.
+        # The note's words stay out of the trail; older events still carry them.
         audit.record_audit_event(
             conn,
             aggregate_type="commitment",
             aggregate_id=c_uuid,
             action="status_changed" if new_status is not None else "updated",
             actor_principal_id=actor_principal_id,
-            payload={"new_status": new_status, "note": note.strip()},
+            payload={"new_status": new_status, "note_chars": len(note.strip())},
             workspace_id=workspace_id,
         )
 
-        updates = _fetch_updates(conn, [c_uuid]).get(str(c_uuid), [])
+        written = _written(conn, row)
 
-    return _row_to_commitment(row, updates=updates)
+    return written
 
 
 def record_delivery_attempt(
@@ -866,7 +1002,7 @@ def record_delivery_attempt(
             )
 
         row = active_conn.execute(
-            """
+            f"""
             UPDATE commitment
                SET delivery_status = %s,
                    external_system = %s,
@@ -875,16 +1011,16 @@ def record_delivery_attempt(
                    version = version + 1,
                    updated_at = now()
              WHERE id = %s AND version = %s
-            RETURNING *
+            RETURNING {_COLUMNS}
             """,
-            (delivery_status, system, task_id, c_uuid, expected_version),
+            # No reader here, so a restricted decision stays unnamed.
+            (delivery_status, system, task_id, c_uuid, expected_version, 0, 0),
         ).fetchone()
 
         if row is None:
             raise StaleCommitmentError(f"commitment {commitment_id}: concurrent modification")
 
-        updates = _fetch_updates(active_conn, [c_uuid]).get(str(c_uuid), [])
-        return _row_to_commitment(row, updates=updates)
+        return _written(active_conn, row)
 
     if conn is not None:
         return _do_record(conn)

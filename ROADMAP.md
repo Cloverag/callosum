@@ -693,6 +693,19 @@ published minutes/decisions are immutable versions; research quality and RBAC do
 statuses; add confirmed task/notification adapters with retries/reconciliation; report work
 in the next meeting.
 
+**Built 2027-01-02, not accepted** (migration `0041`; the exit gate needs a maintainer who did not build it):
+
+| Part | What a person can do now |
+|---|---|
+| Work for every passed decision | See which passed decisions have no work yet, add it, or say why none is needed. New work lifts that reason |
+| Your commitments | On the dashboard: own work that is overdue, due soon, blocked, changed by somebody else, or whose decision was replaced, and why it is listed. The company sets how many days ahead is soon |
+| Reminders and tasks | Send the owner an e-mail, or the work to one other system. The exact words are shown first and nothing goes before "Send this". Retried safely, and every try has a state a person can read. **Both are off until somebody sets them up** |
+| Next meeting | What changed in the work since the last meeting, and each open item with its decision and last update |
+| Policy | `docs/resolution-policy.md`: what a vote here means, what is not supported, and what must be true before e-signatures |
+
+Reminders are never sent by themselves: the rules say a person approves every message that leaves. No real mail
+server and no real task system has been tried.
+
 **Exit:** execution-required decisions have commitments or a recorded exception; external
 delivery is confirmed/idempotent/observable; informal actions, commitments, and resolutions
 remain distinct.
@@ -708,6 +721,11 @@ the pull request of its phase is listed here, then fixed in one branch of its ow
 | 2 | `/api/ask` answers from documents and approved facts, not from the decision records. A question about a decision that is in no document finds nothing | Open |
 | 3 | The meeting page reads every resolution of the company to show those of one meeting | Open |
 | 4 | The search over decisions reads all of them: 0.3 s for 5,000 on a laptop | Noted in the code. An index past a thousand |
+| 5 | Work can hang on a decision the board has not passed yet, and nothing on the work says so | Open |
+| 6 | A director cannot report progress on their own work: only editors write | For both maintainers, it widens who may write |
+| 7 | The assistant's form for an outcome has no effective date, and a decision added from the assistant or from a commitment has no owner field | Open |
+| 8 | No calendar file for a meeting or a due date | Not asked for by any phase. Left out |
+| 9 | The mail channel needs STARTTLS or a plain connection. Port 465 (TLS from the first byte) is not supported | Open |
 
 ## P9 — Product quality gates and operations
 

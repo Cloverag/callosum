@@ -400,16 +400,12 @@ class TestCommitments:
         finally:
             f.close()
 
-    def test_there_is_no_delivery_endpoint(self, restore_client):
-        """`record_delivery_attempt` gets no route: delivery is inert until P8.
-
-        Exposing it would be a endpoint nothing can drive — the same reasoning that
-        deferred CP9 rather than shipping an empty `notification` table.
-        """
+    def test_nobody_can_say_by_hand_that_a_commitment_was_delivered(self, restore_client):
+        """`record_delivery_attempt` gets no route: only `meridian/delivery.py` knows what was sent."""
         from meridian.api.main import app
 
         paths = app.openapi()["paths"]
-        assert not any("delivery" in p for p in paths), "a delivery endpoint was added"
+        assert not any("delivery" in p for p in paths if p.startswith("/api/commitments")), "a delivery endpoint was added"
 
 
 class TestBoardMembers:

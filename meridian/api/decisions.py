@@ -110,6 +110,12 @@ class EvidenceAdd(BaseModel):
     quote: str = Field(min_length=1, max_length=4000)
 
 
+class NoWork(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    reason: str = Field(min_length=1, max_length=1000)
+
+
 class Supersession(BaseModel):
     """Both halves of a supersession — the caller needs each."""
 
@@ -140,6 +146,12 @@ def page_decisions(
 def list_topics(principal: CurrentPrincipal) -> list[str]:
     """The topics in use, for the filter."""
     return domain.list_topics(workspace_id=principal.workspace_id, clearance=principal.clearance)
+
+
+@router.get("/without-work")
+def decisions_without_work(principal: CurrentPrincipal) -> dict:
+    """Approved decisions with neither work nor a reason for none."""
+    return domain.decisions_without_work(workspace_id=principal.workspace_id, clearance=principal.clearance)
 
 
 @router.get("")
@@ -187,6 +199,28 @@ def get_history(decision_id: uuid.UUID, principal: CurrentPrincipal) -> History:
 def get_record(decision_id: uuid.UUID, principal: CurrentPrincipal) -> dict:
     """A decision with its evidence and what came of it."""
     return domain.decision_record(str(decision_id), workspace_id=principal.workspace_id, clearance=principal.clearance)
+
+
+@router.post("/{decision_id}/no-work", status_code=status.HTTP_201_CREATED)
+def say_no_work(decision_id: uuid.UUID, body: NoWork, principal: CurrentPrincipal) -> dict:
+    """Why this decision needs no work."""
+    return domain.say_no_work(
+        str(decision_id),
+        body.reason,
+        workspace_id=principal.workspace_id,
+        clearance=principal.clearance,
+        actor_principal_id=str(principal.id) if principal.id else None,
+    )
+
+
+@router.post("/{decision_id}/no-work/lift", status_code=status.HTTP_204_NO_CONTENT)
+def lift_no_work(decision_id: uuid.UUID, principal: CurrentPrincipal) -> None:
+    domain.lift_no_work(
+        str(decision_id),
+        workspace_id=principal.workspace_id,
+        clearance=principal.clearance,
+        actor_principal_id=str(principal.id) if principal.id else None,
+    )
 
 
 @router.post("/{decision_id}/evidence", status_code=status.HTTP_201_CREATED)

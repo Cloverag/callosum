@@ -11,6 +11,8 @@ export type Company = {
   board_meets: string | null;
   /** The level a form starts on for a new document or note. `null`: every one is asked. */
   default_sensitivity: Sensitivity | null;
+  /** How many days before its due date work counts as due soon, 0 to 60. */
+  reminder_days: number;
   version: number;
 };
 

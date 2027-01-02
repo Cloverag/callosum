@@ -153,6 +153,29 @@ test("one decision, whole: what it rests on, who stood where, its outcome, and t
   await expect(form).toBeHidden();
 });
 
+test("a passed decision gets its work, and the work goes to the other system only once its words are confirmed", async ({ page }) => {
+  await page.goto("/dashboard");
+  await page.getByRole("link", { name: "Launch in March" }).click();
+  await page.getByRole("button", { name: "No work is needed" }).click();
+  const form = page.getByRole("dialog");
+  await form.getByLabel("Why").fill("The port does it");
+  await form.getByRole("button", { name: "No work is needed" }).click();
+  await expect(page.getByText("No work is needed: The port does it. Said by")).toBeVisible();
+  await page.getByRole("button", { name: "Work is needed after all" }).click();
+  await form.getByRole("button", { name: "Work is needed after all" }).click();
+  await expect(form).toBeHidden();
+  await page.getByRole("button", { name: "Add commitment" }).click();
+  await fill(page, { "What will be done": "Book the berth" }, { Owner: "Ana Ito" });
+  await page.getByRole("link", { name: "Book the berth" }).click();
+
+  // `provider.py` plays the other system, and refuses a task that is not signed.
+  await page.getByRole("button", { name: "Send to Tracker: Book the berth" }).click();
+  await expect(form.getByText("Decision: Launch in March")).toBeVisible();
+  await form.getByRole("button", { name: "Send this" }).click();
+  await expect(page.getByRole("link", { name: "Open the task" })).toHaveAttribute("href", "https://tracker.example/Book%20the%20berth", { timeout: 15_000 });
+  await expect(page.getByRole("button", { name: "Send to Tracker: Book the berth" })).toBeHidden();
+});
+
 test("a founder adds a board member and sees who can sign in", async ({ page }) => {
   await page.goto("/people");
   await expect(page.getByRole("heading", { name: "Who can sign in" })).toBeVisible();

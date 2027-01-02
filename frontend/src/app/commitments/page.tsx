@@ -28,6 +28,7 @@ import {
 } from "@/lib/commitments";
 import { boardMembersApi, type BoardMember } from "@/lib/board-members";
 import { decisionsApi, type DecisionBrief } from "@/lib/decisions";
+import { deliveriesApi, type Channels } from "@/lib/deliveries";
 import { PAGE, useLinked, usePaged } from "@/lib/paged";
 import { ShowMore } from "@/components/ui/show-more";
 import { loadFailedText } from "@/lib/error-text";
@@ -45,7 +46,7 @@ const readCommitments = (filter: string, limit: number, after?: string) => {
 
 export default function CommitmentsPage() {
   const [members, setMembers] = useState<BoardMember[] | null>(null);
-  const [titles, setTitles] = useState<ReadonlyMap<string, string>>(new Map());
+  const [channels, setChannels] = useState<Channels | null>(null);
   const [membersError, setMembersError] = useState<ApiError | null>(null);
   const [active, setActive] = useFilter(COMMITMENT_STATUSES);
   const [openOnly, setOpenOnly] = useState(false);
@@ -100,21 +101,17 @@ export default function CommitmentsPage() {
     setAnnouncement("Update recorded.");
   }
 
-  const loadTitles = useCallback(() => {
-    // Only for the link to where each one came from, so the page stands without it.
-    decisionsApi.brief().then((all) => setTitles(new Map(all.map((d) => [d.id, d.title]))), () => {});
-  }, []);
-
   const loadMembers = useCallback(() => {
     // Including people who have left: they may still own something here.
     boardMembersApi.list({ active: "all" }).then((all) => { setMembers(all); setMembersError(null); }).catch((e) => setMembersError(asApiError(e)));
   }, []);
 
   useEffect(() => void load(), [load]);
+  useEffect(() => loadMembers(), [loadMembers]);
+  // Only an editor sends, and without an answer nothing is offered.
   useEffect(() => {
-    loadTitles();
-    loadMembers();
-  }, [loadMembers, loadTitles]);
+    if (canEdit) deliveriesApi.channels().then(setChannels, () => {});
+  }, [canEdit]);
 
   // Of every commitment, not of what the filter leaves or of what is loaded.
   const tally = list.last?.counts;
@@ -192,7 +189,8 @@ export default function CommitmentsPage() {
                     commitment={c}
                     members={members}
                     today={today}
-                    decisionTitle={titles.get(c.decision_id)}
+                    channels={channels}
+                    onChanged={load}
                     onCorrect={canEdit && members && !isTerminal(c.status) ? () => setEditing({ was: c }) : undefined}
                     onUpdate={canEdit && !isTerminal(c.status) ? () => setUpdating(c) : undefined}
                   />
@@ -226,7 +224,6 @@ export default function CommitmentsPage() {
           decisions={editing.decisions}
           onAdded={async (added) => {
             await load();
-            loadTitles();
             setEditing(null);
             goTo(added.id);
             setAnnouncement("Commitment added.");

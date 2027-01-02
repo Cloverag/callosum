@@ -14,12 +14,12 @@ import { apiClient, type EntityConflict } from "@/lib/api";
 import { sentence, unrecorded } from "@/lib/graph";
 import { useMemory } from "@/lib/use-memory";
 import { insightsApi, type DashboardInsights } from "@/lib/insights";
-import { commitmentsApi, todayLocal, type CommitmentPage } from "@/lib/commitments";
+import { commitmentsApi, todayLocal, type CommitmentPage, type MyCommitment } from "@/lib/commitments";
 import { boardMembersApi, nameOf, type BoardMember } from "@/lib/board-members";
 import { factsApi, type FactQueue } from "@/lib/facts";
 import { peopleApi } from "@/lib/people";
 import { useCanEdit, useSession } from "@/components/session-gate";
-import { awaitsOutcome, decisionsApi, type DecisionBrief } from "@/lib/decisions";
+import { awaitsOutcome, decisionsApi, type DecisionBrief, type WithoutWork } from "@/lib/decisions";
 import { useSaved } from "@/lib/saved";
 import { addDays, formatDayFull, startOfDay } from "@/lib/calendar";
 import type { MemoLine } from "@/components/memo";
@@ -27,8 +27,9 @@ import { AskHero } from "./ask-hero";
 import { BoardTimeline, relativeDay } from "./board-timeline";
 import { NeedsYou, type ActionCounts, type FirstOf } from "./needs-you";
 import { OwnWords } from "./own-words";
+import { YourWork } from "./your-work";
 
-type Source = "Commitments" | "Meetings" | "Decisions" | "Facts to approve" | "Access requests" | "Duplicate names" | "Memory";
+type Source = "Commitments" | "Meetings" | "Decisions" | "Work for decisions" | "Your commitments" | "Facts to approve" | "Access requests" | "Duplicate names" | "Memory";
 
 /** A cancelled or finished meeting is not one to get ready for. */
 const isAhead = (m: Meeting) => m.status !== "cancelled" && m.status !== "completed";
@@ -39,6 +40,8 @@ export default function DashboardPage() {
   const [conflicts, setConflicts] = useState<EntityConflict[] | null>(null);
   const [insights, setInsights] = useState<DashboardInsights | null>(null);
   const [decisions, setDecisions] = useState<DecisionBrief[] | null>(null);
+  const [bare, setBare] = useState<WithoutWork | null>(null);
+  const [mine, setMine] = useState<MyCommitment[]>([]);
   const [queue, setQueue] = useState<FactQueue | null>(null);
   const facts = queue?.total ?? null;
   const [requests, setRequests] = useState<number | null>(null);
@@ -66,6 +69,8 @@ export default function DashboardPage() {
     // stand behind must not appear at all.
     apiClient.getPendingConflicts().then(setConflicts).catch(failed("Duplicate names"));
     insightsApi.get().then(setInsights).catch(failed("Memory"));
+    commitmentsApi.mine(todayLocal()).then((got) => setMine(got.items)).catch(failed("Your commitments"));
+    if (canEdit) decisionsApi.withoutWork().then(setBare).catch(failed("Work for decisions"));
     if (canEdit) factsApi.list().then(setQueue).catch(failed("Facts to approve"));
     if (seesAccess) peopleApi.requests().then((list) => setRequests(list.length)).catch(failed("Access requests"));
   }, [canEdit, seesAccess]);
@@ -103,13 +108,14 @@ export default function DashboardPage() {
     return {
       overdue,
       decisions: decisions?.filter((d) => awaitsOutcome(d, meetings ?? [])).length ?? null,
+      work: canEdit ? (bare?.items.length ?? null) : undefined,
       facts: canEdit ? facts : undefined,
       requests: seesAccess ? requests : undefined,
       conflicts: conflicts?.length ?? null,
       meetings: meetings && upcoming.filter((m) => m.status === "draft" || m.status === "scheduled").length,
       unclosed: canEdit ? (meetings?.filter(isPast).length ?? null) : undefined,
     };
-  }, [meetings, conflicts, overdue, decisions, upcoming, facts, requests, canEdit, seesAccess, errors]);
+  }, [meetings, conflicts, overdue, decisions, bare, upcoming, facts, requests, canEdit, seesAccess, errors]);
 
   /** What each count holds, by name. A number says how much; this says what. */
   const first: FirstOf = useMemo(() => {
@@ -131,12 +137,23 @@ export default function DashboardPage() {
     return {
       ...(work && { overdue: { what: `${work.title}${owner ? `, ${owner}` : ""}, ${days} ${days === 1 ? "day" : "days"} late${more(late!.total)}`, href: `/commitments#${work.id}` } }),
       ...(waiting[0] && { decisions: { what: waiting[0].title + (waiting.length === 1 ? meetingLater(waiting[0]) : more(waiting.length)), href: `/decisions/${waiting[0].id}` } }),
+      ...(bare?.items.length && {
+        work: {
+          // What is hidden from this reader is said, not counted.
+          what: [bare.items.length > 3 && `${bare.items.length - 3} more below these`, bare.withheld && `${bare.withheld} more above your clearance`].filter(Boolean).join(", "),
+          href: "/decisions?status=approved",
+          each: [
+            ...bare.items.slice(0, 3).map((d) => ({ what: d.title, href: `/decisions/${d.id}` })),
+            ...(bare.items.length > 3 ? [{ what: "See all passed decisions", href: "/decisions?status=approved" }] : []),
+          ],
+        },
+      }),
       ...(fact && { facts: { what: (fact.target ? sentence(fact.source, fact.type, fact.target) : fact.source) + more(queue!.total), href: "/facts" } }),
       ...(pair && { conflicts: { what: `${pair.name_a} and ${pair.name_b}${more(conflicts!.length)}`, href: "/entity-conflicts" } }),
       ...(next[0] && { meetings: { what: `${next[0].title}, ${relativeDay(new Date(next[0].scheduled_start)).toLowerCase()}${packMissing ? ", no board pack yet" : ""}${more(next.length)}`, href: `/prepare?meeting=${next[0].id}` } }),
       ...(past[0] && { unclosed: { what: `${past[0].title}${forgotten ? `, ${forgotten} ${forgotten === 1 ? "decision" : "decisions"} in its documents not recorded` : ""}${more(past.length)}`, href: `/meetings/${past[0].id}` } }),
     };
-  }, [late, members, decisions, queue, conflicts, upcoming, meetings, packMissing, memory]);
+  }, [late, members, decisions, bare, queue, conflicts, upcoming, meetings, packMissing, memory]);
 
   /**
    * The orientation line, assembled here rather than stored as prose.
@@ -193,9 +210,11 @@ export default function DashboardPage() {
         </div>
       )}
 
+      <YourWork items={mine} />
+
       {/* What to do on the left, what is proved on the right. */}
       <div className="rise-in mt-6 grid gap-6 *:only:col-span-full @4xl:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
-        <NeedsYou counts={counts} first={first} />
+        <NeedsYou counts={counts} first={first} more={mine.length > 0} />
         {!errors["Memory"] && <OwnWords facts={insights?.approvedFacts ?? null} />}
       </div>
 

@@ -163,6 +163,7 @@ export default function ResolutionsPage() {
           </Button>
         )}
       />
+      <p className="mt-2 text-sm text-muted-foreground">Meridian keeps the record of votes and outcomes. It does not collect signatures or check legal requirements.</p>
       <Said>{announcement}</Said>
 
       <div className="mt-6 flex flex-wrap items-center gap-2 empty:hidden">

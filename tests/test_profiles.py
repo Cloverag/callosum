@@ -60,7 +60,7 @@ def test_a_founder_describes_the_company_and_everybody_there_reads_it(signed_in)
     assert saved.status_code == 200, saved.text
     assert client.get("/auth/context").json()["company"] == saved.json() == {
         "name": "Aster", "stage": "seed", "industry": "Logistics", "time_zone": "Asia/Calcutta",
-        "board_meets": "quarterly", "default_sensitivity": 2, "version": 2,
+        "board_meets": "quarterly", "default_sensitivity": 2, "reminder_days": 7, "version": 2,
     }
     # The old value is kept, and a field that was sent as it was is not a change.
     client.patch("/api/company", json={"expected_version": 2, "stage": "seed", "default_sensitivity": 3})

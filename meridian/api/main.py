@@ -23,7 +23,7 @@ from starlette.middleware.sessions import SessionMiddleware
 # The proof of separation: Meridian depends ON Callosum, as an ordinary import.
 import callosum
 from callosum import llm, store
-from meridian import documents, notes
+from meridian import delivery, documents, notes
 from meridian.api import auth, errors
 from meridian.api import agenda as agenda_api
 from meridian.api import ask as ask_api
@@ -32,6 +32,7 @@ from meridian.api import commitments as commitments_api
 from meridian.api import conflicts as conflicts_api
 from meridian.api import demo as demo_api
 from meridian.api import decisions as decisions_api
+from meridian.api import delivery as delivery_api
 from meridian.api import documents as documents_api
 from meridian.api import facts as facts_api
 from meridian.api import graph as graph_api
@@ -85,6 +86,9 @@ async def lifespan(_app: FastAPI):
     threading.Thread(target=_warm_up, daemon=True).start()
     # A daemon thread: extraction is slow, and must delay neither startup nor shutdown.
     threading.Thread(target=_resume_extractions, daemon=True).start()
+    # Never under pytest: a test sends what it means to send, by calling `delivery` itself.
+    if "PYTEST_CURRENT_TEST" not in os.environ:
+        delivery.start_worker()
     yield
 
 app = FastAPI(
@@ -196,6 +200,7 @@ app.include_router(minutes_api.router)
 app.include_router(notes_api.router)
 app.include_router(decisions_api.router)
 app.include_router(commitments_api.router)
+app.include_router(delivery_api.router)
 app.include_router(documents_api.router)
 app.include_router(conflicts_api.router)
 app.include_router(prep_api.router)

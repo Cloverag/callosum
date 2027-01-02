@@ -23,7 +23,7 @@ const DATA: Record<string, unknown> = {
   "/api/meetings": [MEETING],
   "/api/documents": [{ id: "d1", title: "Q3 transcript", doc_type: "transcript", sensitivity: 1, ingested_at: NOW, revision: 1, superseded_by_id: null, extraction: "failed" }],
   "/api/facts": { total: 1, withheld: 0, facts: [{ id: "f1", kind: "add_relationship", source: "Raj", type: "OWNS", target: "Pricing", attributes: {}, quote: "Raj leads it", document_id: "d1", document_title: "Q3 transcript", created_at: NOW }] },
-  "/api/commitments": [{ id: "k1", decision_id: "x1", owner_board_member_id: "b1", title: "Send the forecast", detail: null, due_date: null, status: "open", version: 1, updates: [], sensitivity: 0, created_at: NOW }],
+  "/api/commitments": [{ id: "k1", decision_id: "x1", owner_board_member_id: "b1", title: "Send the forecast", detail: null, due_date: null, status: "open", version: 1, updates: [], deliveries: [], sensitivity: 0, created_at: NOW }],
   "/api/packs": [pack("p1", "Draft pack", "draft"), pack("p2", "Sent pack", "published")],
   "/api/conflicts": [{ id: "c1", name_a: "Raj Patel", type_a: "PERSON", name_b: "Rajesh Patel", type_b: "PERSON", similarity: 0.9, quote_a: "a", quote_b: "b", sensitivity: 1, status: "pending", created_at: NOW }],
   "/api/agenda": [{ id: "a1", meeting_id: "m1", title: "Runway", position: 1, duration_minutes: 10, presenter: null, version: 1 }],

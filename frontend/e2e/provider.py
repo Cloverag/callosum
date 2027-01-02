@@ -1,13 +1,18 @@
 """A login provider for the browser test: anybody signs in as any address. Never run it anywhere else.
 
+It also plays the system that tasks are sent to (`meridian/delivery.py`), at `/tasks`.
+
 It speaks real OpenID Connect, so what runs is the product's own sign-in code, signature check included.
 """
 
 import base64
+import hashlib
+import hmac
 import json
+import os
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import parse_qs, urlencode, urlsplit
+from urllib.parse import parse_qs, quote, urlencode, urlsplit
 
 from joserfc import jwt
 from joserfc.jwk import RSAKey
@@ -45,7 +50,13 @@ class Provider(BaseHTTPRequestHandler):
             self._send("", status=404)
 
     def do_POST(self):
-        form = parse_qs(self.rfile.read(int(self.headers["Content-Length"])).decode())
+        body = self.rfile.read(int(self.headers["Content-Length"]))
+        if self.path == "/tasks":
+            signed = hmac.new(os.environ["MERIDIAN_TASK_WEBHOOK_SECRET"].encode(), body, hashlib.sha256).hexdigest()
+            if self.headers["X-Meridian-Signature"] != f"sha256={signed}":
+                return self._send("{}", status=403)
+            return self._send(json.dumps({"id": "T-1", "url": f"https://tracker.example/{quote(json.loads(body)['title'])}"}))
+        form = parse_qs(body.decode())
         email, nonce, client = json.loads(base64.urlsafe_b64decode(form["code"][0]))
         now = int(time.time())
         claims = {"iss": ISSUER, "sub": f"sub-{email}", "aud": client, "iat": now, "exp": now + 300,

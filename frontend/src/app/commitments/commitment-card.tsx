@@ -14,23 +14,24 @@ import {
   COMMITMENT_STATUS_LABEL,
   COMMITMENT_STATUS_TONE,
   commitmentsApi,
+  isOpen,
   isOverdue,
   type Commitment,
   type CommitmentUpdate,
 } from "@/lib/commitments";
+import type { Channels } from "@/lib/deliveries";
+import { Deliveries } from "./deliveries";
 import { nameOf, type BoardMember } from "@/lib/board-members";
 
 /**
- * One commitment: when it is due, what it is, who owes it, and what happened last.
- *
- * The delivery fields are not shown. Nothing is sent anywhere yet, and a field on screen
- * would say that something is.
+ * One commitment: when it is due, what it is, who owes it, what happened last, and what was sent.
  */
 export function CommitmentCard({
   commitment,
   members,
   today,
-  decisionTitle,
+  channels,
+  onChanged,
   onCorrect,
   onUpdate,
 }: {
@@ -39,8 +40,10 @@ export function CommitmentCard({
   members: BoardMember[] | null;
   /** The page decides what "today" is, once. */
   today: string;
-  /** What it came from, where the reader may read that. */
-  decisionTitle?: string;
+  /** Which ways of sending are on. `null` until known, and then none is offered. */
+  channels: Channels | null;
+  /** Something was sent, cancelled or tried again. */
+  onChanged: () => unknown;
   /** Absent when the reader may not change it, or the work is closed. */
   onCorrect?: () => void;
   onUpdate?: () => void;
@@ -55,7 +58,8 @@ export function CommitmentCard({
       <p className="mt-1 text-xs text-muted-foreground">
         {[
           formatDate(u.created_at),
-          nameOf(u.author_board_member_id, members ?? []),
+          u.written_by ?? "Name not recorded",
+          nameOf(u.author_board_member_id, members ?? []) !== u.written_by && nameOf(u.author_board_member_id, members ?? []) && `said for ${nameOf(u.author_board_member_id, members ?? [])}`,
           u.new_status && `moved to ${COMMITMENT_STATUS_LABEL[u.new_status].toLowerCase()}`,
         ].filter(Boolean).join(", ")}
       </p>
@@ -77,7 +81,7 @@ export function CommitmentCard({
       }
       actions={
         <>
-          {onUpdate && overdue && owner && commitment.due_date && <CopyReminder title={commitment.title} owner={owner} due={commitment.due_date} />}
+          {onUpdate && !channels?.reminder && overdue && owner && commitment.due_date && <CopyReminder title={commitment.title} decision={commitment.decision_title} owner={owner} due={commitment.due_date} />}
           {onUpdate && <Button size="sm" variant="secondary" onClick={onUpdate} aria-label={`Record update: ${commitment.title}`}>Record update</Button>}
           {onCorrect && <Button size="sm" variant="ghost" onClick={onCorrect} aria-label={`Correct: ${commitment.title}`}>Correct</Button>}
           <RecordHistory
@@ -103,10 +107,13 @@ export function CommitmentCard({
               {commitment.accountable_team && <span className="block text-xs text-muted-foreground">{commitment.accountable_team}</span>}
             </span>
           </p>
-          {decisionTitle && (
+          {commitment.decision_title && (
             <p className="mt-3 text-sm text-muted-foreground">
               From the decision{" "}
-              <Link href={`/decisions/${commitment.decision_id}`} className="break-words text-accent-emphasis underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">{decisionTitle}</Link>
+              <Link href={`/decisions/${commitment.decision_id}`} className="break-words text-accent-emphasis underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">{commitment.decision_title}</Link>
+              {commitment.decision_status === "superseded" && isOpen(commitment) && (
+                <span className="mt-1 block font-medium text-warning-emphasis">Its decision was replaced</span>
+              )}
             </p>
           )}
         </>
@@ -138,6 +145,7 @@ export function CommitmentCard({
           </ol>
         </details>
       )}
+      <Deliveries commitment={commitment} channels={channels} canSend={!!onUpdate} onChanged={onChanged} />
     </Entry>
   );
 }

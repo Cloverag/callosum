@@ -195,7 +195,7 @@ describe("a page that changes while more is on its way", () => {
 it("shows a commitment just added, when its date puts it further down", async () => {
   const row = (n: number) => ({
     id: id(n), decision_id: id(1), resolution_id: null, owner_board_member_id: null, title: `Work ${n}`, detail: null, status: "open",
-    due_date: null, version: 1, sensitivity: 0, updates: [], created_at: T, updated_at: T, completed_at: null,
+    due_date: null, version: 1, sensitivity: 0, updates: [], deliveries: [], created_at: T, updated_at: T, completed_at: null,
   });
   const all = Array.from({ length: 50 }, (_, i) => row(i + 1));
   serve(SHORT);

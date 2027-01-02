@@ -57,12 +57,13 @@ it("a resolution names each voter beside the count", () => {
 });
 
 it("a commitment opens with its latest update and keeps the earlier ones", () => {
-  const update = (id: string, note: string, new_status: string | null) => ({ id, note, new_status, author_board_member_id: "b1", created_at: at });
+  const update = (id: string, note: string, new_status: string | null) => ({ id, note, new_status, author_board_member_id: "b1", written_by: "Pat Lee", created_at: at });
   const commitment = {
     id: "c", title: "Send it", owner_board_member_id: "b2", accountable_team: null, detail: null, due_date: "2026-07-01", status: "blocked", completed_at: null, sensitivity: 0,
     updates: [update("1", "Started.", "in_progress"), update("2", "Stuck.", "blocked")],
+    deliveries: [],
   } as unknown as Commitment;
-  render(<CommitmentCard commitment={commitment} members={members} today="2026-07-02" />);
+  render(<CommitmentCard commitment={commitment} members={members} today="2026-07-02" channels={null} onChanged={() => {}} />);
   expect(screen.getByText("Overdue")).toBeInTheDocument();
   expect(screen.getByText("Stuck.").closest("details")).toBeNull();
   expect(screen.getByText("Jul 1, 2026, Pat Lee, moved to blocked")).toBeInTheDocument();
