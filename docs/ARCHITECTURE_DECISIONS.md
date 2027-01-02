@@ -297,6 +297,8 @@ bound this decision rests on.
 - There is **no `expected_version`**. `document` carries no version counter: its mutable state is one nullable pointer, so "already superseded" *is* the concurrency conflict and answers 409. The link is written with `AND superseded_by_id IS NULL` in the `WHERE` clause, with `uq_document_superseded_by` catching the same race from the other side.
 - Supersession is **audited with both sensitivities**, so "was anything declassified?" is answerable from the append-only trail without joining back to rows that may have moved since.
 
+- **Since `0045` the level can also go up without a new version** (Devguru, 2027-01-02): a founder or an admin closes a document that was filed too low, with a reason. Newer versions below that level close with it, so the order of levels in a chain holds. A version that is being filed meanwhile at the old level is refused with 409. A trigger on `document` and `chunk` refuses a lower level, whoever asks.
+
 **Status:** Accepted (P4, `0024_document_version`). This is the *implementation* of one P4 work item and does **not** claim P4's exit gate — see `ROADMAP.md`.
 
 ## ADR-018 — A withheld item is a count when the view claims to be complete, and erased when it does not
@@ -392,7 +394,7 @@ The discriminator is whether a reader will *act on what is shown as if it were t
 
 **Why:** (a) asks a person to sign a fact they cannot check. (b) is the same disclosure in more requests, since a caller could walk the document quote by quote. (c) shows where a withheld passage stands, which `rules.md` §2 forbids. The clearance that already decides who sees a document's title and quotes decides this too, so nobody gains a document they could not see before.
 
-**Consequences:** The filter is in the SQL, before anything is read. The response is `no-store`. Reading a document is **not** recorded in the audit trail, as with every other read. Lowering a document's sensitivity stays impossible (ADR-017), so filing it at the right level matters more than before.
+**Consequences:** The filter is in the SQL, before anything is read. The response is `no-store`. Reading a document is **not** recorded in the audit trail, as with every other read. Lowering a document's sensitivity stays impossible (ADR-017), so filing it at the right level matters more than before. One filed too low can be closed since `0045`, but whoever has read it has read it.
 
 **Status:** Accepted by Devguru, 2026-12-26.
 

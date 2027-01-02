@@ -234,8 +234,9 @@ class DocumentAlreadySupersededError(DocumentError):
 
     `document` has no `version` column and therefore no `expected_version` and no stale
     check. That is deliberate rather than an omission: a document's mutable state is
-    exactly one nullable pointer, so "already superseded" IS the concurrency conflict.
-    Adding a version counter would model a lost-update problem this table cannot have.
+    one nullable pointer and a level that only goes up (`raise_level`), so "already
+    superseded" IS the concurrency conflict. Adding a version counter would model a
+    lost-update problem this table cannot have.
     """
 
 
