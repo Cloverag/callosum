@@ -16,9 +16,10 @@ one of them, they win. Fix this file.
 - P6.5, ready for a first founder, sits between P6 and P7 and is not a counted phase. File upload, the
   company and personal profiles and the default privacy level are built (`0038`), and so are invitations
   (`0039`, ADR-021). Usage numbers wait for both maintainers (`docs/proposals/2026-12-27-p6-5-invitations-and-usage-numbers.md`).
-- P7 is built (`0040`: decision fields, evidence, database locks) and **not accepted**. So is P8 (`0041`: work or a recorded
+- P7 (#350), P8 (#351) and P8.5 (#352) were merged on 2027-01-02 at Devguru's direction. Merging is not accepting: P7 (`0040`:
+  decision fields, evidence, database locks) is **not accepted**, and a maintainer who did not build it signs. So is P8 (`0041`: work or a recorded
   exception, confirmed sends in `meridian/delivery.py`, off by default). Issues found while building P7 and
-  P8, by five deep audits, and by trying it with a real mail server, task system, login provider and model, are in ROADMAP P8.5 (`0042`: the application cannot delete the record; `0043`: words for
+  P8, by five deep audits, by four AI testers in a browser (rows 95 to 113), and by trying it with a real mail server, task system, login provider and model, are in ROADMAP P8.5 (`0042`: the application cannot delete the record; `0043`: words for
   the decision search; `0044`: a position belongs to a person). Decided by Devguru on 2027-01-02: a person may approve
   several ticked facts, a director reports on their own work, and a founder or an admin may close a document further,
   never open it (`0045`). A name that waits under two types is asked about while approving
@@ -35,7 +36,7 @@ one of them, they win. Fix this file.
 
 ## Known drift (do not "fix" without the measurement)
 
-- README and `phase.md` pin their figures to `72ab9e3` (CI run 51089683945). Re-pin only from a
+- README and `phase.md` pin their figures to `ff1ea9f` (CI run 53298145451). Re-pin only from a
   CI run on `master`, never from a Windows run; `tests/test_readme_pin.py` checks the derivable
   figures against the pin. The ungated collection count was not re-measured at this pin.
 - `COORDINATION.md` lane tables are dated 2026-10-09; most PRs listed there have merged. Its
@@ -47,6 +48,7 @@ one of them, they win. Fix this file.
   judgment. When a human contributor explicitly directs a merge, do it, and leave a PR comment
   saying who directed it and what was and wasn't checked (as on #286, #288, #290).
 - Frontend lint runs in CI (#290). Run `cd frontend && npx eslint .` before pushing UI changes.
+- A fix to a screen can make a step of `frontend/e2e/` out of date. Run that browser test before pushing UI changes, not only Jest.
 - Derive the next migration slot with `ls meridian/migrations/versions/` plus open PRs. Never take
   it from a doc.
 - Long or heavy commands (dev server, full build, eval, migrations): give the owner a one-line

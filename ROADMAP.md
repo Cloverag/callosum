@@ -16,12 +16,12 @@ security cases), updated docs/status, runnable verification commands, and a revi
 No checkpoint may weaken evidence verification, human approval, RBAC, provenance, or audit
 requirements.
 
-## Current progress — 2026-12-27
+## Current progress — 2027-01-02
 
 | Track | Completed | Active | Remaining |
 |---|---:|---|---:|
 | Research engine | **14 / 14** accepted (`R0`–`R13`) | — research track CLOSED 2026-07-18, baseline frozen at `6ed5ed5` | 0 |
-| Meridian product | **6 / 13** accepted (`P0` to `P5`) | **P3 ACCEPTED 2026-12-23** at `4beb403` — [packet](./docs/reviews/2026-12-23-p3-gate-packet.md) · **P4 ACCEPTED 2026-10-08** at `7f8a84b` — [packet](./docs/reviews/2026-10-08-p4-gate-packet.md) · **P5 ACCEPTED 2026-12-23** — [packet](./docs/reviews/2026-12-22-p5-gate-packet.md) · **P6 built, not accepted** — [draft packet](./docs/reviews/2026-12-24-p6-gate-packet.md) | **7** (`P6`–`P12`) |
+| Meridian product | **6 / 13** accepted (`P0` to `P5`) | **P3 ACCEPTED 2026-12-23** at `4beb403` — [packet](./docs/reviews/2026-12-23-p3-gate-packet.md) · **P4 ACCEPTED 2026-10-08** at `7f8a84b` — [packet](./docs/reviews/2026-10-08-p4-gate-packet.md) · **P5 ACCEPTED 2026-12-23** — [packet](./docs/reviews/2026-12-22-p5-gate-packet.md) · **P6 built, not accepted** — [draft packet](./docs/reviews/2026-12-24-p6-gate-packet.md) · **P7 and P8 built, not accepted** — packets [P7](./docs/reviews/2027-01-02-p7-gate-packet.md), [P8](./docs/reviews/2027-01-02-p8-gate-packet.md) | **7** (`P6`–`P12`) |
 
 The counts must not be combined into one percentage: the research track validates the
 memory engine; the product track makes it a deployable board operating system. P3 gave the
@@ -33,6 +33,9 @@ of CI.
 (PR #202, `7c260cd`). There is still no integration layer and no pilot. Founder and exec
 see the same pack on that demo because the corpus has no sensitivity-4 document on
 `master` — that is #203 / PR #204, not a product bug.
+
+**2027-01-02: P7, P8 and P8.5 are merged** (#350, #351, #352), at Devguru's direction. Merging is not accepting: P6, P7 and
+P8 each wait for a maintainer who did not build them. Seven rows of P8.5 (41, 49, 52, 61, 62, 65 and 66) wait for both maintainers.
 
 **2026-12-27: the frontend is redesigned** ([#339](https://github.com/Cloverag/callosum/pull/339)): a new look with five colour
 combinations, an assistant panel beside every page that opens the app's own forms and writes
@@ -667,7 +670,7 @@ without help from us. Results are written with their commit.
 **Work:** deliver decision review/detail, citations, positions, supersession, draft/final
 minutes versioning, proposal/quarantine review, timeline, filters, and source drill-down.
 
-**Built 2027-01-02, not accepted** (migration `0040`; the exit gate needs a maintainer who did not build it):
+**Built and merged 2027-01-02 (#350), not accepted** (migration `0040`; the exit gate needs a maintainer who did not build it):
 
 | Part | What a person can do now |
 |---|---|
@@ -692,7 +695,7 @@ published minutes/decisions are immutable versions; research quality and RBAC do
 statuses; add confirmed task/notification adapters with retries/reconciliation; report work
 in the next meeting.
 
-**Built 2027-01-02, not accepted** (migration `0041`; the exit gate needs a maintainer who did not build it):
+**Built and merged 2027-01-02 (#351), not accepted** (migration `0041`; the exit gate needs a maintainer who did not build it):
 
 | Part | What a person can do now |
 |---|---|
@@ -711,7 +714,7 @@ remain distinct.
 
 ## P8.5 — Issues found while building P7 and P8
 
-Added 2027-01-02 at Devguru's direction. Not a counted phase. Everything found on the way that did not belong in
+Added 2027-01-02 at Devguru's direction, merged the same day (#352). Not a counted phase. Everything found on the way that did not belong in
 the pull request of its phase is listed here, then fixed in one branch of its own.
 
 | # | Issue | State |
