@@ -285,3 +285,20 @@ def test_a_name_with_two_types_says_so_and_never_names_a_hidden_one(b):
     assert twins(b.exec) == [{"type": "Topic", "waiting": [topic], "approved": True}]
     assert b.exec.post(f"/api/facts/{topic}/reject").status_code == 204
     assert twins(b.exec) == [{"type": "Topic", "waiting": [], "approved": True}]
+
+
+@pytest.mark.integration
+def test_a_graph_that_goes_down_halfway_keeps_what_was_approved_and_says_what_was_not(b, monkeypatch):
+    approve, calls = facts.store.approve, []
+
+    def breaks(*args, **kw):
+        calls.append(1)
+        if len(calls) > 1:
+            raise ServiceUnavailable("gone")
+        return approve(*args, **kw)
+
+    monkeypatch.setattr(facts.store, "approve", breaks)
+    got = b.exec.post("/api/facts/approve", json={"fact_ids": [b.raj, b.rajesh, b.edge]})
+    assert got.status_code == 200 and got.json()["approved"] == [b.raj]
+    assert {n["id"] for n in got.json()["left"]} == {b.rajesh, b.edge} and len(calls) == 2
+    assert {f["id"] for f in b.exec.get("/api/facts").json()["facts"]} == {b.rajesh, b.edge}

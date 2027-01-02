@@ -68,7 +68,8 @@ export function readCommand(text: string): Command | null {
     if (page) return go(page);
   }
   // "Add Priya to the board", "Invite Ana": both are done on the page with the people.
-  if (/^(?:add|put|bring) .+ (?:to|on|onto) (?:the|our|my) board$|^invite \S/i.test(said)) return go("/people");
+  // A name has a capital: "Add pricing to the board" is not about a person.
+  if (/^(?:[Aa]dd|[Pp]ut|[Bb]ring) \p{Lu}[\p{L}'’-]+(?: \p{Lu}[\p{L}'’-]+)? (?:to|on|onto) (?:the|our|my) board$/u.test(said) || (/^invite \S/i.test(said) && !text.includes("?"))) return go("/people");
   if (/^(?:approve|finali[sz]e|finish|sign) (?:the |our |my )?(?:.* )?minutes$/i.test(said)) return go("/minutes");
 
   if (/^(?:prepare|get (?:me |us )?ready|prep|help me (?:prepare|get ready))(?: me| us)? (?:for )?(?:(?!.*\b(?:packs?|minutes|agenda|deck|notes)\b).*\b(?:meeting|board|q[1-4])\b.*|(?:(?:the|our|my|a) )?(?:next )?(?:board )?meeting)$/i.test(said)) return go("/prepare");

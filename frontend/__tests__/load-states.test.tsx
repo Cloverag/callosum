@@ -186,6 +186,18 @@ describe("dashboard", () => {
     expect(screen.queryByText("All clear")).not.toBeInTheDocument();
   });
 
+  it("keeps the steps that are left once something else is waiting", async () => {
+    const server = serve({ empty: true });
+    const ordinary = server.getMockImplementation()!;
+    const ahead = new Date(Date.now() + 5 * 86_400_000).toISOString();
+    server.mockImplementation(async (url, init) => String(url) === "/api/meetings"
+      ? ({ ok: true, status: 200, statusText: "", json: async () => [{ id: "m9", title: "First board", status: "scheduled", scheduled_start: ahead, scheduled_end: ahead, created_at: ahead }] }) as Response : ordinary(url, init));
+    render(<DashboardPage />);
+    expect(await screen.findByRole("link", { name: /^Prepare meetings.*1$/ })).toBeInTheDocument();
+    for (const name of [/^Add a document.*Last quarter/, /^Add your board/]) expect(await screen.findByRole("link", { name })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /^Plan your next meeting/ })).not.toBeInTheDocument();
+  });
+
   it("says all clear to a reader when nothing is waiting", async () => {
     const server = serve({ empty: true });
     const ordinary = server.getMockImplementation()!;

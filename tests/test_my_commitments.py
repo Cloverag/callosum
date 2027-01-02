@@ -65,12 +65,13 @@ def test_mine_is_the_callers_own_open_work_with_a_reason_soonest_first(b):
     changed = _add(b, d, "Changed")
     commitments.update_commitment(changed.id, expected_version=1, reason="r", accountable_team="Ops",
                                   workspace_id=b.ws, clearance=4)  # not by the caller
+    colleague = str(uuid.uuid4())
+    _admin("INSERT INTO principal (id, name, role, clearance) VALUES (%s, 'Colleague', 'exec', 3)", (colleague,))
     for title, writer in (("Told by a colleague", None), ("Told by me", b.actor)):
         told = _add(b, d, title)
         commitments.record_update(told.id, "x", expected_version=1, workspace_id=b.ws, clearance=4, actor_principal_id=b.actor)
         if writer is None:
-            _admin("UPDATE commitment_update SET written_by = (SELECT id FROM principal WHERE id <> %s LIMIT 1)"
-                   " WHERE commitment_id = %s", (b.actor, told.id))
+            _admin("UPDATE commitment_update SET written_by = %s WHERE commitment_id = %s", (colleague, told.id))
     secret = _add(b, d, "Halberd", "2027-03-01")
     _admin("UPDATE commitment SET sensitivity = 3 WHERE id = %s", (secret.id,))
 

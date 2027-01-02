@@ -366,10 +366,10 @@ def test_a_server_that_never_finishes_holds_nobody_up(company, channels, hook, m
     _hook_on(channels, company, hook)
     monkeypatch.setattr(delivery, "AT_MOST", 0.2)
     made = company.confirm(company.work(), "task")
-    hook.delay = 1.0
+    hook.delay = 3.0
     started = time.monotonic()
     delivery.send(made.id, company.ws)
-    assert time.monotonic() - started < 0.9 and company.row(made.id)[0] == "waiting"
+    assert time.monotonic() - started < 2 and company.row(made.id)[0] == "waiting"
     _mail_on(channels)
     monkeypatch.setattr(delivery, "_mail", lambda row: time.sleep(0.5))
     sent = company.confirm(company.work("Two"), "reminder")

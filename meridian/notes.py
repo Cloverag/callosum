@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import logging
 import uuid
-from collections import Counter
+from collections import defaultdict
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date, datetime
@@ -417,10 +417,20 @@ def _read_notes(note_id: str, workspace_id: str) -> None:
         ).fetchone() is None:
             return
         decided = _decided_before(conn, note_uuid)
+        # One sentence can hold two, and only one of them may be decided. The one that says the same goes first, or the
+        # other would be dropped unread and the decided one asked about again. The rest were reworded by the model.
+        same = []
         for f in found:
-            this = (f["kind"], f["quote"], f["person"])
-            if decided[this]:  # one sentence can hold two, and only one of them may be decided
-                decided[this] -= 1
+            key = (f["kind"], f["quote"], f["person"])
+            if f["text"] in decided[key]:
+                decided[key].remove(f["text"])
+                same.append(id(f))
+        for f in found:
+            key = (f["kind"], f["quote"], f["person"])
+            if id(f) in same:
+                continue
+            if decided[key]:
+                decided[key].pop()
                 continue
             conn.execute(
                 """
@@ -455,8 +465,8 @@ def _read_notes(note_id: str, workspace_id: str) -> None:
             )
 
 
-def _decided_before(conn: psycopg.Connection, note_id: uuid.UUID) -> Counter[tuple[str, str, str | None]]:
-    """What a person already approved or rejected in the notes that these correct."""
+def _decided_before(conn: psycopg.Connection, note_id: uuid.UUID) -> defaultdict[tuple[str, str, str | None], list[str]]:
+    """What a person already approved or rejected in the notes that these correct: the model's texts, by kind, quote and person."""
     rows = conn.execute(
         """
         WITH RECURSIVE earlier AS (
@@ -464,12 +474,15 @@ def _decided_before(conn: psycopg.Connection, note_id: uuid.UUID) -> Counter[tup
             UNION ALL
             SELECT n.corrects_id FROM meeting_note n JOIN earlier e ON n.id = e.id
         )
-        SELECT s.kind, s.quote, s.person FROM note_suggestion s JOIN earlier e ON s.note_id = e.id
+        SELECT s.kind, s.quote, s.person, s.suggested_text FROM note_suggestion s JOIN earlier e ON s.note_id = e.id
          WHERE s.status <> 'pending'
         """,
         (note_id,),
     ).fetchall()
-    return Counter((r["kind"], r["quote"], r["person"]) for r in rows)
+    decided = defaultdict(list)
+    for r in rows:
+        decided[r["kind"], r["quote"], r["person"]].append(r["suggested_text"])
+    return decided
 
 
 def suggest(

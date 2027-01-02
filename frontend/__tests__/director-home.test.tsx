@@ -16,7 +16,10 @@ const decision = (id: string, title: string, stances: object[] = []) => ({ id, t
 const resolution = (id: string, title: string, votes: object[] = []) => ({ id, title, decision_id: "x8", status: "draft", votes, superseded_by_id: null, version: 1, body: "", created_at: T, updated_at: T });
 const took = { board_member_id: "b7" };
 
-function home(mySeat: object | null, page = <DashboardPage />) {
+const pack = (id: string, status: string, superseded_by_id: string | null = null) => ({ id, meeting_id: "m1", title: "Q3 pack", status, superseded_by_id, version_no: id === "p3" ? 2 : 1, version: 1, items: [], withheld_items: 0, created_at: T, updated_at: T, published_at: status === "published" ? T : null });
+
+/** `over`: what the server answers instead. Null is a failure. */
+function home(mySeat: object | null, page = <DashboardPage />, over: Record<string, unknown> = {}) {
   const server = serve();
   const ordinary = server.getMockImplementation()!;
   const mine: Record<string, unknown> = {
@@ -24,9 +27,11 @@ function home(mySeat: object | null, page = <DashboardPage />) {
     "/api/board-members": mySeat ? [mySeat] : [],
     "/api/decisions": [decision("x8", "Open in Leeds"), decision("x9", "Hire a CFO", [took])],
     "/api/resolutions": [resolution("r8", "Resolved to open in Leeds"), resolution("r9", "Already voted", [took])],
+    ...over,
   };
   server.mockImplementation(async (url, init) => {
     const path = String(url).split("?")[0];
+    if (mine[path] === null) return { ok: false, status: 500, statusText: "", json: async () => ({}) } as Response;
     return path in mine ? ({ ok: true, status: 200, statusText: "", json: async () => mine[path] }) as Response : ordinary(url, init);
   });
   render(<SessionGate>{page}</SessionGate>);
@@ -62,4 +67,15 @@ it("names only the sources that a reply cites", () => {
   expect(sourcesOf(answer("Yes [2].")).map((s) => s.title)).toEqual(["Minutes"]);
   expect(sourcesOf(answer("The documents do not say."))).toEqual([]);
   expect(citedIn(answer("It is [7]."))).toEqual(new Set());
+});
+
+it("still opens the published pack while a newer version is being written", async () => {
+  home(seat(SESSION.principal_id), <PreparePage />, { "/api/packs": [pack("p3", "draft"), pack("p2", "published", "p3")] });
+  await waitFor(() => expect(screen.getByRole("link", { name: "Read the board pack" })).toHaveAttribute("href", "/packs#p2"));
+});
+
+it("does not say all clear when the votes could not be read", async () => {
+  home(seat(SESSION.principal_id), undefined, { "/api/resolutions": null });
+  expect(await screen.findByRole("link", { name: /Vote on resolutions.*—$/ })).toBeInTheDocument();
+  expect(screen.queryByText("All clear")).not.toBeInTheDocument();
 });

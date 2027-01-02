@@ -146,8 +146,8 @@ function MeetingView({ id }: { id: string }) {
       {/* Before and during: what is on the table, and beside it what is still owed. Afterwards: what came out of it, first. */}
       {over ? (
         <>
-          <Card className="mt-8"><Recorded meeting={meeting} /></Card>
-          <Card className="mt-6"><LedTo meetingId={id} /></Card>
+          <Card className="mt-8"><Recorded key={`r${recorded}`} meeting={meeting} /></Card>
+          <Card className="mt-6"><LedTo key={`l${recorded}`} meetingId={id} /></Card>
           <Card className="mt-6"><AgendaAndPack meetingId={id} /></Card>
         </>
       ) : (

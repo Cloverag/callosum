@@ -127,6 +127,7 @@ export default function FactsPage() {
       // Those further down than this page reaches are not in the list, and wait no more either.
       const beyond = gone.filter((id) => !queue.facts.some((f) => f.id === id)).length;
       setQueue({ ...queue, total: queue.total - beyond });
+      if (picked) setPicked(new Set([...picked].filter((id) => !gone.includes(id))));
       setDecided({ ...decided, ...Object.fromEntries(gone.map((id) => [id, "reject" as const])) });
       setTimeout(() => document.getElementById(`fact-${fact.id}`)?.querySelector<HTMLElement>("[data-approve]")?.focus({ preventScroll: true }));
     } catch (e) {

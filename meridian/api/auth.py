@@ -212,6 +212,7 @@ async def callback(request: Request):
     client = _client(request)
     settings = api_settings()
     from authlib.integrations.starlette_client import OAuthError  # loaded by `build_oauth`
+    from joserfc.errors import JoseError
 
     try:
         token = await client.authorize_access_token(request)
@@ -222,6 +223,11 @@ async def callback(request: Request):
             return RedirectResponse(url="/join?problem=again", status_code=status.HTTP_303_SEE_OTHER)
         # Whoever is signed in already has what they wanted.
         return _back("failed") if sess.read(request.session) is None else RedirectResponse(url="/", status_code=303)
+    except JoseError:
+        # Its token is out of date, signed by somebody else or meant for another server: often a clock that is wrong.
+        log.exception("the login provider's token was not accepted")
+        request.session.pop(sess.INVITATION, None)
+        return _back("failed")
     except _UNREACHABLE:
         log.exception("the login provider could not be reached")
         return _back("down")

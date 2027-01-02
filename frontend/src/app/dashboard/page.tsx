@@ -104,7 +104,7 @@ export default function DashboardPage() {
   useEffect(() => {
     if (!nearId) return;
     let live = true;
-    packsApi.list({ meeting_id: nearId }).then((packs) => live && setPacked({ id: nearId, any: packs.length > 0, pack: packs.find((p) => p.status === "published" && !p.superseded_by_id)?.id }), () => {});
+    packsApi.list({ meeting_id: nearId }).then((packs) => live && setPacked({ id: nearId, any: packs.length > 0, pack: packs.find((p) => p.status === "published")?.id }), () => {});
     return () => {
       live = false;
     };
@@ -124,9 +124,11 @@ export default function DashboardPage() {
     // Not gated on `insights`: a graph outage must not hide the work that is waiting.
     // One list that fails takes only its own row with it.
     if ((!meetings && !errors.Meetings) || (!conflicts && !errors["Duplicate names"])) return null;
+    const asksMe = role === "director" && seat;
+    if (asksMe && !asked && !errors["Your votes"]) return null; // or "All clear" would be said before it is known
     return {
-      votes: mySay ? mySay.votes.length : undefined,
-      positions: mySay ? mySay.positions.length : undefined,
+      votes: asksMe && seat.voting === "voting" ? (mySay?.votes.length ?? null) : undefined,
+      positions: asksMe ? (mySay?.positions.length ?? null) : undefined,
       // Only an editor can chase, record an outcome or settle a name. A reader's own late work is listed above.
       overdue: canEdit ? overdue : undefined,
       decisions: canEdit ? (decisions?.filter((d) => awaitsOutcome(d, meetings ?? [])).length ?? null) : undefined,
@@ -137,7 +139,7 @@ export default function DashboardPage() {
       meetings: meetings && upcoming.filter((m) => m.status === "draft" || m.status === "scheduled").length,
       unclosed: canEdit ? (meetings?.filter(isPast).length ?? null) : undefined,
     };
-  }, [meetings, conflicts, overdue, decisions, bare, upcoming, facts, requests, canEdit, seesAccess, errors, mySay]);
+  }, [meetings, conflicts, overdue, decisions, bare, upcoming, facts, requests, canEdit, seesAccess, errors, mySay, role, seat, asked]);
 
   /** What a new company has not done yet. Only what is known to be missing: a list that failed is not an empty one. */
   const steps = useMemo(() => !canEdit ? [] : [

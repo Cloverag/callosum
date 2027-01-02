@@ -1,4 +1,4 @@
-"""Long work after the answer: reading documents and notes with the AI, and looking for duplicate names.
+"""Long work after the answer: reading documents and notes with the AI, sending, and looking for duplicate names.
 
 FastAPI runs a background task on one of the 40 threads that also answer requests. Forty documents being
 read would leave none, and every page of every company would wait. These have threads of their own.

@@ -494,6 +494,17 @@ def test_two_people_in_one_sentence_are_two_suggestions_and_deciding_one_leaves_
 
 
 @pytest.mark.integration
+def test_of_two_from_one_sentence_the_undecided_one_is_asked_about_again(b, monkeypatch):
+    """Nobody is named in either, so only what they say tells them apart."""
+    _model(monkeypatch, _c(text="Raise the price"), _c(text="Close the Berlin office"))
+    created = b.api.post("/api/notes", json=_body(b.meeting)).json()
+    second = next(s for s in _notes(b)[created["id"]]["suggestions"] if s["suggested_text"] == "Close the Berlin office")
+    assert b.api.post(f"/api/notes/suggestions/{second['id']}/reject", json={}).status_code in (200, 204)
+    made = b.api.post(f"/api/notes/{created['id']}/correct", json={"raw_text": TEXT + "\nEnd.", "reason": "Cut short"}).json()
+    assert [s["suggested_text"] for s in _notes(b)[made["id"]]["suggestions"]] == ["Raise the price"]
+
+
+@pytest.mark.integration
 def test_notes_can_be_corrected_after_the_meeting_but_not_by_someone_who_may_not_read_them(b):
     old = _file(b, sensitivity=3)["decision"]["note_id"]
     _admin("UPDATE meeting SET status = 'completed' WHERE id = %s", (b.meeting,))

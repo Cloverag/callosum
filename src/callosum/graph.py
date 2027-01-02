@@ -234,6 +234,19 @@ class GraphGateway:
                 ids=[str(c) for c in chunk_ids], workspace_id=ctx.workspace_id, level=level,
             ).consume()
 
+    def move_alias(self, ctx: GraphContext, source: str, target: str, *, from_chunk: str, to_chunk: str, quote: str) -> None:
+        """Let an approved "these two are the same" rest on the other of its two passages, the one that is closed now."""
+        with self._driver.session() as session:
+            session.run(
+                """
+                MATCH (:Entity {name: $source, workspace_id: $workspace_id})
+                      -[r:ALIAS_OF {chunk_id: $from_chunk}]->(:Entity {name: $target, workspace_id: $workspace_id})
+                SET r.chunk_id = $to_chunk, r.quote = $quote
+                """,
+                source=source, target=target, from_chunk=from_chunk, to_chunk=to_chunk, quote=quote,
+                workspace_id=ctx.workspace_id,
+            ).consume()
+
     def delete_chunk_nodes(self, ctx: GraphContext, chunk_ids: list[UUID | str]) -> int:
         """Remove bridge ``(:Chunk)`` nodes by id, within this workspace only.
 

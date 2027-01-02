@@ -158,3 +158,14 @@ def test_a_word_file_keeps_added_words_and_the_fields_of_a_template_and_leaves_o
     out = io.BytesIO()
     document.save(out)
     assert files.read(out.getvalue(), "docx", max_chars=MOST).text == "The price is 20 dollars.\nResolved: Priya is CFO.\nEnd."
+
+
+def test_a_table_inside_a_table_is_read_too():
+    document = docx.Document()
+    outer = document.add_table(rows=1, cols=2)
+    outer.cell(0, 0).text = "Actions"
+    inner = outer.cell(0, 1).add_table(rows=1, cols=2)
+    inner.cell(0, 0).text, inner.cell(0, 1).text = "Priya", "Send the budget"
+    out = io.BytesIO()
+    document.save(out)
+    assert files.read(out.getvalue(), "docx", max_chars=MOST).text == "Actions | Priya | Send the budget"

@@ -81,7 +81,7 @@ function DecisionView({ id }: { id: string }) {
   if (!record) return <div className="page"><ListLoading what="the decision" /></div>;
 
   const d = record.decision;
-  const replacedLabel = d.status === "superseded" ? "Replaced by" : d.status === "deferred" ? "Taken up again as" : record.replaced_by?.status === "deferred" ? "Replacement put off:" : "Replacement proposed:";
+  const replacedLabel = d.status === "superseded" ? "Replaced by" : d.status === "deferred" ? "Followed by" : record.replaced_by?.status === "deferred" ? "Replacement put off:" : "Replacement proposed:";
   const facts: [string, ReactNode][] = [
     ["Outcome", <DecisionBadge key="o" decision={d} memory={memory} />],
     ["Settled", d.status === "proposed" ? "Not settled yet"
@@ -134,7 +134,7 @@ function DecisionView({ id }: { id: string }) {
         <ul className="space-y-1 text-sm text-foreground">
           {record.replaces.map((r) => (
             <li key={r.id}>
-              {r.status === "deferred" ? "Takes up again" : r.status === "superseded" ? "Replaced" : "Proposed to replace"}{" "}
+              {r.status === "deferred" ? "Follows" : r.status === "superseded" ? "Replaced" : "Proposed to replace"}{" "}
               <Link href={`/decisions/${r.id}`} className={link}>{r.title}</Link>
             </li>
           ))}

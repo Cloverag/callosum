@@ -433,5 +433,15 @@ def test_a_meeting_gets_one_pack_however_many_press_create():
         with ThreadPoolExecutor(3) as pool:
             got = sorted(pool.map(create, range(3)))
         assert sum(t.startswith("Pack ") for t in got) == 1 and sum("already has a pack" in t for t in got) == 2
+
+        # They take turns on the meeting. Three at once may miss that by luck, so here one is made to wait.
+        other = meetings.create_meeting("Once more", workspace_id=ws)
+        with psycopg.connect(settings().postgres_dsn) as holder, ThreadPoolExecutor(1) as pool:
+            holder.execute("SELECT 1 FROM meeting WHERE id = %s FOR NO KEY UPDATE", (other.id,))
+            waiting = pool.submit(packs.create_pack, other.id, "Waits", workspace_id=ws)
+            with pytest.raises(TimeoutError):
+                waiting.result(timeout=0.5)
+            holder.rollback()
+            assert waiting.result(timeout=10).title == "Waits"
     finally:
         _cleanup(ws)

@@ -816,6 +816,24 @@ testers used them. They are not founders, and nobody outside the project took pa
 The AI gave 14 answers: 12 right, 1 wrong (66) and 1 that missed the board's own record (67). Nothing above a reader's level
 was shown, and an instruction hidden in a document was not followed. That is a walk-through, not a measurement.
 
+**Fourth deep audit, 2027-01-02.** Five readers on the whole of P8.5, before its merge. Two of what they found showed more than they
+should after a document was closed (73 and 74).
+
+| # | What | Where it stands |
+|---|---|---|
+| 73 | After a document was closed, two names that had been approved as the same went on showing the name that only the closed document holds | **Fixed.** The link between them closes too |
+| 74 | The search for look-alike names, running while a document closes, could save a sentence of it at the old level, for good | **Fixed.** The list asks the passages themselves, every time |
+| 75 | A replacement is put off, another is proposed and refused, and the first is approved after all: the old decision stayed in force beside it | **Fixed.** The first gets its place back |
+| 76 | One sentence of the notes gives two suggestions and one is decided. After the notes were corrected, the undecided one was gone and the decided one came back | **Fixed.** They are told apart by what they say |
+| 77 | A link in an e-mail about one company showed the other, to somebody signed in there | **Fixed.** They are asked, and nothing switches by itself |
+| 78 | A login whose token is refused (a wrong clock, for example) ended on a page of program text | **Fixed.** |
+| 79 | Closing a document while the memory was down answered with an unknown error; and the page did not name what was written from its newer versions | **Fixed.** |
+| 80 | Two people of one name had positions nobody could tell apart, and one could be shown with the other's words | **Fixed.** Their organisation or role stands beside the name |
+| 81 | Words in a table inside a table of a Word file were left out without a word | **Fixed.** |
+| 82 | Directors lost the button to read the pack while a new version was being written, and read "All clear" when their votes could not be read | **Fixed.** |
+| 83 | Smaller ones: facts turned down stayed ticked; a finished meeting did not show new work until a reload; the first steps of a new company vanished after one; "Add pricing to the board" opened People | **Fixed.** |
+| 84 | An answer that is being written holds one of the threads that answer requests. Sending had the same flaw | Sending is **fixed**. Answers: P6.6, it takes about 40 at once |
+
 ## P9 — Product quality gates and operations
 
 **Goal:** Establish production-scale test and operating discipline.

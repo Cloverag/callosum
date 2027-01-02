@@ -21,7 +21,7 @@ import { boardMembersApi, nameOf } from "@/lib/board-members";
 import { formatDayFull, formatTime, startOfDay } from "@/lib/calendar";
 import { matching, ME, topicOf, type ViewId } from "@/lib/commands";
 import { COMMITMENT_TRANSITIONS, COMMITMENT_STATUS_LABEL, COMMITMENT_STATUS_TONE, commitmentState, commitmentsApi, isOverdue, todayLocal, type CommitmentBrief, type CommitmentProgress } from "@/lib/commitments";
-import { awaitsOutcome, decisionsApi, stanceLabel, type Decision, type DecisionOutcome } from "@/lib/decisions";
+import { awaitsOutcome, calledOn, decisionsApi, stanceLabel, type Decision, type DecisionOutcome } from "@/lib/decisions";
 import { documentsApi } from "@/lib/documents";
 import { SaveFailed } from "@/components/ui/save-failed";
 import { loadFailedText } from "@/lib/error-text";
@@ -513,7 +513,7 @@ export function Matches({ question: asked, after, title = "Here is what is on re
       {(found || down) && (reason || !silent) && (reason || who || title || meant.length === 0) && (
         <p className="text-sm text-foreground">
           {reason ? `The reason on record: ${reason}`
-            : who ? (who.length ? `${sentence(new Intl.ListFormat("en").format(who.map((s) => s.person_name)), "OPPOSED", about.title)}.` : `Nobody is on record as opposing “${about.title}”.`)
+            : who ? (who.length ? `${sentence(new Intl.ListFormat("en").format(who.map(calledOn)), "OPPOSED", about.title)}.` : `Nobody is on record as opposing “${about.title}”.`)
             : meant.length > 0 ? title
             : found ? `${why ? "The record does not say why." : "The record does not answer that."} These use the same words:`
             : "No approved record uses these words."}
@@ -648,7 +648,7 @@ function FromTheRecord({ ask }: { ask: "decided" | "opposed" | "reversed" }) {
   const proofs = (graph?.edges ?? []).filter((e) => e.relation === relation && e.quote && !told.has(e.targetLabel));
   // Two people can be against the same one.
   const n = found.length + new Set(proofs.map((e) => e.targetLabel)).size;
-  const against = new Intl.ListFormat("en").format(found[0]?.stances.filter((s) => s.stance === "OPPOSED").map((s) => s.person_name) ?? []);
+  const against = new Intl.ListFormat("en").format(found[0]?.stances.filter((s) => s.stance === "OPPOSED").map((s) => calledOn(s)) ?? []);
   const says = {
     decided: n ? `The board has passed ${plural(n, "decision")}.` : "No decision has passed yet.",
     opposed: n ? (n === 1 && against ? `${sentence(against, "OPPOSED", found[0].title)}.` : `${plural(n, "decision")} on record ${n === 1 ? "was" : "were"} opposed.`) : "Nobody is on record as opposing a decision.",
@@ -674,7 +674,7 @@ function DecisionAnswer({ decision: d, all, graph, opposed = false }: { decision
         <ul className="mt-4 space-y-4 border-t border-border pt-4">
           {d.stances.map((s) => {
             const { words, proof } = saidBy(proofs, s);
-            const who = <><span className="font-medium text-foreground">{s.person_name}</span>, {stanceLabel(s.stance, d.title).toLowerCase()}{proof && <>. <DocumentLink id={proof.documentId} at={proof.id}>See the source</DocumentLink></>}</>;
+            const who = <><span className="font-medium text-foreground">{calledOn(s)}</span>, {stanceLabel(s.stance, d.title).toLowerCase()}{proof && <>. <DocumentLink id={proof.documentId} at={proof.id}>See the source</DocumentLink></>}</>;
             return (
               <li key={s.id} className="flex gap-3">
                 <Monogram name={s.person_name} />

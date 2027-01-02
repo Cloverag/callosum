@@ -136,7 +136,7 @@ function Preparation({ data, onPack, onAgenda }: { data: Loaded; onPack: (pack: 
   const unfinished = suggestAgenda(commitments, decisions, [], today, review?.changed_commitments);
   const [shown, more] = useFirst(unfinished);
   const notOnAgenda = new Set(suggestAgenda(commitments, decisions, agenda, today).map((s) => s.id));
-  const readable = packs.find((p) => p.status === "published" && !p.superseded_by_id);
+  const readable = packs.find((p) => p.status === "published");
   const ready = prepReadiness(agenda, packs, commitments, decisions, today);
 
   /** Throws when it is refused: the row that was pressed says why. */

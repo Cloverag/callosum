@@ -40,6 +40,7 @@ describe("what the panel does without the AI", () => {
 it.each([
   ["Anything to do before the meeting?", null],
   ["Add Priya to the board", { kind: "go", href: "/people", label: "People" }],
+  ["add Priya Nair to our board", { kind: "go", href: "/people", label: "People" }],
   ["Invite Priya to the board", { kind: "go", href: "/people", label: "People" }],
   ["Set up a meeting for Thursday", { kind: "form", form: "meeting", title: "", rest: "for Thursday" }],
   ["Approve all facts", { kind: "view", view: "facts" }],
@@ -147,4 +148,8 @@ it("does not turn a refusal or a motion into a promise", () => {
     expect([said, JSON.stringify(readCommand(said))]).toEqual([said, expect.not.stringContaining("commitment")]);
   }
   expect(readCommand("Record that Raj will sell")).toMatchObject({ kind: "form", form: "commitment", title: "For Raj to sell" });
+});
+
+it.each(["Add pricing to the board", "Bring the term sheet to the board", "Add a slide on churn to the board", "Invite rates dropped, why?"])("does not take a topic for a person: %s", (text) => {
+  expect(readCommand(text)).not.toEqual({ kind: "go", href: "/people", label: "People" });
 });

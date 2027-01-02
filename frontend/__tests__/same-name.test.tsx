@@ -53,6 +53,15 @@ it("leaves such a name out of Select all", async () => {
   expect(screen.getByText(/leaves out 2 that need a look/)).toBeInTheDocument();
 });
 
+it("takes what it turned down out of the ticked ones", async () => {
+  open(<FactsPage />);
+  fireEvent.click(await screen.findByRole("button", { name: "Select several" }));
+  for (const box of screen.getAllByRole("checkbox", { name: "Select: Kestrel" })) fireEvent.click(box);
+  expect(screen.getByText("2 selected")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Keep only Decision: Kestrel" }));
+  expect(await screen.findByText("1 selected")).toBeInTheDocument();
+});
+
 it("says when the memory already has the name, and then offers to keep nothing", async () => {
   open(<FactsPage />, { "GET /api/facts": [200, { ...QUEUE, total: 1, facts: [name("k1", "Decision", [{ type: "Topic", waiting: [], approved: true }])] }] });
   expect(await screen.findByText(/already in the memory as Topic\./)).toBeInTheDocument();

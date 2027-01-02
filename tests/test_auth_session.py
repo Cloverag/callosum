@@ -178,6 +178,14 @@ class TestASignInThatGoesWrong:
             for path in ("/auth/login", "/auth/callback", "/auth/other-account"):
                 assert client.get(path).headers["location"] == "/dashboard?signin=down", path
 
+    def test_its_token_is_not_accepted(self, monkeypatch):
+        """A clock that is wrong, or a token signed by somebody else."""
+        from joserfc.errors import ExpiredTokenError
+
+        self._trouble(monkeypatch, ExpiredTokenError("exp"))
+        client = TestClient(_app({}), follow_redirects=False)
+        assert client.get("/auth/callback").headers["location"] == "/dashboard?signin=failed"
+
     def test_it_did_not_finish(self, monkeypatch):
         """Sign in pressed in two tabs, the Back button, or the person said no."""
         from authlib.integrations.starlette_client import OAuthError

@@ -139,9 +139,9 @@ const flat = (s: string) => {
 export const proofsOf = (view: GraphView | null, title: string): GraphEdgeData[] =>
   (view?.edges ?? []).filter((e) => e.quote && flat(e.quote) !== flat(e.targetLabel) && [e.sourceLabel, e.targetLabel].some((name) => flat(name) === flat(title)));
 
-/** What one person said about it: the words on the record where a document proves them, or else the words only a document holds. */
-export function saidBy(proofs: GraphEdgeData[], stance: { person_name: string; stance: string; comment: string | null }): { words: string | null; proof?: GraphEdgeData } {
-  const proof = proofs.find((e) => (stance.comment ? isProved([e], stance.comment) : e.sourceLabel === stance.person_name && e.relation === stance.stance));
+/** What one person said about it (a name that two people share proves nothing): the words on the record where a document proves them, or else the words only a document holds. */
+export function saidBy(proofs: GraphEdgeData[], stance: { person_name: string; person_note?: string | null; stance: string; comment: string | null }): { words: string | null; proof?: GraphEdgeData } {
+  const proof = proofs.find((e) => (stance.comment ? isProved([e], stance.comment) : !stance.person_note && e.sourceLabel === stance.person_name && e.relation === stance.stance));
   return { words: stance.comment ?? proof?.quote ?? null, proof };
 }
 

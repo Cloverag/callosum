@@ -50,20 +50,7 @@ export function NeedsYou({ counts, first = {}, more = false, steps = [] }: { /**
         <div className="space-y-6 px-6 pt-4 pb-6" aria-hidden>
           {[0, 1, 2].map((i) => <Skeleton key={i} className="h-9 w-full" />)}
         </div>
-      ) : waiting.length === 0 && steps.length > 0 ? (
-        <ul className="flex flex-1 flex-col divide-y divide-border border-t border-border">
-          {steps.map(({ href, label, why }) => (
-            <li key={href} className="flex flex-1">
-              <RecordLink href={href} className={`${row} transition-colors duration-(--duration-hover) hover:bg-surface-alt ${focus}`}>
-                <span className="min-w-0">
-                  <span className="block text-accent-emphasis">{label}</span>
-                  <span className="mt-0.5 block text-sm font-normal text-muted-foreground">{why}</span>
-                </span>
-              </RecordLink>
-            </li>
-          ))}
-        </ul>
-      ) : waiting.length === 0 ? (
+      ) : waiting.length === 0 && steps.length === 0 ? (
         <div className="px-5 pt-3 pb-6 sm:px-6">
           <p className="text-lg font-semibold text-foreground">All clear</p>
           <p className="mt-1 text-sm text-muted-foreground">{more ? "Nothing else is waiting for you." : "Nothing is waiting for you."}</p>
@@ -107,6 +94,16 @@ export function NeedsYou({ counts, first = {}, more = false, steps = [] }: { /**
               </li>
             );
           })}
+          {steps.map(({ href, label, why }) => (
+            <li key={href} className="flex flex-1">
+              <RecordLink href={href} className={`${row} transition-colors duration-(--duration-hover) hover:bg-surface-alt ${focus}`}>
+                <span className="min-w-0">
+                  <span className="block text-accent-emphasis">{label}</span>
+                  <span className="mt-0.5 block text-sm font-normal text-muted-foreground">{why}</span>
+                </span>
+              </RecordLink>
+            </li>
+          ))}
         </ul>
       )}
     </Card>

@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict
 
 from meridian import delivery as domain
 from meridian.api.deps import CurrentPrincipal
+from meridian.api.later import after
 
 router = APIRouter(prefix="/api/deliveries", tags=["deliveries"])
 
@@ -46,14 +47,14 @@ def confirm(payload: ConfirmRequest, principal: CurrentPrincipal, later: Backgro
         domain.Words(payload.recipient, payload.subject, payload.body),
         actor_principal_id=str(principal.id), **_who(principal),
     )
-    later.add_task(domain.send, made.id, principal.workspace_id)
+    after(later)(domain.send, made.id, principal.workspace_id)
     return made
 
 
 @router.post("/{delivery_id}/retry")
 def retry(delivery_id: uuid.UUID, principal: CurrentPrincipal, later: BackgroundTasks) -> domain.Delivery:
     queued = domain.retry(str(delivery_id), actor_principal_id=str(principal.id), **_who(principal))
-    later.add_task(domain.send, queued.id, principal.workspace_id)
+    after(later)(domain.send, queued.id, principal.workspace_id)
     return queued
 
 

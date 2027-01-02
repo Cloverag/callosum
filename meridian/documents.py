@@ -38,6 +38,7 @@ from datetime import datetime
 from typing import Any
 
 import psycopg
+from neo4j.exceptions import DriverError, Neo4jError
 
 from callosum import extract, graph, ingest, llm, store
 from callosum.config import settings
@@ -1369,50 +1370,62 @@ def raise_level(
             f"Sensitivity {sensitivity} is above your clearance ({author_clearance}), so you could not read it any more."
         )
 
-    with store.neo(wait=2.0) as driver, store.pg(workspace_id) as conn:
-        assert_approver(conn, actor_principal_id, workspace_id, "close a document to more people")
-        closing, following = [], doc_uuid
-        # One lock at a time along the chain, so that a version being added right now is waited for, and closed too.
-        while following is not None and len(closing) < MAX_CHAIN:
-            row = conn.execute(
-                "SELECT id, sensitivity, superseded_by_id FROM document WHERE id = %s FOR UPDATE", (following,)
-            ).fetchone()
-            if following == doc_uuid:
-                if row is None or row["sensitivity"] > author_clearance:
-                    raise DocumentNotFound(str(document_id))
+    try:
+        with store.neo(wait=2.0) as driver, store.pg(workspace_id) as conn:
+            assert_approver(conn, actor_principal_id, workspace_id, "close a document to more people")
+            closing, following = [], doc_uuid
+            # One lock at a time along the chain, so that a version being added right now is waited for, and closed too.
+            while following is not None and len(closing) < MAX_CHAIN:
+                row = conn.execute(
+                    "SELECT id, sensitivity, superseded_by_id FROM document WHERE id = %s FOR UPDATE", (following,)
+                ).fetchone()
+                if following == doc_uuid:
+                    if row is None or row["sensitivity"] > author_clearance:
+                        raise DocumentNotFound(str(document_id))
+                    if row["sensitivity"] >= sensitivity:
+                        raise SensitivityDowngradeError(
+                            "A document can only be closed to more people, never opened. It is at this level or above it already."
+                        )
                 if row["sensitivity"] >= sensitivity:
-                    raise SensitivityDowngradeError(
-                        "A document can only be closed to more people, never opened. It is at this level or above it already."
-                    )
-            if row["sensitivity"] >= sensitivity:
-                break  # and so is every version after it
-            closing.append(row)
-            following = row["superseded_by_id"]
-        ids = [row["id"] for row in closing]
-        chunks = [c["id"] for c in conn.execute("SELECT id FROM chunk WHERE document_id = ANY(%s)", (ids,)).fetchall()]
+                    break  # and so is every version after it
+                closing.append(row)
+                following = row["superseded_by_id"]
+            ids = [row["id"] for row in closing]
+            chunks = [c["id"] for c in conn.execute("SELECT id FROM chunk WHERE document_id = ANY(%s)", (ids,)).fetchall()]
 
-        graph.GraphGateway(driver).raise_chunk_level(
-            graph.GraphContext(workspace_id=str(workspace_id)), chunks, sensitivity
-        )
-        conn.execute("UPDATE document SET sensitivity = %s WHERE id = ANY(%s)", (sensitivity, ids))
-        conn.execute("UPDATE chunk SET sensitivity = %s WHERE id = ANY(%s) AND sensitivity < %s", (sensitivity, chunks, sensitivity))
-        # A question about two names keeps the words of both passages, and a level of its own.
-        conn.execute(
-            "UPDATE entity_conflict SET sensitivity = %(s)s"
-            " WHERE (chunk_id_a = ANY(%(c)s) OR chunk_id_b = ANY(%(c)s)) AND sensitivity < %(s)s",
-            {"s": sensitivity, "c": chunks},
-        )
-        for row in closing:
-            corrections.record(
-                conn, "document", row["id"],
-                corrections.differences(row, {"sensitivity": sensitivity}, ["sensitivity"]), reason,
-                actor_principal_id=actor_principal_id, workspace_id=workspace_id,
-            )
-            audit.record_audit_event(
-                conn, aggregate_type="document", aggregate_id=row["id"], action="updated",
-                actor_principal_id=actor_principal_id, workspace_id=workspace_id,
-                payload={"old_sensitivity": row["sensitivity"], "new_sensitivity": sensitivity},
-            )
+            gateway, ctx = graph.GraphGateway(driver), graph.GraphContext(workspace_id=str(workspace_id))
+            gateway.raise_chunk_level(ctx, chunks, sensitivity)
+            conn.execute("UPDATE document SET sensitivity = %s WHERE id = ANY(%s)", (sensitivity, ids))
+            conn.execute("UPDATE chunk SET sensitivity = %s WHERE id = ANY(%s) AND sensitivity < %s", (sensitivity, chunks, sensitivity))
+            # A question about two names keeps the words of both passages, and a level of its own.
+            pairs = conn.execute(
+                "UPDATE entity_conflict SET sensitivity = %(s)s"
+                " WHERE (chunk_id_a = ANY(%(c)s) OR chunk_id_b = ANY(%(c)s)) AND sensitivity < %(s)s RETURNING *",
+                {"s": sensitivity, "c": chunks},
+            ).fetchall()
+            # Two names that were approved as one rest on one of the two passages. Resting on the open one, the link
+            # would go on telling the name that only the closed one holds.
+            for pair in pairs:
+                a, b = ((pair["chunk_id_a"], pair["quote_a"]), (pair["chunk_id_b"], pair["quote_b"]))
+                for (closed, quote), (other, _) in ((a, b), (b, a)):
+                    if pair["status"] == "approved" and closed in chunks and other is not None and other not in chunks:
+                        gateway.move_alias(
+                            ctx, pair["name_a"], pair["name_b"],
+                            from_chunk=str(other), to_chunk=str(closed), quote=quote or "",
+                        )
+            for row in closing:
+                corrections.record(
+                    conn, "document", row["id"],
+                    corrections.differences(row, {"sensitivity": sensitivity}, ["sensitivity"]), reason,
+                    actor_principal_id=actor_principal_id, workspace_id=workspace_id,
+                )
+                audit.record_audit_event(
+                    conn, aggregate_type="document", aggregate_id=row["id"], action="updated",
+                    actor_principal_id=actor_principal_id, workspace_id=workspace_id,
+                    payload={"old_sensitivity": row["sensitivity"], "new_sensitivity": sensitivity},
+                )
+    except (DriverError, Neo4jError, OSError) as exc:
+        raise graph.GraphStoreError("Institutional memory is not available right now. Nothing was closed. Try again later.") from exc
     return get_document(str(doc_uuid), workspace_id=workspace_id, clearance=author_clearance)
 
 
@@ -1429,22 +1442,26 @@ def level_history(document_id: str, *, workspace_id: str, clearance: int) -> Lev
         return LevelHistory(raised=[], written_from=[], withheld=0)
     rows = store.read(workspace_id, (
         """
-        WITH doc AS (SELECT id, sensitivity AS level FROM document WHERE id = %(d)s AND sensitivity <= %(c)s),
-        approved AS (
-            SELECT s.result_id AS id FROM note_suggestion s JOIN meeting_note n ON n.id = s.note_id JOIN doc ON doc.id = n.document_id
+        WITH RECURSIVE doc AS (  -- with the newer versions, which closed along with it
+            SELECT id, sensitivity AS level, superseded_by_id FROM document WHERE id = %(d)s AND sensitivity <= %(c)s
+            UNION
+            SELECT n.id, n.sensitivity, n.superseded_by_id FROM document n JOIN doc ON n.id = doc.superseded_by_id
+             WHERE n.sensitivity <= %(c)s
+        ), approved AS (
+            SELECT s.result_id AS id, doc.level
+              FROM note_suggestion s JOIN meeting_note n ON n.id = s.note_id JOIN doc ON doc.id = n.document_id
              WHERE s.status = 'approved'
         )
         SELECT 'decision' AS kind, d.id::text, CASE WHEN d.sensitivity <= %(c)s THEN d.title END AS title
-          FROM decision d CROSS JOIN doc
-         WHERE d.sensitivity < doc.level AND (
-               d.id IN (SELECT id FROM approved)
-               OR EXISTS (SELECT 1 FROM decision_evidence e
-                           WHERE e.decision_id = d.id AND e.document_id = doc.id AND e.removed_at IS NULL))
-            OR EXISTS (SELECT 1 FROM decision_stance p
-                        WHERE p.decision_id = d.id AND p.sensitivity < doc.level AND p.id IN (SELECT id FROM approved))
+          FROM decision d
+         WHERE EXISTS (SELECT 1 FROM approved a WHERE a.id = d.id AND d.sensitivity < a.level)
+            OR EXISTS (SELECT 1 FROM decision_evidence e JOIN doc ON doc.id = e.document_id
+                        WHERE e.decision_id = d.id AND e.removed_at IS NULL AND d.sensitivity < doc.level)
+            OR EXISTS (SELECT 1 FROM decision_stance p JOIN approved a ON a.id = p.id
+                        WHERE p.decision_id = d.id AND p.sensitivity < a.level)
         UNION ALL
-        SELECT 'commitment', c.id::text, c.title FROM commitment c CROSS JOIN doc
-         WHERE c.sensitivity < doc.level AND c.id IN (SELECT id FROM approved)
+        SELECT 'commitment', c.id::text, c.title FROM commitment c
+         WHERE EXISTS (SELECT 1 FROM approved a WHERE a.id = c.id AND c.sensitivity < a.level)
          ORDER BY kind DESC, title
         """,
         {"d": doc_uuid, "c": clearance},

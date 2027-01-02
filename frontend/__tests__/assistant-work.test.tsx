@@ -34,8 +34,13 @@ async function open(switches: Switches = {}, Page = CommitmentsPage, as: object 
     const reply = await ordinary(input, init);
     // A director here sits on the board: Pat Lee's seat is theirs.
     if (String(input).startsWith("/api/board-members") && "role" in as && as.role === "director") {
-      const members = await reply.json();
-      return { ...reply, json: async () => members.map((m: object) => ({ ...m, principal_id: "p" })) } as Response;
+      const [mine] = await reply.json();
+      return { ...reply, json: async () => [{ ...mine, principal_id: "p" }, { ...mine, id: "b2", full_name: "Sam Roy", principal_id: "p2" }] } as Response;
+    }
+    // And somebody else owes something too.
+    if (/^\/api\/commitments(\?|$)/.test(String(input)) && (init?.method ?? "GET") === "GET" && "role" in as && as.role === "director") {
+      const [mine] = await reply.json();
+      return { ...reply, json: async () => [mine, { ...mine, id: "c2", title: "Book the venue", owner_board_member_id: "b2" }] } as Response;
     }
     if (String(input) !== "/auth/context") return reply;
     const context = await reply.json();
@@ -89,6 +94,8 @@ it("lets a director report on their own work, here and on the page, but not call
   const server = await open({}, CommitmentsPage, { role: "director", clearance: 3, can_edit: false });
   await say("show commitments");
   fireEvent.click(await panel().findByRole("button", { name: "Record update: Send the forecast" }));
+  expect(panel().getByText("Book the venue")).toBeInTheDocument();
+  expect(panel().queryByRole("button", { name: "Record update: Book the venue" })).toBeNull();
   const choices = within(await screen.findByRole("dialog")).getAllByRole("option").map((o) => o.textContent);
   expect(choices).toContain("In progress");
   expect(choices).not.toContain("Cancelled");
@@ -117,6 +124,29 @@ it("offers three next questions after the reply, and asks the one that is presse
   await act(async () => fireEvent.click(first));
   expect(await panel().findByText(asked, { selector: "p" })).toBeInTheDocument();
   await waitFor(() => expect(within(panel().getByRole("list", { name: "Ask next" })).queryByText(asked)).toBeNull());
+});
+
+it("lists what the reader owes, and nobody else's", async () => {
+  await open({}, CommitmentsPage, { role: "director", clearance: 3, can_edit: false });
+  await say("What do I owe?");
+  expect(await panel().findByText(/^You have 1 commitment still open/)).toBeInTheDocument();
+  expect(panel().getByText("Send the forecast")).toBeInTheDocument();
+  expect(panel().queryByText("Book the venue")).toBeNull();
+});
+
+it("says why it lists nothing for a reader without a seat", async () => {
+  await open({}, CommitmentsPage, { principal_id: "nobody" });
+  await say("What do I owe?");
+  expect(await panel().findByText(/You have no seat on the board here/)).toBeInTheDocument();
+  expect(panel().queryByText("Send the forecast")).toBeNull();
+});
+
+it("shows the record under an answer that cites nothing, also when the AI does not say it gave up", async () => {
+  const reply = { text: "The documents do not say.", abstained: false, withheld: 0, graph_facts: [], evidence: [{ document_id: "d1", document_title: "Board deck", replaced: false }] };
+  await open({ writes: { "POST /api/ask": reply } });
+  await say("Why did we want to hire a CFO?");
+  expect(await panel().findByText("The documents do not say.")).toBeInTheDocument();
+  expect(await panel().findByRole("link", { name: "Hire a CFO" })).toHaveAttribute("href", "/decisions/x2");
 });
 
 it("opens a page it is asked for", async () => {

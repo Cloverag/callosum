@@ -128,6 +128,8 @@ class DecisionStance:
     comment: str | None
     created_at: datetime
     updated_at: datetime
+    #: What tells this person apart, when another one of that name took a position here too.
+    person_note: str | None = None
 
 
 @dataclass(frozen=True)
@@ -184,6 +186,7 @@ def _row_to_stance(row: dict) -> DecisionStance:
         comment=row["comment"],
         created_at=row["created_at"],
         updated_at=row["updated_at"],
+        person_note=row.get("person_note"),
     )
 
 
@@ -250,9 +253,12 @@ def _stances_statement(pick: str, params: tuple, clearance: int) -> tuple[str, t
     """
     return (
         f"""
-        SELECT s.decision_id AS of_decision, v.*
+        SELECT s.decision_id AS of_decision, v.*,
+               CASE WHEN count(v.id) OVER (PARTITION BY s.decision_id, v.person_name) > 1
+                    THEN coalesce(m.organization, m.role, 'not known which') END AS person_note
           FROM decision_stance s
           LEFT JOIN decision_stance v ON v.id = s.id AND v.sensitivity <= %s
+          LEFT JOIN board_member m ON m.id = v.board_member_id
          WHERE s.decision_id {pick}
          ORDER BY s.created_at ASC
         """,
@@ -1055,7 +1061,7 @@ def _settle_replaced(conn, replacement: dict, actor_principal_id, workspace_id) 
     if replacement["status"] == APPROVED:
         change, action, key, held = "status = 'superseded'", "superseded", "new_decision_id", [APPROVED]
     else:
-        # What was to be replaced points again at the deferred decision this one had taken up, if it had.
+        # What was to be replaced points again at the deferred decision this one had taken over from, if it had.
         change = """superseded_by_id = CASE WHEN status = 'approved' THEN (SELECT d.id FROM decision d
                      WHERE d.superseded_by_id = decision.superseded_by_id AND d.status = 'deferred' LIMIT 1) END"""
         action, key, held = "updated", "refused_replacement_id", [APPROVED, DEFERRED]
@@ -1271,6 +1277,16 @@ def supersede_decision(
             conn, updated_old, "updated", actor_principal_id, workspace_id,
             proposed_replacement_id=str(new_id),
         )
+
+        # The replacement that was put off gives way to this one. If this one is refused, `_settle_replaced` gives it
+        # its place back; if it is approved, the old one cannot be taken up beside it.
+        if old_row["status"] == APPROVED and old_row["superseded_by_id"] is not None:
+            deferred = conn.execute(
+                "UPDATE decision SET superseded_by_id = %s, version = version + 1, updated_at = now()"
+                " WHERE id = %s AND status = 'deferred' RETURNING *",
+                (new_id, old_row["superseded_by_id"]),
+            ).fetchone()
+            _audit_decision(conn, deferred, "updated", actor_principal_id, workspace_id, proposed_replacement_id=str(new_id))
 
         # What the deferred one was to replace is now to be replaced by this one.
         for row in conn.execute(

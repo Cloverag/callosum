@@ -56,13 +56,23 @@ type State =
    * is identical, because re-selecting is the one action that can overwrite the
    * workspace held in the session cookie.
    */
-  | { phase: "needs-workspace"; stale?: boolean }
+  | { phase: "needs-workspace"; stale?: boolean; /** Signed in to this one, by a link that names another. */ instead?: AuthContext }
   | { phase: "failed"; error: ApiError };
 
 const WORKSPACE_STORAGE_KEY = "meridian.workspace_id";
 
 /** The page somebody wanted when they had to sign in first, from the link in an e-mail for example. For this tab only. */
 const WANTED_KEY = "meridian.wanted";
+
+/** The company a link is about, from its `?company=`. */
+function companyNamed(): string | null {
+  const named = new URLSearchParams(window.location.search).get("company");
+  return named && /^[0-9a-f-]{36}$/i.test(named) ? named.toLowerCase() : null;
+}
+
+/** Signed in, but the link is about another company: they are asked, and nothing switches by itself. */
+const landed = (context: AuthContext): State =>
+  companyNamed() && companyNamed() !== context.workspace_id ? { phase: "needs-workspace", instead: context } : { phase: "ready", context };
 
 function signIn(rememberPage: boolean) {
   try {
@@ -147,17 +157,19 @@ export function SessionGate({ children, initial = null }: { children: ReactNode;
 
   // A link with `?company=` says which one to offer after signing in. The server still checks (ADR-012).
   useEffect(() => {
-    const named = new URLSearchParams(window.location.search).get("company");
+    const named = companyNamed();
     try {
-      if (named && /^[0-9a-f-]{36}$/i.test(named)) window.localStorage.setItem(WORKSPACE_STORAGE_KEY, named);
+      if (named) window.localStorage.setItem(WORKSPACE_STORAGE_KEY, named);
     } catch { /* storage is blocked: they type it */ }
-  }, []);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the server render has no address to read
+    if (initial && landed(initial).phase !== "ready") setState(landed(initial));
+  }, [initial]);
 
   const check = useCallback(async () => {
     try {
       const context = await authApi.context();
       drawnFor(context);
-      setState({ phase: "ready", context });
+      setState(landed(context));
     } catch (e) {
       const error =
         e instanceof ApiError ? e : new ApiError(0, "network", "Could not reach the server.");
@@ -263,7 +275,13 @@ export function SessionGate({ children, initial = null }: { children: ReactNode;
         {state.phase === "signed-out" ? (
           <SignedOut onSelected={check} left={state.left} />
         ) : state.phase === "needs-workspace" ? (
-          <ChooseWorkspace onSelected={check} onSignOut={signOut} stale={state.stale} />
+          <ChooseWorkspace
+            onSelected={check}
+            onSignOut={signOut}
+            stale={state.stale}
+            // Not this page, which is the other company's.
+            instead={state.instead && (() => window.location.replace("/dashboard"))}
+          />
         ) : (
           <Failed error={state.error} onRetry={check} />
         )}
@@ -368,7 +386,7 @@ function SignedOut({ onSelected, left }: { onSelected: () => void; /** They pres
             A full navigation, not a fetch. The OIDC flow redirects to the identity
             provider and back, which an XHR cannot follow.
           */}
-          {trouble && SIGN_IN_TROUBLE[trouble] && <p role="alert" className="mt-6 text-sm text-foreground">{SIGN_IN_TROUBLE[trouble]}</p>}
+          {trouble && Object.hasOwn(SIGN_IN_TROUBLE, trouble) && <p role="alert" className="mt-6 text-sm text-foreground">{SIGN_IN_TROUBLE[trouble]}</p>}
           <Button className="mt-6 w-full" onClick={() => signIn(!left)}>
             Sign in
           </Button>
@@ -413,7 +431,7 @@ const SIGN_IN_TROUBLE: Record<string, string> = {
  * It is a convenience on this device, never an assertion of access — the server
  * re-verifies membership on selection and again on every subsequent request.
  */
-function ChooseWorkspace({ onSelected, onSignOut, stale }: { onSelected: () => void; onSignOut: () => void; stale?: boolean }) {
+function ChooseWorkspace({ onSelected, onSignOut, stale, instead }: { onSelected: () => void; onSignOut: () => void; stale?: boolean; /** Stays in the company they are signed in to. */ instead?: () => void }) {
   const [value, setValue] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -423,7 +441,7 @@ function ChooseWorkspace({ onSelected, onSignOut, stale }: { onSelected: () => v
 
   useEffect(() => {
     try {
-      const remembered = window.localStorage.getItem(WORKSPACE_STORAGE_KEY);
+      const remembered = companyNamed() ?? window.localStorage.getItem(WORKSPACE_STORAGE_KEY);
       // eslint-disable-next-line react-hooks/set-state-in-effect -- pre-existing, left as-is: reads localStorage after hydration; the server render has none.
       if (remembered) setValue(remembered);
     } catch { /* storage is blocked: they type it */ }
@@ -468,6 +486,7 @@ function ChooseWorkspace({ onSelected, onSignOut, stale }: { onSelected: () => v
       <p className="mt-2 text-sm text-muted-foreground">
         {creating
           ? "A workspace holds one company’s board. You will be its founder."
+          : instead && !typed ? "This link belongs to another of your companies. Press Continue to open it there."
           : stale
           ? "The workspace you were using is no longer available to you. Choose one to continue."
           : value && !typed ? "You are signed in. Press Continue to open your company."
@@ -498,6 +517,7 @@ function ChooseWorkspace({ onSelected, onSignOut, stale }: { onSelected: () => v
       <Button type="submit" className="mt-4 w-full" loading={busy} disabled={!(creating ? name : value).trim()}>
         {creating ? "Create" : "Continue"}
       </Button>
+      {instead && <Button type="button" variant="secondary" className="mt-2 w-full" disabled={busy} onClick={instead}>Stay where I am</Button>}
       <Button
         type="button"
         variant="ghost"

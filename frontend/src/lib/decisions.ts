@@ -114,6 +114,8 @@ export const STANCE_LABEL: Record<Stance, string> = {
 
 /** Mirrors the `DecisionStance` dataclass. */
 export type DecisionStance = {
+  /** What tells this person apart, when another of that name took a position here too. */
+  person_note: string | null;
   id: string;
   decision_id: string;
   workspace_id: string;
@@ -179,6 +181,9 @@ export type Decision = {
 };
 
 // --- Derived helpers -------------------------------------------------------
+
+/** The name, and what tells two people of that name apart. */
+export const calledOn = (s: { person_name: string; person_note: string | null }) => (s.person_note ? `${s.person_name} (${s.person_note})` : s.person_name);
 
 /** How many positions are on record, including those the reader may not see. */
 export function stanceCount(d: Decision): string {

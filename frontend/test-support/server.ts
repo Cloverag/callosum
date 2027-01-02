@@ -57,7 +57,7 @@ const RECORDS: Record<string, unknown> = {
   "/api/decisions": [
     {
       ...base, id: "x1", meeting_id: "m1", agenda_item_id: null, title: "Adopt the plan", rationale: "It is cheaper.", status: "proposed", superseded_by_id: null, sensitivity: 0, withheld_stances: 0,
-      stances: [{ id: "s1", decision_id: "x1", workspace_id: W, person_name: "Pat Lee", board_member_id: "b1", stance: "SUPPORTED", comment: "Yes.", created_at: T, updated_at: T }],
+      stances: [{ id: "s1", decision_id: "x1", workspace_id: W, person_name: "Pat Lee", person_note: null, board_member_id: "b1", stance: "SUPPORTED", comment: "Yes.", created_at: T, updated_at: T }],
     },
     { ...base, id: "x2", meeting_id: "m1", agenda_item_id: null, title: "Hire a CFO", rationale: null, status: "approved", superseded_by_id: null, sensitivity: 3, withheld_stances: 1, stances: [] },
   ],
