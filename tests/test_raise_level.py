@@ -96,7 +96,9 @@ def test_nothing_of_it_is_left_for_who_could_read_it(b):
 
     for url in everything:
         answer = investor.get(url)
-        assert "Halberd" not in answer.text and doc["id"] not in answer.text, url
+        assert "Halberd" not in answer.text, url
+        # "Not found" repeats the id that was asked for. A list would be telling it.
+        assert url.startswith(at) or doc["id"] not in answer.text, url
     assert [investor.get(url).status_code for url in everything[:4]] == [404] * 4
     assert director.get(f"{at}/text").json()["text"] == TEXT  # still whole, for who may read it
     assert _levels(b.ws) == {"Halberd review": (3, [3], [3])}
