@@ -18,7 +18,7 @@ one of them, they win. Fix this file.
   (`0039`, ADR-021). Usage numbers wait for both maintainers (`docs/proposals/2026-12-27-p6-5-invitations-and-usage-numbers.md`).
 - P7 is built (`0040`: decision fields, evidence, database locks) and **not accepted**. So is P8 (`0041`: work or a recorded
   exception, confirmed sends in `meridian/delivery.py`, off by default). Issues found while building P7 and
-  P8, by three deep audits, and by trying it with a real mail server, task system, login provider and model, are in ROADMAP P8.5 (`0042`: the application cannot delete the record; `0043`: words for
+  P8, by five deep audits, and by trying it with a real mail server, task system, login provider and model, are in ROADMAP P8.5 (`0042`: the application cannot delete the record; `0043`: words for
   the decision search; `0044`: a position belongs to a person). Decided by Devguru on 2027-01-02: a person may approve
   several ticked facts, a director reports on their own work, and a founder or an admin may close a document further,
   never open it (`0045`). A name that waits under two types is asked about while approving

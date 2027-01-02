@@ -94,10 +94,11 @@ def of_api(url: str, repeats: int, *, question: bool = False) -> Stacks:
 
         for _ in range(5):
             read()
-        # Only the thread that runs the route: the others just wait for it, or sleep until something is due.
+        # Only the thread that runs the route: the others just wait for it, sleep until something is due, or
+        # make the graph ready at the start.
         return watch(lambda: [read() for _ in range(repeats)],
                      keep=lambda stack: any("meridian/" in s or "callosum/" in s for s in stack)
-                     and not any("flame.py" in s or s.startswith("_work (meridian/delivery") for s in stack))
+                     and not any("flame.py" in s or s.startswith(("_work (meridian/delivery", "_warm_up (")) for s in stack))
 
 
 def of_cpuprofile(path: str) -> Stacks:
