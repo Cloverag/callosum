@@ -43,6 +43,12 @@ export const outcomeFields: RecordField[] = [{
   options: DECISION_TRANSITIONS.proposed.map((s) => ({ id: s, label: DECISION_STATUS_LABEL[s] })),
 }];
 
+/** On a decision already recorded: the outcome, and from when it holds. */
+export const settleFields: RecordField[] = [
+  ...outcomeFields,
+  { name: "effective_date", label: "Effective date", kind: "date", hint: "Only kept if the decision passed. Leave it empty to keep the date on record." },
+];
+
 /** For a decision that is only now written down. */
 export const settledField: RecordField = {
   ...outcomeFields[0], label: "Outcome", required: false,
@@ -55,7 +61,15 @@ export const meetingField = (openMeetings: Meeting[], value?: string): RecordFie
   options: openMeetings.map((m) => ({ id: m.id, label: m.title })),
 });
 
-export const decisionFields = (was?: { title?: string; rationale?: string | null } | null, titleName = "title", titleLabel = "Decision"): RecordField[] => [
+/** Title and rationale first: the rest can wait. Without `members` there is nobody to choose as owner. */
+export const decisionFields = (was?: Partial<Decision> | null, titleName = "title", titleLabel = "Decision", members: BoardMember[] = []): RecordField[] => [
   { name: titleName, label: titleLabel, required: true, value: was?.title },
   { name: "rationale", label: "Rationale", kind: "long", value: was?.rationale },
+  { name: "topic", label: "Topic", value: was?.topic },
+  { name: "requested_approval", label: "Approval asked for", value: was?.requested_approval },
+  ...(members.length === 0 ? [] : [{
+    name: "owner_board_member_id", label: "Owner", kind: "select" as const, value: was?.owner_board_member_id,
+    options: members.filter((m) => m.active || m.id === was?.owner_board_member_id).map((m) => ({ id: m.id, label: m.full_name })),
+  }]),
+  { name: "effective_date", label: "Effective date", kind: "date", value: was?.effective_date },
 ];

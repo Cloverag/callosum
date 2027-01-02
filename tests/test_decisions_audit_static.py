@@ -21,6 +21,8 @@ MUTATORS = {
     "record_stance",
     "transition_decision_status",
     "supersede_decision",
+    "add_evidence",
+    "remove_evidence",
 }
 
 

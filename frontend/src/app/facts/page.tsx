@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useCanEdit } from "@/components/session-gate";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { EmptyList } from "@/components/ui/empty-list";
 import { DocumentLink } from "@/components/ui/document-link";
@@ -44,12 +45,12 @@ export default function FactsPage() {
   const [people, setPeople] = useState(new Set<string>());
   useEffect(() => void boardMembersApi.list({ active: "all" }).then((all) => setPeople(new Set(all.map((m) => m.full_name.toLowerCase()))), () => {}), []);
 
-  async function decide(fact: Fact, action: "approve" | "reject") {
+  async function decide(fact: Fact, action: "approve" | "reject", reason?: string) {
     if (busy) return; // one at a time, without greying out the others
     setBusy(fact.id);
     setFailed(null);
     try {
-      await factsApi.decide(fact.id, action);
+      await factsApi.decide(fact.id, action, reason);
       const settled = { ...decided, [fact.id]: action };
       setAnnouncement(`${action === "approve" ? "Approved" : "Rejected"}: ${nameOf(fact)}.`);
       // The next ones, once all of these are done.
@@ -119,7 +120,7 @@ export default function FactsPage() {
                         busy={busy === f.id}
                         disabled={busy === f.id}
                         failed={failed?.id === f.id ? failed.error : null}
-                        onDecide={(action) => decide(f, action)}
+                        onDecide={(action, reason) => decide(f, action, reason)}
                       />
                     </li>
                   ))}
@@ -129,6 +130,93 @@ export default function FactsPage() {
           </>
         )}
       </div>
+
+      <Rejected
+        onReturned={(fact) => {
+          // It is waiting again, so it no longer stands in the list as rejected.
+          setDecided((was) => Object.fromEntries(Object.entries(was).filter(([id]) => id !== fact.id)));
+          setAnnouncement(`Back in the queue: ${nameOf(fact)}.`);
+          void load();
+        }}
+      />
+    </div>
+  );
+}
+
+/** What somebody turned down. Closed, and not read, until asked for. */
+function Rejected({ onReturned }: { onReturned: (fact: Fact) => void }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <details className="mt-8" onToggle={(e) => setOpen(e.currentTarget.open)}>
+      <summary className="cursor-pointer py-1 text-lg font-semibold text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">Rejected</summary>
+      {open && <RejectedList onReturned={onReturned} />}
+    </details>
+  );
+}
+
+function RejectedList({ onReturned }: { onReturned: (fact: Fact) => void }) {
+  const canEdit = useCanEdit();
+  const [list, setList] = useState<Awaited<ReturnType<typeof factsApi.rejected>> | null>(null);
+  const [error, setError] = useState<ApiError | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [failed, setFailed] = useState<{ id: string; error: ApiError } | null>(null);
+  const here = useRef<HTMLDivElement>(null);
+  const load = useCallback(() => factsApi.rejected().then(setList, (e) => setError(asApiError(e))), []);
+  useEffect(() => void load(), [load]);
+  useSaved(load);
+
+  async function putBack(fact: Fact) {
+    if (busy) return;
+    setBusy(fact.id);
+    setFailed(null);
+    try {
+      await factsApi.putBack(fact.id);
+      await load();
+      onReturned(fact);
+      here.current?.focus(); // the button that had focus has gone
+    } catch (e) {
+      const error = asApiError(e);
+      setFailed({ id: fact.id, error });
+      if (error.status === 409 || error.status === 404) await load();
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  return (
+    <div ref={here} tabIndex={-1} className="mt-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">
+      {error ? (
+        <LoadFailed what="Rejected facts" error={error} />
+      ) : !list ? (
+        <ListLoading what="rejected facts" />
+      ) : (
+        <>
+          <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
+            <span>{list.total === 0 ? "No rejected fact that you can read." : `${list.total} rejected${list.total > list.facts.length ? `, showing the newest ${list.facts.length}` : ""}`}</span>
+            {list.withheld > 0 && <Badge tone="warning">{list.withheld} above your clearance</Badge>}
+          </div>
+          {failed && !list.facts.some((f) => f.id === failed.id) && <p role="alert" className="mb-3 text-sm text-foreground">That one has left this list. {serverMessage(failed.error)}</p>}
+          {list.facts.length > 0 && (
+            <Card>
+              <ul className="divide-y divide-border">
+                {list.facts.map((f) => (
+                  <li key={f.id}>
+                    <Entry
+                      className="py-4"
+                      margin={<>{f.decided_at && <span>{formatDate(f.decided_at)}</span>}<DocumentLink id={f.document_id}>{f.document_title}</DocumentLink></>}
+                      actions={canEdit && <Button size="sm" variant="secondary" loading={busy === f.id} onClick={() => putBack(f)} aria-label={`Put back for review: ${nameOf(f)}`}>Put back for review</Button>}
+                    >
+                      <p className="font-semibold break-words text-foreground">{nameOf(f)}</p>
+                      <p className="mt-1 text-sm break-words text-muted-foreground">Rejected by {f.decided_by ?? "somebody no longer named"}. {f.reason ? `Why: ${f.reason}` : "No reason was given."}</p>
+                      {failed?.id === f.id && <p role="alert" className="mt-2 text-sm text-danger-emphasis"><SaveFailed error={failed.error} what="put back" /></p>}
+                    </Entry>
+                  </li>
+                ))}
+              </ul>
+            </Card>
+          )}
+        </>
+      )}
     </div>
   );
 }
@@ -145,7 +233,7 @@ function FactEntry({ fact, onBoard, decided, busy, disabled, failed, onDecide }:
   busy: boolean;
   disabled: boolean;
   failed: ApiError | null;
-  onDecide: (action: "approve" | "reject") => void;
+  onDecide: (action: "approve" | "reject", reason?: string) => void;
 }) {
   const canEdit = useCanEdit();
   const name = nameOf(fact);

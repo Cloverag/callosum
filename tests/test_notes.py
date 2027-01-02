@@ -324,6 +324,11 @@ def test_what_is_approved_keeps_the_level_of_the_notes(b):
     source = decisions.decision_history(made.result_id, **top).source
     assert (source.quote, source.notes_title, source.suggested_text) == (LINE_DECISION, "Notes", "Move the launch to March")
     assert commitments.commitment_history(act.result_id, **top).source.quote == LINE_ACTION
+    # One passage above the reader: the title and quote still show, but not a way into the notes.
+    assert source.document_id
+    _admin("UPDATE chunk SET sensitivity = 4 WHERE document_id = %s", (source.document_id,))
+    assert decisions.decision_history(made.result_id, **top).source.document_id is None
+    assert decisions.decision_history(made.result_id, workspace_id=b.ws, clearance=4).source.document_id
     for clearance, seen in ((3, (1, 0)), (2, (0, 1))):
         d = decisions.get_decision(on.id, workspace_id=b.ws, clearance=clearance)
         assert (len(d.stances), d.withheld_stances) == seen

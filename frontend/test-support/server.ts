@@ -60,6 +60,16 @@ const RECORDS: Record<string, unknown> = {
     },
     { ...base, id: "x2", meeting_id: "m1", agenda_item_id: null, title: "Hire a CFO", rationale: null, status: "approved", superseded_by_id: null, sensitivity: 3, withheld_stances: 1, stances: [] },
   ],
+  "/api/decisions/topics": ["Pricing"],
+  "/api/decisions/x1/record": {
+    decision: {
+      ...base, id: "x1", meeting_id: "m1", agenda_item_id: null, title: "Adopt the plan", rationale: "It is cheaper.", topic: "Pricing", requested_approval: null, owner_board_member_id: null, owner_name: null,
+      effective_date: null, settled_at: null, settled_by: null, status: "proposed", superseded_by_id: null, sensitivity: 0, withheld_stances: 0, stances: [],
+    },
+    meeting_title: "Q3 board", meeting_date: T, replaces: [{ id: "x2", title: "Hire a CFO", status: "approved" }], replaced_by: null, replaced_by_withheld: false,
+    evidence: [{ id: "e1", document_id: "d1", document_title: "Board deck", quote: "Let us adopt it.", added_by: "Pat Lee", added_at: T }], evidence_withheld: 1,
+    resolutions: [{ id: "r1", title: "Resolved to adopt", status: "draft" }], commitments: [{ id: "c1", title: "Send the forecast", status: "open", owner_name: "Pat Lee", due_date: "2026-01-01" }], commitments_withheld: 0,
+  },
   "/api/decisions/x1/history": {
     source: { notes_title: "Q3 notes", quote: "Adopt the plan, then.", suggested_text: "Adopt a plan", approved_by: "Pat Lee" },
     corrections: [

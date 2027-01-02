@@ -21,14 +21,17 @@ import type { BadgeTone } from "@/components/ui/badge";
 
 /** `meridian/decisions.py:25-29`. There is no "pending"; a new decision is `proposed`. */
 import { apiGet, apiPatch, apiPost } from "@/lib/http";
+import type { CommitmentStatus } from "@/lib/commitments";
 import type { RecordHistory } from "@/lib/corrections";
+import type { ResolutionStatus } from "@/lib/resolutions";
 
 export type DecisionStatus =
   | "proposed"
   | "approved"
   | "rejected"
   | "superseded"
-  | "deferred";
+  | "deferred"
+  | "withdrawn";
 
 export const DECISION_STATUS_LABEL: Record<DecisionStatus, string> = {
   proposed: "Proposed",
@@ -37,6 +40,7 @@ export const DECISION_STATUS_LABEL: Record<DecisionStatus, string> = {
   rejected: "Not passed",
   superseded: "Superseded",
   deferred: "Deferred",
+  withdrawn: "Withdrawn",
 };
 
 export const DECISION_STATUS_TONE: Record<DecisionStatus, BadgeTone> = {
@@ -45,6 +49,7 @@ export const DECISION_STATUS_TONE: Record<DecisionStatus, BadgeTone> = {
   rejected: "danger",
   superseded: "neutral",
   deferred: "warning",
+  withdrawn: "neutral",
 };
 
 export const DECISION_STATUSES = Object.keys(DECISION_STATUS_LABEL) as DecisionStatus[];
@@ -52,7 +57,7 @@ export const DECISION_STATUSES = Object.keys(DECISION_STATUS_LABEL) as DecisionS
 /**
  * The domain state machine, copied from `_ALLOWED_TRANSITIONS`.
  *
- * Four of the five states are terminal. `approved` is terminal here because its
+ * Five of the six states are terminal. `approved` is terminal here because its
  * only exit is `supersede_decision()`, which creates a *new* decision rather than
  * mutating this one — that is what keeps an approved decision immutable.
  *
@@ -61,15 +66,16 @@ export const DECISION_STATUSES = Object.keys(DECISION_STATUS_LABEL) as DecisionS
  * the minutes and voting record of the meeting that deferred it stay intact.
  */
 export const DECISION_TRANSITIONS: Record<DecisionStatus, DecisionStatus[]> = {
-  proposed: ["approved", "rejected", "deferred"],
+  proposed: ["approved", "rejected", "deferred", "withdrawn"],
   approved: [],
   rejected: [],
   superseded: [],
   deferred: [],
+  withdrawn: [],
 };
 
-/** Work can be added to a decision unless the board turned it down or replaced it. */
-export const takesWork = (d: Pick<Decision, "status">) => d.status !== "rejected" && d.status !== "superseded";
+/** Work can be added to a decision unless it was turned down, taken back or replaced. */
+export const takesWork = (d: Pick<Decision, "status">) => d.status !== "rejected" && d.status !== "superseded" && d.status !== "withdrawn";
 
 /** The status as a reader needs it. The record of an approved decision never changes, so what the documents say happened later is added. */
 export const decisionState = (d: Pick<Decision, "status">, replaced: boolean): { label: string; tone: BadgeTone } =>
@@ -150,6 +156,14 @@ export type Decision = {
   workspace_id: string;
   title: string;
   rationale: string | null;
+  topic: string | null;
+  requested_approval: string | null;
+  owner_board_member_id: string | null;
+  owner_name: string | null;
+  effective_date: string | null; // YYYY-MM-DD
+  settled_at: string | null; // ISO
+  /** The name of the person who recorded the outcome. */
+  settled_by: string | null;
   status: DecisionStatus;
   /** The decision that replaces this one, or is proposed to while this one is still `approved`. */
   superseded_by_id: string | null;
@@ -188,11 +202,32 @@ export function supersededBy<T extends Pick<Decision, "id">>(d: Pick<Decision, "
 /** Meetings whose decisions can no longer be added or changed (`meridian/decisions.py`). */
 export const DECISION_LOCKED_MEETING_STATUSES: ReadonlySet<string> = new Set(["completed", "cancelled"]);
 
-export type DecisionCreate = { meeting_id: string; title: string; rationale: string | null };
+/** What a decision may say beyond its title and rationale (FR-DEC-01). */
+type DecisionDetails = { topic?: string | null; requested_approval?: string | null; owner_board_member_id?: string | null; effective_date?: string | null };
+export type DecisionCreate = DecisionDetails & { meeting_id: string; title: string; rationale: string | null };
 /** What the board settled on. A proposed decision can still be settled after its meeting has finished. */
 export type DecisionOutcome = Exclude<DecisionStatus, "proposed" | "superseded">;
-export type DecisionReplacement = { expected_version: number; new_title: string; meeting_id: string; rationale: string | null };
-export type DecisionCorrection = { expected_version: number; reason: string; title?: string; rationale?: string | null };
+export type DecisionReplacement = DecisionDetails & { expected_version: number; new_title: string; meeting_id: string; rationale: string | null };
+export type DecisionCorrection = DecisionDetails & { expected_version: number; reason: string; title?: string; rationale?: string | null };
+
+export type Evidence = { id: string; document_id: string; document_title: string; quote: string; added_by: string | null; added_at: string };
+type Related = { id: string; title: string; status: DecisionStatus };
+
+/** Everything on one decision's own page. What is above the reader's clearance is counted, not shown. */
+export type DecisionRecord = {
+  decision: Decision;
+  meeting_title: string;
+  meeting_date: string | null;
+  /** The decisions this one replaces, or is proposed to. */
+  replaces: Related[];
+  replaced_by: Related | null;
+  replaced_by_withheld: boolean;
+  evidence: Evidence[];
+  evidence_withheld: number;
+  resolutions: { id: string; title: string; status: ResolutionStatus }[];
+  commitments: { id: string; title: string; status: CommitmentStatus; owner_name: string | null; due_date: string | null }[];
+  commitments_withheld: number;
+};
 
 /**
  * Adds a decision and, where the board has settled it already, its outcome. These are two writes. When
@@ -224,8 +259,29 @@ export const decisionsApi = {
     return decisions.sort((a, b) => b.created_at.localeCompare(a.created_at));
   },
 
-  async page(opts: { limit: number; after?: string; status?: DecisionStatus[] }): Promise<DecisionPage> {
+  async page(opts: { limit: number; after?: string; status?: DecisionStatus[]; meeting_id?: string; topic?: string; q?: string }): Promise<DecisionPage> {
     return apiGet<DecisionPage>("/decisions/page", opts);
+  },
+
+  async topics(): Promise<string[]> {
+    return apiGet<string[]>("/decisions/topics");
+  },
+
+  async record(id: string): Promise<DecisionRecord> {
+    return apiGet<DecisionRecord>(`/decisions/${encodeURIComponent(id)}/record`);
+  },
+
+  async addEvidence(id: string, body: { document_id: string; quote: string }): Promise<void> {
+    await apiPost(`/decisions/${encodeURIComponent(id)}/evidence`, body);
+  },
+
+  async removeEvidence(id: string, evidenceId: string): Promise<void> {
+    await apiPost(`/decisions/${encodeURIComponent(id)}/evidence/${encodeURIComponent(evidenceId)}/remove`);
+  },
+
+  /** Recording again for the same person replaces what they said before. */
+  async stance(id: string, body: { person_name: string; stance: Stance; comment: string | null }): Promise<void> {
+    await apiPost(`/decisions/${encodeURIComponent(id)}/stance`, body);
   },
 
   async get(id: string): Promise<Decision> {
@@ -242,8 +298,9 @@ export const decisionsApi = {
     return apiPatch<Decision>(`/decisions/${encodeURIComponent(id)}`, body);
   },
 
-  async settle(id: string, new_status: DecisionOutcome, expected_version: number): Promise<Decision> {
-    return apiPost<Decision>(`/decisions/${encodeURIComponent(id)}/transition`, { new_status, expected_version });
+  /** `effective_date` only with "approved"; left out, the one on record stays. */
+  async settle(id: string, new_status: DecisionOutcome, expected_version: number, effective_date?: string): Promise<Decision> {
+    return apiPost<Decision>(`/decisions/${encodeURIComponent(id)}/transition`, { new_status, expected_version, effective_date });
   },
 
   /**

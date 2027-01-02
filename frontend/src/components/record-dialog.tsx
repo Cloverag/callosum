@@ -1,10 +1,11 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { asApiError } from "@/components/ui/load-failed";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogCancel } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { serverMessage } from "@/lib/error-text";
 import { SaveFailed } from "@/components/ui/save-failed";
 import { useKept } from "@/lib/kept";
 import { cn } from "@/lib/utils";
@@ -24,6 +25,10 @@ export type RecordField = {
   /** Said under the field, for what the label cannot say. */
   hint?: string;
   action?: RecordFieldAction;
+  /** Writes the field from something already on record, and says so under it. Typed text is replaced only after asking. */
+  fill?: { label: string; /** The field that must be chosen first. */ needs?: string; read: (values: Record<string, string>) => Promise<{ value: string; note: string }> };
+  /** Filling it in alone is not a change to the record. */
+  aside?: boolean;
   /** What to look at again in what was typed. It does not stop anybody. */
   warn?: (value: string) => string | false | undefined;
   /** Height of a "long" field. */
@@ -74,9 +79,18 @@ export function RecordDialog({
   const id = useId();
   const start = Object.fromEntries(fields.map((f) => [f.name, f.value ?? ""]));
   // Named by the record and by what it says now, so a draft never lands on another one, or on a newer version of this one.
-  const { value: draft, set: setDraft, forget, wasKept } = useKept(`${title}:${record}:${JSON.stringify(start)}`, { values: start, reason: "" });
+  const { value: draft, set: setDraft, forget, wasKept } = useKept(`${title}:${record}:${JSON.stringify(start)}`, { values: start, reason: "", note: null as { field: string; text: string } | null });
   const { values, reason } = draft;
   const [busy, setBusy] = useState(false);
+  const [filling, setFilling] = useState(false);
+  const [replacing, setReplacing] = useState<string | null>(null);
+  const [unfilled, setUnfilled] = useState<string | null>(null);
+  // An answer that arrives after the form closed must not become a draft of it.
+  const here = useRef(true);
+  useEffect(() => {
+    here.current = true;
+    return () => void (here.current = false);
+  }, []);
   const [failed, setFailed] = useState<React.ReactNode>(null);
   /** The one the server would not take. */
   const [refused, setRefused] = useState<string | null>(null);
@@ -87,7 +101,7 @@ export function RecordDialog({
   const badEmail = fields.some((f) => f.kind === "email" && values[f.name].trim() !== "" && !/^\S+@\S+\.\S+$/.test(values[f.name].trim()));
   const needed = [
     ...fields.filter((f) => f.required && values[f.name].trim() === "").map((f) => f.label.toLowerCase()),
-    ...(mustChange && fields.every((f) => values[f.name].trim() === (f.value ?? "").trim()) ? ["a change"] : []),
+    ...(mustChange && fields.every((f) => f.aside || values[f.name].trim() === (f.value ?? "").trim()) ? ["a change"] : []),
     ...(correcting && reason.trim() === "" ? ["why you are changing it"] : []),
   ];
 
@@ -120,6 +134,22 @@ export function RecordDialog({
     }
   }
 
+  /** The fields stand still meanwhile, so nothing typed is lost under what arrives. */
+  async function fill(f: RecordField) {
+    setReplacing(null);
+    setUnfilled(null);
+    setFilling(true);
+    try {
+      const { value, note } = await f.fill!.read(values);
+      if (!here.current) return;
+      setDraft({ ...draft, values: { ...values, [f.name]: value }, note: { field: f.name, text: note } });
+      setTimeout(() => document.getElementById(`${id}-${f.name}`)?.focus());
+    } catch (e) {
+      if (here.current) setUnfilled(serverMessage(asApiError(e)));
+    }
+    if (here.current) setFilling(false);
+  }
+
   /** Where the keyboard starts: at the first thing still missing. */
   const [first] = useState(() => fields.find((f) => f.required && !values[f.name].trim())?.name);
 
@@ -131,13 +161,13 @@ export function RecordDialog({
       onClose={close}
       needed={needed}
       failed={failed}
-      unsaved={wasKept || unsaved}
+      unsaved={wasKept || unsaved || draft.note !== null}
       title={title}
       description={about ? <><p className="mt-1 mb-1 font-semibold break-words text-foreground">{about}</p>{description}</> : description}
       footer={
         <>
           <DialogCancel />
-          <Button variant={danger ? "danger" : "primary"} onClick={save} disabled={needed.length > 0 || badEmail} loading={busy}>
+          <Button variant={danger ? "danger" : "primary"} onClick={save} disabled={needed.length > 0 || badEmail || filling} loading={busy}>
             {saveLabel}
           </Button>
         </>
@@ -156,6 +186,7 @@ export function RecordDialog({
             maxLength: f.maxLength,
             onBlur: () => setLeft(new Set(left).add(f.name)),
             value: values[f.name],
+            disabled: filling,
             onChange: (e: { target: { value: string } }) => {
               if (refused === f.name) setRefused(null);
               setDraft({ ...draft, values: { ...values, [f.name]: e.target.value } });
@@ -181,6 +212,17 @@ export function RecordDialog({
               )}
               {f.hint && <p id={`${id}-${f.name}-hint`} className="text-xs text-muted-foreground">{f.hint}</p>}
               {f.action && <Button size="sm" variant="ghost" className="-my-1 -ml-3 self-start max-sm:-ml-2" disabled={busy} onClick={() => { forget(); f.action!.onPress(values); }}>{f.action.label}</Button>}
+              {f.fill && (replacing === f.name ? (
+                <div role="group" aria-label={f.fill.label} className="flex flex-wrap items-center gap-2">
+                  <p role="status" className="w-full text-sm text-foreground">This replaces what you have written here.</p>
+                  <Button key="keep" size="sm" variant="secondary" autoFocus onClick={() => setReplacing(null)}>Keep my text</Button>
+                  <Button key="replace" size="sm" variant="danger" onClick={() => fill(f)}>Replace it</Button>
+                </div>
+              ) : (
+                <Button size="sm" variant="secondary" className="self-start" loading={filling} disabled={busy || (!!f.fill.needs && !values[f.fill.needs])} onClick={() => (values[f.name].trim() ? setReplacing(f.name) : fill(f))}>{f.fill.label}</Button>
+              ))}
+              {f.fill && unfilled && <p role="alert" className="text-sm text-danger-emphasis">No draft was made. {unfilled}</p>}
+              {draft.note?.field === f.name && <p role="status" className="text-sm text-muted-foreground">{draft.note.text}</p>}
               {f.warn?.(values[f.name]) && <p role="status" className="text-sm text-warning-emphasis">{f.warn(values[f.name])}</p>}
               {wrong && <p id={`${id}-${f.name}-wrong`} role="alert" className="text-sm text-danger-emphasis">This is not a whole email address.</p>}
               {!wrong && refused === f.name && <p id={`${id}-${f.name}-wrong`} className="text-sm text-danger-emphasis">This was not accepted. Check it and save again.</p>}

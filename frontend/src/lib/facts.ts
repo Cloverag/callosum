@@ -25,11 +25,20 @@ export type Fact = {
 /** The first page of the queue, everything waiting, and a count of what the reader may not see. */
 export type FactQueue = { facts: Fact[]; total: number; withheld: number };
 
+export type RejectedFact = Fact & { reason: string | null; decided_by: string | null; decided_at: string | null };
+
 export const factsApi = {
   async list(): Promise<FactQueue> {
     return apiGet<FactQueue>("/facts");
   },
-  async decide(id: string, action: "approve" | "reject"): Promise<void> {
-    await apiPost(`/facts/${encodeURIComponent(id)}/${action}`);
+  async decide(id: string, action: "approve" | "reject", reason?: string): Promise<void> {
+    await apiPost(`/facts/${encodeURIComponent(id)}/${action}`, reason ? { reason } : undefined);
+  },
+  async rejected(): Promise<{ facts: RejectedFact[]; total: number; withheld: number }> {
+    return apiGet("/facts/rejected");
+  },
+  /** A rejected fact waits for review again. */
+  async putBack(id: string): Promise<void> {
+    await apiPost(`/facts/${encodeURIComponent(id)}/return`);
   },
 };

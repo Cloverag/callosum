@@ -64,7 +64,7 @@ export function MinutesCard({
             <ul className="mt-2 space-y-3">
               {decided.map((d) => (
                 <li key={d.id}>
-                  <Link href={`/decisions#${d.id}`} className="font-medium break-words text-accent-emphasis underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">{d.title}</Link>
+                  <Link href={`/decisions/${d.id}`} className="font-medium break-words text-accent-emphasis underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">{d.title}</Link>
                   <p className="mt-0.5 flex flex-wrap items-center gap-x-3 text-xs text-muted-foreground"><DecisionBadge decision={d} memory={memory} />{stanceCount(d)}</p>
                 </li>
               ))}
@@ -97,6 +97,7 @@ export function MinutesCard({
           {drafted ? "Correction drafted:" : "Corrected by"} version {replacement.version_no}
         </a>
       )}
+      {minutes.correction_reason && <p className="mt-1 text-sm break-words whitespace-pre-line text-muted-foreground">Corrected because: {minutes.correction_reason}</p>}
       <RecordText className="mt-3">{minutes.body}</RecordText>
     </Entry>
   );

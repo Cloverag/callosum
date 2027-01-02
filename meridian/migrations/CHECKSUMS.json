@@ -193,5 +193,10 @@
     "downgrade": "e3061fefdd8163c76d534d33fe0cf24548993555f9ff6a539b29811a8217ec79",
     "header": "f0206a117c77d37f0e8e956e3bcf0c8c55b1afa50a449db30e2886e38ef2bf60",
     "upgrade": "24cb79e2dad2e49d1914fe07b037d10ab85911a866c4ddcb29ca5041fcdc1df0"
+  },
+  "0040_decision_record": {
+    "downgrade": "c8fd1c107cadc2648dc04ee12c0a2f50093c59a3efde555069bedb4868126724",
+    "header": "f18668e3d1d896404d049d4f0eeb7e1fb96c956f54e688bfd25caaaf8cefb232",
+    "upgrade": "a57c4267f8b73b03755dafb233258c7900cb39332df7f7bc6b3b0ec700a9312b"
   }
 }

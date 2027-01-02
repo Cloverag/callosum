@@ -38,6 +38,7 @@ import type { ApiError } from "@/lib/http";
 import { meetingState, isPast, isScheduled, meetingsApi, type Meeting } from "@/lib/meetings";
 import { MINUTES_STATUS_LABEL, MINUTES_STATUS_TONE, minutesApi } from "@/lib/minutes";
 import { packsApi, resolveItems } from "@/lib/packs";
+import { RESOLUTION_STATUS_LABEL, RESOLUTION_STATUS_TONE, resolutionsApi } from "@/lib/resolutions";
 import { MaterialList } from "../material-list";
 import { Attendance, wasHeld } from "./attendance";
 import { cn, formatDay } from "@/lib/utils";
@@ -88,7 +89,7 @@ function MeetingView({ id }: { id: string }) {
     void Promise.allSettled([
       agendaApi.list(id), readPack(id), readRecorded(id), graphApi.get(), packsApi.review(id),
       notesApi.list(id), meetingsApi.material(id), boardMembersApi.list(),
-      meetingsApi.attendees(id), boardMembersApi.list({ active: "all" }),
+      meetingsApi.attendees(id), boardMembersApi.list({ active: "all" }), readResolutions(),
     ]);
   }, [id]);
   const [changed, setChanged] = useState<Meeting | null>(null);
@@ -402,6 +403,8 @@ function Documents({ rows }: { rows: PackRow[] }) {
 
 const readRecorded = (meetingId: string) =>
   Promise.all([decisionsApi.list({ meeting_id: meetingId }), minutesApi.list({ meeting_id: meetingId })]);
+/** Every resolution: the API has no filter by meeting, so the meeting's decisions pick them out. */
+const readResolutions = () => resolutionsApi.list();
 /** Every commitment's title, and only when memory names work here: one recorded elsewhere counts. Unread, no work is named. */
 const readTitles = (wanted: string) =>
   wanted ? commitmentsApi.brief().then((all) => all.map((c) => c.title), () => null) : Promise.resolve(null);
@@ -412,6 +415,8 @@ function Recorded({ meeting }: { meeting: Meeting }) {
   const read = useMemory();
   const memory = read ?? null;
   const [decisions, versions] = data ?? [[], []];
+  const resolutions = useRead(readResolutions, meeting.id);
+  const ours = resolutions.data?.filter((r) => decisions.some((d) => d.id === r.decision_id));
   const taken = decisions.map((d) => d.title);
   const { data: titles } = useRead(readTitles, data && unrecorded(memory, meeting.title, taken, []).work.length ? "yes" : "");
   // Unread commitments could make recorded work look forgotten, so then no work is named.
@@ -439,7 +444,7 @@ function Recorded({ meeting }: { meeting: Meeting }) {
               {decisions.map((d) => (
                 <li key={d.id}>
                   <Entry className="py-4" margin={<DecisionBadge decision={d} memory={read} />}>
-                    <Link href={`/decisions#${d.id}`} className="font-semibold break-words text-foreground underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">{d.title}</Link>
+                    <Link href={`/decisions/${d.id}`} className="font-semibold break-words text-foreground underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">{d.title}</Link>
                     {d.rationale && <RecordText className="mt-1">{d.rationale}</RecordText>}
                     <Stances decision={d} memory={memory} />
                   </Entry>
@@ -447,6 +452,26 @@ function Recorded({ meeting }: { meeting: Meeting }) {
               ))}
             </ul>
           )}
+          <section aria-labelledby="resolutions-heading" className="border-t border-border">
+            <h3 id="resolutions-heading" className="px-5 pt-4 text-sm font-semibold text-foreground sm:px-6">Resolutions</h3>
+            {resolutions.error ? (
+              <Failed what="Resolutions" error={resolutions.error} />
+            ) : !ours ? (
+              <Reading what="resolutions" />
+            ) : ours.length === 0 ? (
+              <p className={inset}>No resolution is recorded for these decisions.</p>
+            ) : (
+              <ul className="divide-y divide-border">
+                {ours.map((r) => (
+                  <li key={r.id}>
+                    <Entry className="py-4" margin={<Badge tone={RESOLUTION_STATUS_TONE[r.status]}>{RESOLUTION_STATUS_LABEL[r.status]}</Badge>}>
+                      <Link href={`/resolutions#${r.id}`} className="font-semibold break-words text-foreground underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">{r.title}</Link>
+                    </Entry>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
           {named && (
             <div className="border-t border-border px-5 pt-4 pb-2 sm:px-6">
               <h3 className="text-sm font-semibold text-foreground">Not recorded yet: {named} in its documents</h3>

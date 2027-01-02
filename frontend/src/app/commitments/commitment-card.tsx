@@ -106,7 +106,7 @@ export function CommitmentCard({
           {decisionTitle && (
             <p className="mt-3 text-sm text-muted-foreground">
               From the decision{" "}
-              <Link href={`/decisions#${commitment.decision_id}`} className="break-words text-accent-emphasis underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">{decisionTitle}</Link>
+              <Link href={`/decisions/${commitment.decision_id}`} className="break-words text-accent-emphasis underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">{decisionTitle}</Link>
             </p>
           )}
         </>

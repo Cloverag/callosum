@@ -667,6 +667,21 @@ without help from us. Results are written with their commit.
 **Work:** deliver decision review/detail, citations, positions, supersession, draft/final
 minutes versioning, proposal/quarantine review, timeline, filters, and source drill-down.
 
+**Built 2027-01-02, not accepted** (migration `0040`; the exit gate needs a maintainer who did not build it):
+
+| Part | What a person can do now |
+|---|---|
+| Decision page `/decisions/[id]` | See one decision whole: outcome, who recorded it and when, topic, approval asked for, owner, effective date, rationale, positions, evidence, what it replaced and what replaced it, its resolutions and commitments. What nobody recorded says so |
+| Evidence | Attach the exact words of a document. The server finds them in the text or refuses. Only readers cleared for the whole document see them, and the others see how many there are |
+| Search and filters | By words, topic, meeting and status, newest meeting first |
+| Positions | Record who stood where from the app. Before, only approved meeting notes could |
+| Minutes | Draft them from the meeting's records, using only what everybody here may read. A correction can say why |
+| Proposal review | Give a reason for a rejection, see what was rejected, bring it back |
+| Immutability | The database itself refuses to change a settled decision, its positions, or final minutes |
+
+Approving several facts at once (FR-DEC-04, "controlled batches") is **not** built: the repository's rules forbid it.
+Changing that is for both maintainers, and it is listed in P8.5.
+
 **Exit:** a founder can reconstruct decision/rationale/stakeholders/evidence/reversal;
 published minutes/decisions are immutable versions; research quality and RBAC do not regress.
 
@@ -681,6 +696,18 @@ in the next meeting.
 **Exit:** execution-required decisions have commitments or a recorded exception; external
 delivery is confirmed/idempotent/observable; informal actions, commitments, and resolutions
 remain distinct.
+
+## P8.5 — Issues found while building P7 and P8
+
+Added 2027-01-02 at Devguru's direction. Not a counted phase. Everything found on the way that did not belong in
+the pull request of its phase is listed here, then fixed in one branch of its own.
+
+| # | Issue | State |
+|---|---|---|
+| 1 | Approving several facts at once (FR-DEC-04). The rules say one at a time, because each approval writes to the memory | For both maintainers |
+| 2 | `/api/ask` answers from documents and approved facts, not from the decision records. A question about a decision that is in no document finds nothing | Open |
+| 3 | The meeting page reads every resolution of the company to show those of one meeting | Open |
+| 4 | The search over decisions reads all of them: 0.3 s for 5,000 on a laptop | Noted in the code. An index past a thousand |
 
 ## P9 — Product quality gates and operations
 

@@ -115,6 +115,58 @@ def list_facts(*, clearance: int, workspace_id: str) -> FactQueue:
     )
 
 
+@dataclass(frozen=True)
+class RejectedFact(Fact):
+    reason: str | None
+    decided_by: str | None
+    decided_at: datetime | None
+
+
+@dataclass(frozen=True)
+class RejectedFacts:
+    #: The newest `PAGE` the caller may read.
+    facts: list[RejectedFact]
+    total: int
+    withheld: int
+
+
+def list_rejected(*, clearance: int, workspace_id: str) -> RejectedFacts:
+    """The facts a person turned down, newest first."""
+    rows = store.read(workspace_id, (
+        f"""
+            WITH rejected AS (
+                SELECT p.id, p.kind, p.payload, p.quote, p.created_at, c.text,
+                       p.quote_start - c.start_char AS quote_at,
+                       d.id AS document_id, d.title, d.doc_type,
+                       p.review_reason, p.reviewed_by, p.reviewed_at,
+                       greatest(d.sensitivity, c.sensitivity) <= %(c)s AS readable
+                {_SOURCE}
+                 WHERE p.status = 'rejected'
+            ), counts AS (
+                SELECT count(*) FILTER (WHERE readable) AS total,
+                       count(*) FILTER (WHERE NOT readable) AS withheld
+                  FROM rejected
+            )
+            SELECT counts.total, counts.withheld, r.*, w.name AS decided_by
+              FROM counts
+              LEFT JOIN (SELECT * FROM rejected WHERE readable
+                          ORDER BY reviewed_at DESC NULLS LAST, id LIMIT %(page)s) r ON true
+              LEFT JOIN principal w ON w.id = r.reviewed_by
+             ORDER BY r.reviewed_at DESC NULLS LAST, r.id
+            """,
+        {"c": clearance, "page": PAGE},
+    ))[0].fetchall()
+    return RejectedFacts(
+        facts=[
+            RejectedFact(**vars(_fact(r)), reason=r["review_reason"],
+                         decided_by=r["decided_by"], decided_at=r["reviewed_at"])
+            for r in rows if r["id"] is not None
+        ],
+        total=rows[0]["total"],
+        withheld=rows[0]["withheld"],
+    )
+
+
 def _sentence(text: str, start: int, end: int) -> str:
     """The sentence round a span, or the line where a sentence runs on."""
     before = [m.end() for m in re.finditer(r"[.!?]\s+|\n", text[:start])]
@@ -145,8 +197,8 @@ def _fact(row: dict) -> Fact:
     )
 
 
-def _waiting(conn, fact_id: str, clearance: int) -> dict:
-    """Lock one fact for a decision, or say why there is nothing to decide."""
+def _locked(conn, fact_id: str, clearance: int) -> dict:
+    """Lock one fact the caller may read."""
     row = conn.execute(
         f"""
         SELECT p.id, p.kind, p.status, p.payload, p.document_id {_SOURCE}
@@ -157,12 +209,18 @@ def _waiting(conn, fact_id: str, clearance: int) -> dict:
     ).fetchone()
     if row is None:
         raise FactNotFound(str(fact_id))
+    return row
+
+
+def _waiting(conn, fact_id: str, clearance: int) -> dict:
+    """Lock one fact for a decision, or say why there is nothing to decide."""
+    row = _locked(conn, fact_id, clearance)
     if row["status"] != "pending":
         raise FactLockedError(f"Somebody already decided this one: it was {row['status']}.")
     return row
 
 
-def _audit_fact(conn, fact: dict, action: str, actor_principal_id: str, workspace_id: str) -> None:
+def _audit_fact(conn, fact: dict, action: str, actor_principal_id: str, workspace_id: str, **extra) -> None:
     # `audit` is the aggregate type the duplicate-name review uses too. Ids only: the fact
     # may be more sensitive than a reader of the trail.
     audit.record_audit_event(
@@ -171,7 +229,7 @@ def _audit_fact(conn, fact: dict, action: str, actor_principal_id: str, workspac
         aggregate_id=fact["id"],
         action=action,
         actor_principal_id=actor_principal_id,
-        payload={"queue": "proposed_change", "kind": fact["kind"], "document_id": str(fact["document_id"])},
+        payload={"queue": "proposed_change", "kind": fact["kind"], "document_id": str(fact["document_id"]), **extra},
         workspace_id=workspace_id,
     )
 
@@ -183,11 +241,13 @@ def approve_fact(
     workspace_id: str,
     actor_principal_id: str,
     schedule: Callable[..., Any] | None = None,
+    reason: str | None = None,
 ) -> None:
     """Put one fact into the graph, in the name of the person who approved it.
 
     Raises `GraphStoreError` (503) when Neo4j is unavailable; the fact stays waiting.
     """
+    reason = (reason or "").strip() or None
     try:
         # Not the 60 s default, which suits a CLI run: an outage must not hold a worker.
         with store.neo(wait=2.0) as driver, store.pg(workspace_id) as conn:
@@ -199,7 +259,9 @@ def approve_fact(
                     raise
                 # The row is locked and waiting, so what is left is a missing endpoint.
                 raise FactLockedError(_missing_name(conn, fact["payload"], clearance)) from exc
-            _audit_fact(conn, fact, "approved", actor_principal_id, workspace_id)
+            # `store.approve` is frozen, so the reason goes in beside it, in the same transaction.
+            conn.execute("UPDATE proposed_change SET review_reason = %s WHERE id = %s", (reason, fact["id"]))
+            _audit_fact(conn, fact, "approved", actor_principal_id, workspace_id, reason_chars=len(reason or ""))
     except (DriverError, Neo4jError, OSError) as exc:
         log.exception("could not write an approved fact to the graph")
         raise graph.GraphStoreError(
@@ -222,18 +284,37 @@ def _missing_name(conn, payload: dict, clearance: int) -> str:
     ).fetchone()
     if rejected is None:
         return "Approve both names first. One of them is not in the memory yet."
-    return f"The name \"{rejected['name']}\" was rejected, so this cannot be approved. Reject it too."
+    return (f"The name \"{rejected['name']}\" was rejected, so this cannot be approved. "
+            "Bring the name back and approve it first, or reject this too.")
 
 
-def reject_fact(fact_id: str, *, clearance: int, workspace_id: str, actor_principal_id: str) -> None:
+def reject_fact(
+    fact_id: str, *, clearance: int, workspace_id: str, actor_principal_id: str, reason: str | None = None
+) -> None:
     """Turn one fact down. It stays on file as rejected and never reaches the graph."""
     with store.pg(workspace_id) as conn:
+        reason = (reason or "").strip() or None
         fact = _waiting(conn, fact_id, clearance)
         conn.execute(
-            "UPDATE proposed_change SET status = 'rejected', reviewed_by = %s, reviewed_at = now() WHERE id = %s",
-            (uuid.UUID(str(actor_principal_id)), fact["id"]),
+            "UPDATE proposed_change SET status = 'rejected', reviewed_by = %s, reviewed_at = now(),"
+            " review_reason = %s WHERE id = %s",
+            (uuid.UUID(str(actor_principal_id)), reason, fact["id"]),
         )
-        _audit_fact(conn, fact, "rejected", actor_principal_id, workspace_id)
+        _audit_fact(conn, fact, "rejected", actor_principal_id, workspace_id, reason_chars=len(reason or ""))
+
+
+def return_fact(fact_id: str, *, clearance: int, workspace_id: str, actor_principal_id: str) -> None:
+    """Make a rejected fact wait for review again. The trail keeps who rejected it."""
+    with store.pg(workspace_id) as conn:
+        fact = _locked(conn, fact_id, clearance)
+        if fact["status"] != "rejected":
+            raise FactLockedError("Only a rejected fact can be brought back.")
+        conn.execute(
+            "UPDATE proposed_change SET status = 'pending', reviewed_by = NULL, reviewed_at = NULL,"
+            " review_reason = NULL WHERE id = %s",
+            (fact["id"],),
+        )
+        _audit_fact(conn, fact, "status_changed", actor_principal_id, workspace_id, from_status="rejected")
 
 
 def scan_for_duplicates(workspace_id: str) -> None:

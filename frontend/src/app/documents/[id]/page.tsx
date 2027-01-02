@@ -136,7 +136,7 @@ function DocumentView({ id }: { id: string }) {
             ].map(([title, edges]) => (
               <section key={title} className="border-t border-border">
                 <h3 className="px-5 pt-5 text-base font-semibold break-words text-foreground sm:px-6">
-                  {decisions[title] ? <Link href={`/decisions#${decisions[title]}`} className="underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">{title}</Link> : title || "Also on record"}
+                  {decisions[title] ? <Link href={`/decisions/${decisions[title]}`} className="underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">{title}</Link> : title || "Also on record"}
                 </h3>
                 {title === MISSING && <p className="px-5 pt-1 text-sm text-muted-foreground sm:px-6">A person approved {edges.length === 1 ? "this" : "these"}, and the words are not in the document as quoted.</p>}
                 <ul className="divide-y divide-border">

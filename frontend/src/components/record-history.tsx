@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { asApiError } from "@/components/ui/load-failed";
 import { Button } from "@/components/ui/button";
+import { DocumentLink } from "@/components/ui/document-link";
 import { Entry } from "@/components/ui/entry";
 import { Passage } from "@/components/ui/passage";
 import type { RecordHistory as History } from "@/lib/corrections";
@@ -58,7 +59,9 @@ export function RecordHistory({
                     <Passage
                       verified
                       quote={data.source.quote}
-                      source={`From the notes “${data.source.notes_title}”. The AI wrote: ${data.source.suggested_text}`}
+                      source={data.source.document_id
+                        ? <>From the notes <DocumentLink id={data.source.document_id}>“{data.source.notes_title}”</DocumentLink>. The AI wrote: {data.source.suggested_text}</>
+                        : `From the notes “${data.source.notes_title}”. The AI wrote: ${data.source.suggested_text}`}
                     />
                   </Entry>
               </li>}

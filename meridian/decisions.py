@@ -7,26 +7,29 @@ modifying an approved decision outcome requires creating a new decision via `sup
 Design contract:
   - All database operations execute through `store.pg(workspace_id)` under `callosum_app` role,
     so Row-Level Security automatically enforces tenant isolation.
-  - Allowed status set: ('proposed', 'approved', 'rejected', 'superseded', 'deferred').
+  - Allowed status set: ('proposed', 'approved', 'rejected', 'superseded', 'deferred',
+    'withdrawn').
   - Allowed director stances: ('SUPPORTED', 'OPPOSED', 'APPROVED', 'REQUESTED').
-  - State machine: `proposed` -> `approved` | `rejected` | `deferred`. Direct status changes on
+  - State machine: `proposed` -> `approved` | `rejected` | `deferred` | `withdrawn`. Direct status changes on
     `approved` are disallowed; an `approved` decision becomes `superseded` only when the
     replacement proposed through `supersede_decision` is itself approved.
   - A finished meeting takes no new decisions, edits or stances, but what it left open can
     still be settled, and what it approved can be replaced by a later meeting.
   - Every update/transition/supersession is version-guarded by optimistic concurrency.
+  - Evidence is a document's own words a decision rests on. It may be added or marked removed in
+    any status, and only by someone cleared for the whole document.
 """
 
 import uuid
 from contextlib import nullcontext
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 
 import psycopg
 
-from callosum import store
+from callosum import ingest, store
 from callosum.store import DEFAULT_WORKSPACE_ID
-from meridian import audit, board_members, corrections, paging
+from meridian import audit, board_members, corrections, documents, paging
 from meridian.meetings import MeetingNotFound
 
 PROPOSED = "proposed"
@@ -34,15 +37,17 @@ APPROVED = "approved"
 REJECTED = "rejected"
 SUPERSEDED = "superseded"
 DEFERRED = "deferred"
+WITHDRAWN = "withdrawn"
 
-DECISION_STATUSES = frozenset({PROPOSED, APPROVED, REJECTED, SUPERSEDED, DEFERRED})
+DECISION_STATUSES = frozenset({PROPOSED, APPROVED, REJECTED, SUPERSEDED, DEFERRED, WITHDRAWN})
 
 _ALLOWED_TRANSITIONS: dict[str, frozenset[str]] = {
-    PROPOSED: frozenset({APPROVED, REJECTED, DEFERRED}),
+    PROPOSED: frozenset({APPROVED, REJECTED, DEFERRED, WITHDRAWN}),
     APPROVED: frozenset(),  # Only exit is an approved replacement (supersede_decision) -> SUPERSEDED
     REJECTED: frozenset(),
     SUPERSEDED: frozenset(),
     DEFERRED: frozenset(),
+    WITHDRAWN: frozenset(),
 }
 
 STANCE_SUPPORTED = "SUPPORTED"
@@ -58,6 +63,22 @@ ALLOWED_STANCES = frozenset({STANCE_SUPPORTED, STANCE_OPPOSED, STANCE_APPROVED, 
 _LOCKED_MEETING_STATUSES = frozenset({"completed", "cancelled"})
 
 _UNSET = object()
+
+#: A decision with the two names it only holds ids for. For SELECT and RETURNING alike.
+_COLUMNS = (
+    "decision.*, (SELECT name FROM principal WHERE id = decision.settled_by) AS settled_by_name,"
+    " (SELECT full_name FROM board_member WHERE id = decision.owner_board_member_id) AS owner_name"
+)
+
+#: `documents.read_text`'s rule: every passage, or nothing. Takes the clearance twice.
+_CLEARED_FOR_ALL = (
+    "d.sensitivity <= %s AND NOT EXISTS (SELECT 1 FROM chunk c WHERE c.document_id = d.id AND c.sensitivity > %s)"
+)
+
+_EVIDENCE_COLUMNS = (
+    "id, document_id, (SELECT title FROM document WHERE id = document_id) AS document_title, quote,"
+    " (SELECT name FROM principal WHERE id = added_by) AS added_by, added_at"
+)
 
 
 # ---------------------------------------------------------------------------
@@ -126,6 +147,28 @@ class Decision:
     #: Positions above the reader's clearance. Without the count, a hidden objection would
     #: read as nobody objecting (ADR-018).
     withheld_stances: int
+    topic: str | None
+    requested_approval: str | None
+    owner_board_member_id: str | None
+    owner_name: str | None
+    effective_date: date | None
+    #: When an outcome was recorded, and the name of who recorded it.
+    settled_at: datetime | None
+    settled_by: str | None
+
+
+@dataclass(frozen=True)
+class Evidence:
+    id: str
+    document_id: str
+    document_title: str
+    quote: str
+    added_by: str | None
+    added_at: datetime
+
+
+def _row_to_evidence(row: dict) -> Evidence:
+    return Evidence(**{**row, "id": str(row["id"]), "document_id": str(row["document_id"])})
 
 
 def _row_to_stance(row: dict) -> DecisionStance:
@@ -158,6 +201,13 @@ def _row_to_decision(row: dict, stances: tuple[list[DecisionStance], int] = ([],
         sensitivity=row["sensitivity"],
         stances=stances[0],
         withheld_stances=stances[1],
+        topic=row["topic"],
+        requested_approval=row["requested_approval"],
+        owner_board_member_id=str(row["owner_board_member_id"]) if row["owner_board_member_id"] else None,
+        owner_name=row["owner_name"],
+        effective_date=row["effective_date"],
+        settled_at=row["settled_at"],
+        settled_by=row["settled_by_name"],
     )
 
 
@@ -176,6 +226,20 @@ def _assert_meeting_active(conn, meeting_id_uuid: uuid.UUID) -> None:
         raise DecisionLockedError(
             f"cannot modify decisions for meeting in status {row['status']!r}"
         )
+
+
+def _words(text: str | None) -> str | None:
+    """Blank means unknown, which is stored as NULL."""
+    return text.strip() or None if text else None
+
+
+def _assert_active_owner(conn, owner: uuid.UUID) -> None:
+    # Row-level security makes another workspace's member look missing.
+    row = conn.execute("SELECT active FROM board_member WHERE id = %s", (owner,)).fetchone()
+    if row is None:
+        raise DecisionValidationError(f"board member {owner} not found")
+    if not row["active"]:
+        raise DecisionValidationError("that board member is no longer active")
 
 
 def _stances_statement(pick: str, params: tuple, clearance: int) -> tuple[str, tuple]:
@@ -252,6 +316,10 @@ def create_decision(
     sensitivity: int = 0,
     agenda_item_id: str | None = None,
     rationale: str | None = None,
+    topic: str | None = None,
+    requested_approval: str | None = None,
+    owner_board_member_id: str | None = None,
+    effective_date: date | None = None,
     actor_principal_id: str | None = None,
     conn: psycopg.Connection | None = None,
 ) -> Decision:
@@ -267,6 +335,7 @@ def create_decision(
 
     meeting_uuid = uuid.UUID(str(meeting_id))
     agenda_uuid = uuid.UUID(str(agenda_item_id)) if agenda_item_id else None
+    owner_uuid = uuid.UUID(str(owner_board_member_id)) if owner_board_member_id else None
 
     with nullcontext(conn) if conn else store.pg(workspace_id) as conn:
         _assert_meeting_active(conn, meeting_uuid)
@@ -282,20 +351,28 @@ def create_decision(
                     f"agenda_item {agenda_item_id} does not belong to meeting {meeting_id}"
                 )
 
+        if owner_uuid:
+            _assert_active_owner(conn, owner_uuid)
+
         row = conn.execute(
-            """
+            f"""
             INSERT INTO decision
-                (meeting_id, agenda_item_id, title, rationale, status, sensitivity, workspace_id)
-            VALUES (%s, %s, %s, %s, 'proposed', %s, %s)
-            RETURNING *
+                (meeting_id, agenda_item_id, title, rationale, status, sensitivity, workspace_id,
+                 topic, requested_approval, owner_board_member_id, effective_date)
+            VALUES (%s, %s, %s, %s, 'proposed', %s, %s, %s, %s, %s, %s)
+            RETURNING {_COLUMNS}
             """,
             (
                 meeting_uuid,
                 agenda_uuid,
                 title.strip(),
-                rationale.strip() if rationale and rationale.strip() else None,
+                _words(rationale),
                 sensitivity,
                 workspace_id,
+                _words(topic),
+                _words(requested_approval),
+                owner_uuid,
+                effective_date,
             ),
         ).fetchone()
 
@@ -310,7 +387,7 @@ def get_decision(
     """Fetches a single decision with its director stances. Raises DecisionNotFound if missing
     or above `clearance`; the two are the same answer."""
     dec_uuid = uuid.UUID(str(decision_id))
-    one = ("SELECT * FROM decision WHERE id = %s AND sensitivity <= %s", (dec_uuid, clearance))
+    one = (f"SELECT {_COLUMNS} FROM decision WHERE id = %s AND sensitivity <= %s", (dec_uuid, clearance))
     found, stances = store.read(
         workspace_id,
         one,
@@ -335,7 +412,7 @@ def list_decisions(
     `brief` gives the same records in the same order as rows without rationale and stances, for a
     page that only names or counts them.
     """
-    columns = "id, meeting_id, title, status, superseded_by_id, created_at" if brief else "*"
+    columns = "id, meeting_id, title, status, superseded_by_id, created_at" if brief else _COLUMNS
     query = f"SELECT {columns} FROM decision WHERE sensitivity <= %s"
     params: list = [clearance]
 
@@ -367,33 +444,59 @@ def page_decisions(
     limit: int,
     after: str | None = None,
     statuses: list[str] | None = None,
+    meeting_id: str | None = None,
+    topic: str | None = None,
+    owner_board_member_id: str | None = None,
+    q: str | None = None,
     workspace_id: str = DEFAULT_WORKSPACE_ID,
     clearance: int = 0,
 ) -> dict:
-    """One page in the order the board reads them: what still needs an outcome first, then newest.
+    """One page in the order the board reads them: what still needs an outcome first, then by the
+    day the board met, newest first.
 
-    `counts` is by status over every decision this reader may see, whatever the filter; `total` is
-    how many the filter leaves. `next` is None on the last page.
+    `counts` is by status over every decision the other filters leave this reader; `total` is how
+    many the whole filter leaves. `next` is None on the last page.
     """
     wanted = sorted(set(statuses or []))
     if unknown := [s for s in wanted if s not in DECISION_STATUSES]:
         raise DecisionValidationError(f"unknown decision status: {unknown[0]!r}")
-    query = "SELECT *, (status = 'proposed') AS open FROM decision WHERE sensitivity <= %s"
-    params: list = [clearance]
+    where, params = "sensitivity <= %s", [clearance]
+    for clause, value in (("meeting_id = %s", meeting_id), ("owner_board_member_id = %s", owner_board_member_id)):
+        if value:
+            where += f" AND {clause}"
+            params.append(uuid.UUID(str(value)))
+    if topic:
+        where += " AND topic = %s"
+        params.append(topic)
+    # shortcut: reads every decision of the company (0.3 s for 5,000, twice), a full-text index past a thousand.
+    if q and (q := q.strip()):
+        typed = "%" + q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+        where += (" AND (to_tsvector('english', concat_ws(' ', title, rationale, topic, requested_approval))"
+                  " @@ websearch_to_tsquery('english', %s) OR title ILIKE %s OR topic ILIKE %s)")
+        params += [q, typed, typed]
+    counting = (f"SELECT status, count(*) AS n FROM decision WHERE {where} GROUP BY status", tuple(params))
+
     if wanted:
-        query += " AND status = ANY(%s)"
+        where += " AND status = ANY(%s)"
         params.append(wanted)
+    older = ""
     if after:
-        flag, made, last = paging.read_cursor(after, int, paging.moment, paging.record_id, error=DecisionValidationError)
-        query += (" AND ((status = 'proposed') < %s OR ((status = 'proposed') = %s"
-                  " AND (created_at < %s OR (created_at = %s AND id > %s))))")
-        params += [bool(flag), bool(flag), made, made, last]
-    query += " ORDER BY (status = 'proposed') DESC, created_at DESC, id LIMIT %s"
-    found, counted = store.read(
-        workspace_id,
-        (query, [*params, limit + 1]),
-        ("SELECT status, count(*) AS n FROM decision WHERE sensitivity <= %s GROUP BY status", (clearance,)),
-    )
+        flag, met, last = paging.read_cursor(after, int, paging.moment, paging.record_id, error=DecisionValidationError)
+        older = "WHERE open < %s OR (open = %s AND (met < %s OR (met = %s AND id > %s)))"
+        params += [bool(flag), bool(flag), met, met, last]
+    order = "ORDER BY open DESC, met DESC, id"
+    # The names are looked up for the page only, not for every decision that was sorted.
+    query = f"""
+        SELECT {_COLUMNS} FROM (
+            SELECT * FROM (
+                SELECT *, (status = 'proposed') AS open,
+                       COALESCE((SELECT scheduled_start FROM meeting WHERE meeting.id = decision.meeting_id),
+                                created_at) AS met
+                  FROM decision WHERE {where}
+            ) filtered {older} {order} LIMIT %s
+        ) AS decision {order}
+    """
+    found, counted = store.read(workspace_id, (query, [*params, limit + 1]), counting)
     rows = found.fetchall()
     counts = {r["status"]: r["n"] for r in counted.fetchall()}
     more, rows = len(rows) > limit, rows[:limit]
@@ -406,8 +509,176 @@ def page_decisions(
         "items": [_row_to_decision(r, stances=stances.get(str(r["id"]), ([], 0))) for r in rows],
         "total": sum(n for s, n in counts.items() if not wanted or s in wanted),
         "counts": counts,
-        "next": f"{int(last['open'])}|{last['created_at'].isoformat()}|{last['id']}" if more else None,
+        "next": f"{int(last['open'])}|{last['met'].isoformat()}|{last['id']}" if more else None,
     }
+
+
+def list_topics(*, workspace_id: str = DEFAULT_WORKSPACE_ID, clearance: int = 0) -> list[str]:
+    """The topics of the decisions this reader may see."""
+    rows = store.read(workspace_id, (
+        "SELECT DISTINCT topic FROM decision WHERE sensitivity <= %s AND topic IS NOT NULL ORDER BY topic",
+        (clearance,),
+    ))[0].fetchall()
+    return [r["topic"] for r in rows]
+
+
+def decision_record(decision_id: str, *, workspace_id: str = DEFAULT_WORKSPACE_ID, clearance: int = 0) -> dict:
+    """A decision with what stands around it, and how much of that this reader may not see (ADR-018).
+
+    A withheld thing comes back from SQL as a row of NULLs, so it is counted and never named.
+    """
+    dec_uuid = uuid.UUID(str(decision_id))
+    seen = "SELECT id FROM decision WHERE id = %s AND sensitivity <= %s"
+    one = (dec_uuid, clearance)
+    found, stances, replaces, replaced_by, evidence, resolutions, commitments = store.read(
+        workspace_id,
+        (f"""
+         SELECT {_COLUMNS},
+                (SELECT title FROM meeting WHERE meeting.id = decision.meeting_id) AS meeting_title,
+                (SELECT scheduled_start FROM meeting WHERE meeting.id = decision.meeting_id) AS meeting_date
+           FROM decision WHERE id = %s AND sensitivity <= %s
+         """, one),
+        _stances_statement(f"IN ({seen})", one, clearance),
+        (f"SELECT id, title, status FROM decision WHERE superseded_by_id IN ({seen}) AND sensitivity <= %s"
+         " ORDER BY created_at, id", (*one, clearance)),
+        (f"SELECT v.id, v.title, v.status FROM decision d"
+         " LEFT JOIN decision v ON v.id = d.superseded_by_id AND v.sensitivity <= %s"
+         f" WHERE d.id IN ({seen}) AND d.superseded_by_id IS NOT NULL", (clearance, *one)),
+        (f"""
+         SELECT v.* FROM decision_evidence e
+           LEFT JOIN LATERAL (
+                SELECT {_EVIDENCE_COLUMNS} FROM decision_evidence shown
+                 WHERE shown.id = e.id
+                   AND EXISTS (SELECT 1 FROM document d WHERE d.id = shown.document_id AND {_CLEARED_FOR_ALL})
+           ) v ON true
+          WHERE e.decision_id IN ({seen}) AND e.removed_at IS NULL
+          ORDER BY e.added_at, e.id
+         """, (clearance, clearance, *one)),
+        (f"SELECT id, title, status FROM resolution WHERE decision_id IN ({seen}) ORDER BY created_at, id", one),
+        (f"""
+         SELECT v.id, v.title, v.status, v.due_date,
+                (SELECT full_name FROM board_member WHERE board_member.id = v.owner_board_member_id) AS owner_name
+           FROM commitment c
+           LEFT JOIN commitment v ON v.id = c.id AND v.sensitivity <= %s
+          WHERE c.decision_id IN ({seen})
+          ORDER BY c.due_date, c.created_at, c.id
+         """, (clearance, *one)),
+    )
+    row = found.fetchone()
+    if row is None:
+        raise DecisionNotFound(str(decision_id))
+
+    def split(cursor) -> tuple[list[dict], int]:
+        rows = cursor.fetchall()
+        shown = [{**r, "id": str(r["id"])} for r in rows if r["id"] is not None]
+        return shown, len(rows) - len(shown)
+
+    successor, successor_withheld = split(replaced_by)
+    proof, proof_withheld = split(evidence)
+    work, work_withheld = split(commitments)
+    return {
+        "decision": _row_to_decision(
+            row, stances=_stances_by_decision(stances.fetchall()).get(str(dec_uuid), ([], 0))
+        ),
+        "meeting_title": row["meeting_title"],
+        "meeting_date": row["meeting_date"],
+        "replaces": split(replaces)[0],
+        "replaced_by": successor[0] if successor else None,
+        "replaced_by_withheld": successor_withheld > 0,
+        "evidence": [_row_to_evidence(e) for e in proof],
+        "evidence_withheld": proof_withheld,
+        "resolutions": split(resolutions)[0],
+        "commitments": work,
+        "commitments_withheld": work_withheld,
+    }
+
+
+def add_evidence(
+    decision_id: str,
+    document_id: str,
+    quote: str,
+    *,
+    workspace_id: str = DEFAULT_WORKSPACE_ID,
+    clearance: int = 0,
+    actor_principal_id: str | None = None,
+) -> Evidence:
+    """Records words from a document that a decision rests on, in any status.
+
+    The words must be in the document, and what is kept is the document's own text for them.
+    """
+    dec_uuid = uuid.UUID(str(decision_id))
+    # Before the transaction: it reads on a connection of its own, and holding two can starve the pool.
+    text = documents.read_text(document_id, workspace_id=workspace_id, clearance=clearance)
+    span = ingest.locate(quote, text)
+    if span is None:
+        raise DecisionValidationError("These words are not in that document. Copy them exactly.")
+
+    with store.pg(workspace_id) as conn:
+        decision = conn.execute(
+            "SELECT id, meeting_id, title, status, rationale FROM decision"
+            " WHERE id = %s AND sensitivity <= %s FOR SHARE",
+            (dec_uuid, clearance),
+        ).fetchone()
+        if decision is None:
+            raise DecisionNotFound(str(decision_id))
+
+        row = conn.execute(
+            f"""
+            INSERT INTO decision_evidence
+                (workspace_id, decision_id, document_id, quote, quote_start, quote_end, added_by)
+            VALUES (%s, %s, %s, %s, %s, %s, %s)
+            ON CONFLICT DO NOTHING
+            RETURNING {_EVIDENCE_COLUMNS}
+            """,
+            (workspace_id, dec_uuid, uuid.UUID(str(document_id)), text[span[0]:span[1]], *span, actor_principal_id),
+        ).fetchone()
+        if row is None:
+            raise DecisionLockedError("That quote is already recorded for this decision.")
+
+        _audit_decision(
+            conn, decision, "updated", actor_principal_id, workspace_id,
+            evidence_added=str(row["id"]), document_id=str(row["document_id"]), quote_chars=len(row["quote"]),
+        )
+
+    return _row_to_evidence(row)
+
+
+def remove_evidence(
+    decision_id: str,
+    evidence_id: str,
+    *,
+    workspace_id: str = DEFAULT_WORKSPACE_ID,
+    clearance: int = 0,
+    actor_principal_id: str | None = None,
+) -> None:
+    """Marks one piece of evidence as removed; the row stays. What the reader may not see is not found."""
+    dec_uuid, ev_uuid = uuid.UUID(str(decision_id)), uuid.UUID(str(evidence_id))
+
+    with store.pg(workspace_id) as conn:
+        decision = conn.execute(
+            "SELECT id, meeting_id, title, status, rationale FROM decision"
+            " WHERE id = %s AND sensitivity <= %s FOR SHARE",
+            (dec_uuid, clearance),
+        ).fetchone()
+        if decision is None:
+            raise DecisionNotFound(str(decision_id))
+
+        row = conn.execute(
+            f"""
+            UPDATE decision_evidence e SET removed_at = now(), removed_by = %s
+             WHERE e.id = %s AND e.decision_id = %s AND e.removed_at IS NULL
+               AND EXISTS (SELECT 1 FROM document d WHERE d.id = e.document_id AND {_CLEARED_FOR_ALL})
+            RETURNING e.id, e.document_id
+            """,
+            (actor_principal_id, ev_uuid, dec_uuid, clearance, clearance),
+        ).fetchone()
+        if row is None:
+            raise DecisionNotFound(str(evidence_id))
+
+        _audit_decision(
+            conn, decision, "updated", actor_principal_id, workspace_id,
+            evidence_removed=str(row["id"]), document_id=str(row["document_id"]),
+        )
 
 
 def update_decision(
@@ -419,9 +690,13 @@ def update_decision(
     reason: str,
     title=_UNSET,
     rationale=_UNSET,
+    topic=_UNSET,
+    requested_approval=_UNSET,
+    owner_board_member_id=_UNSET,
+    effective_date=_UNSET,
     actor_principal_id: str | None = None,
 ) -> Decision:
-    """Corrects title/rationale of a `proposed` decision under version concurrency.
+    """Corrects the words, owner or effective date of a `proposed` decision under version concurrency.
 
     `reason` and the words being replaced are kept (`corrections.record`). Only decisions in `proposed` status can be edited directly. Raises DecisionLockedError
     if the decision is already approved/rejected/superseded.
@@ -438,9 +713,22 @@ def update_decision(
         sets.append("title = %s")
         params.append(title.strip())
 
-    if rationale is not _UNSET:
-        sets.append("rationale = %s")
-        params.append(rationale.strip() if rationale and rationale.strip() else None)
+    for column, value in (
+        ("rationale", rationale), ("topic", topic), ("requested_approval", requested_approval)
+    ):
+        if value is not _UNSET:
+            sets.append(f"{column} = %s")
+            params.append(_words(value))
+
+    owner = _UNSET
+    if owner_board_member_id is not _UNSET:
+        owner = uuid.UUID(str(owner_board_member_id)) if owner_board_member_id else None
+        sets.append("owner_board_member_id = %s")
+        params.append(owner)
+
+    if effective_date is not _UNSET:
+        sets.append("effective_date = %s")
+        params.append(effective_date)
 
     if not sets:
         raise DecisionValidationError("no fields to update")
@@ -449,7 +737,8 @@ def update_decision(
 
     with store.pg(workspace_id) as conn:
         current = conn.execute(
-            "SELECT meeting_id, status, version, title, rationale FROM decision WHERE id = %s AND sensitivity <= %s FOR UPDATE",
+            "SELECT meeting_id, status, version, title, rationale, topic, requested_approval, owner_board_member_id,"
+            " effective_date FROM decision WHERE id = %s AND sensitivity <= %s FOR UPDATE",
             (dec_uuid, clearance),
         ).fetchone()
 
@@ -468,19 +757,29 @@ def update_decision(
 
         _assert_meeting_active(conn, current["meeting_id"])
 
+        # An owner who has since left may stay; only a new choice must be active.
+        if owner is not _UNSET and owner and owner != current["owner_board_member_id"]:
+            _assert_active_owner(conn, owner)
+
         sets.append("version = version + 1")
         sets.append("updated_at = now()")
         params.extend([dec_uuid, expected_version])
 
         row = conn.execute(
-            f"UPDATE decision SET {', '.join(sets)} WHERE id = %s AND version = %s RETURNING *",
+            f"UPDATE decision SET {', '.join(sets)} WHERE id = %s AND version = %s RETURNING {_COLUMNS}",
             params,
         ).fetchone()
 
         if row is None:
             raise StaleDecisionError(f"decision {decision_id}: concurrent modification")
 
-        changed = [n for n, v in (("title", title), ("rationale", rationale)) if v is not _UNSET]
+        changed = [
+            n for n, v in (
+                ("title", title), ("rationale", rationale), ("topic", topic),
+                ("requested_approval", requested_approval), ("owner_board_member_id", owner_board_member_id),
+                ("effective_date", effective_date),
+            ) if v is not _UNSET
+        ]
         moved = corrections.differences(current, row, changed)
         if not moved:
             raise DecisionValidationError("nothing was changed")
@@ -623,17 +922,19 @@ def _settle_replaced(conn, replacement: dict, actor_principal_id, workspace_id) 
     Until the board approves the replacement the old decision stands; if the replacement is
     refused, its link is cleared so another can be proposed. The trail keeps both.
     """
+    # A deferred decision taken up again stays deferred, but is freed like an approved one.
     if replacement["status"] == APPROVED:
-        change, action, key = "status = 'superseded'", "superseded", "new_decision_id"
+        change, action, key, held = "status = 'superseded'", "superseded", "new_decision_id", [APPROVED]
     else:
         change, action, key = "superseded_by_id = NULL", "updated", "refused_replacement_id"
+        held = [APPROVED, DEFERRED]
     old = conn.execute(
         f"""
         UPDATE decision SET {change}, version = version + 1, updated_at = now()
-         WHERE superseded_by_id = %s AND status = 'approved'
+         WHERE superseded_by_id = %s AND status = ANY(%s)
         RETURNING *
         """,
-        (replacement["id"],),
+        (replacement["id"], held),
     ).fetchone()
     if old is not None:
         _audit_decision(
@@ -648,6 +949,7 @@ def transition_decision_status(
     expected_version: int,
     workspace_id: str = DEFAULT_WORKSPACE_ID,
     clearance: int = 0,
+    effective_date: date | None = None,
     actor_principal_id: str | None = None,
 ) -> Decision:
     """Transitions decision status (e.g. proposed -> approved/rejected/deferred).
@@ -657,6 +959,9 @@ def transition_decision_status(
     """
     if new_status not in DECISION_STATUSES:
         raise DecisionValidationError(f"unknown decision status: {new_status!r}")
+
+    if effective_date is not None and new_status != APPROVED:
+        raise DecisionValidationError("only an approved decision takes an effective date")
 
     dec_uuid = uuid.UUID(str(decision_id))
 
@@ -684,13 +989,14 @@ def transition_decision_status(
             )
 
         row = conn.execute(
-            """
+            f"""
             UPDATE decision
-               SET status = %s, version = version + 1, updated_at = now()
+               SET status = %s, settled_at = now(), settled_by = %s,
+                   effective_date = COALESCE(%s, effective_date), version = version + 1, updated_at = now()
              WHERE id = %s AND version = %s
-            RETURNING *
+            RETURNING {_COLUMNS}
             """,
-            (new_status, dec_uuid, expected_version),
+            (new_status, actor_principal_id, effective_date, dec_uuid, expected_version),
         ).fetchone()
 
         if row is None:
@@ -719,6 +1025,10 @@ def supersede_decision(
     meeting_id: str | None = None,
     agenda_item_id: str | None = None,
     rationale: str | None = None,
+    topic: str | None = None,
+    requested_approval: str | None = None,
+    owner_board_member_id: str | None = None,
+    effective_date: date | None = None,
     actor_principal_id: str | None = None,
 ) -> tuple[Decision, Decision]:
     """Proposes a replacement for an approved decision, or takes a deferred one up again.
@@ -737,6 +1047,7 @@ def supersede_decision(
 
     old_uuid = uuid.UUID(str(old_decision_id))
     agenda_uuid = uuid.UUID(str(agenda_item_id)) if agenda_item_id else None
+    owner_uuid = uuid.UUID(str(owner_board_member_id)) if owner_board_member_id else None
 
     with store.pg(workspace_id) as conn:
         old_row = conn.execute(
@@ -778,32 +1089,40 @@ def supersede_decision(
                     f"agenda_item {agenda_item_id} does not belong to meeting {meeting_uuid}"
                 )
 
+        if owner_uuid:
+            _assert_active_owner(conn, owner_uuid)
+
         # 1. Create the new decision first to get its UUID
         new_row = conn.execute(
-            """
+            f"""
             INSERT INTO decision
-                (meeting_id, agenda_item_id, title, rationale, status, sensitivity, workspace_id)
-            VALUES (%s, %s, %s, %s, 'proposed', %s, %s)
-            RETURNING *
+                (meeting_id, agenda_item_id, title, rationale, status, sensitivity, workspace_id,
+                 topic, requested_approval, owner_board_member_id, effective_date)
+            VALUES (%s, %s, %s, %s, 'proposed', %s, %s, %s, %s, %s, %s)
+            RETURNING {_COLUMNS}
             """,
             (
                 meeting_uuid,
                 agenda_uuid,
                 new_title.strip(),
-                rationale.strip() if rationale else None,
+                _words(rationale),
                 old_row["sensitivity"],
                 workspace_id,
+                _words(topic),
+                _words(requested_approval),
+                owner_uuid,
+                effective_date,
             ),
         ).fetchone()
         new_id = new_row["id"]
 
         # 2. Link the old decision to it. It stays in force until the new one is approved.
         updated_old = conn.execute(
-            """
+            f"""
             UPDATE decision
                SET superseded_by_id = %s, version = version + 1, updated_at = now()
              WHERE id = %s AND version = %s
-            RETURNING *
+            RETURNING {_COLUMNS}
             """,
             (new_id, old_uuid, expected_version),
         ).fetchone()

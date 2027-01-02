@@ -72,7 +72,7 @@ export function BoardTimeline({ meetings, decisions, inMemory = {}, replaced = [
                   <ul className="mt-3 space-y-3">
                     {made.slice(0, 3).map((d) => (
                       <li key={d.id}>
-                        <Link href={`/decisions#${d.id}`} className={cn(link, "block text-sm text-foreground max-sm:block")}>{d.title}</Link>
+                        <Link href={`/decisions/${d.id}`} className={cn(link, "block text-sm text-foreground max-sm:block")}>{d.title}</Link>
                         <Badge tone={decisionState(d, replaced.includes(d.title)).tone} className="mt-0.5 font-normal text-muted-foreground">{decisionState(d, replaced.includes(d.title)).label}</Badge>
                       </li>
                     ))}

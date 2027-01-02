@@ -18,7 +18,7 @@ Design contract:
 
 import uuid
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime, timezone
 
 from callosum import store
 from callosum.store import DEFAULT_WORKSPACE_ID
@@ -77,6 +77,8 @@ class Minutes:
     created_at: datetime
     updated_at: datetime
     workspace_id: str
+    #: Why this version replaces the one before it.
+    correction_reason: str | None
 
 
 def _row_to_minutes(row: dict) -> Minutes:
@@ -92,6 +94,7 @@ def _row_to_minutes(row: dict) -> Minutes:
         created_at=row["created_at"],
         updated_at=row["updated_at"],
         workspace_id=str(row["workspace_id"]),
+        correction_reason=row["correction_reason"],
     )
 
 
@@ -116,6 +119,143 @@ def _assert_meeting_active_or_completed(conn, meeting_id_uuid: uuid.UUID) -> Non
 # ---------------------------------------------------------------------------
 # Public Operations
 # ---------------------------------------------------------------------------
+
+_ATTENDED = (("in_person", "Present"), ("remote", "Joined online"), ("absent", "Absent"))
+_OUTCOMES = {
+    "proposed": "Still open.",
+    "approved": "Passed.",
+    "rejected": "Not passed.",
+    "deferred": "Deferred.",
+    "withdrawn": "Withdrawn.",
+    "superseded": "Passed. Later replaced.",
+}
+_POSITIONS = {"SUPPORTED": "backed it", "OPPOSED": "opposed it", "APPROVED": "approved it", "REQUESTED": "asked for changes"}
+
+
+@dataclass(frozen=True)
+class MinutesDraft:
+    body: str
+    #: Decisions, positions and commitments not everybody may read, so not written down.
+    left_out: int
+
+
+def _day(value: date) -> str:
+    return f"{value.day} {value:%B %Y}"
+
+
+def draft_minutes(meeting_id: str, *, workspace_id: str = DEFAULT_WORKSPACE_ID) -> MinutesDraft:
+    """Text proposed for a meeting's minutes, made from its records. Stores nothing.
+
+    Minutes are read by everybody in the workspace, so only level-0 records go in,
+    whoever asks. There is no clearance argument on purpose.
+    """
+    one = (uuid.UUID(str(meeting_id)),)
+    # The decisions of this meeting that are used, and so whose positions and commitments count.
+    used = "d.meeting_id = %s AND d.sensitivity <= 0"
+    meeting, people, agenda, decisions, stances, commitments, withheld = store.read(
+        workspace_id,
+        ("SELECT title, status, scheduled_start FROM meeting WHERE id = %s", one),
+        (
+            "SELECT COALESCE(m.full_name, a.guest_name) AS name, a.attendance FROM meeting_attendee a"
+            " LEFT JOIN board_member m ON m.id = a.board_member_id WHERE a.meeting_id = %s"
+            " ORDER BY a.board_member_id IS NULL, name, a.id",
+            one,
+        ),
+        (
+            "SELECT a.title FROM agenda_item a WHERE a.meeting_id = %s AND COALESCE(GREATEST("
+            " (SELECT sensitivity FROM decision WHERE id = a.source_decision_id),"
+            " (SELECT sensitivity FROM commitment WHERE id = a.source_commitment_id)), 0) <= 0"
+            " ORDER BY a.position",
+            one,
+        ),
+        (
+            "SELECT d.id, d.title, d.status, d.topic, d.requested_approval, d.effective_date, d.rationale,"
+            " m.full_name AS owner FROM decision d LEFT JOIN board_member m ON m.id = d.owner_board_member_id"
+            f" WHERE {used} ORDER BY d.created_at, d.id",
+            one,
+        ),
+        (
+            "SELECT s.decision_id, s.person_name, s.stance, s.comment FROM decision_stance s"
+            f" JOIN decision d ON d.id = s.decision_id WHERE {used} AND s.sensitivity <= 0"
+            " ORDER BY s.person_name",
+            one,
+        ),
+        (
+            "SELECT c.decision_id, c.title, c.status, c.due_date, m.full_name AS owner FROM commitment c"
+            " JOIN decision d ON d.id = c.decision_id"
+            " LEFT JOIN board_member m ON m.id = c.owner_board_member_id"
+            f" WHERE {used} AND c.sensitivity <= 0 ORDER BY c.due_date NULLS LAST, c.created_at, c.id",
+            one,
+        ),
+        (
+            "SELECT (SELECT count(*) FROM decision d WHERE d.meeting_id = %s AND d.sensitivity > 0)"
+            " + (SELECT count(*) FROM decision_stance s JOIN decision d ON d.id = s.decision_id"
+            f"     WHERE {used} AND s.sensitivity > 0)"
+            " + (SELECT count(*) FROM commitment c JOIN decision d ON d.id = c.decision_id"
+            f"     WHERE {used} AND c.sensitivity > 0) AS n",
+            one * 3,
+        ),
+    )
+    meeting = meeting.fetchone()
+    if meeting is None:
+        raise MeetingNotFound(str(meeting_id))
+    if meeting["status"] in _LOCKED_MEETING_STATUSES:
+        raise MinutesLockedError("Minutes can be written once the meeting has started.")
+
+    head = [meeting["title"]]
+    if meeting["scheduled_start"]:
+        head.append(_day(meeting["scheduled_start"].astimezone(timezone.utc)))
+    blocks = ["\n".join(head)]
+
+    people = people.fetchall()
+    here = [
+        f"{label}: {', '.join(p['name'] for p in people if p['attendance'] == key)}"
+        for key, label in _ATTENDED
+        if any(p["attendance"] == key for p in people)
+    ]
+    if here:
+        blocks.append("\n".join(here))
+
+    titles = [f"{n}. {row['title']}" for n, row in enumerate(agenda.fetchall(), 1)]
+    if titles:
+        blocks.append("\n".join(["Agenda", *titles]))
+
+    decisions, stances, commitments = decisions.fetchall(), stances.fetchall(), commitments.fetchall()
+    blocks.append("Decisions" if decisions else "No decisions are recorded.")
+    for d in decisions:
+        lines = [d["title"], f"Outcome: {_OUTCOMES[d['status']]}"]
+        lines += [
+            f"{label}: {value}"
+            for label, value in (
+                ("Topic", d["topic"]),
+                ("Approval asked for", d["requested_approval"]),
+                ("Owner", d["owner"]),
+                ("Takes effect", d["effective_date"] and _day(d["effective_date"])),
+                ("Why", d["rationale"]),
+            )
+            if value
+        ]
+        said = [
+            f"  {s['person_name']}: {_POSITIONS[s['stance']]}." + (f' "{s["comment"]}"' if s["comment"] else "")
+            for s in stances
+            if s["decision_id"] == d["id"]
+        ]
+        if said:
+            lines += ["Positions", *said]
+        owed = [
+            "  " + c["title"]
+            + (f". Owner: {c['owner']}" if c["owner"] else "")
+            + (f". Due {_day(c['due_date'])}" if c["due_date"] else "")
+            + (". Cancelled" if c["status"] == "cancelled" else "")
+            for c in commitments
+            if c["decision_id"] == d["id"]
+        ]
+        if owed:
+            lines += ["Commitments", *owed]
+        blocks.append("\n".join(lines))
+
+    return MinutesDraft(body="\n\n".join(blocks), left_out=withheld.fetchone()["n"])
+
 
 def _audit_minutes(conn, row: dict, action: str, actor_principal_id, workspace_id, **extra) -> None:
     """Records one `minutes` event inside the caller's transaction (#168).
@@ -361,6 +501,7 @@ def supersede_minutes(
     expected_version: int,
     workspace_id: str = DEFAULT_WORKSPACE_ID,
     actor_principal_id: str | None = None,
+    reason: str | None = None,
 ) -> tuple[Minutes, Minutes]:
     """Supersedes finalised minutes with a new draft minutes version.
 
@@ -376,6 +517,7 @@ def supersede_minutes(
         raise MinutesValidationError("new_body must not be empty")
 
     old_uuid = uuid.UUID(str(old_minutes_id))
+    reason = (reason or "").strip() or None
 
     with store.pg(workspace_id) as conn:
         old_row = conn.execute(
@@ -405,8 +547,8 @@ def supersede_minutes(
         new_row = conn.execute(
             """
             INSERT INTO minutes
-                (meeting_id, body, status, version_no, workspace_id)
-            VALUES (%s, %s, 'draft', %s, %s)
+                (meeting_id, body, status, version_no, workspace_id, correction_reason)
+            VALUES (%s, %s, 'draft', %s, %s, %s)
             RETURNING *
             """,
             (
@@ -414,6 +556,7 @@ def supersede_minutes(
                 new_body.strip(),
                 old_row["version_no"] + 1,
                 workspace_id,
+                reason,
             ),
         ).fetchone()
         new_uuid = new_row["id"]
@@ -457,6 +600,7 @@ def supersede_minutes(
             new_minutes_id=str(new_uuid),
             new_version_no=new_row["version_no"],
             new_body_chars=len(new_row["body"]),
+            reason_chars=len(reason or ""),
         )
 
     return _row_to_minutes(new_row), _row_to_minutes(updated_old)

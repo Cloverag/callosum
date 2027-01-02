@@ -186,3 +186,15 @@ it("offers no decision to approve once the meeting is closed, but still the work
   expect(screen.getAllByRole("button", { name: "Review" })).toHaveLength(1);
   expect(screen.getAllByRole("button", { name: "Reject" })).toHaveLength(2);
 });
+
+it("asks before rejecting a suggestion, and sends the reason when one is typed", async () => {
+  const waiting = { id: "g1", note_id: "k1", kind: "decision", suggested_text: "The decision", final_text: null, quote: "We launch.", status: "pending", decided_by: null, person: null, stance: null };
+  const path = "/api/notes/suggestions/g1/reject";
+  const server = open([{ ...NOTE, suggestions: [waiting] }], { [`POST ${path}`]: { ...waiting, status: "rejected" } });
+  fireEvent.click(await screen.findByRole("button", { name: "Reject" }));
+  expect(button("Not yet")).toHaveFocus();
+  expect(server.mock.calls.filter(([url]) => url === path)).toEqual([]);
+  pick("Why? (optional)", "Said in jest");
+  fireEvent.click(button("Yes, reject"));
+  await waitFor(() => expect(sent(server, path)).toEqual([{ reason: "Said in jest" }]));
+});

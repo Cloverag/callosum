@@ -12,7 +12,7 @@ export function ReplacedNote({ decision, all, memory }: { decision: Pick<Decisio
     <p className="mt-1 text-sm text-foreground">
       Later replaced by{" "}
       {record
-        ? <Link href={`/decisions#${record.id}`} className="font-medium text-accent-emphasis focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">{later.sourceLabel}</Link>
+        ? <Link href={`/decisions/${record.id}`} className="font-medium text-accent-emphasis focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">{later.sourceLabel}</Link>
         : <span className="font-medium">{later.sourceLabel}</span>}
       . <DocumentLink id={later.documentId} at={later.id} of={later.sourceLabel}>See the source</DocumentLink>
     </p>

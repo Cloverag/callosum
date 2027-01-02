@@ -41,15 +41,16 @@ const place = (of: string) => {
 /**
  * The first page of a list, and more on request. While the whole list fits in what is loaded, the page
  * filters it itself and `filter` is not sent: nothing is asked for again. Once it does not fit, the
- * server filters, or records further down would silently be missing. `read` must not change between renders.
+ * server filters, or records further down would silently be missing. `always` is for what only the server can
+ * filter, such as words to search for. `read` must not change between renders.
  */
-export function usePaged<T extends { id: string }, P extends Page<T>>(read: (filter: string, limit: number, after?: string) => Promise<P>, filter = "") {
+export function usePaged<T extends { id: string }, P extends Page<T>>(read: (filter: string, limit: number, after?: string) => Promise<P>, filter = "", always = false) {
   const [got, setGot] = useState<(P & { of: string }) | null>(null);
   const [partial, setPartial] = useState(false);
   const [error, setError] = useState<ApiError | null>(null);
   const [moreError, setMoreError] = useState<ApiError | null>(null);
   const [busy, setBusy] = useState(false);
-  const of = partial ? filter : "";
+  const of = partial || always ? filter : "";
   /** How far the reader has gone, so a reload after a save does not take records away. */
   const wanted = useRef<{ of: string | null; n: number }>({ of: null, n: PAGE });
   /** Only the newest request may change what is shown. */

@@ -340,7 +340,7 @@ def insert_commitment(
     ).fetchone()
     if decision is None:
         raise DecisionNotFound(str(decision_id))
-    if decision["status"] in ("rejected", "superseded"):
+    if decision["status"] in ("rejected", "superseded", "withdrawn"):
         raise CommitmentLockedError(
             f"The board's decision is {decision['status']}, so no work can be added to it."
         )

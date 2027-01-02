@@ -84,6 +84,8 @@ export type Minutes = {
   version_no: number;
   /** Set when this record was replaced; points at its replacement. */
   superseded_by_id: string | null;
+  /** Why this version replaced the one before it, when the person who corrected it said. */
+  correction_reason: string | null;
   finalised_at: string | null; // ISO
   /** Optimistic-concurrency counter, not a published-version number. */
   version: number;
@@ -154,6 +156,11 @@ export const minutesApi = {
     return apiGet("/minutes", { brief: "true" });
   },
 
+  /** A proposed text from the meeting's records. It stores nothing; `left_out` counts the restricted records it did not use. */
+  async draft(meeting_id: string): Promise<{ body: string; left_out: number }> {
+    return apiGet("/minutes/draft", { meeting_id });
+  },
+
   async create(meeting_id: string, body: string): Promise<Minutes> {
     return apiPost<Minutes>("/minutes", { meeting_id, body });
   },
@@ -168,7 +175,7 @@ export const minutesApi = {
   },
 
   /** Drafts a corrected version. The final one stays readable and links to it. */
-  async correct(id: string, new_body: string, expected_version: number): Promise<void> {
-    await apiPost(`/minutes/${encodeURIComponent(id)}/supersede`, { new_body, expected_version });
+  async correct(id: string, new_body: string, expected_version: number, reason?: string | null): Promise<void> {
+    await apiPost(`/minutes/${encodeURIComponent(id)}/supersede`, { new_body, expected_version, reason: reason || undefined });
   },
 };

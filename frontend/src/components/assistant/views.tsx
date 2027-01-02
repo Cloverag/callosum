@@ -181,7 +181,7 @@ function Decisions() {
         <Rows>
           {rows.map((d) => (
             <li key={d.id} className="p-3 text-sm">
-              <Link href={`/decisions#${d.id}`} className={link}>{d.title}</Link>
+              <Link href={`/decisions/${d.id}`} className={link}>{d.title}</Link>
               <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2">
                 <DecisionBadge decision={d} memory={graph} />
                 {canEdit && d.status === "proposed" && <Button size="sm" variant="secondary" onClick={() => setSettling(d)} aria-label={`Record outcome: ${d.title}`}>Record outcome</Button>}
@@ -232,12 +232,12 @@ function Facts() {
   const fact = done ? undefined : read.data?.facts[0];
   const name = fact && (fact.target ? sentence(fact.source, fact.type, fact.target) : fact.source);
 
-  async function decide(action: "approve" | "reject") {
+  async function decide(action: "approve" | "reject", reason?: string) {
     if (!fact) return;
     setBusy(true);
     setFailed(null);
     try {
-      await factsApi.decide(fact.id, action);
+      await factsApi.decide(fact.id, action, reason);
       setDone({ text: `${action === "approve" ? "Approved" : "Rejected"}: ${name}.`, left: total - 1 });
       announceSaved();
     } catch (e) {
@@ -536,7 +536,7 @@ function Outcome({ about }: { about: string }) {
       what="Decisions"
       read={read}
       says={!d ? "No decision you can read goes by that name." : work.length === 0 ? (tasks.length > 0 ? `No commitment was recorded for “${d.title}”, but the documents name work that came from it:` : `No commitment on record comes from “${d.title}”.`) : `${plural(work.length, "commitment")} came from “${d.title}”:`}
-      more={d ? { href: `/decisions#${d.id}`, label: "Open the decision" } : { href: "/decisions", label: "All decisions" }}
+      more={d ? { href: `/decisions/${d.id}`, label: "Open the decision" } : { href: "/decisions", label: "All decisions" }}
     >
       {d && <ReplacedNote decision={d} all={decisions} memory={graph} />}
       {work.length > 0 && (
@@ -634,7 +634,7 @@ function DecisionAnswer({ decision: d, all, graph, opposed = false }: { decision
   const proofs = proofsOf(graph, d.title);
   return (
     <article className="rounded-(--radius-card) border border-border bg-surface-raised p-4 text-sm">
-      <Link href={`/decisions#${d.id}`} className={link}>{d.title}</Link>
+      <Link href={`/decisions/${d.id}`} className={link}>{d.title}</Link>
       <p className="mt-1 text-xs"><DecisionBadge decision={d} memory={graph} /></p>
       <ReplacedNote decision={d} all={all} memory={graph} />
       {d.rationale && !opposed && <RecordText className="mt-3">{d.rationale}</RecordText>}
