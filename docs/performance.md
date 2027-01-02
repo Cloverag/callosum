@@ -263,7 +263,7 @@ Decisions 1,151. So a page takes 0.2 to 0.6 s on top of an empty one. A small co
 The last measured version (`2e9675b`) and `b9d1a63`, in turns, twice 12 times each, on the same laptop and the same big
 made-up company. Called inside one process, without the network. The database was at `0045` for both.
 
-**No slower.** Thirteen reads that both have, among them who is asking, the facts to approve (37 to 42 ms before, 39 to 40
+**No slower.** Twelve reads that both have, among them who is asking, the facts to approve (37 to 42 ms before, 39 to 40
 now), a page of decisions, one decision, duplicate names, packs and resolutions. The question about a name with two types
 is in the facts read and takes about 4 of its 12.7 ms in the database.
 
@@ -277,7 +277,7 @@ Looked at and left: approving 50 ticked facts takes 1.2 to 2.6 s, because each i
 so that one that fails does not take the others with it. Comparing names is in the frozen engine. Also left: an answer
 that cites nothing reads the record once now and not twice, counted in a test and not timed.
 
-Not measured: pages in Chrome, because nothing was built for it. `scripts/flame.py` counted the server's own start
+Not measured: a page of commitments, and pages in Chrome, because nothing was built for it. `scripts/flame.py` counted the server's own start
 as part of a request; it does not any more, so a graph drawn before today shows too much of Neo4j.
 
 ## What is left, in this order
